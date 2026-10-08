@@ -6,6 +6,7 @@ import path from 'node:path';
 import { normalizeAuxiliaryRecord, normalizeBigDataBowlPlay, normalizeSportRRecord, normalizeVideoNetRow, validateCurriculumRecord } from '../server/curriculum/normalizedCurriculum';
 import { formatCurriculumContext, loadCurriculumStore, selectCurriculumExamples } from '../server/curriculum/knowledgeRetrieval';
 import { buildAdvanceScoutBrief, buildSpecialTeamsBrief } from '../server/curriculum/evidenceAgents';
+import { validateSpecialistResponse } from '../server/curriculum/specialistResponse';
 import type { SnapMaster, STSnapRecord } from '../server/types/football';
 const bdb=normalizeBigDataBowlPlay({gameId:120,playId:30,receiverAlignment:'3x1',pff_passCoverage:'Cover 3',down:2});
 const vn=normalizeVideoNetRow({domain:'American Football',action:'sweep',binary_neg:{question:'Was there a draw?'}})!;
@@ -60,7 +61,6 @@ describe('VQC v7.2.1 production gates',()=>{
 
 describe('VQC specialist evidence-binding contract',()=>{
   it('rejects invented VQC IDs and one-play tendencies',()=>{
-    const { validateSpecialistResponse } = require('../server/curriculum/specialistResponse');
     const r=validateSpecialistResponse({claims:[
       {statement:'Cover 3 dominates',kind:'TENDENCY',evidenceIds:['s1'],confidence:'HIGH'},
       {statement:'Any claim',kind:'OBSERVATION',evidenceIds:['fake'],confidence:'HIGH'},

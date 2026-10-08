@@ -58,7 +58,7 @@ async function main(): Promise<void> {
   const seen = new Set<string>(); const accepted: ExternalCurriculumRecord[] = [];
   for (const [name, reader, transform] of sources) {
     const file = option(name); if (!file) continue;
-    const s = stats[name] = { accepted: 0, filtered: 0, rejected: 0, errors: [] };
+    const s: { accepted: number; filtered: number; rejected: number; errors: string[] } = (stats[name] = { accepted: 0, filtered: 0, rejected: 0, errors: [] });
     let index = 0;
     for await (const row of reader(file) as AsyncGenerator<Record<string, unknown>>) {
       index++;
