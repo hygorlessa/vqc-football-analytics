@@ -1,4 +1,4 @@
-# VQC v7.1.1 — Virtual Quality Control & Advance Scout
+# VQC v7.3.0 — Virtual Quality Control & Advance Scout
 
 Production-oriented American Football film analysis, Quality Control, Advance Scout and Game Planning platform.
 
@@ -54,3 +54,17 @@ New authenticated read-only endpoints `/api/agents/advance-scout/brief` and `/ap
 Run `npm run test:offline` for deterministic subset without npm dependencies; `npm test`, `npm run lint` and `npm run build` still require `npm ci`. `npm run package:release` regenerates a manifest; `npm run release:verify` verifies all SHA-256 values and canonical tree hash. See `docs/VQC_V7_2_1_VALIDATION_AND_LIMITS.md`.
 
 Offline evaluation: `npm run benchmark:film -- --gold human-reviewed.jsonl --baseline old.jsonl --candidate new.jsonl --out scores.json` compares formation, coverage, run and play labels on identical VQC snap IDs. Synthetic fixtures validate mechanics but cannot establish model accuracy.
+
+
+## v7.3.0 — Tactical Intelligence & Multimodal Evidence
+
+New authenticated **Tactical Intelligence** screen and backend read-only reports:
+
+- `GET /api/snaps/:id/multimodal-review` verifies current-run frame citations, timeline phases, the independent formation recount and QC decisions. An evidence verdict is **not** a guarantee that the tactical label is correct.
+- `GET /api/agents/tactical-intelligence/scout?opponent=NAME` describes *audited-only* opponent patterns using explicit known/unknown denominators, Wilson 95% intervals and supporting snap IDs. A minimum of five known snaps is required for descriptive labels.
+- `npm run film:validate -- --manifest /private/evidence/evidence-manifest.json` verifies hashes, paths and timestamps for locally extracted frames; no media leaves the device.
+- `npm test` includes the new adversarial v7.3 validation suites.
+
+See [the v7.3.0 validation and rollout guide](docs/VQC_V7_3_MULTIMODAL_TACTICAL_INTELLIGENCE.md).
+
+**Review gate:** Do not merge/deploy until `npm ci && npm run lint && npm test && npm run build` pass in Antigravity, followed by Firebase/Vertex multimodal testing on rights-cleared, human-labeled footage. Synthetic integrity tests do not prove recognition accuracy.
