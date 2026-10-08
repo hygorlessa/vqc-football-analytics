@@ -1,0 +1,1339 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Play,
+  RotateCcw,
+  ShieldCheck,
+  Eye,
+  GitBranch,
+  History,
+  CheckCircle2,
+  AlertTriangle,
+  Sparkles,
+  Edit3,
+  Database,
+  ArrowRight,
+  RefreshCw,
+  Info,
+  UploadCloud,
+  Plus,
+  Film
+} from 'lucide-react';
+import {
+  SnapMaster,
+  RawObservation,
+  TacticalAnalysis,
+  QCReview,
+  RevisionLogEntry,
+  CoverageCall,
+  DefensiveFront,
+  TERMINAL_AUDITED_STATUSES,
+  isTerminalAuditedSnapRecord,
+  buildClassificationEvidenceMap,
+  SnapStageVerification
+} from '../../server/types/football';
+import { api } from '../api/client';
+import { FilmPlayer } from '../components/FilmPlayer';
+import { ConfidenceBadge } from '../components/ConfidenceBadge';
+import { VideoUploadZone } from '../components/VideoUploadZone';
+
+interface Props {
+  selectedGameId?: string;
+  onBackToGames: () => void;
+}
+
+export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => {
+  const [snaps, setSnaps] = useState<SnapMaster[]>([]);
+  const [selectedSnapId, setSelectedSnapId] = useState<string>('');
+  const [activeTab, setActiveTab] = useState<'breakdown' | 'tagger' | 'tactical' | 'qc' | 'lineage' | 'revisions'>('breakdown');
+  const [loading, setLoading] = useState<boolean>(true);
+  const [runningAgent, setRunningAgent] = useState<string | null>(null);
+
+  // Upload Clips Modal
+  const [showUploadModal, setShowUploadModal] = useState<boolean>(false);
+
+  // Lineage data
+  const [observations, setObservations] = useState<RawObservation[]>([]);
+  const [tacticalAnalyses, setTacticalAnalyses] = useState<TacticalAnalysis[]>([]);
+  const [qcReviews, setQCReviews] = useState<QCReview[]>([]);
+  const [revisions, setRevisions] = useState<RevisionLogEntry[]>([]);
+  const [auditState, setAuditState] = useState<SnapStageVerification | null>(null);
+
+  // Reclassification Modal
+  const [showReclassifyModal, setShowReclassifyModal] = useState<boolean>(false);
+  const [reclassifyField, setReclassifyField] = useState<'coverage' | 'front'>('coverage');
+  const [reclassifyNewValue, setReclassifyNewValue] = useState<string>('COVER 6 / QQH');
+  const [reclassifyReason, setReclassifyReason] = useState<string>('');
+
+  useEffect(() => {
+    loadSnaps();
+  }, [selectedGameId]);
+
+  const loadSnaps = async () => {
+    try {
+      setLoading(true);
+      const data = await api.getSnaps(selectedGameId);
+      setSnaps(data);
+      if (data.length > 0) {
+        setSelectedSnapId(data[0].snapId);
+      }
+    } catch (err) {
+      console.error('Failed to load snaps:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const selectedSnap = snaps.find((s) => s.snapId === selectedSnapId) || snaps[0];
+
+  useEffect(() => {
+    if (selectedSnap) {
+      loadSnapLineage(selectedSnap.snapId);
+    }
+  }, [selectedSnapId]);
+
+  const loadSnapLineage = async (snapId: string) => {
+    try {
+      const [obs, tacs, qcs, revs, state] = await Promise.all([
+        api.getObservations(snapId),
+        api.getTacticalAnalyses(snapId),
+        api.getQCReviews(snapId),
+        api.getRevisions(snapId),
+        api.getSnapAuditState(snapId)
+      ]);
+      setObservations(obs);
+      setTacticalAnalyses(tacs);
+      setQCReviews(qcs);
+      setRevisions(revs);
+      setAuditState(state);
+    } catch (err) {
+      console.error('Failed to load lineage:', err);
+    }
+  };
+
+  const [agentError, setAgentError] = useState<string | null>(null);
+
+  const handleRetryMedia = async () => {
+    if (!selectedSnap) return;
+    try {
+      setAgentError(null);
+      setRunningAgent('Retrying Media Processing (ffmpeg / GCS)');
+      const res = await api.retrySnapMedia(selectedSnap.snapId);
+      setSnaps((prev) => prev.map((s) => (s.snapId === res.snap.snapId ? res.snap : s)));
+    } catch (err: any) {
+      console.error('Retry media error:', err);
+      setAgentError(err.message || 'Retry media processing failed');
+    } finally {
+      setRunningAgent(null);
+    }
+  };
+
+  const handleRunFilmTagger = async () => {
+    if (!selectedSnap) return;
+    try {
+      setAgentError(null);
+      setRunningAgent('Film Tagger + Formation Verifier (Vertex AI)');
+      const res = await api.runFilmTagger(selectedSnap.snapId);
+      setSnaps((prev) => prev.map((s) => (s.snapId === res.snap.snapId ? res.snap : s)));
+      loadSnapLineage(selectedSnap.snapId);
+    } catch (err: any) {
+      console.error('Film Tagger error:', err);
+      setAgentError(err.message || 'Film Tagger failed');
+    } finally {
+      setRunningAgent(null);
+    }
+  };
+
+  const handleRunTacticalAnalyst = async () => {
+    if (!selectedSnap) return;
+    try {
+      setAgentError(null);
+      setRunningAgent('Tactical Analyst (Vertex AI)');
+      const res = await api.runTacticalAnalyst(selectedSnap.snapId);
+      setSnaps((prev) => prev.map((s) => (s.snapId === res.snap.snapId ? res.snap : s)));
+      loadSnapLineage(selectedSnap.snapId);
+    } catch (err: any) {
+      console.error('Tactical Analyst error:', err);
+      setAgentError(err.message || 'Tactical Analyst failed');
+    } finally {
+      setRunningAgent(null);
+    }
+  };
+
+  const handleRunQCValidator = async () => {
+    if (!selectedSnap) return;
+    try {
+      setAgentError(null);
+      setRunningAgent('QC Validator (Vertex AI)');
+      const res = await api.runQCValidator(selectedSnap.snapId);
+      setSnaps((prev) => prev.map((s) => (s.snapId === res.snap.snapId ? res.snap : s)));
+      loadSnapLineage(selectedSnap.snapId);
+    } catch (err: any) {
+      console.error('QC Validator error:', err);
+      setAgentError(err.message || 'QC Validator failed');
+    } finally {
+      setRunningAgent(null);
+    }
+  };
+
+  const handleRunFullPipeline = async () => {
+    if (!selectedSnap) return;
+    try {
+      setAgentError(null);
+      setRunningAgent('Full 4-Agent Pipeline (Vertex AI)');
+      const res = await api.runFullPipeline(selectedSnap.snapId);
+      setSnaps((prev) => prev.map((s) => (s.snapId === res.snap.snapId ? res.snap : s)));
+      loadSnapLineage(selectedSnap.snapId);
+    } catch (err: any) {
+      console.error('Full Pipeline error:', err);
+      setAgentError(err.message || 'Full Multi-Agent Pipeline failed');
+    } finally {
+      setRunningAgent(null);
+    }
+  };
+
+  const handleResumeAudit = async () => {
+    if (!selectedSnap) return;
+    try {
+      setAgentError(null);
+      setRunningAgent('Resuming from First Missing Stage');
+      const res = await api.resumeSnapAudit(selectedSnap.snapId);
+      setSnaps((prev) => prev.map((s) => (s.snapId === res.snap.snapId ? res.snap : s)));
+      loadSnapLineage(selectedSnap.snapId);
+    } catch (err: any) {
+      console.error('Resume Audit error:', err);
+      setAgentError(err.message || 'Resume audit failed');
+    } finally {
+      setRunningAgent(null);
+    }
+  };
+
+  const handleValidateQC = async () => {
+    if (!selectedSnap) return;
+    const updated = await api.updateSnap(
+      selectedSnap.snapId,
+      { qcStatus: 'VALIDATED', useInAnalytics: 'YES', analyticsWeight: 1.0 },
+      'Coach manual validation'
+    );
+    setSnaps((prev) => prev.map((s) => (s.snapId === updated.snapId ? updated : s)));
+    loadSnapLineage(selectedSnap.snapId);
+  };
+
+  const handleExecuteReclassify = async () => {
+    if (!selectedSnap) return;
+    const updates: Partial<SnapMaster> = {};
+    if (reclassifyField === 'coverage') {
+      updates.coverage = reclassifyNewValue as CoverageCall;
+    } else {
+      updates.front = reclassifyNewValue as DefensiveFront;
+    }
+
+    const updated = await api.updateSnap(
+      selectedSnap.snapId,
+      updates,
+      reclassifyReason || 'Coach manual reclassification based on verified film.',
+      'Head Coach'
+    );
+    setSnaps((prev) => prev.map((s) => (s.snapId === updated.snapId ? updated : s)));
+    setShowReclassifyModal(false);
+    loadSnapLineage(selectedSnap.snapId);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
+        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
+        Loading Film Room Snaps...
+      </div>
+    );
+  }
+
+  if (snaps.length === 0) {
+    return (
+      <div className="flex-1 p-8 bg-slate-950 text-slate-300 flex items-center justify-center font-mono">
+        <div className="max-w-lg w-full bg-slate-900 border border-slate-800 rounded-lg p-6 space-y-4 shadow-2xl">
+          <div className="text-center space-y-1">
+            <h2 className="text-base font-bold text-white uppercase flex items-center justify-center gap-2">
+              <Film className="w-5 h-5 text-cyan-400" />
+              Upload Video Clips for Analysis
+            </h2>
+            <p className="text-xs text-slate-400">
+              This game does not have any video clips yet. Drag and drop your MP4, MOV or WebM files below.
+            </p>
+          </div>
+
+          <VideoUploadZone
+            gameId={selectedGameId || ''}
+            opponent={selectedSnap?.opponent}
+            onUploadSuccess={(createdSnaps) => {
+              setSnaps(createdSnaps);
+              if (createdSnaps.length > 0) {
+                setSelectedSnapId(createdSnaps[0].snapId);
+              }
+            }}
+            title="Drop Game Film Here"
+            description="All-22 sideline, endzone, or broadcast cuts"
+          />
+
+          <div className="text-center pt-2">
+            <button
+              onClick={onBackToGames}
+              className="text-xs text-slate-500 hover:text-slate-300 underline"
+            >
+              ← Back to Games Repository
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const stageMediaOk =
+    Boolean(selectedSnap?.extractedFrames && selectedSnap.extractedFrames.length > 0) &&
+    selectedSnap?.mediaProcessingStatus !== 'MEDIA_PROCESSING_FAILED' &&
+    selectedSnap?.mediaProcessingStatus !== 'PROCESSING_REQUIRES_ASYNC_WORKER';
+  // VQC 7.1: UI stage truth comes from the backend's strict current-run verifier.
+  const stageFormationVerifierOk = auditState?.formationVerifierComplete ?? Boolean(
+    selectedSnap?.formationVerification &&
+    selectedSnap.formationVerification.analysisRunId === selectedSnap.currentAnalysisRunId &&
+    selectedSnap.formationVerification.evidenceVersion === (selectedSnap.evidenceVersion || 1) &&
+    selectedSnap.formationVerification.status !== 'UNVERIFIED'
+  );
+  const stageTaggerOk = auditState?.filmTaggerComplete ?? (observations.length > 0 && stageFormationVerifierOk);
+  const stageTacticalOk = auditState?.tacticalAnalystComplete ?? tacticalAnalyses.length > 0;
+  const stageQcOk = auditState?.qcValidatorComplete ?? qcReviews.length > 0;
+  const isTerminalAudited = auditState?.isTerminalStatus ?? Boolean(selectedSnap && isTerminalAuditedSnapRecord(selectedSnap));
+  const firstMissingStage = auditState?.firstMissingStage ?? (!stageMediaOk
+    ? 'MEDIA'
+    : !stageTaggerOk
+    ? 'FILM_TAGGER'
+    : !stageTacticalOk
+    ? 'TACTICAL_ANALYST'
+    : !stageQcOk
+    ? 'QC_VALIDATOR'
+    : 'COMPLETE');
+  const allFourStagesVerified = auditState?.allFourStagesVerified ?? (firstMissingStage === 'COMPLETE');
+  const isEvidenceVerifiedComplete = auditState?.isEvidenceVerifiedAudited ?? (allFourStagesVerified && isTerminalAudited);
+  const snapTimingConfirmed = selectedSnap?.segmentationStatus === 'COACH_CONFIRMED';
+  // P0-5: Distinguish COACH_VALIDATED_MANUAL when a snap has a terminal status without all 4 AI stage artifacts
+  const isCoachValidatedManual = !allFourStagesVerified && isTerminalAudited;
+
+  return (
+    <div className="flex-1 flex flex-col h-full bg-slate-950 overflow-hidden">
+      {/* Top Film Room Bar */}
+      <div className="h-12 border-b border-slate-800 px-4 bg-[#0B132B] flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onBackToGames}
+            className="text-slate-400 hover:text-white font-mono text-xs flex items-center gap-1"
+          >
+            ← Games
+          </button>
+          <span className="text-slate-700">|</span>
+          <span className="font-mono text-xs text-cyan-400 font-bold uppercase">
+            {selectedSnap?.opponent || 'Opponent Scout'}
+          </span>
+          <span className="text-slate-700">•</span>
+          <span className="font-mono text-xs text-slate-300">
+            Snap {selectedSnap?.snapId} ({selectedSnap?.downBucket} & {selectedSnap?.distance ?? '?'})
+          </span>
+          <ConfidenceBadge level={selectedSnap?.finalConfidence || 'UNKNOWN'} size="sm" />
+          <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
+            selectedSnap?.qcStatus === 'VALIDATED'
+              ? 'bg-emerald-950 text-emerald-400 border-emerald-800'
+              : selectedSnap?.qcStatus === 'RECLASSIFIED'
+              ? 'bg-blue-950 text-blue-400 border-blue-800'
+              : 'bg-amber-950 text-amber-400 border-amber-800'
+          }`}>
+            QC: {selectedSnap?.qcStatus}
+          </span>
+          <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
+            (selectedSnap?.mediaProcessingStatus || 'MEDIA_READY') === 'MEDIA_READY'
+              ? 'bg-emerald-950/70 text-emerald-300 border-emerald-800/80'
+              : selectedSnap?.mediaProcessingStatus === 'MEDIA_PROCESSING_FAILED' || selectedSnap?.mediaProcessingStatus === 'PROCESSING_REQUIRES_ASYNC_WORKER'
+              ? 'bg-rose-950 text-rose-300 border-rose-700'
+              : 'bg-cyan-950 text-cyan-300 border-cyan-800'
+          }`}>
+            MEDIA: {selectedSnap?.mediaProcessingStatus || 'MEDIA_READY'}
+          </span>
+          {selectedSnap?.aiAnalysisStatus && (
+            <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
+              selectedSnap.aiAnalysisStatus === 'AI_READY'
+                ? 'bg-cyan-950/70 text-cyan-300 border-cyan-800/80'
+                : selectedSnap.aiAnalysisStatus === 'AI_FAILED'
+                ? 'bg-rose-950 text-rose-300 border-rose-700'
+                : 'bg-slate-900 text-slate-400 border-slate-700'
+            }`}>
+              AI: {selectedSnap.aiAnalysisStatus}
+            </span>
+          )}
+        </div>
+
+        {/* Multi-Agent Trigger & Upload Buttons */}
+        <div className="flex items-center gap-2">
+          {runningAgent && (
+            <span className="text-xs font-mono text-cyan-400 flex items-center gap-1.5 animate-pulse mr-2">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              Running {runningAgent}...
+            </span>
+          )}
+
+          <button
+            onClick={() => setShowUploadModal(true)}
+            className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono text-xs flex items-center gap-1.5 transition"
+            title="Upload additional video clips to this game"
+          >
+            <UploadCloud className="w-3.5 h-3.5" />
+            <span>Upload Clips</span>
+          </button>
+
+          {!isEvidenceVerifiedComplete && (
+            <button
+              onClick={handleResumeAudit}
+              disabled={!!runningAgent || !snapTimingConfirmed}
+              className="px-3 py-1.5 rounded bg-amber-950 hover:bg-amber-900 text-amber-200 border border-amber-700 font-mono text-xs flex items-center gap-1.5 transition disabled:opacity-50"
+              title={`Resume pipeline from first missing stage (${firstMissingStage}) without re-running completed stages`}
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+              <span>Resume ({firstMissingStage})</span>
+            </button>
+          )}
+
+          <button
+            onClick={handleRunFullPipeline}
+            disabled={
+              !!runningAgent ||
+              !snapTimingConfirmed ||
+              selectedSnap?.mediaProcessingStatus === 'MEDIA_PROCESSING_FAILED' ||
+              selectedSnap?.mediaProcessingStatus === 'PROCESSING_REQUIRES_ASYNC_WORKER' ||
+              selectedSnap?.mediaProcessingStatus === 'PROCESSING_MEDIA'
+            }
+            className="px-3 py-1.5 rounded bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white font-mono text-xs flex items-center gap-1.5 shadow disabled:opacity-50"
+            title={
+              !snapTimingConfirmed
+                ? 'Confirm the Snap Moment (T=0) in the film player before AI analysis'
+                : selectedSnap?.mediaProcessingStatus === 'MEDIA_PROCESSING_FAILED'
+                ? 'Media processing failed — retry processing before running AI analysis'
+                : 'Sequentially runs Film Tagger → Formation Verifier → Tactical Analyst → QC Validator'
+            }
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Run Full 4-Agent Audit</span>
+          </button>
+        </div>
+      </div>
+
+      {!snapTimingConfirmed && (
+        <div className="bg-rose-950/70 border-b border-rose-800 px-4 py-2 text-[11px] font-mono text-rose-200 flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-rose-400" />
+          <strong>SNAP MOMENT UNCONFIRMED:</strong> Mark the exact T=0 in the film player before running VQC 7.1 visual agents. Formation census, OL first step, mesh and pressure timing depend on correct temporal alignment.
+        </div>
+      )}
+
+      {/* VQC 7.1 Evidence Artifact Verification Strip */}
+      <div className="bg-slate-900/90 border-b border-slate-800 px-4 py-1.5 flex items-center justify-between text-[11px] font-mono shrink-0">
+        <div className="flex items-center gap-2">
+          <span className="text-slate-400 uppercase font-bold">Audit Lineage:</span>
+          <span
+            className={`px-2 py-0.5 rounded border flex items-center gap-1 ${
+              stageMediaOk
+                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/80'
+                : 'bg-rose-950/60 text-rose-300 border-rose-800'
+            }`}
+          >
+            {stageMediaOk ? <CheckCircle2 className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
+            1. Media ({selectedSnap?.extractedFrames?.length || 0} frames)
+          </span>
+          <ArrowRight className="w-3 h-3 text-slate-600" />
+          <span
+            className={`px-2 py-0.5 rounded border flex items-center gap-1 ${
+              stageTaggerOk
+                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/80'
+                : 'bg-slate-950 text-slate-400 border-slate-800'
+            }`}
+          >
+            {stageTaggerOk && <CheckCircle2 className="w-3 h-3" />}
+            2. Film Tagger + Formation Verifier ({observations.length} obs)
+          </span>
+          <ArrowRight className="w-3 h-3 text-slate-600" />
+          <span
+            className={`px-2 py-0.5 rounded border flex items-center gap-1 ${
+              stageTacticalOk
+                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/80'
+                : 'bg-slate-950 text-slate-400 border-slate-800'
+            }`}
+          >
+            {stageTacticalOk && <CheckCircle2 className="w-3 h-3" />}
+            3. Tactical ({tacticalAnalyses.length})
+          </span>
+          <ArrowRight className="w-3 h-3 text-slate-600" />
+          <span
+            className={`px-2 py-0.5 rounded border flex items-center gap-1 ${
+              stageQcOk
+                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/80'
+                : 'bg-slate-950 text-slate-400 border-slate-800'
+            }`}
+          >
+            {stageQcOk && <CheckCircle2 className="w-3 h-3" />}
+            4. QC Validator ({qcReviews.length})
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {isEvidenceVerifiedComplete ? (
+            <span className="text-emerald-400 flex items-center gap-1 font-bold">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              EVIDENCE-VERIFIED AUDITED ({selectedSnap?.qcStatus} • Weight {selectedSnap?.analyticsWeight})
+            </span>
+          ) : isCoachValidatedManual ? (
+            <span className="text-cyan-300 flex items-center gap-1 font-bold">
+              <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
+              COACH_VALIDATED_MANUAL ({selectedSnap?.qcStatus} • Missing AI Stage: {firstMissingStage})
+            </span>
+          ) : selectedSnap?.auditCompletionSource === 'LEGACY_UNVERIFIED' ? (
+            <span className="text-amber-300 flex items-center gap-1 font-bold">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+              LEGACY_UNVERIFIED ({selectedSnap?.qcStatus} • Re-run 4-Agent Audit for v7.1 Run Lineage)
+            </span>
+          ) : (
+            <span className="text-amber-400 flex items-center gap-1">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              Next Stage Required: <strong>{firstMissingStage}</strong>
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Explicit Media Processing Failed / Sync Limit Banner (Section 4 & 8) */}
+      {(selectedSnap?.mediaProcessingStatus === 'MEDIA_PROCESSING_FAILED' ||
+        selectedSnap?.mediaProcessingStatus === 'PROCESSING_REQUIRES_ASYNC_WORKER' ||
+        selectedSnap?.frameExtractionStatus === 'FAILED') && (
+        <div className="bg-rose-950/95 border-b border-rose-700 px-4 py-2.5 text-xs font-mono text-rose-100 flex items-center justify-between shrink-0">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div className="font-bold text-rose-200">
+                {selectedSnap?.mediaProcessingStatus === 'PROCESSING_REQUIRES_ASYNC_WORKER'
+                  ? 'Media Processing Blocked — File Exceeds Synchronous Cloud Run Envelope (300 MB / 180s); Please Split Into Individual Snap Clips'
+                  : 'Media Processing Failed — Snap Unavailable for AI Analysis'}
+              </div>
+              <div className="text-[11px] text-rose-300/90">
+                <span>Stage: <strong>{selectedSnap?.mediaError?.failedStage || 'FRAME_EXTRACTION'}</strong></span>
+                <span className="mx-2">•</span>
+                <span>Code: <strong>{selectedSnap?.mediaError?.errorCode || 'MEDIA_PROCESSING_ERROR'}</strong></span>
+                <span className="mx-2">•</span>
+                <span>Error: {selectedSnap?.mediaError?.errorMessage || selectedSnap?.notes || 'ffmpeg exited with non-zero code'}</span>
+              </div>
+            </div>
+          </div>
+          {selectedSnap?.mediaError?.retryable !== false && (
+            <button
+              onClick={handleRetryMedia}
+              disabled={!!runningAgent}
+              className="px-3 py-1.5 rounded bg-rose-800 hover:bg-rose-700 text-white border border-rose-500 text-xs font-bold flex items-center gap-1.5 shrink-0 ml-4 disabled:opacity-50"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Retry Processing</span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Explicit AI / Video Pipeline Error Banner */}
+      {agentError && (
+        <div className="bg-rose-950/90 border-b border-rose-800 px-4 py-2 text-xs font-mono text-rose-200 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{agentError}</span>
+          </div>
+          <button
+            onClick={() => setAgentError(null)}
+            className="text-rose-400 hover:text-white ml-4"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Main Split Layout: Left Film Player & Snaps Strip, Right Analysis Panel */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* Left Side: Snaps Selector & Video Player */}
+        <div className="w-[52%] border-r border-slate-800 flex flex-col bg-slate-900/50 overflow-y-auto">
+          {/* Snap Selector Strip */}
+          <div className="p-2 border-b border-slate-800 bg-slate-950/80 flex items-center gap-1.5 overflow-x-auto shrink-0 scrollbar-thin">
+            {snaps.map((s, idx) => {
+              const isSelected = s.snapId === selectedSnap?.snapId;
+              return (
+                <button
+                  key={s.snapId}
+                  onClick={() => setSelectedSnapId(s.snapId)}
+                  className={`shrink-0 px-2.5 py-1.5 rounded text-left font-mono transition border ${
+                    isSelected
+                      ? 'bg-cyan-950 border-cyan-500 text-cyan-200 shadow'
+                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                    <span>#{idx + 1}</span>
+                    <span className="text-white">{s.downBucket}&{s.distance ?? '?'}</span>
+                  </div>
+                  <div className="text-[10px] text-slate-400 flex items-center gap-1">
+                    <span>{s.coverage !== 'UNKNOWN' ? s.coverage.replace('COVER ', 'C') : 'UNK'}</span>
+                    <span>•</span>
+                    <span>{s.finalConfidence[0]}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Film Room Video Player */}
+          <div className="p-3">
+            <FilmPlayer
+              snap={selectedSnap}
+              onSnapUpdated={(updated) => {
+                setSnaps((prev) => prev.map((s) => (s.snapId === updated.snapId ? updated : s)));
+              }}
+              onSnapCreated={(created) => {
+                setSnaps((prev) => [...prev, created]);
+                setSelectedSnapId(created.snapId);
+              }}
+            />
+          </div>
+
+          {/* Situational Snap Brief Banner */}
+          <div className="p-3 mx-3 mb-3 bg-slate-950/80 border border-slate-800 rounded font-mono text-xs space-y-1.5 text-slate-300">
+            <div className="flex justify-between items-center text-slate-400 border-b border-slate-800/80 pb-1 text-[11px]">
+              <span>GAME SITUATION BRIEF</span>
+              <span className="text-cyan-400">
+                Yard {selectedSnap.yardLine ?? 'UNK'} • Hash {selectedSnap.hash} • Q{selectedSnap.quarter ?? '?'} {selectedSnap.clock}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div><span className="text-slate-500">Offense:</span> {selectedSnap.offensivePersonnel} • {selectedSnap.formation}</div>
+              <div><span className="text-slate-500">Motion:</span> {selectedSnap.motion}</div>
+              <div><span className="text-slate-500">Defense Front:</span> {selectedSnap.front} ({selectedSnap.boxCount ?? 'UNK'} in box)</div>
+              <div><span className="text-slate-500">Rotation:</span> {selectedSnap.rotation}</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Side: Tabbed Tactical Analysis Workspace */}
+        <div className="flex-1 flex flex-col bg-slate-950 overflow-hidden">
+          {/* Analysis Tabs */}
+          <div className="h-10 border-b border-slate-800 bg-slate-900/60 flex items-center px-2 shrink-0 font-mono text-xs">
+            <button
+              onClick={() => setActiveTab('breakdown')}
+              className={`px-3 py-1.5 rounded transition ${
+                activeTab === 'breakdown'
+                  ? 'bg-slate-800 text-cyan-300 border border-cyan-800'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              1. 4-Phase Audit
+            </button>
+            <button
+              onClick={() => setActiveTab('tagger')}
+              className={`px-3 py-1.5 rounded transition flex items-center gap-1 ${
+                activeTab === 'tagger'
+                  ? 'bg-slate-800 text-cyan-300 border border-cyan-800'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5" />
+              2. Film Tagger ({observations.length})
+            </button>
+            <button
+              onClick={() => setActiveTab('tactical')}
+              className={`px-3 py-1.5 rounded transition flex items-center gap-1 ${
+                activeTab === 'tactical'
+                  ? 'bg-slate-800 text-cyan-300 border border-cyan-800'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <GitBranch className="w-3.5 h-3.5" />
+              3. Tactical Analyst
+            </button>
+            <button
+              onClick={() => setActiveTab('qc')}
+              className={`px-3 py-1.5 rounded transition flex items-center gap-1 ${
+                activeTab === 'qc'
+                  ? 'bg-slate-800 text-cyan-300 border border-cyan-800'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              4. QC Validator
+            </button>
+            <button
+              onClick={() => setActiveTab('lineage')}
+              className={`px-3 py-1.5 rounded transition flex items-center gap-1 ${
+                activeTab === 'lineage'
+                  ? 'bg-slate-800 text-cyan-300 border border-cyan-800'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Database className="w-3.5 h-3.5" />
+              Data Lineage
+            </button>
+            <button
+              onClick={() => setActiveTab('revisions')}
+              className={`px-3 py-1.5 rounded transition flex items-center gap-1 ${
+                activeTab === 'revisions'
+                  ? 'bg-slate-800 text-cyan-300 border border-cyan-800'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <History className="w-3.5 h-3.5" />
+              Revisions ({revisions.length})
+            </button>
+          </div>
+
+          {/* Tab Content Body */}
+          <div className="flex-1 p-4 overflow-y-auto space-y-4">
+            {/* TAB 1: 4-PHASE AUDIT (Section 23-26, 76) */}
+            {activeTab === 'breakdown' && (
+              <div className="space-y-4 font-mono text-xs">
+                {/* Film Card Header */}
+                <div className="bg-slate-900 border border-slate-800 rounded-lg p-3 space-y-2">
+                  <div className="flex justify-between items-center text-slate-400 text-[11px] border-b border-slate-800 pb-1.5">
+                    <span className="font-bold text-white uppercase tracking-wider">
+                      PLAY BREAKDOWN — SNAP {selectedSnap.snapId}
+                    </span>
+                    <span className="text-cyan-400">
+                      FILM: {selectedSnap.filmAngle} | {selectedSnap.filmQuality}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 text-slate-300 text-[11px]">
+                    <div>
+                      <span className="text-slate-500 block">SITUATION:</span>
+                      <strong className="text-white">{selectedSnap.downBucket} & {selectedSnap.distance ?? 'UNK'}</strong> ({selectedSnap.situationBucket}) | Yard {selectedSnap.yardLine ?? 'UNK'} ({selectedSnap.hash} Hash)
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">RESULT:</span>
+                      <strong className="text-emerald-400">{selectedSnap.resultType}</strong> ({selectedSnap.yardsGained !== null ? `${selectedSnap.yardsGained >= 0 ? '+' : ''}${selectedSnap.yardsGained} yds` : 'UNKNOWN yds'}) {selectedSnap.explosive && '💥 EXPLOSIVE'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4 Phases */}
+                <div className="space-y-3">
+                  {/* Phase 1 */}
+                  <div className="bg-slate-900/80 border border-slate-800 rounded p-3 space-y-1.5">
+                    <div className="text-cyan-400 font-bold text-xs flex justify-between">
+                      <span>PHASE 1 — PRE-SNAP</span>
+                      <ConfidenceBadge level={selectedSnap.filmTaggerConfidence} size="sm" />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 text-slate-300 text-[11px]">
+                      <div><span className="text-slate-500">Offense Personnel:</span> {selectedSnap.offensivePersonnel}</div>
+                      <div><span className="text-slate-500">Formation:</span> {selectedSnap.formationFamily} • {selectedSnap.formation}</div>
+                      <div><span className="text-slate-500">Geometry:</span> {selectedSnap.formationGeometry?.atSnapDistribution || 'UNKNOWN'} ({selectedSnap.formationGeometry?.eligibleLeft ?? '?'} x {selectedSnap.formationGeometry?.eligibleRight ?? '?'})</div>
+                      <div><span className="text-slate-500">Formation Verify:</span> <strong className={selectedSnap.formationVerification?.status === 'VERIFIED' || selectedSnap.formationVerification?.status === 'CORRECTED' ? 'text-emerald-300' : 'text-amber-300'}>{selectedSnap.formationVerification?.status || 'UNVERIFIED'}</strong></div>
+                      <div><span className="text-slate-500">Defense Personnel:</span> {selectedSnap.defensivePersonnel}</div>
+                      <div><span className="text-slate-500">Front & Techniques:</span> {selectedSnap.front} ({selectedSnap.dlTechniques || 'UNKNOWN'})</div>
+                      <div><span className="text-slate-500">Box Count:</span> {selectedSnap.boxCount ?? 'UNKNOWN'} defenders</div>
+                      <div><span className="text-slate-500">Pre-Snap Shell:</span> {selectedSnap.shellPre}</div>
+                      <div><span className="text-slate-500">Motion Reaction:</span> {selectedSnap.rotation}</div>
+                    </div>
+                  </div>
+
+                  {/* Phase 2 */}
+                  <div className="bg-slate-900/80 border border-slate-800 rounded p-3 space-y-1.5">
+                    <div className="text-cyan-400 font-bold text-xs flex justify-between">
+                      <span>PHASE 2 — SNAP / INITIAL KEYS</span>
+                      <ConfidenceBadge level={selectedSnap.tacticalConfidence} size="sm" />
+                    </div>
+                    <div className="space-y-1 text-slate-300 text-[11px]">
+                      <div><span className="text-slate-500">Play Type:</span> <strong className="text-white">{selectedSnap.playType}</strong></div>
+                      <div><span className="text-slate-500">OL First Step / Protection:</span> {selectedSnap.protection}</div>
+                      <div><span className="text-slate-500">Pressure / Rush:</span> {selectedSnap.pressureType} ({selectedSnap.pressureCount ?? 'UNKNOWN'} rushers)</div>
+                      <div><span className="text-slate-500">Secondary Flow:</span> {selectedSnap.rotation}</div>
+                    </div>
+                  </div>
+
+                  {/* Phase 3 */}
+                  <div className="bg-slate-900/80 border border-slate-800 rounded p-3 space-y-1.5">
+                    <div className="text-cyan-400 font-bold text-xs flex justify-between">
+                      <span>PHASE 3 — POST-SNAP DEVELOPMENT</span>
+                      <ConfidenceBadge level={selectedSnap.tacticalConfidence} size="sm" />
+                    </div>
+                    <div className="space-y-1 text-slate-300 text-[11px]">
+                      {selectedSnap.playType === 'RUN' ? (
+                        <>
+                          <div><span className="text-slate-500">Run Scheme:</span> {selectedSnap.runFamily} {selectedSnap.runConceptDetailed && `(${selectedSnap.runConceptDetailed})`}</div>
+                          <div><span className="text-slate-500">Point of Attack:</span> Frontside A/B gap</div>
+                        </>
+                      ) : (
+                        <>
+                          <div><span className="text-slate-500">Pass Concept:</span> {selectedSnap.passConcept}</div>
+                          <div><span className="text-slate-500">Coverage Family:</span> {selectedSnap.coverageFamily} → <strong className="text-purple-300">{selectedSnap.coverage}</strong></div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Phase 4 */}
+                  <div className="bg-slate-900/80 border border-slate-800 rounded p-3 space-y-1.5">
+                    <div className="text-cyan-400 font-bold text-xs flex justify-between">
+                      <span>PHASE 4 — BREAKDOWN POINT</span>
+                      <span className="text-amber-400 font-mono text-[11px]">{selectedSnap.breakdownType}</span>
+                    </div>
+                    <div className="text-slate-300 text-[11px] space-y-1">
+                      <div><span className="text-slate-500">Primary Breakdown:</span> {selectedSnap.primaryVulnerability || 'Standard execution.'}</div>
+                      <div className="p-2 bg-slate-950 rounded border border-slate-800 text-slate-300 mt-2">
+                        <strong className="text-cyan-400 block mb-1">COACH / GAME PLAN NOTE:</strong>
+                        {selectedSnap.notes || 'No coaching notes registered yet.'}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Quick Action Footer */}
+                <div className="flex items-center gap-2 pt-2">
+                  <button
+                    onClick={() => setShowReclassifyModal(true)}
+                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-xs font-mono border border-slate-700 flex items-center gap-1.5"
+                  >
+                    <Edit3 className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Reclassify Call (Audit Log)</span>
+                  </button>
+                  {selectedSnap.qcStatus !== 'VALIDATED' && (
+                    <button
+                      onClick={handleValidateQC}
+                      className="px-3 py-1.5 bg-emerald-950 hover:bg-emerald-900 text-emerald-300 rounded text-xs font-mono border border-emerald-700 flex items-center gap-1.5"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Validate Snap for Analytics</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: FILM TAGGER (Section 28-30) */}
+            {activeTab === 'tagger' && (
+              <div className="space-y-4 font-mono text-xs">
+                <div className="flex justify-between items-center bg-slate-900 p-3 rounded border border-slate-800">
+                  <div>
+                    <h3 className="font-bold text-white text-sm">Film Tagger Agent</h3>
+                    <p className="text-[11px] text-slate-400">Extracts observable physical football facts, then runs an independent formation census before downstream analysis.</p>
+                  </div>
+                  <button
+                    onClick={handleRunFilmTagger}
+                    disabled={!!runningAgent || !snapTimingConfirmed}
+                    className="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs transition disabled:opacity-50"
+                  >
+                    Re-Run Tagger
+                  </button>
+                </div>
+
+                {/* Camera Limitations Warning */}
+                {selectedSnap.filmAngle === 'ENDZONE' && (
+                  <div className="bg-amber-950/60 border border-amber-800/80 rounded p-3 flex items-start gap-2.5 text-amber-300 text-xs">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                    <div>
+                      <strong>Camera Awareness (Endzone Film):</strong>
+                      <p className="text-[11px] text-amber-400/90 mt-0.5">
+                        Defensive backs are off-screen. Tagger is disciplined: Front and DL techniques are confirmed, but deep secondary coverage remains UNKNOWN.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Observations List */}
+                <div className="space-y-2">
+                  <h4 className="text-slate-400 text-xs font-bold uppercase tracking-wider">
+                    Observable Evidence ({observations.length} facts)
+                  </h4>
+                  {observations.length === 0 ? (
+                    <div className="p-4 bg-slate-900 rounded border border-slate-800 text-slate-500 text-center">
+                      No raw observations logged. Click "Re-Run Tagger" to extract facts.
+                    </div>
+                  ) : (
+                    observations.map((obs) => (
+                      <div
+                        key={obs.observationId}
+                        className="bg-slate-900 border border-slate-800/80 rounded p-2.5 space-y-1 hover:border-slate-700 transition"
+                      >
+                        <div className="flex justify-between items-center text-[10px]">
+                          <span className="text-cyan-400 font-bold">{obs.phase} • {obs.observationType}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-slate-500">{obs.sourceAngle}</span>
+                            <ConfidenceBadge level={obs.confidence} size="sm" />
+                          </div>
+                        </div>
+                        <p className="text-slate-200 text-xs">{obs.observedFact}</p>
+                        {obs.timestampStart !== undefined && (
+                          <div className="text-[10px] text-slate-500">
+                            Timestamps: T={obs.timestampStart}s → T={obs.timestampEnd}s
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: TACTICAL ANALYST (Section 31-33) */}
+            {activeTab === 'tactical' && (
+              <div className="space-y-4 font-mono text-xs">
+                <div className="flex justify-between items-center bg-slate-900 p-3 rounded border border-slate-800">
+                  <div>
+                    <h3 className="font-bold text-white text-sm">Tactical Analyst Agent</h3>
+                    <p className="text-[11px] text-slate-400">Synthesizes scheme, leverage, conflicts & preserves alternative hypotheses.</p>
+                  </div>
+                  <button
+                    onClick={handleRunTacticalAnalyst}
+                    disabled={!!runningAgent}
+                    className="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs transition disabled:opacity-50"
+                  >
+                    Re-Run Analyst
+                  </button>
+                </div>
+
+                {tacticalAnalyses.length === 0 ? (
+                  <div className="p-4 bg-slate-900 rounded border border-slate-800 text-slate-500 text-center">
+                    No tactical analysis registered yet.
+                  </div>
+                ) : (
+                  tacticalAnalyses.map((tac) => (
+                    <div key={tac.analysisId} className="space-y-3">
+                      {/* Primary Hypothesis */}
+                      <div className="bg-slate-900 border border-slate-800 rounded p-3 space-y-2">
+                        <div className="flex justify-between items-center">
+                          <span className="text-slate-400 text-xs font-bold uppercase">PRIMARY TACTICAL HYPOTHESIS</span>
+                          <ConfidenceBadge level={tac.primaryConfidence} size="md" />
+                        </div>
+                        <div className="text-base font-bold text-cyan-300">
+                          {tac.primaryHypothesis}
+                        </div>
+                        <div className="text-slate-300 text-[11px] space-y-1 pt-1 border-t border-slate-800">
+                          <div><span className="text-slate-500">Observed Action:</span> {tac.observedAction}</div>
+                          <div><span className="text-slate-500">Resulting Conflict:</span> {tac.resultingConflict}</div>
+                        </div>
+                      </div>
+
+                      {/* Alternative Hypothesis Rule (Section 33) */}
+                      {tac.alternativeHypothesis && (
+                        <div className="bg-slate-900/90 border border-amber-900/40 rounded p-3 space-y-1.5">
+                          <div className="flex justify-between items-center">
+                            <span className="text-amber-400 text-xs font-bold flex items-center gap-1">
+                              <Info className="w-3.5 h-3.5" /> ALTERNATIVE HYPOTHESIS
+                            </span>
+                            <ConfidenceBadge level={tac.alternativeConfidence || 'MEDIUM'} size="sm" />
+                          </div>
+                          <div className="text-sm font-semibold text-slate-200">
+                            {tac.alternativeHypothesis}
+                          </div>
+                          {tac.uncertaintyReason && (
+                            <p className="text-[11px] text-amber-300/80">
+                              Reason for uncertainty: {tac.uncertaintyReason}
+                            </p>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Scheme Win vs Execution Win */}
+                      <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
+                        <div className={`p-2 rounded border ${tac.schemeWin ? 'bg-emerald-950 border-emerald-600 text-emerald-300 font-bold' : 'bg-slate-900 border-slate-800 text-slate-500'}`}>
+                          SCHEME WIN: {tac.schemeWin ? 'YES' : 'NO'}
+                        </div>
+                        <div className={`p-2 rounded border ${tac.executionWin ? 'bg-cyan-950 border-cyan-600 text-cyan-300 font-bold' : 'bg-slate-900 border-slate-800 text-slate-500'}`}>
+                          EXECUTION WIN: {tac.executionWin ? 'YES' : 'NO'}
+                        </div>
+                        <div className={`p-2 rounded border ${tac.opponentError ? 'bg-amber-950 border-amber-600 text-amber-300 font-bold' : 'bg-slate-900 border-slate-800 text-slate-500'}`}>
+                          OPPONENT ERROR: {tac.opponentError ? 'YES' : 'NO'}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {/* TAB 4: QC VALIDATOR (Section 34-36) */}
+            {activeTab === 'qc' && (
+              <div className="space-y-4 font-mono text-xs">
+                <div className="flex justify-between items-center bg-slate-900 p-3 rounded border border-slate-800">
+                  <div>
+                    <h3 className="font-bold text-white text-sm">QC Validator (Disprove Audit)</h3>
+                    <p className="text-[11px] text-slate-400">Actively attempts to disprove conclusions and prevent confirmation bias.</p>
+                  </div>
+                  <button
+                    onClick={handleRunQCValidator}
+                    disabled={!!runningAgent}
+                    className="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs transition disabled:opacity-50"
+                  >
+                    Re-Run QC
+                  </button>
+                </div>
+
+                {qcReviews.length === 0 ? (
+                  <div className="p-4 bg-slate-900 rounded border border-slate-800 text-slate-500 text-center">
+                    No QC review performed on this snap yet. Click "Re-Run QC".
+                  </div>
+                ) : (
+                  qcReviews.map((qc) => (
+                    <div key={qc.reviewId} className="space-y-3">
+                      {/* 6 QC Questions Grid */}
+                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                        <div className={`p-2 rounded border flex justify-between ${qc.evidenceConflict ? 'bg-rose-950 border-rose-600 text-rose-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}>
+                          <span>1. Evidence Conflict</span>
+                          <strong>{qc.evidenceConflict ? 'YES' : 'CLEAN'}</strong>
+                        </div>
+                        <div className={`p-2 rounded border flex justify-between ${qc.classificationConflict ? 'bg-amber-950 border-amber-600 text-amber-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}>
+                          <span>2. Classification Conflict</span>
+                          <strong>{qc.classificationConflict ? 'YES' : 'CLEAN'}</strong>
+                        </div>
+                        <div className={`p-2 rounded border flex justify-between ${qc.cameraLimitation ? 'bg-amber-950 border-amber-600 text-amber-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}>
+                          <span>3. Camera Limitation</span>
+                          <strong>{qc.cameraLimitation ? 'YES' : 'CLEAN'}</strong>
+                        </div>
+                        <div className={`p-2 rounded border flex justify-between ${qc.assignmentAssumption ? 'bg-rose-950 border-rose-600 text-rose-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}>
+                          <span>4. Assignment Assumption</span>
+                          <strong>{qc.assignmentAssumption ? 'YES' : 'CLEAN'}</strong>
+                        </div>
+                        <div className={`p-2 rounded border flex justify-between ${qc.resultBias ? 'bg-amber-950 border-amber-600 text-amber-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}>
+                          <span>5. Result Bias</span>
+                          <strong>{qc.resultBias ? 'YES' : 'CLEAN'}</strong>
+                        </div>
+                        <div className={`p-2 rounded border flex justify-between ${qc.confidenceInflation ? 'bg-rose-950 border-rose-600 text-rose-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}>
+                          <span>6. Confidence Inflation</span>
+                          <strong>{qc.confidenceInflation ? 'YES' : 'CLEAN'}</strong>
+                        </div>
+                      </div>
+
+                      {/* Concerns list */}
+                      {qc.concerns.length > 0 && (
+                        <div className="bg-amber-950/40 border border-amber-800 rounded p-3 space-y-1 text-amber-300 text-[11px]">
+                          <strong className="block text-amber-400">FLAGGED QC CONCERNS:</strong>
+                          {qc.concerns.map((c, i) => (
+                            <div key={i}>• {c}</div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="bg-slate-900 border border-slate-800 rounded p-3 text-[11px] text-slate-300 space-y-1">
+                        <div><span className="text-slate-500">Recommended Action:</span> <strong className="text-white">{qc.recommendedAction}</strong></div>
+                        <div><span className="text-slate-500">QC Analyst Comment:</span> {qc.comment}</div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {/* TAB 5: DATA LINEAGE & TRACEABILITY (Section 18, 20, 21, 77) */}
+            {activeTab === 'lineage' && (() => {
+              const evidenceMap = selectedSnap.classificationEvidence || buildClassificationEvidenceMap(selectedSnap);
+              const evidenceEntries = Object.entries(evidenceMap);
+              return (
+                <div className="space-y-4 font-mono text-xs">
+                  <div className="bg-slate-900 p-3 rounded border border-slate-800 space-y-1">
+                    <h3 className="font-bold text-white text-sm flex items-center gap-1.5">
+                      <Database className="w-4 h-4 text-cyan-400" />
+                      Field-Level Evidence & Traceable Data Lineage
+                    </h3>
+                    <p className="text-[11px] text-slate-400">
+                      Every tactical dimension carries independent confidence, provenance, and observation linkage. Analytics evaluate eligibility per dimension rather than globally excluding snaps.
+                    </p>
+                  </div>
+
+                  {/* 15-Dimension Field-Level Evidence & Confidence Matrix */}
+                  <div className="bg-slate-900/90 border border-slate-800 rounded p-3 space-y-2">
+                    <div className="flex justify-between items-center border-b border-slate-800 pb-1.5">
+                      <span className="text-cyan-400 font-bold text-xs uppercase">15-Dimension Classification Evidence Matrix</span>
+                      <span className="text-[10px] text-slate-400">Angle: {selectedSnap.filmAngle} • Overall: {selectedSnap.finalConfidence}</span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1.5 max-h-64 overflow-y-auto pr-1">
+                      {evidenceEntries.map(([dimKey, item]) => (
+                        <div key={dimKey} className="bg-slate-950 border border-slate-800/80 rounded px-2.5 py-1.5 flex items-center justify-between text-[11px]">
+                          <div className="flex items-center gap-2">
+                            <span className="text-slate-400 w-36 truncate" title={dimKey}>{dimKey}</span>
+                            <strong className={item.value === 'UNKNOWN' ? 'text-slate-500' : 'text-white'}>{String(item.value)}</strong>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
+                              {item.provenance}
+                            </span>
+                            {item.sourceObservationIds && item.sourceObservationIds.length > 0 && (
+                              <span className="text-[10px] text-cyan-400" title={item.sourceObservationIds.join(', ')}>
+                                {item.sourceObservationIds.length} obs
+                              </span>
+                            )}
+                            <ConfidenceBadge level={item.confidence} size="sm" />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Visual Evidence Lineage (Section 20) */}
+                  {(() => {
+                    const vis =
+                      selectedSnap.visualEvidenceLineage ||
+                      selectedSnap.aiLineage?.TACTICAL_ANALYST?.visualEvidence ||
+                      selectedSnap.aiLineage?.FILM_TAGGER?.visualEvidence;
+                    if (!vis) return null;
+                    return (
+                      <div className="bg-slate-900/80 border border-slate-800 rounded p-3 space-y-1.5 text-[11px]">
+                        <div className="text-cyan-400 font-bold uppercase text-xs">Visual Evidence Lineage (Multimodal Window)</div>
+                        <div className="text-slate-300 truncate" title={vis.snapClipGcsUri || ''}>
+                          <span className="text-slate-500">Sub-Clip URI:</span> {vis.snapClipGcsUri || 'N/A'}
+                        </div>
+                        <div className="text-slate-300">
+                          <span className="text-slate-500">Extracted Frames:</span> {vis.frameGcsUris.length} frames • Window Key: <code className="text-cyan-300">{vis.mediaWindowKey}</code>
+                        </div>
+                        {vis.frameTimestamps.length > 0 && (
+                          <div className="text-[10px] text-slate-400">
+                            Timestamps (s): [{vis.frameTimestamps.map((t: number) => t.toFixed(2)).join(', ')}]
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* AI Execution Lineage & Semantic Warnings (Section 18 & 21) */}
+                  {selectedSnap.aiLineage && Object.keys(selectedSnap.aiLineage).length > 0 && (
+                    <div className="bg-slate-900/80 border border-slate-800 rounded p-3 space-y-2 text-[11px]">
+                      <div className="text-cyan-400 font-bold uppercase text-xs">AI Execution Lineage</div>
+                      {Object.entries(selectedSnap.aiLineage).map(([agentKey, lin]) => {
+                        if (!lin) return null;
+                        return (
+                          <div key={agentKey} className="bg-slate-950 border border-slate-800 rounded p-2 space-y-1">
+                            <div className="flex justify-between items-center">
+                              <strong className="text-white">{lin.agentName}</strong>
+                              <span className="text-[10px] text-slate-400">
+                                {lin.modelName} • Prompt {lin.promptVersion} • {lin.latencyMs ?? 0}ms
+                              </span>
+                            </div>
+                            {lin.semanticValidationWarnings && lin.semanticValidationWarnings.length > 0 && (
+                              <div className="bg-amber-950/60 border border-amber-800 rounded p-1.5 text-amber-300 text-[10px] space-y-0.5">
+                                <strong className="block text-amber-400">Semantic Validation Warnings:</strong>
+                                {lin.semanticValidationWarnings.map((w: string, idx: number) => (
+                                  <div key={idx}>• {w}</div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                      {selectedSnap.aiLineageHistory && selectedSnap.aiLineageHistory.length > 0 && (
+                        <div className="text-[10px] text-amber-400 pt-1">
+                          Archived Prior AI Runs (Superseded by Timestamp Change): {selectedSnap.aiLineageHistory.length}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    <span className="text-slate-400 text-xs font-bold block uppercase">SUPPORTING EVIDENCE OBSERVATIONS ({observations.length})</span>
+                    {observations.map((obs) => (
+                      <div key={obs.observationId} className="bg-slate-900 border border-slate-800 rounded p-2 text-[11px] space-y-1">
+                        <div className="flex justify-between text-cyan-400 text-[10px]">
+                          <span>{obs.observationId} • {obs.phase}</span>
+                          <ConfidenceBadge level={obs.confidence} size="sm" />
+                        </div>
+                        <p className="text-slate-300">{obs.observedFact}</p>
+                        <div className="text-[10px] text-slate-500 flex justify-between">
+                          <span>Analyst: {obs.analyst}</span>
+                          <span>Timestamp: {obs.timestampStart ? `T=${obs.timestampStart}s` : 'Pre-snap'}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* TAB 6: REVISION LOG (Section 37, Acceptance Test 3) */}
+            {activeTab === 'revisions' && (
+              <div className="space-y-4 font-mono text-xs">
+                <div className="bg-slate-900 p-3 rounded border border-slate-800 flex justify-between items-center">
+                  <div>
+                    <h3 className="font-bold text-white text-sm flex items-center gap-1.5">
+                      <History className="w-4 h-4 text-cyan-400" />
+                      Tactical Revision Audit Log
+                    </h3>
+                    <p className="text-[11px] text-slate-400">
+                      Never silently overwrites tactical history. Any human or agent reclassification is permanently logged.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setShowReclassifyModal(true)}
+                    className="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs"
+                  >
+                    + Add Reclassification
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {revisions.length === 0 ? (
+                    <div className="p-4 bg-slate-900 rounded border border-slate-800 text-slate-500 text-center">
+                      No revisions logged on this snap yet.
+                    </div>
+                  ) : (
+                    revisions.map((rev) => (
+                      <div key={rev.revisionId} className="bg-slate-900 border border-slate-800 rounded p-3 space-y-1.5">
+                        <div className="flex justify-between items-center text-[10px]">
+                          <span className="text-cyan-400 font-bold">{rev.revisionId} • Field: {rev.fieldName}</span>
+                          <span className="text-slate-500">{new Date(rev.revisionDate).toLocaleDateString()}</span>
+                        </div>
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="line-through text-slate-500">{rev.oldValue}</span>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-600" />
+                          <strong className="text-emerald-400">{rev.newValue}</strong>
+                          <ConfidenceBadge level={rev.newConfidence} size="sm" />
+                        </div>
+                        <p className="text-[11px] text-slate-300">
+                          <span className="text-slate-500">Reason:</span> {rev.reason}
+                        </p>
+                        {rev.newEvidence && (
+                          <div className="text-[10px] text-cyan-400/90">
+                            Evidence: {rev.newEvidence}
+                          </div>
+                        )}
+                        <div className="text-[10px] text-slate-500">
+                          Reviewer: {rev.reviewer}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* RECLASSIFICATION MODAL */}
+      {showReclassifyModal && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-lg max-w-md w-full p-5 space-y-4 font-mono text-xs shadow-2xl">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+              <h3 className="font-bold text-white text-sm">Reclassify Snap Call</h3>
+              <button onClick={() => setShowReclassifyModal(false)} className="text-slate-400 hover:text-white">✕</button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-slate-400 mb-1">Target Field:</label>
+                <select
+                  value={reclassifyField}
+                  onChange={(e) => setReclassifyField(e.target.value as any)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-slate-200"
+                >
+                  <option value="coverage">Coverage Call</option>
+                  <option value="front">Defensive Front</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-slate-400 mb-1">New Classification:</label>
+                {reclassifyField === 'coverage' ? (
+                  <select
+                    value={reclassifyNewValue}
+                    onChange={(e) => setReclassifyNewValue(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-slate-200"
+                  >
+                    <option value="COVER 0">COVER 0</option>
+                    <option value="COVER 1">COVER 1</option>
+                    <option value="COVER 2">COVER 2</option>
+                    <option value="TAMPA 2">TAMPA 2</option>
+                    <option value="COVER 3 SKY">COVER 3 SKY</option>
+                    <option value="COVER 3 CLOUD">COVER 3 CLOUD</option>
+                    <option value="COVER 3 BUZZ">COVER 3 BUZZ</option>
+                    <option value="COVER 4 QUARTERS">COVER 4 QUARTERS</option>
+                    <option value="2-READ / PALMS">2-READ / PALMS</option>
+                    <option value="COVER 6 / QQH">COVER 6 / QQH</option>
+                    <option value="UNKNOWN">UNKNOWN</option>
+                  </select>
+                ) : (
+                  <select
+                    value={reclassifyNewValue}
+                    onChange={(e) => setReclassifyNewValue(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-slate-200"
+                  >
+                    <option value="OVER">OVER</option>
+                    <option value="UNDER">UNDER</option>
+                    <option value="ODD">ODD</option>
+                    <option value="EVEN">EVEN</option>
+                    <option value="TITE">TITE</option>
+                    <option value="BEAR">BEAR</option>
+                    <option value="UNKNOWN">UNKNOWN</option>
+                  </select>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-slate-400 mb-1">Reason for Reclassification (Required for Audit Log):</label>
+                <textarea
+                  value={reclassifyReason}
+                  onChange={(e) => setReclassifyReason(e.target.value)}
+                  placeholder="e.g. Boundary corner squatted at 5 yards in flat, confirming Cover 6 rather than Cover 4..."
+                  rows={3}
+                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-slate-200 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                onClick={() => setShowReclassifyModal(false)}
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleExecuteReclassify}
+                disabled={!reclassifyReason.trim()}
+                className="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded font-bold disabled:opacity-50"
+              >
+                Confirm Reclassification
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* UPLOAD CLIPS MODAL */}
+      {showUploadModal && (
+        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 rounded-lg max-w-lg w-full p-5 space-y-4 font-mono text-xs shadow-2xl">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+              <h3 className="font-bold text-white text-sm flex items-center gap-2">
+                <UploadCloud className="w-4 h-4 text-cyan-400" />
+                Upload Film Clips to {selectedSnap?.opponent || 'Game'}
+              </h3>
+              <button onClick={() => setShowUploadModal(false)} className="text-slate-400 hover:text-white">✕</button>
+            </div>
+
+            <VideoUploadZone
+              gameId={selectedSnap?.gameId || selectedGameId || ''}
+              opponent={selectedSnap?.opponent}
+              onUploadSuccess={(createdSnaps) => {
+                setShowUploadModal(false);
+                setSnaps((prev) => [...prev, ...createdSnaps]);
+                if (createdSnaps.length > 0) {
+                  setSelectedSnapId(createdSnaps[0].snapId);
+                }
+              }}
+              title="Select or Drop Video Clips"
+              description="Upload MP4, MOV, or WebM clips. Each video clip will automatically become a snap ready for analysis."
+            />
+
+            <div className="flex justify-end pt-2 border-t border-slate-800">
+              <button
+                onClick={() => setShowUploadModal(false)}
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

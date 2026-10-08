@@ -1,0 +1,1377 @@
+import crypto from 'crypto';
+import { GCPConfig } from '../config/gcpConfig';
+import {
+  GameRecord,
+  OpponentRecord,
+  SnapMaster,
+  RawObservation,
+  TacticalAnalysis,
+  QCReview,
+  RevisionLogEntry,
+  PlayerProfile,
+  STSnapRecord,
+  EngineConfig,
+  RuleLibraryEntry,
+  TendencyRecord,
+  VulnerabilityRecord,
+  ClipRecord,
+  AnalysisRunRecord,
+  createUnanalyzedSnap,
+  buildClassificationEvidenceMap,
+  mapSnapFieldToDimensionKey,
+  AIExecutionLineage,
+  GameAuditJob,
+  TERMINAL_AUDITED_STATUSES,
+  isFailedSnapRecord,
+  isInconsistentSnapRecord,
+  isTerminalAuditedSnapRecord,
+  isPendingAuditSnapRecord
+} from '../types/football';
+import {
+  DEFAULT_ENGINE_CONFIG,
+  SEED_OPPONENTS,
+  SEED_GAMES,
+  SEED_SNAPS,
+  SEED_RAW_OBSERVATIONS,
+  SEED_TACTICAL_ANALYSES,
+  SEED_QC_REVIEWS,
+  SEED_REVISIONS,
+  SEED_PLAYERS,
+  SEED_ST_SNAPS
+} from './seedData';
+import { INITIAL_RULE_LIBRARY } from './ruleLibrarySeed';
+import { TendencyEngine } from '../analytics/tendencyEngine';
+import { VulnerabilityEngine } from '../analytics/vulnerabilityEngine';
+import { StorageCleanupService } from '../services/storageCleanupService';
+
+export class FirestoreRepository {
+  private static get db() {
+    return GCPConfig.getFirestore();
+  }
+
+  private static snapCreationLocks = new Map<string, Promise<{ snap: SnapMaster; created: boolean }>>();
+
+  /**
+   * Verifies that writing to collection/docId will never overwrite a document owned by another tenant (P0-INT-06).
+   */
+  private static async assertCanWriteDoc(
+    collection: string,
+    docId: string,
+    ownerId: string
+  ): Promise<void> {
+    const existing = await this.db.collection(collection).doc(docId).get();
+    if (existing.exists) {
+      const data = existing.data() as { ownerId?: string } | undefined;
+      if (!data || data.ownerId !== ownerId) {
+        const err: any = new Error(
+          `Cross-tenant document ID collision prevented for ${collection}/${docId}`
+        );
+        err.httpStatus = 403;
+        throw err;
+      }
+    }
+  }
+
+  // ---------------- GAMES ----------------
+  public static async getGames(ownerId: string): Promise<GameRecord[]> {
+    const snap = await this.db
+      .collection('games')
+      .where('ownerId', '==', ownerId)
+      .get();
+    const games = snap.docs.map((d) => d.data() as GameRecord);
+    return games.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  }
+
+  public static async getGameById(ownerId: string, gameId: string): Promise<GameRecord | null> {
+    const doc = await this.db.collection('games').doc(gameId).get();
+    if (!doc.exists) return null;
+    const data = doc.data() as GameRecord | undefined;
+    if (!data || data.ownerId !== ownerId) return null;
+    return data;
+  }
+
+  public static async createGame(ownerId: string, game: GameRecord): Promise<GameRecord> {
+    const gameId = game.gameId || `GAME-${crypto.randomUUID()}`;
+    await this.assertCanWriteDoc('games', gameId, ownerId);
+    const record: GameRecord = {
+      ...game,
+      gameId,
+      ownerId,
+      teamId: game.teamId || `team_${ownerId}`,
+      totalClips: 0,
+      mappedClips: 0,
+      unmappedClips: 0,
+      unmappedClipIds: [],
+      totalSnaps: 0,
+      auditedSnaps: 0,
+      validatedSnaps: 0,
+      reclassifiedSnaps: 0,
+      limitedSnaps: 0,
+      contestedSnaps: 0,
+      excludedSnaps: 0,
+      manualOverrideSnaps: 0,
+      attentionSnaps: 0,
+      pendingQCSnaps: 0,
+      failedSnaps: 0,
+      inconsistentSnaps: 0,
+      fullyVerified: false,
+      createdAt: game.createdAt || new Date().toISOString()
+    };
+    await this.db.collection('games').doc(record.gameId).set(record);
+    return record;
+  }
+
+  public static async updateGame(
+    ownerId: string,
+    gameId: string,
+    updates: Partial<GameRecord>
+  ): Promise<GameRecord | null> {
+    const existing = await this.getGameById(ownerId, gameId);
+    if (!existing) return null;
+    const updated: GameRecord = { ...existing, ...updates, gameId, ownerId };
+    await this.db.collection('games').doc(gameId).set(updated, { merge: true });
+    return updated;
+  }
+
+  /**
+   * Pure deterministic counter calculation given actual clip and snap documents.
+   * Separates terminal audit completion (auditedSnaps) from full-weight VALIDATED status (validatedSnaps).
+   * Enforces exact partition: auditedSnaps + failedSnaps + pendingQCSnaps === totalSnaps.
+   */
+  public static calculateGameCountsFromRecords(
+    clips: ClipRecord[],
+    snaps: SnapMaster[]
+  ): {
+    totalClips: number;
+    mappedClips: number;
+    unmappedClips: number;
+    unmappedClipIds: string[];
+    totalSnaps: number;
+    auditedSnaps: number;
+    validatedSnaps: number;
+    reclassifiedSnaps: number;
+    limitedSnaps: number;
+    contestedSnaps: number;
+    excludedSnaps: number;
+    manualOverrideSnaps: number;
+    attentionSnaps: number;
+    pendingQCSnaps: number;
+    failedSnaps: number;
+    inconsistentSnaps: number;
+    fullyVerified: boolean;
+  } {
+    const activeClips = clips.filter((c) => c.uploadStatus !== 'FAILED');
+    const snapClipIds = new Set(snaps.map((s) => s.clipId).filter(Boolean));
+    const unmappedClipIds = activeClips
+      .filter((c) => !snapClipIds.has(c.clipId))
+      .map((c) => c.clipId);
+    const mappedClips = activeClips.length - unmappedClipIds.length;
+
+    const auditedSnapsList = snaps.filter((s) => isTerminalAuditedSnapRecord(s));
+    const auditedSnaps = auditedSnapsList.length;
+
+    const validatedSnaps = auditedSnapsList.filter(
+      (s) => s.qcStatus === 'VALIDATED' || s.qcStatus === 'RECLASSIFIED'
+    ).length;
+    const reclassifiedSnaps = auditedSnapsList.filter(
+      (s) => s.qcStatus === 'RECLASSIFIED'
+    ).length;
+    const limitedSnaps = auditedSnapsList.filter((s) => s.qcStatus === 'LIMITED').length;
+    const contestedSnaps = auditedSnapsList.filter((s) => s.qcStatus === 'CONTESTED').length;
+    const excludedSnaps = auditedSnapsList.filter((s) => s.qcStatus === 'EXCLUDED').length;
+
+    const manualOverrideSnaps = snaps.filter(
+      (s) => s.auditCompletionSource === 'COACH_VALIDATED_MANUAL' && !isFailedSnapRecord(s)
+    ).length;
+    const attentionSnaps = contestedSnaps + limitedSnaps;
+
+    const failedSnaps = snaps.filter((s) => isFailedSnapRecord(s)).length;
+    const inconsistentSnaps = snaps.filter((s) => isInconsistentSnapRecord(s)).length;
+    const pendingQCSnaps = snaps.filter((s) => isPendingAuditSnapRecord(s)).length;
+
+    const fullyVerified =
+      activeClips.length > 0 &&
+      unmappedClipIds.length === 0 &&
+      snaps.length > 0 &&
+      auditedSnaps === snaps.length &&
+      failedSnaps === 0 &&
+      pendingQCSnaps === 0 &&
+      inconsistentSnaps === 0 &&
+      manualOverrideSnaps === 0;
+
+    return {
+      totalClips: activeClips.length,
+      mappedClips,
+      unmappedClips: unmappedClipIds.length,
+      unmappedClipIds,
+      totalSnaps: snaps.length,
+      auditedSnaps,
+      validatedSnaps,
+      reclassifiedSnaps,
+      limitedSnaps,
+      contestedSnaps,
+      excludedSnaps,
+      manualOverrideSnaps,
+      attentionSnaps,
+      pendingQCSnaps,
+      failedSnaps,
+      inconsistentSnaps,
+      fullyVerified
+    };
+  }
+
+  /**
+   * Authoritative single owner of GameRecord counters.
+   * Recomputes totalClips, totalSnaps, auditedSnaps, validatedSnaps, and pendingQCSnaps directly from Firestore documents.
+   */
+  public static async recomputeGameCounts(ownerId: string, gameId: string): Promise<GameRecord | null> {
+    const game = await this.getGameById(ownerId, gameId);
+    if (!game) return null;
+
+    const [clips, snaps] = await Promise.all([
+      this.getClips(ownerId, gameId),
+      this.getSnaps(ownerId, gameId)
+    ]);
+
+    const counts = this.calculateGameCountsFromRecords(clips, snaps);
+    return this.updateGame(ownerId, gameId, counts);
+  }
+
+  /**
+   * Repairs and reconciles counters across all games owned by a user.
+   */
+  public static async recomputeAllGameCounts(ownerId: string): Promise<GameRecord[]> {
+    const games = await this.getGames(ownerId);
+    const results: GameRecord[] = [];
+    for (const g of games) {
+      const updated = await this.recomputeGameCounts(ownerId, g.gameId);
+      if (updated) results.push(updated);
+    }
+    return results;
+  }
+
+  // ---------------- GAME AUDIT JOBS & TRANSACTIONAL GAME LOCK (v6.2.2) ----------------
+  public static async createGameAuditJob(ownerId: string, job: GameAuditJob): Promise<GameAuditJob> {
+    await this.assertCanWriteDoc('gameAuditJobs', job.jobId, ownerId);
+    const record: GameAuditJob = { ...job, ownerId };
+    await this.db.collection('gameAuditJobs').doc(record.jobId).set(record);
+    return record;
+  }
+
+  /**
+   * Authoritative Firestore transaction ensuring at most ONE active RUNNING audit job per ownerId + gameId.
+   * Lock document ID is scoped by ownerId (`LOCK_${ownerId}_${gameId}`) to prevent cross-tenant contention (P1-09).
+   */
+  public static async acquireOrCreateGameAuditJob(
+    ownerId: string,
+    gameId: string,
+    requestedJobId: string | undefined,
+    buildNewJob: () => GameAuditJob
+  ): Promise<{ job: GameAuditJob; reusedExisting: boolean }> {
+    const lockDocId = `LOCK_${ownerId}_${gameId}`;
+    const lockRef = this.db.collection('gameAuditJobs').doc(lockDocId);
+    const JOB_LEASE_TTL_MS = 20 * 60 * 1000; // 20 minutes
+
+    if (requestedJobId) {
+      const existingById = await this.getGameAuditJob(ownerId, requestedJobId);
+      if (existingById) {
+        return { job: existingById, reusedExisting: true };
+      }
+    }
+
+    return this.db.runTransaction(async (tx) => {
+      const lockDoc = await tx.get(lockRef);
+      const nowMs = Date.now();
+
+      if (lockDoc.exists) {
+        const lockData = lockDoc.data() as {
+          ownerId?: string;
+          activeJobId?: string;
+          expiresAt?: string;
+        };
+        if (
+          lockData.ownerId === ownerId &&
+          lockData.activeJobId &&
+          lockData.expiresAt &&
+          new Date(lockData.expiresAt).getTime() > nowMs
+        ) {
+          const activeJobRef = this.db.collection('gameAuditJobs').doc(lockData.activeJobId);
+          const activeJobSnap = await tx.get(activeJobRef);
+          if (activeJobSnap.exists) {
+            const activeJob = activeJobSnap.data() as GameAuditJob;
+            if (activeJob.ownerId === ownerId && activeJob.status === 'RUNNING') {
+              return { job: activeJob, reusedExisting: true };
+            }
+          }
+        }
+      }
+
+      const newJob = { ...buildNewJob(), ownerId };
+      const newJobRef = this.db.collection('gameAuditJobs').doc(newJob.jobId);
+      tx.set(newJobRef, newJob);
+
+      if (newJob.status === 'RUNNING') {
+        tx.set(lockRef, {
+          jobId: lockDocId,
+          gameId,
+          ownerId,
+          activeJobId: newJob.jobId,
+          mode: newJob.mode,
+          status: 'RUNNING',
+          startedAt: newJob.startedAt,
+          updatedAt: new Date(nowMs).toISOString(),
+          expiresAt: new Date(nowMs + JOB_LEASE_TTL_MS).toISOString()
+        });
+      }
+
+      return { job: newJob, reusedExisting: false };
+    });
+  }
+
+  public static async updateGameAuditJob(
+    ownerId: string,
+    jobId: string,
+    updates: Partial<GameAuditJob>
+  ): Promise<GameAuditJob | null> {
+    const docRef = this.db.collection('gameAuditJobs').doc(jobId);
+    const snap = await docRef.get();
+    if (!snap.exists) return null;
+    const existing = snap.data() as GameAuditJob | undefined;
+    if (!existing || existing.ownerId !== ownerId) return null;
+    const nowIso = new Date().toISOString();
+    const updated: GameAuditJob = {
+      ...existing,
+      ...updates,
+      jobId,
+      ownerId,
+      updatedAt: nowIso
+    };
+    await docRef.set(updated, { merge: true });
+
+    const lockDocId = `LOCK_${ownerId}_${existing.gameId}`;
+    const lockRef = this.db.collection('gameAuditJobs').doc(lockDocId);
+    if (updated.status === 'RUNNING') {
+      await lockRef.set(
+        {
+          ownerId,
+          gameId: existing.gameId,
+          activeJobId: jobId,
+          updatedAt: nowIso,
+          expiresAt: new Date(Date.now() + 20 * 60 * 1000).toISOString()
+        },
+        { merge: true }
+      );
+    } else {
+      await lockRef.set(
+        {
+          ownerId,
+          gameId: existing.gameId,
+          activeJobId: null,
+          status: updated.status,
+          updatedAt: nowIso
+        },
+        { merge: true }
+      );
+    }
+
+    return updated;
+  }
+
+  public static async getGameAuditJob(ownerId: string, jobId: string): Promise<GameAuditJob | null> {
+    if (jobId.startsWith('LOCK_')) return null;
+    const snap = await this.db.collection('gameAuditJobs').doc(jobId).get();
+    if (!snap.exists) return null;
+    const data = snap.data() as GameAuditJob | undefined;
+    if (!data || data.ownerId !== ownerId) return null;
+    return data;
+  }
+
+  public static async getLatestGameAuditJobForGame(
+    ownerId: string,
+    gameId: string
+  ): Promise<GameAuditJob | null> {
+    const snap = await this.db
+      .collection('gameAuditJobs')
+      .where('ownerId', '==', ownerId)
+      .where('gameId', '==', gameId)
+      .get();
+    if (snap.empty) return null;
+    const jobs = snap.docs
+      .map((d) => d.data() as GameAuditJob)
+      .filter((j) => j.jobId && !j.jobId.startsWith('LOCK_'));
+    if (jobs.length === 0) return null;
+    jobs.sort((a, b) => (b.startedAt || '').localeCompare(a.startedAt || ''));
+    return jobs[0];
+  }
+
+  // ---------------- OPPONENTS ----------------
+  public static async getOpponents(ownerId: string): Promise<OpponentRecord[]> {
+    const snap = await this.db
+      .collection('opponents')
+      .where('ownerId', '==', ownerId)
+      .get();
+    return snap.docs.map((d) => d.data() as OpponentRecord);
+  }
+
+  public static async createOpponent(ownerId: string, opp: OpponentRecord): Promise<OpponentRecord> {
+    const opponentId = opp.opponentId || `OPP-${crypto.randomUUID()}`;
+    await this.assertCanWriteDoc('opponents', opponentId, ownerId);
+    const record: OpponentRecord = {
+      ...opp,
+      opponentId,
+      ownerId,
+      teamId: opp.teamId || `team_${ownerId}`
+    };
+    await this.db.collection('opponents').doc(record.opponentId).set(record);
+    return record;
+  }
+
+  // ---------------- CLIPS ----------------
+  public static async getClips(ownerId: string, gameId?: string): Promise<ClipRecord[]> {
+    let query: FirebaseFirestore.Query = this.db
+      .collection('clips')
+      .where('ownerId', '==', ownerId);
+    if (gameId) {
+      query = query.where('gameId', '==', gameId);
+    }
+    const snap = await query.get();
+    const clips = snap.docs.map((d) => d.data() as ClipRecord);
+    return clips.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+  }
+
+  public static async getClipById(ownerId: string, clipId: string): Promise<ClipRecord | null> {
+    const doc = await this.db.collection('clips').doc(clipId).get();
+    if (!doc.exists) return null;
+    const data = doc.data() as ClipRecord | undefined;
+    if (!data || data.ownerId !== ownerId) return null;
+    return data;
+  }
+
+  public static async createClip(ownerId: string, clip: ClipRecord): Promise<ClipRecord> {
+    await this.assertCanWriteDoc('clips', clip.clipId, ownerId);
+    const record: ClipRecord = {
+      ...clip,
+      ownerId,
+      teamId: clip.teamId || `team_${ownerId}`
+    };
+    await this.db.collection('clips').doc(record.clipId).set(record);
+    await this.recomputeGameCounts(ownerId, record.gameId);
+    return record;
+  }
+
+  public static async updateClip(
+    ownerId: string,
+    clipId: string,
+    updates: Partial<ClipRecord>
+  ): Promise<ClipRecord | null> {
+    const existing = await this.getClipById(ownerId, clipId);
+    if (!existing) return null;
+    const updated: ClipRecord = {
+      ...existing,
+      ...updates,
+      clipId,
+      ownerId,
+      updatedAt: new Date().toISOString()
+    };
+    await this.db.collection('clips').doc(clipId).set(updated, { merge: true });
+    if (updates.uploadStatus && updates.uploadStatus !== existing.uploadStatus) {
+      await this.recomputeGameCounts(ownerId, existing.gameId);
+    }
+    return updated;
+  }
+
+  public static async deleteClip(ownerId: string, clipId: string): Promise<boolean> {
+    const existing = await this.getClipById(ownerId, clipId);
+    if (!existing) return false;
+
+    // Cascade delete any snaps associated with this clip and their child artifacts (P1-06)
+    const gameSnaps = await this.getSnaps(ownerId, existing.gameId);
+    const linkedSnaps = gameSnaps.filter((s) => s.clipId === clipId);
+    for (const linkedSnap of linkedSnaps) {
+      await this.deleteSnap(ownerId, linkedSnap.snapId);
+    }
+
+    await StorageCleanupService.deleteClipArtifacts(existing);
+    await this.db.collection('clips').doc(clipId).delete();
+    await this.recomputeGameCounts(ownerId, existing.gameId);
+    return true;
+  }
+
+  // ---------------- SNAPS ----------------
+  public static async getSnaps(ownerId: string, gameId?: string): Promise<SnapMaster[]> {
+    let query: FirebaseFirestore.Query = this.db
+      .collection('snaps')
+      .where('ownerId', '==', ownerId);
+    if (gameId) {
+      query = query.where('gameId', '==', gameId);
+    }
+    const snap = await query.get();
+    const list = snap.docs.map((d) => d.data() as SnapMaster);
+    return list.sort((a, b) => (a.snapId || '').localeCompare(b.snapId || ''));
+  }
+
+  public static async getSnapById(ownerId: string, snapId: string): Promise<SnapMaster | null> {
+    const doc = await this.db.collection('snaps').doc(snapId).get();
+    if (!doc.exists) return null;
+    const data = doc.data() as SnapMaster | undefined;
+    if (!data || data.ownerId !== ownerId) return null;
+    return data;
+  }
+
+  public static async createSnap(ownerId: string, snap: SnapMaster): Promise<SnapMaster> {
+    await this.assertCanWriteDoc('snaps', snap.snapId, ownerId);
+    const record: SnapMaster = {
+      ...snap,
+      ownerId,
+      teamId: snap.teamId || `team_${ownerId}`,
+      evidenceVersion:
+        typeof snap.evidenceVersion === 'number' && snap.evidenceVersion >= 1
+          ? snap.evidenceVersion
+          : 1,
+      currentAnalysisRunId: snap.currentAnalysisRunId ?? null,
+      segmentationStatus: snap.segmentationStatus || 'UNCONFIRMED',
+      snapMomentSource: snap.snapMomentSource || 'DEFAULT_ESTIMATE',
+      mediaVerificationLevel: snap.mediaVerificationLevel || 'MEDIA_METADATA_VERIFIED',
+      classificationEvidence:
+        snap.classificationEvidence || buildClassificationEvidenceMap(snap, 'UNANALYZED'),
+      createdAt: snap.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    await this.db.collection('snaps').doc(record.snapId).set(record);
+    await this.recomputeGameCounts(ownerId, record.gameId);
+    return record;
+  }
+
+  /**
+   * Idempotent, cross-instance transaction-safe Snap creation for upload finalization.
+   * Uses a deterministic snapId derived from clipId (`SNAP-${clip.clipId}`) inside a Firestore transaction,
+   * while remaining backward-compatible if an existing snap in that game already maps to `clip.clipId`.
+   */
+  public static async ensureInitialSnapForClip(params: {
+    ownerId: string;
+    clip: ClipRecord;
+    opponent: string;
+    targetUnit: 'OFFENSE' | 'DEFENSE' | 'SPECIAL_TEAMS';
+  }): Promise<{ snap: SnapMaster; created: boolean }> {
+    const lockKey = `${params.ownerId}:${params.clip.clipId}`;
+    const activeLock = this.snapCreationLocks.get(lockKey);
+    if (activeLock) {
+      return activeLock;
+    }
+
+    const task = (async () => {
+      // 1. Check if any existing snap in this game already maps to clip.clipId (including legacy GAME-Sxxx IDs)
+      const existingSnaps = await this.getSnaps(params.ownerId, params.clip.gameId);
+      const found = existingSnaps.find((s) => s.clipId === params.clip.clipId);
+      if (found) {
+        return { snap: found, created: false };
+      }
+
+      // 2. Deterministic ID derived from clipId: eliminates cross-instance race on sequence numbers
+      const candidateId = `SNAP-${params.clip.clipId}`;
+      const docRef = this.db.collection('snaps').doc(candidateId);
+      const playbackUrl = `/api/clips/${params.clip.clipId}/stream`;
+
+      const unanalyzedSnap = createUnanalyzedSnap({
+        snapId: candidateId,
+        gameId: params.clip.gameId,
+        clipId: params.clip.clipId,
+        ownerId: params.ownerId,
+        teamId: params.clip.teamId || `team_${params.ownerId}`,
+        clipFile: params.clip.originalFilename,
+        videoUrl: playbackUrl,
+        opponent: params.opponent,
+        targetUnit: params.targetUnit,
+        clipStartSeconds: 0,
+        snapMomentSeconds: 3.0,
+        clipEndSeconds: 10.0,
+        segmentationStatus: 'UNCONFIRMED',
+        snapMomentSource: 'DEFAULT_ESTIMATE',
+        notes: `Direct Cloud Storage film clip: ${params.clip.originalFilename}`
+      });
+
+      const txResult = await this.db.runTransaction(async (tx) => {
+        const snapDoc = await tx.get(docRef);
+        if (snapDoc.exists) {
+          const existingData = snapDoc.data() as SnapMaster;
+          if (existingData.ownerId && existingData.ownerId !== params.ownerId) {
+            throw new Error(`Cross-tenant snapId collision for ${candidateId}`);
+          }
+          return { snap: existingData, created: false };
+        }
+        tx.set(docRef, unanalyzedSnap);
+        return { snap: unanalyzedSnap, created: true };
+      });
+
+      if (txResult.created) {
+        await this.recomputeGameCounts(params.ownerId, params.clip.gameId);
+      }
+      return txResult;
+    })();
+
+    this.snapCreationLocks.set(lockKey, task);
+    try {
+      return await task;
+    } finally {
+      this.snapCreationLocks.delete(lockKey);
+    }
+  }
+
+  public static async updateSnap(
+    ownerId: string,
+    snapId: string,
+    updates: Partial<SnapMaster>,
+    reasonForChange?: string,
+    reviewer: string = 'Coach Staff'
+  ): Promise<SnapMaster | null> {
+    const oldSnap = await this.getSnapById(ownerId, snapId);
+    if (!oldSnap) return null;
+
+    const now = new Date().toISOString();
+
+    if (reasonForChange && updates.coverage && updates.coverage !== oldSnap.coverage) {
+      const rev: RevisionLogEntry = {
+        revisionId: `REV-${crypto.randomUUID()}`,
+        snapId,
+        gameId: oldSnap.gameId,
+        ownerId,
+        fieldName: 'coverage',
+        oldValue: oldSnap.coverage,
+        newValue: updates.coverage,
+        oldConfidence: oldSnap.tacticalConfidence,
+        newConfidence: updates.tacticalConfidence || 'CONFIRMED',
+        reason: reasonForChange,
+        reviewer,
+        revisionDate: now
+      };
+      await this.addRevision(ownerId, rev);
+      if (!updates.qcStatus) updates.qcStatus = 'RECLASSIFIED';
+    }
+
+    if (reasonForChange && updates.front && updates.front !== oldSnap.front) {
+      const rev: RevisionLogEntry = {
+        revisionId: `REV-${crypto.randomUUID()}`,
+        snapId,
+        gameId: oldSnap.gameId,
+        ownerId,
+        fieldName: 'front',
+        oldValue: oldSnap.front,
+        newValue: updates.front,
+        oldConfidence: oldSnap.tacticalConfidence,
+        newConfidence: updates.tacticalConfidence || 'CONFIRMED',
+        reason: reasonForChange,
+        reviewer,
+        revisionDate: now
+      };
+      await this.addRevision(ownerId, rev);
+      if (!updates.qcStatus) updates.qcStatus = 'RECLASSIFIED';
+    }
+
+    const oldEvidenceVersion =
+      typeof oldSnap.evidenceVersion === 'number' && oldSnap.evidenceVersion >= 1
+        ? oldSnap.evidenceVersion
+        : 1;
+
+    // Detect if clipStartSeconds, snapMomentSeconds, or clipEndSeconds changed (P0-INT-03)
+    const startChanged =
+      typeof updates.clipStartSeconds === 'number' &&
+      Math.abs(updates.clipStartSeconds - oldSnap.clipStartSeconds) > 0.01;
+    const momentChanged =
+      typeof updates.snapMomentSeconds === 'number' &&
+      Math.abs(updates.snapMomentSeconds - oldSnap.snapMomentSeconds) > 0.01;
+    const endChanged =
+      typeof updates.clipEndSeconds === 'number' &&
+      Math.abs(updates.clipEndSeconds - oldSnap.clipEndSeconds) > 0.01;
+
+    // Note: initial ffprobe duration clamping on a brand-new unanalyzed snap (MEDIA_READY transition with no prior analysis)
+    // is part of initial media extraction, whereas any subsequent window/moment change increments evidenceVersion and invalidates downstream stages.
+    const isInitialMediaExtractionClamp =
+      reviewer === 'AI_PIPELINE' &&
+      updates.mediaProcessingStatus === 'MEDIA_READY' &&
+      !startChanged &&
+      !momentChanged &&
+      !oldSnap.currentAnalysisRunId &&
+      oldSnap.qcStatus === 'UPLOADED';
+
+    if ((startChanged || momentChanged || endChanged) && !isInitialMediaExtractionClamp) {
+      const nextEvidenceVersion = oldEvidenceVersion + 1;
+      const prevHistory: AIExecutionLineage[] = Array.isArray(oldSnap.aiLineageHistory)
+        ? [...oldSnap.aiLineageHistory]
+        : [];
+      if (oldSnap.aiLineage) {
+        for (const entry of Object.values(oldSnap.aiLineage)) {
+          if (entry) {
+            prevHistory.push({
+              ...entry,
+              supersededByTimestampChange: true
+            });
+          }
+        }
+      }
+      updates.evidenceVersion = nextEvidenceVersion;
+      updates.currentAnalysisRunId = null;
+      updates.aiLineage = {};
+      updates.aiLineageHistory = prevHistory;
+      updates.aiAnalysisStatus = 'AI_PENDING';
+      updates.auditVerified = false;
+      updates.auditCompletionSource = 'INCOMPLETE';
+      updates.isInconsistent = false;
+      updates.inconsistencyReason = undefined;
+      updates.firstMissingStage = 'MEDIA';
+      updates.qcStatus = 'UPLOADED';
+      updates.useInAnalytics = 'NO';
+      updates.analyticsWeight = 0;
+
+      if (momentChanged && reviewer !== 'AI_PIPELINE') {
+        updates.snapMomentSource = updates.snapMomentSource || 'COACH';
+        updates.segmentationStatus = updates.segmentationStatus || 'COACH_CONFIRMED';
+      }
+    }
+
+    const effectiveEvidenceVersion =
+      typeof updates.evidenceVersion === 'number' ? updates.evidenceVersion : oldEvidenceVersion;
+
+    // Stamp evidenceVersion on extractedFrames when media extraction completes
+    if (Array.isArray(updates.extractedFrames) && updates.extractedFrames.length > 0) {
+      updates.extractedFrames = updates.extractedFrames.map((f) => ({
+        ...f,
+        evidenceVersion: effectiveEvidenceVersion
+      }));
+    }
+
+    // If a coach manually updates qcStatus to a terminal value without 4-stage AI audit verification,
+    // record COACH_VALIDATED_MANUAL so it is never counted as 4-stage AI auditVerified (P0-INT-01 / P0-5)
+    if (
+      reviewer !== 'AI_PIPELINE' &&
+      updates.qcStatus &&
+      TERMINAL_AUDITED_STATUSES.includes(updates.qcStatus) &&
+      oldSnap.auditVerified !== true
+    ) {
+      updates.auditVerified = false;
+      updates.auditCompletionSource = 'COACH_VALIDATED_MANUAL';
+    }
+
+    const mergedSnap: SnapMaster = {
+      ...oldSnap,
+      ...updates,
+      evidenceVersion: effectiveEvidenceVersion,
+      snapId,
+      ownerId,
+      updatedAt: now
+    };
+
+    // Update field-level classificationEvidence if not already explicitly provided in updates
+    if (!updates.classificationEvidence) {
+      const existingMap = oldSnap.classificationEvidence || {};
+      const nextMap = buildClassificationEvidenceMap(mergedSnap, 'BACKFILLED', existingMap);
+
+      // If coach manually edited any classification fields, mark those specific fields as COACH_OVERRIDE + CONFIRMED
+      if (reasonForChange || reviewer !== 'AI_PIPELINE') {
+        for (const [k, v] of Object.entries(updates)) {
+          const dimKey = mapSnapFieldToDimensionKey(k);
+          if (
+            dimKey &&
+            v !== undefined &&
+            v !== (oldSnap as any)[k] &&
+            String(v).toUpperCase() !== 'UNKNOWN'
+          ) {
+            nextMap[dimKey] = {
+              value: String(v),
+              confidence: 'CONFIRMED',
+              sourceObservationIds: existingMap[dimKey]?.sourceObservationIds || [],
+              provenance: 'COACH_OVERRIDE',
+              updatedAt: now
+            };
+          }
+        }
+      }
+      mergedSnap.classificationEvidence = nextMap;
+    }
+
+    await this.db.collection('snaps').doc(snapId).set(mergedSnap, { merge: true });
+    await this.recomputeGameCounts(ownerId, mergedSnap.gameId);
+    return mergedSnap;
+  }
+
+  /**
+   * Cascade-deletes all child artifacts belonging to a snap (observations, tacticalAnalyses, qcReviews, revisions, analysisRuns, stSnaps).
+   */
+  public static async deleteSnapChildArtifacts(ownerId: string, snapId: string): Promise<void> {
+    const childCollections = [
+      'observations',
+      'tacticalAnalyses',
+      'qcReviews',
+      'revisions',
+      'analysisRuns',
+      'stSnaps'
+    ];
+    for (const col of childCollections) {
+      const snap = await this.db
+        .collection(col)
+        .where('ownerId', '==', ownerId)
+        .where('snapId', '==', snapId)
+        .get();
+      if (!snap.empty) {
+        const batch = this.db.batch();
+        snap.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+    }
+  }
+
+  public static async deleteSnap(ownerId: string, snapId: string): Promise<boolean> {
+    const existing = await this.getSnapById(ownerId, snapId);
+    if (!existing) return false;
+    await this.deleteSnapChildArtifacts(ownerId, snapId);
+    await StorageCleanupService.deleteSnapArtifacts(existing);
+    await this.db.collection('snaps').doc(snapId).delete();
+    await this.recomputeGameCounts(ownerId, existing.gameId);
+    return true;
+  }
+
+  // ---------------- OBSERVATIONS ----------------
+  public static async getObservations(
+    ownerId: string,
+    snapId?: string,
+    gameId?: string
+  ): Promise<RawObservation[]> {
+    let query: FirebaseFirestore.Query = this.db
+      .collection('observations')
+      .where('ownerId', '==', ownerId);
+    if (snapId) {
+      query = query.where('snapId', '==', snapId);
+    } else if (gameId) {
+      query = query.where('gameId', '==', gameId);
+    }
+    const snap = await query.get();
+    const list = snap.docs.map((d) => d.data() as RawObservation);
+    return list.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+  }
+
+  public static async addObservations(ownerId: string, observations: RawObservation[]): Promise<void> {
+    if (observations.length === 0) return;
+    const batch = this.db.batch();
+    for (const obs of observations) {
+      const obsId = obs.observationId || `OBS-${crypto.randomUUID()}`;
+      await this.assertCanWriteDoc('observations', obsId, ownerId);
+      const record: RawObservation = {
+        ...obs,
+        observationId: obsId,
+        ownerId
+      };
+      batch.set(this.db.collection('observations').doc(record.observationId), record);
+    }
+    await batch.commit();
+  }
+
+  public static async replaceSnapObservations(
+    ownerId: string,
+    snapId: string,
+    observations: RawObservation[]
+  ): Promise<void> {
+    const existing = await this.getObservations(ownerId, snapId);
+    const batch = this.db.batch();
+    for (const old of existing) {
+      if (old.source !== 'COACH_OBSERVATION') {
+        batch.delete(this.db.collection('observations').doc(old.observationId));
+      }
+    }
+    for (const obs of observations) {
+      const obsId = obs.observationId || `OBS-${crypto.randomUUID()}`;
+      const record: RawObservation = { ...obs, observationId: obsId, ownerId, snapId };
+      batch.set(this.db.collection('observations').doc(record.observationId), record);
+    }
+    await batch.commit();
+  }
+
+  // ---------------- TACTICAL ANALYSES ----------------
+  public static async getTacticalAnalyses(
+    ownerId: string,
+    snapId?: string,
+    gameId?: string
+  ): Promise<TacticalAnalysis[]> {
+    let query: FirebaseFirestore.Query = this.db
+      .collection('tacticalAnalyses')
+      .where('ownerId', '==', ownerId);
+    if (snapId) {
+      query = query.where('snapId', '==', snapId);
+    } else if (gameId) {
+      query = query.where('gameId', '==', gameId);
+    }
+    const snap = await query.get();
+    const list = snap.docs.map((d) => d.data() as TacticalAnalysis);
+    return list.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+  }
+
+  public static async addTacticalAnalysis(
+    ownerId: string,
+    analysis: TacticalAnalysis
+  ): Promise<TacticalAnalysis> {
+    const analysisId = analysis.analysisId || `TAC-${crypto.randomUUID()}`;
+    await this.assertCanWriteDoc('tacticalAnalyses', analysisId, ownerId);
+    const record: TacticalAnalysis = { ...analysis, analysisId, ownerId };
+    await this.db.collection('tacticalAnalyses').doc(record.analysisId).set(record);
+    return record;
+  }
+
+  // ---------------- QC REVIEWS ----------------
+  public static async getQCReviews(
+    ownerId: string,
+    snapId?: string,
+    gameId?: string
+  ): Promise<QCReview[]> {
+    let query: FirebaseFirestore.Query = this.db
+      .collection('qcReviews')
+      .where('ownerId', '==', ownerId);
+    if (snapId) {
+      query = query.where('snapId', '==', snapId);
+    } else if (gameId) {
+      query = query.where('gameId', '==', gameId);
+    }
+    const snap = await query.get();
+    const list = snap.docs.map((d) => d.data() as QCReview);
+    return list.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+  }
+
+  public static async addQCReview(ownerId: string, qc: QCReview): Promise<QCReview> {
+    const reviewId = qc.reviewId || `QC-${crypto.randomUUID()}`;
+    await this.assertCanWriteDoc('qcReviews', reviewId, ownerId);
+    const record: QCReview = { ...qc, reviewId, ownerId };
+    await this.db.collection('qcReviews').doc(record.reviewId).set(record);
+    return record;
+  }
+
+  // ---------------- ANALYSIS RUNS (P1-AI-02) ----------------
+  public static async addAnalysisRun(
+    ownerId: string,
+    run: AnalysisRunRecord
+  ): Promise<AnalysisRunRecord> {
+    const runId = run.runId || `RUN-${crypto.randomUUID()}`;
+    await this.assertCanWriteDoc('analysisRuns', runId, ownerId);
+    const record: AnalysisRunRecord = { ...run, runId, ownerId };
+    await this.db.collection('analysisRuns').doc(record.runId).set(record);
+    return record;
+  }
+
+  public static async getAnalysisRuns(
+    ownerId: string,
+    snapId?: string
+  ): Promise<AnalysisRunRecord[]> {
+    let query: FirebaseFirestore.Query = this.db
+      .collection('analysisRuns')
+      .where('ownerId', '==', ownerId);
+    if (snapId) {
+      query = query.where('snapId', '==', snapId);
+    }
+    const snap = await query.get();
+    const list = snap.docs.map((d) => d.data() as AnalysisRunRecord);
+    return list.sort((a, b) => (a.executedAt || '').localeCompare(b.executedAt || ''));
+  }
+
+  // ---------------- REVISIONS ----------------
+  public static async getRevisionLog(
+    ownerId: string,
+    snapId?: string
+  ): Promise<RevisionLogEntry[]> {
+    let query: FirebaseFirestore.Query = this.db
+      .collection('revisions')
+      .where('ownerId', '==', ownerId);
+    if (snapId) {
+      query = query.where('snapId', '==', snapId);
+    }
+    const snap = await query.get();
+    const list = snap.docs.map((d) => d.data() as RevisionLogEntry);
+    return list.sort((a, b) => (b.revisionDate || '').localeCompare(a.revisionDate || ''));
+  }
+
+  public static async addRevision(ownerId: string, rev: RevisionLogEntry): Promise<RevisionLogEntry> {
+    const revisionId = rev.revisionId || `REV-${crypto.randomUUID()}`;
+    await this.assertCanWriteDoc('revisions', revisionId, ownerId);
+    const record: RevisionLogEntry = { ...rev, revisionId, ownerId };
+    await this.db.collection('revisions').doc(record.revisionId).set(record);
+    return record;
+  }
+
+  // ---------------- PLAYERS & SPECIAL TEAMS ----------------
+  public static async getPlayers(ownerId: string, team?: string): Promise<PlayerProfile[]> {
+    let query: FirebaseFirestore.Query = this.db
+      .collection('players')
+      .where('ownerId', '==', ownerId);
+    if (team) {
+      query = query.where('team', '==', team);
+    }
+    const snap = await query.get();
+    return snap.docs.map((d) => d.data() as PlayerProfile);
+  }
+
+  public static async updatePlayer(
+    ownerId: string,
+    playerKey: string,
+    updates: Partial<PlayerProfile>
+  ): Promise<PlayerProfile | null> {
+    const docId = `${ownerId}_${playerKey}`;
+    const doc = await this.db.collection('players').doc(docId).get();
+    if (!doc.exists) return null;
+    const existing = doc.data() as PlayerProfile | undefined;
+    if (!existing || existing.ownerId !== ownerId) return null;
+    const updated: PlayerProfile = { ...existing, ...updates, ownerId };
+    await this.db.collection('players').doc(docId).set(updated, { merge: true });
+    return updated;
+  }
+
+  public static async getSTSnaps(ownerId: string): Promise<STSnapRecord[]> {
+    const snap = await this.db
+      .collection('stSnaps')
+      .where('ownerId', '==', ownerId)
+      .get();
+    return snap.docs.map((d) => d.data() as STSnapRecord);
+  }
+
+  public static async createSTSnap(ownerId: string, st: STSnapRecord): Promise<STSnapRecord> {
+    const stRecordId = st.stRecordId || `ST-${crypto.randomUUID()}`;
+    await this.assertCanWriteDoc('stSnaps', stRecordId, ownerId);
+    const record: STSnapRecord = {
+      ...st,
+      stRecordId,
+      ownerId,
+      teamId: st.teamId || `team_${ownerId}`
+    };
+    await this.db.collection('stSnaps').doc(record.stRecordId).set(record);
+    return record;
+  }
+
+  public static async updateSTSnap(
+    ownerId: string,
+    stRecordId: string,
+    updates: Partial<STSnapRecord>
+  ): Promise<STSnapRecord | null> {
+    const doc = await this.db.collection('stSnaps').doc(stRecordId).get();
+    if (!doc.exists) return null;
+    const existing = doc.data() as STSnapRecord | undefined;
+    if (!existing || existing.ownerId !== ownerId) return null;
+    const updated: STSnapRecord = { ...existing, ...updates, stRecordId, ownerId };
+    await this.db.collection('stSnaps').doc(stRecordId).set(updated, { merge: true });
+    return updated;
+  }
+
+  // ---------------- ENGINE CONFIG & RULE LIBRARY ----------------
+  public static async getEngineConfig(ownerId: string): Promise<EngineConfig> {
+    const doc = await this.db.collection('engineConfigs').doc(ownerId).get();
+    if (!doc.exists) {
+      const initial = { ...DEFAULT_ENGINE_CONFIG };
+      await this.db.collection('engineConfigs').doc(ownerId).set(initial);
+      return initial;
+    }
+    return doc.data() as EngineConfig;
+  }
+
+  public static async updateEngineConfig(
+    ownerId: string,
+    updates: Partial<EngineConfig>
+  ): Promise<EngineConfig> {
+    const current = await this.getEngineConfig(ownerId);
+    const updated: EngineConfig = { ...current, ...updates };
+    await this.db.collection('engineConfigs').doc(ownerId).set(updated, { merge: true });
+    return updated;
+  }
+
+  public static async getRuleLibrary(ownerId: string): Promise<RuleLibraryEntry[]> {
+    const snap = await this.db
+      .collection('ruleLibrary')
+      .where('ownerId', '==', ownerId)
+      .get();
+    if (snap.empty) {
+      // Seed canonical tactical rule library for this user
+      const batch = this.db.batch();
+      const seeded: RuleLibraryEntry[] = [];
+      for (const r of INITIAL_RULE_LIBRARY) {
+        const record: RuleLibraryEntry = { ...r, ownerId };
+        batch.set(this.db.collection('ruleLibrary').doc(`${ownerId}_${r.ruleId}`), record);
+        seeded.push(record);
+      }
+      await batch.commit();
+      return seeded;
+    }
+    return snap.docs.map((d) => d.data() as RuleLibraryEntry);
+  }
+
+  public static async updateRule(
+    ownerId: string,
+    ruleId: string,
+    updates: Partial<RuleLibraryEntry>
+  ): Promise<RuleLibraryEntry | null> {
+    const docId = `${ownerId}_${ruleId}`;
+    const doc = await this.db.collection('ruleLibrary').doc(docId).get();
+    if (!doc.exists) return null;
+    const existing = doc.data() as RuleLibraryEntry | undefined;
+    if (!existing || existing.ownerId !== ownerId) return null;
+    const updated: RuleLibraryEntry = { ...existing, ...updates, ruleId, ownerId };
+    await this.db.collection('ruleLibrary').doc(docId).set(updated, { merge: true });
+    return updated;
+  }
+
+  // ---------------- DETERMINISTIC TENDENCIES & VULNERABILITIES ----------------
+  public static async getTendencies(ownerId: string): Promise<TendencyRecord[]> {
+    const snap = await this.db
+      .collection('tendencies')
+      .where('ownerId', '==', ownerId)
+      .get();
+    const list = snap.docs.map((d) => d.data() as TendencyRecord);
+    return list.sort((a, b) => b.score - a.score);
+  }
+
+  public static async getVulnerabilities(ownerId: string): Promise<VulnerabilityRecord[]> {
+    const snap = await this.db
+      .collection('vulnerabilities')
+      .where('ownerId', '==', ownerId)
+      .get();
+    const list = snap.docs.map((d) => d.data() as VulnerabilityRecord);
+    return list.sort((a, b) => b.vps - a.vps);
+  }
+
+  public static async recomputeAnalytics(ownerId: string, filterOpponent?: string): Promise<{
+    tendencies: TendencyRecord[];
+    vulnerabilities: VulnerabilityRecord[];
+  }> {
+    const [snaps, ruleLibrary, engineConfig, observations, players] = await Promise.all([
+      this.getSnaps(ownerId),
+      this.getRuleLibrary(ownerId),
+      this.getEngineConfig(ownerId),
+      this.getObservations(ownerId),
+      this.getPlayers(ownerId)
+    ]);
+
+    const includeLimited = engineConfig.includeExploratoryMedium ?? true;
+    const tendencies = TendencyEngine.computeTendencies(
+      snaps,
+      ruleLibrary,
+      engineConfig,
+      filterOpponent,
+      includeLimited
+    ).map((t) => ({ ...t, ownerId }));
+
+    const vulnerabilities = VulnerabilityEngine.generateVulnerabilities(
+      snaps,
+      tendencies,
+      ruleLibrary,
+      filterOpponent
+    ).map((v) => ({ ...v, ownerId }));
+
+    // Replace existing tendencies and vulnerabilities for this owner in Firestore
+    const [oldTendSnap, oldVulnSnap] = await Promise.all([
+      this.db.collection('tendencies').where('ownerId', '==', ownerId).get(),
+      this.db.collection('vulnerabilities').where('ownerId', '==', ownerId).get()
+    ]);
+
+    const deleteBatch = this.db.batch();
+    oldTendSnap.docs.forEach((d) => deleteBatch.delete(d.ref));
+    oldVulnSnap.docs.forEach((d) => deleteBatch.delete(d.ref));
+    await deleteBatch.commit();
+
+    const writeBatch = this.db.batch();
+    for (const t of tendencies) {
+      writeBatch.set(this.db.collection('tendencies').doc(`${ownerId}_${t.tendencyId}`), t);
+    }
+    for (const v of vulnerabilities) {
+      writeBatch.set(this.db.collection('vulnerabilities').doc(`${ownerId}_${v.vulnerabilityId}`), v);
+    }
+    for (const p of players) {
+      const updatedPlayer = TendencyEngine.computePlayerDenominators(p, snaps, observations);
+      writeBatch.set(
+        this.db.collection('players').doc(`${ownerId}_${p.playerKey}`),
+        { ...updatedPlayer, ownerId },
+        { merge: true }
+      );
+    }
+    await writeBatch.commit();
+
+    return { tendencies, vulnerabilities };
+  }
+
+  public static async getAllData(ownerId: string) {
+    const [
+      opponents,
+      games,
+      snaps,
+      rawObservations,
+      tacticalAnalyses,
+      qcReviews,
+      revisionLog,
+      players,
+      stSnaps,
+      engineConfig,
+      ruleLibrary,
+      tendencies,
+      vulnerabilities,
+      clips
+    ] = await Promise.all([
+      this.getOpponents(ownerId),
+      this.getGames(ownerId),
+      this.getSnaps(ownerId),
+      this.getObservations(ownerId),
+      this.getTacticalAnalyses(ownerId),
+      this.getQCReviews(ownerId),
+      this.getRevisionLog(ownerId),
+      this.getPlayers(ownerId),
+      this.getSTSnaps(ownerId),
+      this.getEngineConfig(ownerId),
+      this.getRuleLibrary(ownerId),
+      this.getTendencies(ownerId),
+      this.getVulnerabilities(ownerId),
+      this.getClips(ownerId)
+    ]);
+
+    return {
+      opponents,
+      games,
+      snaps,
+      rawObservations,
+      tacticalAnalyses,
+      qcReviews,
+      revisionLog,
+      players,
+      stSnaps,
+      engineConfig,
+      ruleLibrary,
+      tendencies,
+      vulnerabilities,
+      clips
+    };
+  }
+
+  /**
+   * Explicit opt-in reference demo dataset loader (never auto-invoked on startup).
+   */
+  public static async seedDemoDataForOwner(ownerId: string): Promise<void> {
+    await this.clearOwnerData(ownerId);
+
+    const batch = this.db.batch();
+
+    for (const opp of SEED_OPPONENTS) {
+      const id = `${ownerId}_${opp.opponentId}`;
+      batch.set(this.db.collection('opponents').doc(id), { ...opp, opponentId: id, ownerId });
+    }
+
+    for (const g of SEED_GAMES) {
+      const id = `${ownerId}_${g.gameId}`;
+      batch.set(this.db.collection('games').doc(id), { ...g, gameId: id, ownerId });
+    }
+
+    for (const s of SEED_SNAPS) {
+      const snapId = `${ownerId}_${s.snapId}`;
+      const gameId = `${ownerId}_${s.gameId}`;
+      const runId = `RUN-SEED-${snapId}`;
+      batch.set(this.db.collection('snaps').doc(snapId), {
+        ...s,
+        snapId,
+        gameId,
+        ownerId,
+        evidenceVersion: 1,
+        currentAnalysisRunId: runId
+      });
+    }
+
+    for (const o of SEED_RAW_OBSERVATIONS) {
+      const obsId = `${ownerId}_${o.observationId}`;
+      const snapId = `${ownerId}_${o.snapId}`;
+      batch.set(this.db.collection('observations').doc(obsId), {
+        ...o,
+        observationId: obsId,
+        snapId,
+        ownerId,
+        source: 'AI_FILM_TAGGER',
+        evidenceVersion: 1,
+        analysisRunId: `RUN-SEED-${snapId}`
+      });
+    }
+
+    for (const t of SEED_TACTICAL_ANALYSES) {
+      const analysisId = `${ownerId}_${t.analysisId}`;
+      const snapId = `${ownerId}_${t.snapId}`;
+      batch.set(this.db.collection('tacticalAnalyses').doc(analysisId), {
+        ...t,
+        analysisId,
+        snapId,
+        ownerId,
+        source: 'AI_TACTICAL_ANALYST',
+        evidenceVersion: 1,
+        analysisRunId: `RUN-SEED-${snapId}`
+      });
+    }
+
+    for (const q of SEED_QC_REVIEWS) {
+      const reviewId = `${ownerId}_${q.reviewId}`;
+      const snapId = `${ownerId}_${q.snapId}`;
+      const matchingTac = SEED_TACTICAL_ANALYSES.find((t) => t.snapId === q.snapId);
+      batch.set(this.db.collection('qcReviews').doc(reviewId), {
+        ...q,
+        reviewId,
+        snapId,
+        ownerId,
+        source: 'AI_QC_VALIDATOR',
+        evidenceVersion: 1,
+        analysisRunId: `RUN-SEED-${snapId}`,
+        upstreamAnalysisId: matchingTac ? `${ownerId}_${matchingTac.analysisId}` : undefined
+      });
+    }
+
+    for (const r of SEED_REVISIONS) {
+      const revisionId = `${ownerId}_${r.revisionId}`;
+      const snapId = `${ownerId}_${r.snapId}`;
+      batch.set(this.db.collection('revisions').doc(revisionId), {
+        ...r,
+        revisionId,
+        snapId,
+        ownerId
+      });
+    }
+
+    for (const p of SEED_PLAYERS) {
+      const docId = `${ownerId}_${p.playerKey}`;
+      batch.set(this.db.collection('players').doc(docId), { ...p, ownerId });
+    }
+
+    for (const st of SEED_ST_SNAPS) {
+      const stId = `${ownerId}_${st.stRecordId}`;
+      const snapId = `${ownerId}_${st.snapId}`;
+      batch.set(this.db.collection('stSnaps').doc(stId), {
+        ...st,
+        stRecordId: stId,
+        snapId,
+        ownerId
+      });
+    }
+
+    await batch.commit();
+    await this.recomputeAnalytics(ownerId);
+  }
+
+  public static async clearOwnerData(ownerId: string): Promise<void> {
+    const collections = [
+      'opponents',
+      'games',
+      'clips',
+      'snaps',
+      'observations',
+      'tacticalAnalyses',
+      'qcReviews',
+      'revisions',
+      'players',
+      'stSnaps',
+      'tendencies',
+      'vulnerabilities',
+      'gameAuditJobs',
+      'analysisRuns'
+    ];
+
+    for (const col of collections) {
+      const snap = await this.db.collection(col).where('ownerId', '==', ownerId).get();
+      if (!snap.empty) {
+        const batch = this.db.batch();
+        snap.docs.forEach((d) => batch.delete(d.ref));
+        await batch.commit();
+      }
+    }
+  }
+}
+

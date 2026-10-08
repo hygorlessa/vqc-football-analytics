@@ -1,0 +1,139 @@
+import React, { useState, useEffect } from 'react';
+import { Navigation, AppTab } from './components/Navigation';
+import { Dashboard } from './pages/Dashboard';
+import { Games } from './pages/Games';
+import { FilmRoom } from './pages/FilmRoom';
+import { QCQueue } from './pages/QCQueue';
+import { AdvanceScout } from './pages/AdvanceScout';
+import { TendencyEngineView } from './pages/TendencyEngineView';
+import { VulnerabilitiesView } from './pages/VulnerabilitiesView';
+import { GamePlanBoard } from './pages/GamePlanBoard';
+import { PlayerProfilesView } from './pages/PlayerProfilesView';
+import { SpecialTeamsView } from './pages/SpecialTeamsView';
+import { OpponentsView } from './pages/OpponentsView';
+import { ExportsView } from './pages/ExportsView';
+import { SettingsView } from './pages/SettingsView';
+import { LoginView } from './components/LoginView';
+import { AuthProvider, useAuth } from './auth/AuthContext';
+import { api } from './api/client';
+import { isPendingAuditSnapRecord } from '../server/types/football';
+
+function AuthenticatedWorkspace() {
+  const { user, loading } = useAuth();
+  const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
+  const [filmRoomGameId, setFilmRoomGameId] = useState<string | null>(null);
+  const [pendingQCCount, setPendingQCCount] = useState<number>(0);
+  const [bannerMessage, setBannerMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (user) {
+      void checkPendingQC();
+    }
+  }, [activeTab, user]);
+
+  const checkPendingQC = async () => {
+    try {
+      const snaps = await api.getSnaps();
+      const count = snaps.filter((s) => isPendingAuditSnapRecord(s)).length;
+      setPendingQCCount(count);
+    } catch (err) {
+      console.error('Failed to check pending QC:', err);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen w-screen bg-[#060D1F] text-slate-300 flex items-center justify-center font-mono text-xs">
+        Verifying Firebase Authentication session...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginView />;
+  }
+
+  const handleOpenFilmRoom = (gameId: string) => {
+    setFilmRoomGameId(gameId);
+    setActiveTab('games');
+  };
+
+  const handleResetDemoData = async () => {
+    try {
+      await api.resetDemoData();
+      setBannerMessage('Demo reference film dataset loaded into your Firestore workspace!');
+      void checkPendingQC();
+      setTimeout(() => setBannerMessage(null), 4000);
+    } catch (err) {
+      console.error('Failed to load demo data:', err);
+    }
+  };
+
+  return (
+    <div className="flex h-screen w-screen bg-[#060D1F] text-slate-100 overflow-hidden font-sans select-none">
+      {/* Sidebar Navigation */}
+      <Navigation
+        activeTab={filmRoomGameId ? 'games' : activeTab}
+        onSelectTab={(tab) => {
+          setFilmRoomGameId(null);
+          setActiveTab(tab);
+        }}
+        pendingQCCount={pendingQCCount}
+        onResetDemoData={handleResetDemoData}
+      />
+
+      {/* Main Content Area */}
+      <main className="flex-1 flex flex-col h-full overflow-hidden bg-slate-950">
+        {bannerMessage && (
+          <div className="bg-emerald-950 border-b border-emerald-700/80 px-4 py-2 text-xs font-mono text-emerald-300 flex items-center justify-between animate-fadeIn shrink-0">
+            <span>✓ {bannerMessage}</span>
+            <button onClick={() => setBannerMessage(null)} className="text-emerald-400 hover:text-white">
+              ✕
+            </button>
+          </div>
+        )}
+
+        {filmRoomGameId ? (
+          <FilmRoom
+            selectedGameId={filmRoomGameId}
+            onBackToGames={() => setFilmRoomGameId(null)}
+          />
+        ) : (
+          <>
+            {activeTab === 'dashboard' && (
+              <Dashboard
+                onNavigateToTab={(t) => setActiveTab(t)}
+                onOpenFilmRoom={handleOpenFilmRoom}
+              />
+            )}
+            {activeTab === 'games' && <Games onOpenFilmRoom={handleOpenFilmRoom} />}
+            {activeTab === 'qc' && (
+              <QCQueue
+                onOpenFilmRoomSnap={(gameId) => {
+                  setFilmRoomGameId(gameId);
+                }}
+              />
+            )}
+            {activeTab === 'advance-scout' && <AdvanceScout />}
+            {activeTab === 'tendencies' && <TendencyEngineView />}
+            {activeTab === 'vulnerabilities' && <VulnerabilitiesView />}
+            {activeTab === 'game-plan' && <GamePlanBoard />}
+            {activeTab === 'players' && <PlayerProfilesView />}
+            {activeTab === 'special-teams' && <SpecialTeamsView />}
+            {activeTab === 'opponents' && <OpponentsView />}
+            {activeTab === 'exports' && <ExportsView />}
+            {activeTab === 'settings' && <SettingsView />}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AuthenticatedWorkspace />
+    </AuthProvider>
+  );
+}

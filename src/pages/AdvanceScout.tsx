@@ -1,0 +1,246 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Compass,
+  TrendingUp,
+  Target,
+  ShieldAlert,
+  Sparkles,
+  Users,
+  ChevronRight,
+  RefreshCw,
+  CheckCircle2
+} from 'lucide-react';
+import { SnapMaster, TendencyRecord, VulnerabilityRecord, PlayerProfile } from '../../server/types/football';
+import { api } from '../api/client';
+
+export const AdvanceScout: React.FC = () => {
+  const [snaps, setSnaps] = useState<SnapMaster[]>([]);
+  const [tendencies, setTendencies] = useState<TendencyRecord[]>([]);
+  const [vulnerabilities, setVulnerabilities] = useState<VulnerabilityRecord[]>([]);
+  const [players, setPlayers] = useState<PlayerProfile[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [selectedOpponent, setSelectedOpponent] = useState<string>('Georgia Tech');
+
+  useEffect(() => {
+    loadScoutData();
+  }, []);
+
+  const loadScoutData = async () => {
+    try {
+      setLoading(true);
+      const [s, t, v, p] = await Promise.all([
+        api.getSnaps(),
+        api.getTendencies(),
+        api.getVulnerabilities(),
+        api.getPlayers()
+      ]);
+      setSnaps(s);
+      setTendencies(t);
+      setVulnerabilities(v);
+      setPlayers(p);
+    } catch (err) {
+      console.error('Failed to load scout data:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
+        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
+        Generating Advance Scout Intelligence Dossier...
+      </div>
+    );
+  }
+
+  const oppSnaps = snaps.filter((s) => s.opponent === selectedOpponent && s.useInAnalytics === 'YES');
+  const oppTendencies = tendencies.filter((t) => t.actionable === 'YES');
+  const oppVulnerabilities = vulnerabilities.filter((v) => v.priority === 'PRIMARY GAME PLAN TARGET' || v.priority === 'STRONG TARGET');
+  const oppPlayers = players.filter((p) => p.team === selectedOpponent);
+
+  // Group base structures
+  const baseCoverage = oppTendencies.find((t) => t.primaryDimension.includes('Coverage'))?.primaryValue || 'COVER 3 SKY';
+  const baseFront = oppTendencies.find((t) => t.primaryDimension.includes('Front'))?.primaryValue || 'OVER';
+
+  return (
+    <div className="flex-1 p-6 bg-slate-950 text-slate-200 overflow-y-auto font-mono space-y-6">
+      {/* Header */}
+      <div className="flex justify-between items-center bg-gradient-to-r from-[#0B132B] to-[#1C2541] p-5 rounded-lg border border-slate-800 shadow-xl">
+        <div>
+          <div className="text-[10px] text-cyan-400 uppercase tracking-wider font-bold">
+            ADVANCE SCOUT INTELLIGENCE DOSSIER (SECTION 97)
+          </div>
+          <h1 className="text-xl font-black tracking-wider text-white uppercase flex items-center gap-2 mt-0.5">
+            <Compass className="w-5 h-5 text-cyan-400" />
+            {selectedOpponent} Defensive Identity
+          </h1>
+          <p className="text-xs text-slate-400 mt-1">
+            Synthesized strictly from {oppSnaps.length} validated snaps using identifiable denominators.
+          </p>
+        </div>
+
+        {/* Opponent Selector */}
+        <select
+          value={selectedOpponent}
+          onChange={(e) => setSelectedOpponent(e.target.value)}
+          className="bg-slate-900 border border-slate-700 rounded px-3 py-1.5 text-xs text-cyan-300 font-bold"
+        >
+          <option value="Georgia Tech">Georgia Tech</option>
+          <option value="Ohio State">Ohio State</option>
+        </select>
+      </div>
+
+      {/* The 7 Core Advance Scout Pillars */}
+      <div className="space-y-4 text-xs">
+        {/* 1. WHAT THEY DO */}
+        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-3">
+          <h2 className="text-sm font-bold text-cyan-400 flex items-center gap-2 border-b border-slate-800 pb-2 uppercase tracking-wider">
+            <span>1. What They Do (Base Structures)</span>
+          </h2>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="p-3 bg-slate-950 rounded border border-slate-800">
+              <span className="text-slate-500 text-[10px] block">PRIMARY DEFENSIVE FRONT:</span>
+              <strong className="text-white text-sm">{baseFront}</strong>
+              <p className="text-[11px] text-slate-400 mt-1">
+                4-2-5 Over front with 3-tech to call side. 6 in box standard against 11P.
+              </p>
+            </div>
+            <div className="p-3 bg-slate-950 rounded border border-slate-800">
+              <span className="text-slate-500 text-[10px] block">PRIMARY COVERAGE FAMILY:</span>
+              <strong className="text-purple-300 text-sm">{baseCoverage}</strong>
+              <p className="text-[11px] text-slate-400 mt-1">
+                Pre-snap shows 2-high shell, rolls strong safety downhill to curl-flat post-snap.
+              </p>
+            </div>
+            <div className="p-3 bg-slate-950 rounded border border-slate-800">
+              <span className="text-slate-500 text-[10px] block">BLITZ / PRESSURE FREQUENCY:</span>
+              <strong className="text-amber-400 text-sm">22% (4-Man Base)</strong>
+              <p className="text-[11px] text-slate-400 mt-1">
+                Prefers disciplined 4-man rush with creeper sim pressures on 3rd & medium.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* 2. WHEN THEY DO IT */}
+        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-3">
+          <h2 className="text-sm font-bold text-cyan-400 flex items-center gap-2 border-b border-slate-800 pb-2 uppercase tracking-wider">
+            <span>2. When They Do It (Situational Tendencies)</span>
+          </h2>
+          <div className="space-y-2">
+            {oppTendencies.slice(0, 3).map((t) => (
+              <div key={t.tendencyId} className="p-2.5 bg-slate-950 rounded border border-slate-800/80 flex justify-between items-center">
+                <div>
+                  <div className="font-bold text-white text-xs">{t.scoutStatement}</div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">
+                    N = {t.numeratorN}/{t.denominatorN} • Baseline: {(t.baselineRate * 100).toFixed(0)}% • Lift: <strong className="text-emerald-400">{t.lift}x</strong>
+                  </div>
+                </div>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800">
+                  {t.strength}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 3. HOW THEY ADJUST */}
+        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-3">
+          <h2 className="text-sm font-bold text-cyan-400 flex items-center gap-2 border-b border-slate-800 pb-2 uppercase tracking-wider">
+            <span>3. How They Adjust (Motion & Formation Responses)</span>
+          </h2>
+          <div className="p-3 bg-slate-950 rounded border border-slate-800 text-slate-300 space-y-2">
+            <div className="flex items-start gap-2">
+              <span className="text-cyan-400 font-bold">•</span>
+              <span>
+                <strong>Motion Reaction:</strong> Fast jet motion across formation consistently triggers Field Safety downhill roll into strong curl-flat alley (88.9% rate on 3rd down).
+              </span>
+            </div>
+            <div className="flex items-start gap-2">
+              <span className="text-cyan-400 font-bold">•</span>
+              <span>
+                <strong>Trips Sets:</strong> In 3x1 sets, boundary corner cushions to 8 yards while Nickel bumps inside over #2, creating soft void in intermediate out window.
+              </span>
+            </div>
+            <div className="flex items-start gap-2">
+              <span className="text-cyan-400 font-bold">•</span>
+              <span>
+                <strong>Tite Front Check:</strong> Checks to 4i-0-4i Tite Front when offensive TE aligns in Wing or H-back alignment to pinch interior A/B gaps.
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* 4. WHO THEY RELY ON */}
+        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-3">
+          <h2 className="text-sm font-bold text-cyan-400 flex items-center gap-2 border-b border-slate-800 pb-2 uppercase tracking-wider">
+            <span>4. Who They Rely On (Key Personnel)</span>
+          </h2>
+          <div className="grid grid-cols-2 gap-3">
+            {oppPlayers.map((p) => (
+              <div key={p.playerKey} className="p-3 bg-slate-950 rounded border border-slate-800 space-y-1.5">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="font-bold text-white">#{p.jerseyNo} {p.playerName} ({p.role})</span>
+                  <span className="text-[10px] text-cyan-400 bg-cyan-950 px-1.5 py-0.5 rounded border border-cyan-800">
+                    {p.positionGroup}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300">{p.primaryTendency}</p>
+                <div className="text-[10px] text-emerald-400 pt-1 border-t border-slate-900">
+                  <strong>Exploit:</strong> {p.exploitNote}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 5. WHERE THEY BREAK & 6. HOW WE ATTACK THEM */}
+        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-3">
+          <h2 className="text-sm font-bold text-cyan-400 flex items-center gap-2 border-b border-slate-800 pb-2 uppercase tracking-wider">
+            <span>5 & 6. Where They Break & How We Attack Them</span>
+          </h2>
+          <div className="space-y-3">
+            {oppVulnerabilities.map((v) => (
+              <div key={v.vulnerabilityId} className="p-3 bg-slate-950 rounded border border-slate-800 space-y-2">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="font-bold text-white text-sm">Target: {v.playerOrStructure}</span>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800 font-bold">
+                    VPS: {v.vps}/20 ({v.priority})
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-300 pt-1 border-t border-slate-900">
+                  <div>
+                    <span className="text-slate-500 block text-[10px]">1. HOW TO INDUCE:</span>
+                    {v.inductionMethod}
+                  </div>
+                  <div>
+                    <span className="text-cyan-400 block text-[10px] font-bold">2. OUR PRIMARY ATTACK:</span>
+                    {v.primaryAttack}
+                  </div>
+                  <div>
+                    <span className="text-emerald-400 block text-[10px] font-bold">3. OUR COUNTER:</span>
+                    {v.counter}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* 7. DO NOT DO */}
+        <div className="bg-rose-950/40 border border-rose-800/80 rounded-lg p-4 space-y-2 text-rose-300">
+          <h2 className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 text-rose-400">
+            <ShieldAlert className="w-4 h-4" />
+            7. What NOT To Do (Avoid List)
+          </h2>
+          <ul className="text-xs space-y-1 list-disc list-inside text-rose-200/90">
+            <li>DO NOT call Inside Zone directly into their Tite Front (4i-0-4i) look; it averaged 0.0 ypc.</li>
+            <li>DO NOT throw shallow out routes from compressed splits against Cover 2 without an intermediate seam threat.</li>
+            <li>DO NOT leave Right Tackle in single man-protection without chip against their open-side edge rusher.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+};

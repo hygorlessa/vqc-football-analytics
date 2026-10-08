@@ -1,0 +1,341 @@
+import React, { useState, useEffect } from 'react';
+import {
+  Settings,
+  Cpu,
+  Sliders,
+  BookOpen,
+  Save,
+  CheckCircle2,
+  RefreshCw,
+  Plus
+} from 'lucide-react';
+import { EngineConfig, RuleLibraryEntry } from '../../server/types/football';
+import { api } from '../api/client';
+
+export const SettingsView: React.FC = () => {
+  const [config, setConfig] = useState<EngineConfig | null>(null);
+  const [rules, setRules] = useState<RuleLibraryEntry[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
+  const [selectedRuleId, setSelectedRuleId] = useState<string>('');
+
+  useEffect(() => {
+    loadSettings();
+  }, []);
+
+  const loadSettings = async () => {
+    try {
+      setLoading(true);
+      const [cfg, r] = await Promise.all([api.getEngineConfig(), api.getRuleLibrary()]);
+      setConfig(cfg);
+      setRules(r);
+      if (r.length > 0) setSelectedRuleId(r[0].ruleId);
+    } catch (err) {
+      console.error('Failed to load settings:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSaveConfig = async () => {
+    if (!config) return;
+    try {
+      await api.updateEngineConfig(config);
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 3000);
+    } catch (err) {
+      console.error('Failed to save config:', err);
+    }
+  };
+
+  const handleSaveRule = async (rule: RuleLibraryEntry) => {
+    try {
+      await api.updateRule(rule.ruleId, rule);
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 3000);
+    } catch (err) {
+      console.error('Failed to update rule:', err);
+    }
+  };
+
+  if (loading || !config) {
+    return (
+      <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
+        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
+        Loading System Engine Configuration...
+      </div>
+    );
+  }
+
+  const selectedRule = rules.find((r) => r.ruleId === selectedRuleId) || rules[0];
+
+  return (
+    <div className="flex-1 p-6 bg-slate-950 text-slate-200 overflow-y-auto font-mono space-y-6">
+      {/* Header */}
+      <div className="flex justify-between items-center bg-slate-900 border border-slate-800 p-4 rounded-lg">
+        <div>
+          <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
+            <Settings className="w-5 h-5 text-cyan-400" />
+            VQC Engine Configuration & Rule Library
+          </h1>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Model Routing • Statistical Thresholds (Section 53) • Football Tactical Rule Library (Section 65)
+          </p>
+        </div>
+
+        {savedSuccess && (
+          <span className="text-xs text-emerald-400 font-bold flex items-center gap-1.5 animate-fadeIn">
+            <CheckCircle2 className="w-4 h-4" /> Changes Saved Successfully
+          </span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-2 gap-6">
+        {/* LEFT COLUMN: MODEL ROUTING & STATISTICAL THRESHOLDS */}
+        <div className="space-y-6">
+          {/* Centralized Model Routing (Section 7) */}
+          <div className="bg-slate-900 border border-slate-800 rounded-lg p-5 space-y-4">
+            <div className="flex items-center gap-2 text-cyan-400 font-bold text-sm border-b border-slate-800 pb-2">
+              <Cpu className="w-4 h-4" />
+              <span>Gemini Model Routing (Section 7)</span>
+            </div>
+
+            <p className="text-xs text-slate-400">
+              VQC 7.1 Accuracy Mode routes all critical visual/tactical agents through the deep model. The fast model remains available for future low-risk/background tagging tasks.
+            </p>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block text-slate-400 mb-1">
+                  GEMINI_FAST_MODEL (Low-risk / Background Tasks):
+                </label>
+                <input
+                  type="text"
+                  value={config.geminiFastModel}
+                  onChange={(e) => setConfig({ ...config, geminiFastModel: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-400 mb-1">
+                  GEMINI_DEEP_MODEL (Film Tagger, Formation Verifier, Tactical Analyst, QC & Advance Scout):
+                </label>
+                <input
+                  type="text"
+                  value={config.geminiDeepModel}
+                  onChange={(e) => setConfig({ ...config, geminiDeepModel: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-400 mb-1">
+                  GEMINI_VIDEO_MODEL (File Vision Pipeline):
+                </label>
+                <input
+                  type="text"
+                  value={config.geminiVideoModel}
+                  onChange={(e) => setConfig({ ...config, geminiVideoModel: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Engine Thresholds (Section 53) */}
+          <div className="bg-slate-900 border border-slate-800 rounded-lg p-5 space-y-4">
+            <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm border-b border-slate-800 pb-2">
+              <Sliders className="w-4 h-4" />
+              <span>Statistical Tendency Thresholds (Section 53)</span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block text-slate-400 mb-1">Min Comparable Sample:</label>
+                <input
+                  type="number"
+                  value={config.minComparableSample}
+                  onChange={(e) => setConfig({ ...config, minComparableSample: parseInt(e.target.value, 10) || 3 })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-400 mb-1">Strong Tendency Sample:</label>
+                <input
+                  type="number"
+                  value={config.strongTendencySample}
+                  onChange={(e) => setConfig({ ...config, strongTendencySample: parseInt(e.target.value, 10) || 6 })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-400 mb-1">Candidate Min Rate (0.0-1.0):</label>
+                <input
+                  type="number"
+                  step="0.05"
+                  value={config.candidateMinRate}
+                  onChange={(e) => setConfig({ ...config, candidateMinRate: parseFloat(e.target.value) || 0.5 })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-400 mb-1">Strong Min Rate (0.0-1.0):</label>
+                <input
+                  type="number"
+                  step="0.05"
+                  value={config.strongMinRate}
+                  onChange={(e) => setConfig({ ...config, strongMinRate: parseFloat(e.target.value) || 0.65 })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-400 mb-1">Candidate Min Lift (x):</label>
+                <input
+                  type="number"
+                  step="0.05"
+                  value={config.candidateMinLift}
+                  onChange={(e) => setConfig({ ...config, candidateMinLift: parseFloat(e.target.value) || 1.2 })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-slate-400 mb-1">Strong Min Lift (x):</label>
+                <input
+                  type="number"
+                  step="0.05"
+                  value={config.strongMinLift}
+                  onChange={(e) => setConfig({ ...config, strongMinLift: parseFloat(e.target.value) || 1.35 })}
+                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                />
+              </div>
+            </div>
+
+            <div className="pt-2 flex justify-end">
+              <button
+                onClick={handleSaveConfig}
+                className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs font-bold transition flex items-center gap-1.5 shadow"
+              >
+                <Save className="w-4 h-4" />
+                <span>Save Configuration</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN: RULE LIBRARY EDITOR (Section 65) */}
+        <div className="bg-slate-900 border border-slate-800 rounded-lg p-5 space-y-4 flex flex-col justify-between">
+          <div className="space-y-4">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+              <div className="flex items-center gap-2 text-purple-400 font-bold text-sm">
+                <BookOpen className="w-4 h-4" />
+                <span>Tactical Rule Library Editor (Section 65)</span>
+              </div>
+              <span className="text-[10px] text-slate-400">{rules.length} Rules Seeded</span>
+            </div>
+
+            {/* Rule Selector */}
+            <div>
+              <label className="block text-slate-400 mb-1 text-xs">Select Football Concept Rule:</label>
+              <select
+                value={selectedRuleId}
+                onChange={(e) => setSelectedRuleId(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white text-xs"
+              >
+                {rules.map((r) => (
+                  <option key={r.ruleId} value={r.ruleId}>
+                    {r.outcomeValue} ({r.outcomeField})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {selectedRule && (
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block text-slate-400 mb-1">Defensive Behavior:</label>
+                  <textarea
+                    value={selectedRule.defensiveBehavior}
+                    onChange={(e) => {
+                      const updated = { ...selectedRule, defensiveBehavior: e.target.value };
+                      setRules(rules.map((r) => (r.ruleId === updated.ruleId ? updated : r)));
+                    }}
+                    rows={2}
+                    className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-400 mb-1">Conflict Created:</label>
+                  <textarea
+                    value={selectedRule.likelyConflict}
+                    onChange={(e) => {
+                      const updated = { ...selectedRule, likelyConflict: e.target.value };
+                      setRules(rules.map((r) => (r.ruleId === updated.ruleId ? updated : r)));
+                    }}
+                    rows={2}
+                    className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-400 mb-1">Induction Method (How to force it):</label>
+                  <textarea
+                    value={selectedRule.inductionMethod}
+                    onChange={(e) => {
+                      const updated = { ...selectedRule, inductionMethod: e.target.value };
+                      setRules(rules.map((r) => (r.ruleId === updated.ruleId ? updated : r)));
+                    }}
+                    rows={2}
+                    className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-400 mb-1">Primary Attack:</label>
+                  <input
+                    type="text"
+                    value={selectedRule.primaryAttack}
+                    onChange={(e) => {
+                      const updated = { ...selectedRule, primaryAttack: e.target.value };
+                      setRules(rules.map((r) => (r.ruleId === updated.ruleId ? updated : r)));
+                    }}
+                    className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-400 mb-1">Expected Defensive Answer & Counter:</label>
+                  <textarea
+                    value={selectedRule.counter}
+                    onChange={(e) => {
+                      const updated = { ...selectedRule, counter: e.target.value };
+                      setRules(rules.map((r) => (r.ruleId === updated.ruleId ? updated : r)));
+                    }}
+                    rows={2}
+                    className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="pt-3 border-t border-slate-800 flex justify-end">
+            <button
+              onClick={() => selectedRule && handleSaveRule(selectedRule)}
+              className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded text-xs font-bold transition flex items-center gap-1.5 shadow"
+            >
+              <Save className="w-4 h-4" />
+              <span>Save Rule to Library</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

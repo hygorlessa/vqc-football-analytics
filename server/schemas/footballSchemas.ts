@@ -1,0 +1,641 @@
+import { z } from 'zod';
+import { Type, Schema } from '@google/genai';
+
+export const SCHEMA_VERSION = '7.1.0';
+
+export const ConfidenceLevelSchema = z
+  .enum(['CONFIRMED', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'])
+  .catch('UNKNOWN');
+
+export const FilmAngleSchema = z
+  .enum([
+    'ALL-22 / SIDELINE',
+    'SIDELINE',
+    'ENDZONE',
+    'BROADCAST',
+    'CROPPED',
+    'SCREENSHOT',
+    'UNKNOWN'
+  ])
+  .catch('UNKNOWN');
+
+export const FilmQualitySchema = z
+  .enum([
+    'A — EXCELLENT',
+    'B — GOOD',
+    'C — LIMITED',
+    'D — POOR',
+    'F — UNUSABLE',
+    'CLEAN',
+    'MEDIUM',
+    'GRAINY',
+    'CUTOFF',
+    'USABLE',
+    'OBSCURED',
+    'TOO TIGHT',
+    'UNKNOWN'
+  ])
+  .catch('UNKNOWN');
+
+export const OffensivePersonnelSchema = z
+  .enum([
+    '00P',
+    '10P',
+    '11P',
+    '12P',
+    '13P',
+    '20P',
+    '21P',
+    '22P',
+    'EMPTY',
+    'UNKNOWN'
+  ])
+  .catch('UNKNOWN');
+
+export const DefensivePersonnelSchema = z
+  .enum([
+    '4-3 BASE',
+    '3-4 BASE',
+    '4-2-5 NICKEL',
+    '3-3-5 NICKEL',
+    '4-1-6 DIME',
+    'GOAL LINE',
+    'UNKNOWN'
+  ])
+  .catch('UNKNOWN');
+
+export const DefensiveFrontSchema = z
+  .enum([
+    'OVER',
+    'UNDER',
+    'ODD',
+    'EVEN',
+    'TITE',
+    'MINT',
+    'BEAR',
+    'OKIE',
+    'PENNY',
+    'UNKNOWN'
+  ])
+  .catch('UNKNOWN');
+
+export const SafetyShellSchema = z
+  .enum([
+    '0-HIGH',
+    '1-HIGH',
+    '2-HIGH',
+    '3-HIGH',
+    'ROTATING',
+    'RED_GOAL',
+    'MOFC',
+    'MOFO',
+    'UNKNOWN'
+  ])
+  .catch('UNKNOWN');
+
+export const CoverageCallSchema = z
+  .enum([
+    'COVER 0',
+    'COVER 1',
+    'COVER 1 HOLE',
+    'COVER 1 RAT',
+    'COVER 2',
+    'TAMPA 2',
+    'COVER 3 SKY',
+    'COVER 3 CLOUD',
+    'COVER 3 BUZZ',
+    'COVER 3 MATCH / RIP-LIZ',
+    'COVER 4 QUARTERS',
+    'COVER 4 MOD',
+    'COVER 4 MEG',
+    '2-READ / PALMS',
+    'COVER 6 / QQH',
+    'UNKNOWN'
+  ])
+  .catch('UNKNOWN');
+
+export const PassProtectionSchema = z
+  .enum([
+    '5-MAN',
+    'FULL SLIDE',
+    'HALF-SLIDE',
+    'BOB',
+    '6-MAN',
+    '7-MAN',
+    'MAX PROTECT',
+    'CHECK-RELEASE',
+    'UNKNOWN'
+  ])
+  .catch('UNKNOWN');
+
+export const RunFamilySchema = z
+  .enum([
+    'INSIDE ZONE',
+    'OUTSIDE / WIDE ZONE',
+    'DUO',
+    'POWER',
+    'COUNTER',
+    'PIN & PULL',
+    'ZONE READ',
+    'DRAW',
+    'OTHER',
+    'NONE',
+    'UNKNOWN'
+  ])
+  .catch('UNKNOWN');
+
+export const PassConceptSchema = z
+  .enum([
+    'MESH',
+    'DAGGER',
+    'SMASH',
+    'FLOOD / SAIL',
+    'Y-CROSS',
+    'SPACING',
+    'DRIVE',
+    'MILLS',
+    'VERTICALS',
+    'STICK',
+    'SNAG',
+    'LEVELS',
+    'SHALLOW',
+    'SPOT',
+    'CURL-FLAT',
+    'OTHER',
+    'UNKNOWN'
+  ])
+  .catch('UNKNOWN');
+
+export const PressureTypeSchema = z
+  .enum([
+    'NONE',
+    '4-MAN',
+    '5-MAN',
+    '6+',
+    'CREEPER',
+    'SIMULATED PRESSURE',
+    'DOUBLE MUG',
+    'GREEN DOG',
+    'UNKNOWN'
+  ])
+  .catch('UNKNOWN');
+
+export const BreakdownPointSchema = z
+  .enum([
+    'ALIGNMENT',
+    'ASSIGNMENT',
+    'TECHNIQUE',
+    'LEVERAGE',
+    'COMMUNICATION',
+    'RECOGNITION',
+    'TIMING',
+    'DECISION',
+    'MULTIPLE',
+    'NONE',
+    'UNKNOWN'
+  ])
+  .catch('UNKNOWN');
+
+const nonNullStringWithDefault = (fallback = 'UNKNOWN') =>
+  z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v : fallback));
+
+export const ReceiverDistributionSchema = z.enum([
+  '0X4', '4X0', '0X5', '5X0',
+  '1X1', '1X2', '2X1', '1X3', '3X1',
+  '2X2', '2X3', '3X2', '1X4', '4X1',
+  'UNKNOWN'
+]).catch('UNKNOWN');
+
+export const FormationSideSchema = z.enum(['LEFT', 'RIGHT', 'NONE', 'UNKNOWN']).catch('UNKNOWN');
+export const FormationPresentationSchema = z
+  .enum(['NORMAL', 'BUNCH', 'STACK', 'CONDENSED', 'TIGHT', 'NUB', 'UNKNOWN'])
+  .catch('UNKNOWN');
+
+export const FormationGeometrySchema = z.object({
+  classificationMoment: z.literal('AT_SNAP').catch('AT_SNAP'),
+  preMotionDistribution: ReceiverDistributionSchema.optional(),
+  atSnapDistribution: ReceiverDistributionSchema,
+  eligibleLeft: z.number().int().min(0).max(5).nullable().catch(null),
+  eligibleRight: z.number().int().min(0).max(5).nullable().catch(null),
+  backfieldEligibleCount: z.number().int().min(0).max(3).nullable().catch(null),
+  attachedEligibleLeft: z.number().int().min(0).max(3).nullable().catch(null),
+  attachedEligibleRight: z.number().int().min(0).max(3).nullable().catch(null),
+  detachedEligibleLeft: z.number().int().min(0).max(5).nullable().catch(null),
+  detachedEligibleRight: z.number().int().min(0).max(5).nullable().catch(null),
+  emptyBackfield: z.boolean().nullable().catch(null),
+  tripsSide: FormationSideSchema,
+  bunchSide: FormationSideSchema,
+  stackSide: FormationSideSchema,
+  nubSide: FormationSideSchema,
+  presentation: FormationPresentationSchema,
+  evidenceFrameIndices: z.array(z.number().int().min(0).max(20)).default([]),
+  confidence: ConfidenceLevelSchema,
+  notes: z.array(z.string()).default([])
+});
+
+export const FormationVerifierResponseSchema = z.object({
+  status: z.enum(['VERIFIED', 'CORRECTED', 'CONTESTED', 'UNVERIFIED']).catch('UNVERIFIED'),
+  agreesWithFilmTagger: z.boolean(),
+  correctedFormationFamily: nonNullStringWithDefault('UNKNOWN'),
+  correctedFormation: nonNullStringWithDefault('UNKNOWN'),
+  geometry: FormationGeometrySchema,
+  issues: z.array(z.string()).default([]),
+  explanation: z.string().min(1)
+});
+
+export const FilmTaggerObservationSchema = z.object({
+  phase: z
+    .enum([
+      'PRE-SNAP',
+      'SNAP',
+      'SNAP / INITIAL KEYS',
+      'EARLY POST-SNAP',
+      'POST-SNAP DEVELOPMENT',
+      'CONCEPT DEVELOPMENT',
+      'DECISION / THROW',
+      'BREAKDOWN POINT',
+      'FINISH / AFTERMATH',
+      'UNKNOWN'
+    ])
+    .catch('UNKNOWN'),
+  unit: z.enum(['OFFENSE', 'DEFENSE', 'SPECIAL_TEAMS', 'UNKNOWN']).catch('UNKNOWN'),
+  playerId: z.string().nullable().optional(),
+  observationType: z.string().min(1),
+  observedFact: z.string().min(1),
+  confidence: ConfidenceLevelSchema,
+  evidenceFrameIndices: z.array(z.number().int().min(0)).default([]),
+  timestampStart: z.number().nullable().optional(),
+  timestampEnd: z.number().nullable().optional()
+});
+
+export const FieldConfidenceMapSchema = z
+  .record(z.string(), ConfidenceLevelSchema)
+  .nullable()
+  .optional();
+
+export const FilmTaggerResponseSchema = z.object({
+  filmAngle: FilmAngleSchema,
+  filmQuality: FilmQualitySchema,
+  offensivePersonnel: OffensivePersonnelSchema,
+  formationFamily: nonNullStringWithDefault('UNKNOWN'),
+  formation: nonNullStringWithDefault('UNKNOWN'),
+  backfield: nonNullStringWithDefault('UNKNOWN'),
+  motion: nonNullStringWithDefault('UNKNOWN'),
+  formationGeometry: FormationGeometrySchema,
+  defensivePersonnel: DefensivePersonnelSchema,
+  front: DefensiveFrontSchema,
+  boxCount: z.number().int().min(0).max(11).nullable().catch(null),
+  dlTechniques: z.string().nullable().optional(),
+  shellPre: SafetyShellSchema,
+  rotation: nonNullStringWithDefault('UNKNOWN'),
+  playType: z
+    .enum(['RUN', 'PASS', 'RPO', 'SCREEN', 'SPECIAL_TEAMS', 'UNKNOWN'])
+    .catch('UNKNOWN'),
+  runFamily: RunFamilySchema,
+  passConcept: PassConceptSchema,
+  protection: PassProtectionSchema,
+  pressureType: PressureTypeSchema,
+  pressureCount: z.number().int().min(0).max(11).nullable().catch(null),
+  resultType: nonNullStringWithDefault('UNKNOWN'),
+  yardsGained: z.number().nullable().catch(null),
+  confidence: ConfidenceLevelSchema,
+  fieldConfidence: FieldConfidenceMapSchema,
+  observations: z.array(FilmTaggerObservationSchema).min(1),
+  limitations: z.array(z.string()).default([])
+});
+
+export const TacticalAnalystResponseSchema = z.object({
+  primaryCoverageHypothesis: CoverageCallSchema,
+  primaryCoverageConfidence: ConfidenceLevelSchema,
+  alternativeCoverageHypothesis: CoverageCallSchema.nullable().optional(),
+  alternativeCoverageConfidence: ConfidenceLevelSchema.nullable().optional(),
+  uncertaintyReason: z.string().nullable().optional(),
+  primaryFrontHypothesis: DefensiveFrontSchema,
+  primaryRunConceptHypothesis: RunFamilySchema.nullable().optional(),
+  primaryPassConceptHypothesis: PassConceptSchema.nullable().optional(),
+  schemeWin: z.boolean(),
+  executionWin: z.boolean(),
+  opponentError: z.boolean(),
+  expectedResponsibility: z.string().nullable().optional(),
+  observedAction: z.string().min(1),
+  resultingConflict: z.string().min(1),
+  breakdownType: BreakdownPointSchema,
+  breakdownPoint: z.string().nullable().optional(),
+  gamePlanNote: z.string().nullable().optional(),
+  fieldConfidence: FieldConfidenceMapSchema
+});
+
+export const QCValidatorResponseSchema = z.object({
+  formationRecount: FormationGeometrySchema,
+  evidenceConflict: z.boolean(),
+  classificationConflict: z.boolean(),
+  cameraLimitation: z.boolean(),
+  assignmentAssumption: z.boolean(),
+  resultBias: z.boolean(),
+  confidenceInflation: z.boolean(),
+  formationConflict: z.boolean().default(false),
+  personnelConflict: z.boolean().default(false),
+  frontConflict: z.boolean().default(false),
+  conceptConflict: z.boolean().default(false),
+  concerns: z.array(z.string()).default([]),
+  recommendedAction: z.enum(['VALIDATE', 'LOWER_CONFIDENCE', 'RECLASSIFY', 'EXCLUDE']),
+  adjustedConfidence: ConfidenceLevelSchema.nullable().optional(),
+  reclassifiedCoverage: CoverageCallSchema.nullable().optional(),
+  comment: z.string().min(1)
+});
+
+// ============================================================================
+// Native Vertex AI (@google/genai) Structured Output Response Schemas
+// Passed alongside responseMimeType: 'application/json' and verified via Zod
+// ============================================================================
+
+const CONFIDENCE_ENUM = ['CONFIRMED', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'];
+
+export const FilmTaggerVertexResponseSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    filmAngle: { type: Type.STRING },
+    filmQuality: { type: Type.STRING },
+    offensivePersonnel: { type: Type.STRING },
+    formationFamily: { type: Type.STRING },
+    formation: { type: Type.STRING },
+    backfield: { type: Type.STRING },
+    motion: { type: Type.STRING },
+    formationGeometry: {
+      type: Type.OBJECT,
+      properties: {
+        classificationMoment: { type: Type.STRING, enum: ['AT_SNAP'] },
+        preMotionDistribution: { type: Type.STRING, nullable: true },
+        atSnapDistribution: { type: Type.STRING },
+        eligibleLeft: { type: Type.INTEGER, nullable: true },
+        eligibleRight: { type: Type.INTEGER, nullable: true },
+        backfieldEligibleCount: { type: Type.INTEGER, nullable: true },
+        attachedEligibleLeft: { type: Type.INTEGER, nullable: true },
+        attachedEligibleRight: { type: Type.INTEGER, nullable: true },
+        detachedEligibleLeft: { type: Type.INTEGER, nullable: true },
+        detachedEligibleRight: { type: Type.INTEGER, nullable: true },
+        emptyBackfield: { type: Type.BOOLEAN, nullable: true },
+        tripsSide: { type: Type.STRING },
+        bunchSide: { type: Type.STRING },
+        stackSide: { type: Type.STRING },
+        nubSide: { type: Type.STRING },
+        presentation: { type: Type.STRING },
+        evidenceFrameIndices: { type: Type.ARRAY, items: { type: Type.INTEGER } },
+        confidence: { type: Type.STRING, enum: CONFIDENCE_ENUM },
+        notes: { type: Type.ARRAY, items: { type: Type.STRING } }
+      },
+      required: [
+        'classificationMoment', 'atSnapDistribution', 'eligibleLeft', 'eligibleRight',
+        'backfieldEligibleCount', 'attachedEligibleLeft', 'attachedEligibleRight',
+        'detachedEligibleLeft', 'detachedEligibleRight', 'emptyBackfield', 'tripsSide',
+        'bunchSide', 'stackSide', 'nubSide', 'presentation', 'evidenceFrameIndices',
+        'confidence', 'notes'
+      ]
+    },
+    defensivePersonnel: { type: Type.STRING },
+    front: { type: Type.STRING },
+    boxCount: { type: Type.INTEGER, nullable: true },
+    dlTechniques: { type: Type.STRING, nullable: true },
+    shellPre: { type: Type.STRING },
+    rotation: { type: Type.STRING },
+    playType: { type: Type.STRING },
+    runFamily: { type: Type.STRING },
+    passConcept: { type: Type.STRING },
+    protection: { type: Type.STRING },
+    pressureType: { type: Type.STRING },
+    pressureCount: { type: Type.INTEGER, nullable: true },
+    resultType: { type: Type.STRING },
+    yardsGained: { type: Type.NUMBER, nullable: true },
+    confidence: { type: Type.STRING, enum: CONFIDENCE_ENUM },
+    fieldConfidence: {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        offensivePersonnel: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        formationFamily: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        formation: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        motion: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        playType: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        runConcept: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        passConcept: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        protection: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        defensivePersonnel: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        front: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        shell: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        pressure: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        result: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true }
+      }
+    },
+    observations: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          phase: { type: Type.STRING },
+          unit: { type: Type.STRING },
+          playerId: { type: Type.STRING, nullable: true },
+          observationType: { type: Type.STRING },
+          observedFact: { type: Type.STRING },
+          confidence: { type: Type.STRING, enum: CONFIDENCE_ENUM },
+          evidenceFrameIndices: { type: Type.ARRAY, items: { type: Type.INTEGER } }
+        },
+        required: ['phase', 'unit', 'observationType', 'observedFact', 'confidence', 'evidenceFrameIndices']
+      }
+    },
+    limitations: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING }
+    }
+  },
+  required: [
+    'filmAngle',
+    'filmQuality',
+    'offensivePersonnel',
+    'formationFamily',
+    'formation',
+    'backfield',
+    'motion',
+    'formationGeometry',
+    'defensivePersonnel',
+    'front',
+    'shellPre',
+    'rotation',
+    'playType',
+    'runFamily',
+    'passConcept',
+    'protection',
+    'pressureType',
+    'resultType',
+    'confidence',
+    'observations',
+    'limitations'
+  ]
+};
+
+export const FormationVerifierVertexResponseSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    status: { type: Type.STRING, enum: ['VERIFIED', 'CORRECTED', 'CONTESTED', 'UNVERIFIED'] },
+    agreesWithFilmTagger: { type: Type.BOOLEAN },
+    correctedFormationFamily: { type: Type.STRING },
+    correctedFormation: { type: Type.STRING },
+    geometry: {
+      type: Type.OBJECT,
+      properties: {
+        classificationMoment: { type: Type.STRING, enum: ['AT_SNAP'] },
+        preMotionDistribution: { type: Type.STRING, nullable: true },
+        atSnapDistribution: { type: Type.STRING },
+        eligibleLeft: { type: Type.INTEGER, nullable: true },
+        eligibleRight: { type: Type.INTEGER, nullable: true },
+        backfieldEligibleCount: { type: Type.INTEGER, nullable: true },
+        attachedEligibleLeft: { type: Type.INTEGER, nullable: true },
+        attachedEligibleRight: { type: Type.INTEGER, nullable: true },
+        detachedEligibleLeft: { type: Type.INTEGER, nullable: true },
+        detachedEligibleRight: { type: Type.INTEGER, nullable: true },
+        emptyBackfield: { type: Type.BOOLEAN, nullable: true },
+        tripsSide: { type: Type.STRING },
+        bunchSide: { type: Type.STRING },
+        stackSide: { type: Type.STRING },
+        nubSide: { type: Type.STRING },
+        presentation: { type: Type.STRING },
+        evidenceFrameIndices: { type: Type.ARRAY, items: { type: Type.INTEGER } },
+        confidence: { type: Type.STRING, enum: CONFIDENCE_ENUM },
+        notes: { type: Type.ARRAY, items: { type: Type.STRING } }
+      },
+      required: [
+        'classificationMoment', 'atSnapDistribution', 'eligibleLeft', 'eligibleRight',
+        'backfieldEligibleCount', 'attachedEligibleLeft', 'attachedEligibleRight',
+        'detachedEligibleLeft', 'detachedEligibleRight', 'emptyBackfield', 'tripsSide',
+        'bunchSide', 'stackSide', 'nubSide', 'presentation', 'evidenceFrameIndices',
+        'confidence', 'notes'
+      ]
+    },
+    issues: { type: Type.ARRAY, items: { type: Type.STRING } },
+    explanation: { type: Type.STRING }
+  },
+  required: ['status', 'agreesWithFilmTagger', 'correctedFormationFamily', 'correctedFormation', 'geometry', 'issues', 'explanation']
+};
+
+export const TacticalAnalystVertexResponseSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    primaryCoverageHypothesis: { type: Type.STRING },
+    primaryCoverageConfidence: { type: Type.STRING, enum: CONFIDENCE_ENUM },
+    alternativeCoverageHypothesis: { type: Type.STRING, nullable: true },
+    alternativeCoverageConfidence: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+    uncertaintyReason: { type: Type.STRING, nullable: true },
+    primaryFrontHypothesis: { type: Type.STRING },
+    primaryRunConceptHypothesis: { type: Type.STRING, nullable: true },
+    primaryPassConceptHypothesis: { type: Type.STRING, nullable: true },
+    schemeWin: { type: Type.BOOLEAN },
+    executionWin: { type: Type.BOOLEAN },
+    opponentError: { type: Type.BOOLEAN },
+    expectedResponsibility: { type: Type.STRING, nullable: true },
+    observedAction: { type: Type.STRING },
+    resultingConflict: { type: Type.STRING },
+    breakdownType: { type: Type.STRING },
+    breakdownPoint: { type: Type.STRING, nullable: true },
+    gamePlanNote: { type: Type.STRING, nullable: true },
+    fieldConfidence: {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        front: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        coverage: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        runConcept: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        passConcept: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        breakdownType: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true }
+      }
+    }
+  },
+  required: [
+    'primaryCoverageHypothesis',
+    'primaryCoverageConfidence',
+    'primaryFrontHypothesis',
+    'schemeWin',
+    'executionWin',
+    'opponentError',
+    'observedAction',
+    'resultingConflict',
+    'breakdownType'
+  ]
+};
+
+export const QCValidatorVertexResponseSchema: Schema = {
+  type: Type.OBJECT,
+  properties: {
+    formationRecount: {
+      type: Type.OBJECT,
+      properties: {
+        classificationMoment: { type: Type.STRING, enum: ['AT_SNAP'] },
+        preMotionDistribution: { type: Type.STRING, nullable: true },
+        atSnapDistribution: { type: Type.STRING },
+        eligibleLeft: { type: Type.INTEGER, nullable: true },
+        eligibleRight: { type: Type.INTEGER, nullable: true },
+        backfieldEligibleCount: { type: Type.INTEGER, nullable: true },
+        attachedEligibleLeft: { type: Type.INTEGER, nullable: true },
+        attachedEligibleRight: { type: Type.INTEGER, nullable: true },
+        detachedEligibleLeft: { type: Type.INTEGER, nullable: true },
+        detachedEligibleRight: { type: Type.INTEGER, nullable: true },
+        emptyBackfield: { type: Type.BOOLEAN, nullable: true },
+        tripsSide: { type: Type.STRING },
+        bunchSide: { type: Type.STRING },
+        stackSide: { type: Type.STRING },
+        nubSide: { type: Type.STRING },
+        presentation: { type: Type.STRING },
+        evidenceFrameIndices: { type: Type.ARRAY, items: { type: Type.INTEGER } },
+        confidence: { type: Type.STRING, enum: CONFIDENCE_ENUM },
+        notes: { type: Type.ARRAY, items: { type: Type.STRING } }
+      },
+      required: [
+        'classificationMoment', 'atSnapDistribution', 'eligibleLeft', 'eligibleRight',
+        'backfieldEligibleCount', 'attachedEligibleLeft', 'attachedEligibleRight',
+        'detachedEligibleLeft', 'detachedEligibleRight', 'emptyBackfield', 'tripsSide',
+        'bunchSide', 'stackSide', 'nubSide', 'presentation', 'evidenceFrameIndices',
+        'confidence', 'notes'
+      ]
+    },
+    evidenceConflict: { type: Type.BOOLEAN },
+    classificationConflict: { type: Type.BOOLEAN },
+    cameraLimitation: { type: Type.BOOLEAN },
+    assignmentAssumption: { type: Type.BOOLEAN },
+    resultBias: { type: Type.BOOLEAN },
+    confidenceInflation: { type: Type.BOOLEAN },
+    formationConflict: { type: Type.BOOLEAN },
+    personnelConflict: { type: Type.BOOLEAN },
+    frontConflict: { type: Type.BOOLEAN },
+    conceptConflict: { type: Type.BOOLEAN },
+    concerns: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING }
+    },
+    recommendedAction: {
+      type: Type.STRING,
+      enum: ['VALIDATE', 'LOWER_CONFIDENCE', 'RECLASSIFY', 'EXCLUDE']
+    },
+    adjustedConfidence: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+    reclassifiedCoverage: { type: Type.STRING, nullable: true },
+    comment: { type: Type.STRING }
+  },
+  required: [
+    'formationRecount',
+    'evidenceConflict',
+    'classificationConflict',
+    'cameraLimitation',
+    'assignmentAssumption',
+    'resultBias',
+    'confidenceInflation',
+    'formationConflict',
+    'personnelConflict',
+    'frontConflict',
+    'conceptConflict',
+    'concerns',
+    'recommendedAction',
+    'comment'
+  ]
+};
+

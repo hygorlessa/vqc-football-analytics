@@ -1,0 +1,2166 @@
+import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
+import path from 'path';
+import { FirestoreRepository } from '../db/firestoreRepository';
+import { GeminiAIService } from '../ai/geminiClient';
+import { TendencyEngine } from '../analytics/tendencyEngine';
+import { GamePlanEngine } from '../analytics/gamePlanEngine';
+import { ExcelExportService } from '../exports/excelService';
+import {
+  SnapMaster,
+  ClipRecord,
+  RawObservation,
+  STSnapRecord,
+  createUnanalyzedSnap
+} from '../types/football';
+import {
+  CreateGameCoachInputSchema,
+  UpdateGameCoachInputSchema,
+  CreateSnapCoachInputSchema,
+  UpdateSnapCoachInputSchema,
+  CreateCoachObservationInputSchema,
+  CreateSTSnapCoachInputSchema,
+  UpdateSTSnapCoachInputSchema
+} from '../schemas/mutationDtoSchemas';
+import { CloudStorageService } from '../services/cloudStorageService';
+import { VideoProcessingService } from '../services/videoProcessingService';
+import { AuditVerificationService } from '../services/auditVerificationService';
+import { GCPConfig } from '../config/gcpConfig';
+import { buildAdvanceScoutBrief, buildSpecialTeamsBrief } from '../curriculum/evidenceAgents';
+import { requireAuth } from '../middleware/authMiddleware';
+
+const router = Router();
+
+// Per-UID rate limiting & concurrency guard for expensive AI and media routes (P1-08)
+interface UserRateState {
+  activeConcurrent: number;
+  windowStartMs: number;
+  countInWindow: number;
+}
+const userExpensiveRateMap = new Map<string, UserRateState>();
+const RATE_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
+const MAX_REQUESTS_PER_WINDOW = 90;
+const MAX_CONCURRENT_PER_UID = 4;
+
+function acquireExpensiveRouteSlot(uid: string): { allowed: boolean; reason?: string } {
+  const now = Date.now();
+  let state = userExpensiveRateMap.get(uid);
+  if (!state || now - state.windowStartMs > RATE_WINDOW_MS) {
+    state = {
+      activeConcurrent: 0,
+      windowStartMs: now,
+      countInWindow: 0
+    };
+  }
+  if (state.activeConcurrent >= MAX_CONCURRENT_PER_UID) {
+    return {
+      allowed: false,
+      reason: `Too many concurrent AI/media operations for this user (max ${MAX_CONCURRENT_PER_UID}). Please wait for the current operation to finish.`
+    };
+  }
+  if (state.countInWindow >= MAX_REQUESTS_PER_WINDOW) {
+    return {
+      allowed: false,
+      reason: `Rate limit exceeded (${MAX_REQUESTS_PER_WINDOW} AI/media operations per 5 minutes). Please wait before retrying.`
+    };
+  }
+  state.activeConcurrent += 1;
+  state.countInWindow += 1;
+  userExpensiveRateMap.set(uid, state);
+  return { allowed: true };
+}
+
+function releaseExpensiveRouteSlot(uid: string): void {
+  const state = userExpensiveRateMap.get(uid);
+  if (state) {
+    state.activeConcurrent = Math.max(0, state.activeConcurrent - 1);
+  }
+}
+
+// ---------------- PUBLIC DIAGNOSTIC & AUTH BOOTSTRAP ROUTES ----------------
+
+// P1-07: Public health endpoint exposes only minimal liveness information
+router.get('/health', async (_req: Request, res: Response) => {
+  const gcpDiag = GCPConfig.getDiagnostics();
+  const ffmpegStatus = await VideoProcessingService.checkAvailability();
+  res.json({
+    status: gcpDiag.isConfigured && ffmpegStatus.available ? 'OK' : 'DEGRADED',
+    version: '7.2.1',
+    timestamp: new Date().toISOString()
+  });
+});
+
+router.get('/public/firebase-config', (_req: Request, res: Response) => {
+  res.json(GCPConfig.getPublicFirebaseClientConfig());
+});
+
+// ---------------- REQUIRE FIREBASE AUTH FOR ALL PROTECTED ROUTES ----------------
+router.use(requireAuth);
+
+// P1-07: Detailed infrastructure diagnostics require authentication
+router.get('/health/diagnostics', async (_req: Request, res: Response) => {
+  const gcpDiag = GCPConfig.getDiagnostics();
+  const ffmpegStatus = await VideoProcessingService.checkAvailability();
+  res.json({
+    status: gcpDiag.isConfigured && ffmpegStatus.available ? 'OK' : 'DEGRADED',
+    version: '7.2.1',
+    gcp: gcpDiag,
+    ffmpeg: ffmpegStatus,
+    timestamp: new Date().toISOString()
+  });
+});
+
+/**
+ * Authoritative media processing execution for a Clip + Snap pair.
+ * Enforces the explicit state machine:
+ *   UPLOADED -> PROCESSING_MEDIA -> MEDIA_READY | MEDIA_PROCESSING_FAILED | PROCESSING_REQUIRES_ASYNC_WORKER
+ * Never marks failed processing as READY.
+ */
+async function executeSnapMediaProcessing(
+  uid: string,
+  clip: ClipRecord,
+  snap: SnapMaster
+): Promise<{ clip: ClipRecord; snap: SnapMaster }> {
+  await FirestoreRepository.updateClip(uid, clip.clipId, {
+    videoProcessingStatus: 'PROCESSING_MEDIA',
+    mediaProcessingStatus: 'PROCESSING_MEDIA',
+    analysisStatus: 'PROCESSING_MEDIA'
+  });
+
+  await FirestoreRepository.updateSnap(
+    uid,
+    snap.snapId,
+    {
+      frameExtractionStatus: 'PROCESSING',
+      mediaProcessingStatus: 'PROCESSING_MEDIA',
+      mediaError: null
+    },
+    undefined,
+    'AI_PIPELINE'
+  );
+
+  try {
+    const mediaResult = await VideoProcessingService.processSnapMedia({
+      userId: uid,
+      clip,
+      snap
+    });
+
+    const currentEvidenceVersion = snap.evidenceVersion || 1;
+    const versionedFrames = mediaResult.extractedFrames.map((f) => ({
+      ...f,
+      evidenceVersion: currentEvidenceVersion
+    }));
+
+    const updatedClip = (await FirestoreRepository.updateClip(uid, clip.clipId, {
+      durationSeconds: mediaResult.probedMetadata.durationSeconds,
+      fps: mediaResult.probedMetadata.fps,
+      width: mediaResult.probedMetadata.width,
+      height: mediaResult.probedMetadata.height,
+      videoCodec: mediaResult.probedMetadata.videoCodec,
+      videoProcessingStatus: 'MEDIA_READY',
+      mediaProcessingStatus: 'MEDIA_READY',
+      analysisStatus: 'MEDIA_READY',
+      errorMessage: undefined,
+      mediaError: null
+    }))!;
+
+    const updatedSnap = (await FirestoreRepository.updateSnap(
+      uid,
+      snap.snapId,
+      {
+        clipId: clip.clipId,
+        clipEndSeconds: Math.min(snap.clipEndSeconds, mediaResult.probedMetadata.durationSeconds),
+        snapClipGcsUri: mediaResult.snapClipGcsUri,
+        snapClipObjectPath: mediaResult.snapClipObjectPath,
+        frameExtractionStatus: 'COMPLETED',
+        mediaProcessingStatus: 'MEDIA_READY',
+        aiAnalysisStatus: snap.aiAnalysisStatus || 'AI_PENDING',
+        mediaError: null,
+        extractedFrames: versionedFrames,
+        extractedFrameTimestamps: versionedFrames.map((f) => f.timestampSeconds)
+      },
+      undefined,
+      'AI_PIPELINE'
+    ))!;
+
+    return { clip: updatedClip, snap: updatedSnap };
+  } catch (err: any) {
+    const isAsyncWorkerRequired = err.errorCode === 'PROCESSING_REQUIRES_ASYNC_WORKER';
+    const targetMediaStatus = isAsyncWorkerRequired
+      ? 'PROCESSING_REQUIRES_ASYNC_WORKER'
+      : 'MEDIA_PROCESSING_FAILED';
+
+    const mediaError = {
+      errorCode: err.errorCode || 'MEDIA_PROCESSING_FAILED',
+      errorMessage: err.message || String(err),
+      failedStage: err.failedStage || 'FRAME_EXTRACTION',
+      retryable: typeof err.retryable === 'boolean' ? err.retryable : !isAsyncWorkerRequired,
+      failedAt: err.failedAt || new Date().toISOString()
+    };
+
+    await FirestoreRepository.updateClip(uid, clip.clipId, {
+      videoProcessingStatus: targetMediaStatus,
+      mediaProcessingStatus: targetMediaStatus,
+      analysisStatus: targetMediaStatus,
+      errorMessage: mediaError.errorMessage,
+      mediaError
+    });
+
+    await FirestoreRepository.updateSnap(
+      uid,
+      snap.snapId,
+      {
+        frameExtractionStatus: 'FAILED',
+        mediaProcessingStatus: targetMediaStatus,
+        mediaError
+      },
+      undefined,
+      'AI_PIPELINE'
+    );
+
+    throw err;
+  }
+}
+
+// Helper to ensure a snap has real extracted frames and sliced sub-clip before AI analysis
+async function ensureSnapMediaExtracted(
+  uid: string,
+  snap: SnapMaster,
+  allowDegradedAnalysis = false
+): Promise<{ snap: SnapMaster; clip?: ClipRecord }> {
+  let clip: ClipRecord | undefined;
+  if (snap.clipId) {
+    clip = (await FirestoreRepository.getClipById(uid, snap.clipId)) || undefined;
+  }
+  if (!clip) {
+    const gameClips = await FirestoreRepository.getClips(uid, snap.gameId);
+    clip = gameClips.find((c) => c.originalFilename === snap.clipFile) || gameClips[0];
+  }
+
+  const hasFrames = Array.isArray(snap.extractedFrames) && snap.extractedFrames.length > 0;
+  const hasClipUri = Boolean(snap.snapClipGcsUri);
+
+  if (
+    (!hasFrames || !hasClipUri || snap.mediaProcessingStatus === 'MEDIA_PROCESSING_FAILED') &&
+    clip &&
+    clip.uploadStatus === 'UPLOADED'
+  ) {
+    try {
+      const processed = await executeSnapMediaProcessing(uid, clip, snap);
+      snap = processed.snap;
+      clip = processed.clip;
+    } catch (err: any) {
+      if (!allowDegradedAnalysis) {
+        throw err;
+      }
+    }
+  }
+
+  if (
+    !allowDegradedAnalysis &&
+    (snap.mediaProcessingStatus === 'MEDIA_PROCESSING_FAILED' ||
+      snap.mediaProcessingStatus === 'PROCESSING_REQUIRES_ASYNC_WORKER')
+  ) {
+    const errMsg =
+      snap.mediaError?.errorMessage ||
+      `Snap media is in state ${snap.mediaProcessingStatus}. AI analysis is blocked until media processing succeeds.`;
+    const err: any = new Error(errMsg);
+    err.httpStatus = 422;
+    err.errorCode = snap.mediaError?.errorCode || snap.mediaProcessingStatus;
+    err.mediaError = snap.mediaError;
+    throw err;
+  }
+
+  return { snap, clip };
+}
+
+// ---------------- GAMES ----------------
+router.get('/games', async (req: Request, res: Response) => {
+  try {
+    const games = await FirestoreRepository.getGames(req.user!.uid);
+    res.json(games);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch games' });
+  }
+});
+
+router.post('/games', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const parsed = CreateGameCoachInputSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'Invalid game payload: server-owned fields and unknown properties are rejected.',
+        details: parsed.error.issues
+      });
+    }
+
+    const dto = parsed.data;
+    const game = {
+      gameId: dto.gameId || `GAME-${crypto.randomUUID()}`,
+      ownerId: uid,
+      teamId: dto.teamId,
+      opponent: dto.opponent,
+      date: dto.date,
+      season: dto.season,
+      location: dto.location,
+      competition: dto.competition,
+      targetTeam: dto.targetTeam || dto.opponent,
+      targetUnit: dto.targetUnit,
+      primaryFilmAngles: dto.primaryFilmAngles,
+      notes: dto.notes,
+      totalClips: 0,
+      totalSnaps: 0,
+      auditedSnaps: 0,
+      validatedSnaps: 0,
+      limitedSnaps: 0,
+      contestedSnaps: 0,
+      excludedSnaps: 0,
+      pendingQCSnaps: 0,
+      failedSnaps: 0,
+      inconsistentSnaps: 0,
+      createdAt: new Date().toISOString()
+    };
+
+    const created = await FirestoreRepository.createGame(uid, game);
+    res.status(201).json(created);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to create game' });
+  }
+});
+
+router.get('/games/:id', async (req: Request, res: Response) => {
+  try {
+    const game = await FirestoreRepository.getGameById(req.user!.uid, req.params.id);
+    if (!game) return res.status(404).json({ error: 'Game not found' });
+    res.json(game);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch game' });
+  }
+});
+
+router.patch('/games/:id', async (req: Request, res: Response) => {
+  try {
+    const parsed = UpdateGameCoachInputSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'Invalid game update payload: server-owned counters and unknown properties are rejected.',
+        details: parsed.error.issues
+      });
+    }
+    const updated = await FirestoreRepository.updateGame(req.user!.uid, req.params.id, parsed.data);
+    if (!updated) return res.status(404).json({ error: 'Game not found' });
+    res.json(updated);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to update game' });
+  }
+});
+
+router.post('/games/:id/reconcile-counts', async (req: Request, res: Response) => {
+  try {
+    const updated = await FirestoreRepository.recomputeGameCounts(req.user!.uid, req.params.id);
+    if (!updated) return res.status(404).json({ error: 'Game not found' });
+    res.json(updated);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to reconcile game counts' });
+  }
+});
+
+router.post('/games/reconcile-all-counts', async (req: Request, res: Response) => {
+  try {
+    const updatedGames = await FirestoreRepository.recomputeAllGameCounts(req.user!.uid);
+    res.json({ games: updatedGames, count: updatedGames.length });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to reconcile all game counts' });
+  }
+});
+
+// ---------------- OPPONENTS ----------------
+router.get('/opponents', async (req: Request, res: Response) => {
+  try {
+    const opponents = await FirestoreRepository.getOpponents(req.user!.uid);
+    res.json(opponents);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch opponents' });
+  }
+});
+
+router.post('/opponents', async (req: Request, res: Response) => {
+  try {
+    const opp = req.body || {};
+    if (!opp.opponentId) {
+      opp.opponentId = `OPP-${crypto.randomUUID()}`;
+    }
+    const created = await FirestoreRepository.createOpponent(req.user!.uid, opp);
+    res.status(201).json(created);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to create opponent' });
+  }
+});
+
+// ---------------- SNAPS ----------------
+router.get('/snaps', async (req: Request, res: Response) => {
+  try {
+    const gameId = req.query.gameId as string | undefined;
+    const snaps = await FirestoreRepository.getSnaps(req.user!.uid, gameId);
+    res.json(snaps);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch snaps' });
+  }
+});
+
+router.post('/snaps', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const parsed = CreateSnapCoachInputSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'Invalid snap payload: server-owned audit/lineage fields and unknown properties are rejected.',
+        details: parsed.error.issues
+      });
+    }
+
+    const dto = parsed.data;
+    const snapId = dto.snapId || `SNAP-${crypto.randomUUID()}`;
+    const gameId = dto.gameId;
+
+    const game = await FirestoreRepository.getGameById(uid, gameId);
+    const opponent = dto.opponent || game?.opponent || 'Opponent';
+    const targetUnit = dto.targetUnit || game?.targetUnit || 'DEFENSE';
+
+    // Always construct from createUnanalyzedSnap so no fabricated football values enter the DB
+    const baseSnap = createUnanalyzedSnap({
+      snapId,
+      gameId,
+      clipId: dto.clipId,
+      ownerId: uid,
+      teamId: dto.teamId || game?.teamId,
+      clipFile: dto.clipFile || 'UNKNOWN',
+      videoUrl: dto.videoUrl,
+      opponent,
+      targetUnit,
+      clipStartSeconds: typeof dto.clipStartSeconds === 'number' ? dto.clipStartSeconds : 0,
+      snapMomentSeconds: typeof dto.snapMomentSeconds === 'number' ? dto.snapMomentSeconds : 3.0,
+      clipEndSeconds: typeof dto.clipEndSeconds === 'number' ? dto.clipEndSeconds : 10.0,
+      notes: dto.notes
+    });
+
+    // Apply only validated coach-provided situational/tactical fields
+    const snap: SnapMaster = {
+      ...baseSnap,
+      ...dto,
+      snapId,
+      gameId,
+      ownerId: uid,
+      evidenceVersion: 1,
+      currentAnalysisRunId: null,
+      auditVerified: false,
+      auditCompletionSource: 'INCOMPLETE',
+      firstMissingStage: 'MEDIA'
+    };
+
+    // Recalculate down/distance buckets safely when down/distance are provided
+    snap.downBucket =
+      snap.down === 1
+        ? '1ST'
+        : snap.down === 2
+        ? '2ND'
+        : snap.down === 3
+        ? '3RD'
+        : snap.down === 4
+        ? '4TH'
+        : 'UNKNOWN';
+
+    if (snap.distance === null || snap.distance === undefined) {
+      snap.distanceBucket = 'UNKNOWN';
+    } else if (snap.distance <= 2) {
+      snap.distanceBucket = 'SHORT (1-2)';
+    } else if (snap.distance <= 6) {
+      snap.distanceBucket = 'MEDIUM (3-6)';
+    } else if (snap.distance <= 10) {
+      snap.distanceBucket = 'LONG (7-10)';
+    } else {
+      snap.distanceBucket = 'VERY LONG (11+)';
+    }
+
+    snap.situationBucket =
+      snap.downBucket !== 'UNKNOWN' && snap.distanceBucket !== 'UNKNOWN'
+        ? `${snap.downBucket} ${snap.distanceBucket}`
+        : 'UNKNOWN';
+
+    // createSnap automatically calls FirestoreRepository.recomputeGameCounts
+    let created = await FirestoreRepository.createSnap(uid, snap);
+
+    // If a clip exists for this snap, extract real sub-clip and 12 frames via ffmpeg
+    try {
+      const extracted = await ensureSnapMediaExtracted(uid, created);
+      created = extracted.snap;
+    } catch (mediaErr: any) {
+      console.warn(`[POST /snaps] Media extraction deferred or failed for ${created.snapId}:`, mediaErr.message);
+      const latest = await FirestoreRepository.getSnapById(uid, created.snapId);
+      if (latest) created = latest;
+    }
+
+    res.status(201).json(created);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to create snap' });
+  }
+});
+
+router.get('/snaps/:id', async (req: Request, res: Response) => {
+  try {
+    const snap = await FirestoreRepository.getSnapById(req.user!.uid, req.params.id);
+    if (!snap) return res.status(404).json({ error: 'Snap not found' });
+    res.json(snap);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch snap' });
+  }
+});
+
+/**
+ * P2-PERF-03: Single-round-trip bundle endpoint for a Snap and all of its stage artifacts & revisions.
+ */
+router.get('/snaps/:id/bundle', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) return res.status(404).json({ error: 'Snap not found' });
+
+    const [clip, observations, tacticalAnalyses, qcReviews, revisions, analysisRuns] =
+      await Promise.all([
+        snap.clipId ? FirestoreRepository.getClipById(uid, snap.clipId) : Promise.resolve(null),
+        FirestoreRepository.getObservations(uid, snap.snapId),
+        FirestoreRepository.getTacticalAnalyses(uid, snap.snapId),
+        FirestoreRepository.getQCReviews(uid, snap.snapId),
+        FirestoreRepository.getRevisionLog(uid, snap.snapId),
+        FirestoreRepository.getAnalysisRuns(uid, snap.snapId)
+      ]);
+
+    const auditVerification = AuditVerificationService.evaluateSnapAuditState({
+      snap,
+      clip: clip || undefined,
+      observations,
+      tacticalAnalyses,
+      qcReviews
+    });
+
+    res.json({
+      snap,
+      clip,
+      observations,
+      tacticalAnalyses,
+      qcReviews,
+      revisions,
+      analysisRuns,
+      auditVerification
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch snap bundle' });
+  }
+});
+
+router.patch('/snaps/:id', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const parsed = UpdateSnapCoachInputSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'Invalid snap update payload: server-owned audit/lineage fields and unknown properties are rejected.',
+        details: parsed.error.issues
+      });
+    }
+    const { reasonForChange, reviewer, ...updates } = parsed.data;
+    const updated = await FirestoreRepository.updateSnap(
+      uid,
+      req.params.id,
+      updates,
+      reasonForChange,
+      reviewer || req.user!.email || uid
+    );
+    if (!updated) return res.status(404).json({ error: 'Snap not found' });
+    res.json(updated);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to update snap' });
+  }
+});
+
+router.delete('/snaps/:id', async (req: Request, res: Response) => {
+  try {
+    const success = await FirestoreRepository.deleteSnap(req.user!.uid, req.params.id);
+    if (!success) return res.status(404).json({ error: 'Snap not found' });
+    res.json({ message: 'Snap deleted' });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to delete snap' });
+  }
+});
+
+/**
+ * Explicitly slices the snap sub-clip and extracts 12 high-density JPEG frames using ffmpeg.
+ */
+router.post('/snaps/:id/extract-frames', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const slot = acquireExpensiveRouteSlot(uid);
+  if (!slot.allowed) {
+    return res.status(429).json({ error: slot.reason });
+  }
+  try {
+    let snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) return res.status(404).json({ error: 'Snap not found' });
+
+    const { clipStartSeconds, snapMomentSeconds, clipEndSeconds } = req.body || {};
+    if (
+      typeof clipStartSeconds === 'number' ||
+      typeof snapMomentSeconds === 'number' ||
+      typeof clipEndSeconds === 'number'
+    ) {
+      const updatedWindow = await FirestoreRepository.updateSnap(uid, snap.snapId, {
+        clipStartSeconds: typeof clipStartSeconds === 'number' ? clipStartSeconds : snap.clipStartSeconds,
+        snapMomentSeconds: typeof snapMomentSeconds === 'number' ? snapMomentSeconds : snap.snapMomentSeconds,
+        clipEndSeconds: typeof clipEndSeconds === 'number' ? clipEndSeconds : snap.clipEndSeconds,
+        ...(typeof snapMomentSeconds === 'number'
+          ? { segmentationStatus: 'COACH_CONFIRMED' as const, snapMomentSource: 'COACH' as const }
+          : {}),
+        extractedFrames: [], // Clear existing frames so ensureSnapMediaExtracted re-runs ffmpeg
+        mediaProcessingStatus: 'UPLOADED'
+      });
+      if (updatedWindow) snap = updatedWindow;
+    } else {
+      snap = { ...snap, extractedFrames: [], mediaProcessingStatus: 'UPLOADED' };
+    }
+
+    const result = await ensureSnapMediaExtracted(uid, snap);
+    res.json({
+      snap: result.snap,
+      extractedFrames: result.snap.extractedFrames || []
+    });
+  } catch (err: any) {
+    console.error('[extract-frames error]', err);
+    const latestSnap = await FirestoreRepository.getSnapById(req.user!.uid, req.params.id);
+    res.status(err.httpStatus || 422).json({
+      error: err.message || 'Failed to extract snap frames',
+      errorCode: err.errorCode || 'FRAME_EXTRACTION_FAILED',
+      mediaError: latestSnap?.mediaError || null,
+      snap: latestSnap
+    });
+  } finally {
+    releaseExpensiveRouteSlot(uid);
+  }
+});
+
+/**
+ * Retries media processing (ffprobe + sub-clip + 12 frames) for a snap whose mediaProcessingStatus is MEDIA_PROCESSING_FAILED.
+ */
+router.post('/snaps/:id/retry-media', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const slot = acquireExpensiveRouteSlot(uid);
+  if (!slot.allowed) {
+    return res.status(429).json({ error: slot.reason });
+  }
+  try {
+    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) return res.status(404).json({ error: 'Snap not found' });
+
+    const resetSnap = {
+      ...snap,
+      extractedFrames: [],
+      mediaProcessingStatus: 'UPLOADED' as const
+    };
+    const result = await ensureSnapMediaExtracted(uid, resetSnap);
+    res.json({
+      snap: result.snap,
+      clip: result.clip,
+      extractedFrames: result.snap.extractedFrames || []
+    });
+  } catch (err: any) {
+    const latestSnap = await FirestoreRepository.getSnapById(req.user!.uid, req.params.id);
+    res.status(err.httpStatus || 422).json({
+      error: err.message || 'Retry media processing failed',
+      errorCode: err.errorCode || 'MEDIA_PROCESSING_FAILED',
+      mediaError: latestSnap?.mediaError || null,
+      snap: latestSnap
+    });
+  } finally {
+    releaseExpensiveRouteSlot(uid);
+  }
+});
+
+/**
+ * Returns V4 Signed GCS Read URLs (or authenticated API stream paths if local ADC cannot sign V4 URLs)
+ * for private video playback and all 12 extracted JPEG frames without ever putting tokens in query strings.
+ */
+router.get('/snaps/:id/media-urls', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) return res.status(404).json({ error: 'Snap not found' });
+
+    let playbackUrl = snap.videoUrl || '';
+    if (snap.clipId) {
+      const clip = await FirestoreRepository.getClipById(uid, snap.clipId);
+      if (clip && clip.storageBucket && clip.storageObjectPath) {
+        playbackUrl = await CloudStorageService.getPlaybackUrl({
+          clipId: clip.clipId,
+          storageBucket: clip.storageBucket,
+          storageObjectPath: clip.storageObjectPath,
+          expiresInMinutes: 120
+        });
+      }
+    }
+
+    let snapClipUrl: string | undefined;
+    if (snap.snapClipObjectPath) {
+      try {
+        snapClipUrl = await CloudStorageService.getSignedReadUrl({
+          storageBucket: CloudStorageService.getBucketName(),
+          storageObjectPath: snap.snapClipObjectPath,
+          expiresInMinutes: 120
+        });
+      } catch {
+        snapClipUrl = undefined;
+      }
+    }
+
+    const frameUrls: Record<number, string> = {};
+    if (Array.isArray(snap.extractedFrames)) {
+      for (const frame of snap.extractedFrames) {
+        try {
+          frameUrls[frame.index] = await CloudStorageService.getSignedReadUrl({
+            storageBucket: frame.storageBucket || CloudStorageService.getBucketName(),
+            storageObjectPath: frame.storageObjectPath,
+            expiresInMinutes: 120
+          });
+        } catch {
+          frameUrls[frame.index] = `/api/snaps/${snap.snapId}/frames/${frame.index}`;
+        }
+      }
+    }
+
+    res.json({
+      snapId: snap.snapId,
+      playbackUrl,
+      snapClipUrl,
+      frameUrls
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to resolve snap media URLs' });
+  }
+});
+
+/**
+ * Streams an extracted JPEG frame from private GCS for the High-Density Frame Strip UI.
+ */
+router.get('/snaps/:id/frames/:frameIndex', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) return res.status(404).send('Snap not found');
+
+    const idx = parseInt(req.params.frameIndex, 10);
+    const frame = (snap.extractedFrames || []).find((f) => f.index === idx);
+    if (!frame) {
+      return res.status(404).send('Extracted frame not found');
+    }
+
+    const { stream, totalSize, contentType } = await CloudStorageService.getFileStream({
+      storageBucket: frame.storageBucket,
+      storageObjectPath: frame.storageObjectPath
+    });
+
+    res.writeHead(200, {
+      'Content-Length': totalSize,
+      'Content-Type': contentType || 'image/jpeg',
+      'Cache-Control': 'private, max-age=3600'
+    });
+    (stream as any).pipe(res);
+  } catch (err: any) {
+    console.error('[Frame stream error]', err);
+    res.status(500).send(`Frame streaming error: ${err.message}`);
+  }
+});
+
+// ---------------- AI WORKFLOWS ----------------
+
+// Agent 1: Film Tagger (precision/deep Vertex model) + independent Formation Verifier with real gs:// evidence
+router.post('/snaps/:id/tag', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const slot = acquireExpensiveRouteSlot(uid);
+  if (!slot.allowed) {
+    return res.status(429).json({ error: slot.reason });
+  }
+  try {
+    const rawSnap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!rawSnap) return res.status(404).json({ error: 'Snap not found' });
+
+    const { snap, clip } = await ensureSnapMediaExtracted(uid, rawSnap);
+    const config = await FirestoreRepository.getEngineConfig(uid);
+    const runId = `RUN-${crypto.randomUUID()}`;
+
+    const result = await GeminiAIService.runFilmTagger(snap, clip, {
+      modelOverride: config.geminiDeepModel,
+      analysisRunId: runId
+    });
+
+    await FirestoreRepository.addObservations(uid, result.observations);
+    await FirestoreRepository.addAnalysisRun(uid, result.analysisRunRecord);
+    await FirestoreRepository.addAnalysisRun(uid, result.formationVerifierRunRecord);
+    let updated = await FirestoreRepository.updateSnap(
+      uid,
+      snap.snapId,
+      {
+        ...result.snapUpdates,
+        currentAnalysisRunId: runId,
+        firstMissingStage: 'TACTICAL_ANALYST',
+        auditVerified: false,
+        auditCompletionSource: 'INCOMPLETE',
+        useInAnalytics: 'NO',
+        analyticsWeight: 0,
+        aiLineage: {
+          ...(snap.aiLineage || {}),
+          FILM_TAGGER: result.aiLineage,
+          FORMATION_VERIFIER: result.formationVerifierLineage
+        },
+        aiLineageHistory: [
+          ...(snap.aiLineageHistory || []),
+          result.aiLineage,
+          result.formationVerifierLineage
+        ]
+      },
+      undefined,
+      'AI_PIPELINE'
+    );
+
+    res.json({
+      snap: updated,
+      observations: result.observations,
+      limitations: result.limitations,
+      rawOutput: result.rawOutput,
+      modelUsed: result.modelUsed,
+      formationVerification: result.formationVerifier
+    });
+  } catch (err: any) {
+    console.error('[Film Tagger Error]', err);
+    res.status(500).json({ error: err.message || 'Film Tagger failed' });
+  } finally {
+    releaseExpensiveRouteSlot(uid);
+  }
+});
+
+// Agent 2: Tactical Analyst (Vertex AI Gemini 2.5 Pro with 12 frames + observations)
+router.post('/snaps/:id/analyze', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const slot = acquireExpensiveRouteSlot(uid);
+  if (!slot.allowed) {
+    return res.status(429).json({ error: slot.reason });
+  }
+  try {
+    const rawSnap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!rawSnap) return res.status(404).json({ error: 'Snap not found' });
+
+    const { snap } = await ensureSnapMediaExtracted(uid, rawSnap);
+    const allObservations = await FirestoreRepository.getObservations(uid, snap.snapId);
+    const expectedVersion = snap.evidenceVersion || 1;
+    const validAiObservations = allObservations.filter(
+      (o) =>
+        o.source !== 'COACH_OBSERVATION' &&
+        o.source !== 'LEGACY' &&
+        o.evidenceVersion === expectedVersion &&
+        Boolean(snap.currentAnalysisRunId) &&
+        o.analysisRunId === snap.currentAnalysisRunId
+    );
+
+    if (validAiObservations.length === 0) {
+      return res.status(400).json({
+        error:
+          'Snap has no AI Film Tagger observations for the current evidenceVersion/run. Please run Film Tagger first.'
+      });
+    }
+
+    const config = await FirestoreRepository.getEngineConfig(uid);
+    const activeRunId = snap.currentAnalysisRunId!;
+
+    const result = await GeminiAIService.runTacticalAnalyst(snap, validAiObservations, {
+      modelOverride: config.geminiDeepModel,
+      analysisRunId: activeRunId
+    });
+
+    await FirestoreRepository.addTacticalAnalysis(uid, result.tacticalAnalysis);
+    await FirestoreRepository.addAnalysisRun(uid, result.analysisRunRecord);
+    const updated = await FirestoreRepository.updateSnap(
+      uid,
+      snap.snapId,
+      {
+        ...result.snapUpdates,
+        currentAnalysisRunId: activeRunId,
+        firstMissingStage: 'QC_VALIDATOR',
+        auditVerified: false,
+        auditCompletionSource: 'INCOMPLETE',
+        useInAnalytics: 'NO',
+        analyticsWeight: 0,
+        aiLineage: {
+          ...(snap.aiLineage || {}),
+          TACTICAL_ANALYST: result.aiLineage
+        },
+        aiLineageHistory: [...(snap.aiLineageHistory || []), result.aiLineage]
+      },
+      undefined,
+      'AI_PIPELINE'
+    );
+
+    res.json({
+      snap: updated,
+      tacticalAnalysis: result.tacticalAnalysis,
+      modelUsed: result.modelUsed
+    });
+  } catch (err: any) {
+    console.error('[Tactical Analyst Error]', err);
+    res.status(500).json({ error: err.message || 'Tactical Analyst failed' });
+  } finally {
+    releaseExpensiveRouteSlot(uid);
+  }
+});
+
+// Agent 3: QC Validator (Vertex AI Gemini 2.5 Pro with gs:// video + 12 frames + observations + hypothesis)
+router.post('/snaps/:id/qc', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const slot = acquireExpensiveRouteSlot(uid);
+  if (!slot.allowed) {
+    return res.status(429).json({ error: slot.reason });
+  }
+  try {
+    const rawSnap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!rawSnap) return res.status(404).json({ error: 'Snap not found' });
+
+    const { snap, clip } = await ensureSnapMediaExtracted(uid, rawSnap);
+    const expectedVersion = snap.evidenceVersion || 1;
+    const allObservations = await FirestoreRepository.getObservations(uid, snap.snapId);
+    const validAiObservations = allObservations.filter(
+      (o) =>
+        o.source !== 'COACH_OBSERVATION' &&
+        o.source !== 'LEGACY' &&
+        o.evidenceVersion === expectedVersion &&
+        Boolean(snap.currentAnalysisRunId) &&
+        o.analysisRunId === snap.currentAnalysisRunId
+    );
+
+    const analyses = await FirestoreRepository.getTacticalAnalyses(uid, snap.snapId);
+    const validAnalyses = analyses.filter(
+      (t) =>
+        t.source !== 'COACH_MANUAL' &&
+        t.source !== 'LEGACY' &&
+        t.evidenceVersion === expectedVersion &&
+        Boolean(snap.currentAnalysisRunId) &&
+        t.analysisRunId === snap.currentAnalysisRunId
+    );
+    const latestAnalysis = validAnalyses[validAnalyses.length - 1];
+
+    if (!latestAnalysis || validAiObservations.length === 0) {
+      return res.status(400).json({
+        error:
+          'Snap has not undergone current-version Film Tagger and Tactical Analysis yet. Run prior stages first.'
+      });
+    }
+
+    const activeRunId = snap.currentAnalysisRunId!;
+
+    const config = await FirestoreRepository.getEngineConfig(uid);
+    const result = await GeminiAIService.runQCValidator(
+      snap,
+      latestAnalysis,
+      validAiObservations,
+      clip,
+      {
+        modelOverride: config.geminiDeepModel,
+        analysisRunId: activeRunId
+      }
+    );
+
+    await FirestoreRepository.addQCReview(uid, result.qcReview);
+    await FirestoreRepository.addAnalysisRun(uid, result.analysisRunRecord);
+    let updated = await FirestoreRepository.updateSnap(
+      uid,
+      snap.snapId,
+      {
+        ...result.snapUpdates,
+        currentAnalysisRunId: activeRunId,
+        aiAnalysisStatus: 'AI_READY',
+        auditVerified: false,
+        auditCompletionSource: 'INCOMPLETE',
+        firstMissingStage: 'COMPLETE',
+        aiLineage: {
+          ...(snap.aiLineage || {}),
+          QC_VALIDATOR: result.aiLineage
+        },
+        aiLineageHistory: [...(snap.aiLineageHistory || []), result.aiLineage]
+      },
+      undefined,
+      'AI_PIPELINE'
+    );
+    const qcReviewsAfter = await FirestoreRepository.getQCReviews(uid, snap.snapId);
+    const strictVerification = AuditVerificationService.evaluateSnapAuditState({
+      snap: updated!,
+      clip,
+      observations: allObservations,
+      tacticalAnalyses: analyses,
+      qcReviews: qcReviewsAfter
+    });
+    if (strictVerification.isEvidenceVerifiedAudited) {
+      updated = await FirestoreRepository.updateSnap(
+        uid,
+        snap.snapId,
+        {
+          auditVerified: true,
+          auditCompletionSource: 'AI_PIPELINE_AUDITED',
+          isInconsistent: false,
+          inconsistencyReason: undefined,
+          firstMissingStage: 'COMPLETE'
+        },
+        undefined,
+        'AI_PIPELINE'
+      );
+    }
+    await FirestoreRepository.recomputeAnalytics(uid, snap.opponent);
+
+    res.json({
+      snap: updated,
+      qcReview: result.qcReview,
+      verification: strictVerification,
+      modelUsed: result.modelUsed
+    });
+  } catch (err: any) {
+    console.error('[QC Validator Error]', err);
+    res.status(500).json({ error: err.message || 'QC Validator failed' });
+  } finally {
+    releaseExpensiveRouteSlot(uid);
+  }
+});
+
+// Sequential Full Pipeline (Media -> Film Tagger -> Formation Verifier -> Tactical Analyst -> QC Validator)
+router.post('/snaps/:id/full-pipeline', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const slot = acquireExpensiveRouteSlot(uid);
+  if (!slot.allowed) {
+    return res.status(429).json({ error: slot.reason });
+  }
+  try {
+    const rawSnap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!rawSnap) return res.status(404).json({ error: 'Snap not found' });
+
+    const { snap, clip } = await ensureSnapMediaExtracted(uid, rawSnap);
+    const config = await FirestoreRepository.getEngineConfig(uid);
+    const runId = `RUN-${crypto.randomUUID()}`;
+
+    // 1. Film Tagger
+    const tagResult = await GeminiAIService.runFilmTagger(snap, clip, {
+      modelOverride: config.geminiDeepModel,
+      analysisRunId: runId
+    });
+    await FirestoreRepository.addObservations(uid, tagResult.observations);
+    await FirestoreRepository.addAnalysisRun(uid, tagResult.analysisRunRecord);
+    await FirestoreRepository.addAnalysisRun(uid, tagResult.formationVerifierRunRecord);
+    let currentSnap = (await FirestoreRepository.updateSnap(
+      uid,
+      snap.snapId,
+      {
+        ...tagResult.snapUpdates,
+        currentAnalysisRunId: runId,
+        firstMissingStage: 'TACTICAL_ANALYST',
+        auditVerified: false,
+        auditCompletionSource: 'INCOMPLETE',
+        aiLineage: {
+          ...(snap.aiLineage || {}),
+          FILM_TAGGER: tagResult.aiLineage,
+          FORMATION_VERIFIER: tagResult.formationVerifierLineage
+        },
+        aiLineageHistory: [
+          ...(snap.aiLineageHistory || []),
+          tagResult.aiLineage,
+          tagResult.formationVerifierLineage
+        ]
+      },
+      undefined,
+      'AI_PIPELINE'
+    ))!;
+
+    // 2. Tactical Analyst
+    const tacResult = await GeminiAIService.runTacticalAnalyst(
+      currentSnap,
+      tagResult.observations,
+      {
+        modelOverride: config.geminiDeepModel,
+        analysisRunId: runId
+      }
+    );
+    await FirestoreRepository.addTacticalAnalysis(uid, tacResult.tacticalAnalysis);
+    await FirestoreRepository.addAnalysisRun(uid, tacResult.analysisRunRecord);
+    currentSnap = (await FirestoreRepository.updateSnap(
+      uid,
+      snap.snapId,
+      {
+        ...tacResult.snapUpdates,
+        currentAnalysisRunId: runId,
+        firstMissingStage: 'QC_VALIDATOR',
+        auditVerified: false,
+        auditCompletionSource: 'INCOMPLETE',
+        aiLineage: {
+          ...(currentSnap.aiLineage || {}),
+          TACTICAL_ANALYST: tacResult.aiLineage
+        },
+        aiLineageHistory: [...(currentSnap.aiLineageHistory || []), tacResult.aiLineage]
+      },
+      undefined,
+      'AI_PIPELINE'
+    ))!;
+
+    // 3. QC Validator
+    const qcResult = await GeminiAIService.runQCValidator(
+      currentSnap,
+      tacResult.tacticalAnalysis,
+      tagResult.observations,
+      clip,
+      {
+        modelOverride: config.geminiDeepModel,
+        analysisRunId: runId
+      }
+    );
+    await FirestoreRepository.addQCReview(uid, qcResult.qcReview);
+    await FirestoreRepository.addAnalysisRun(uid, qcResult.analysisRunRecord);
+    currentSnap = (await FirestoreRepository.updateSnap(
+      uid,
+      snap.snapId,
+      {
+        ...qcResult.snapUpdates,
+        currentAnalysisRunId: runId,
+        aiAnalysisStatus: 'AI_READY',
+        auditVerified: false,
+        auditCompletionSource: 'INCOMPLETE',
+        firstMissingStage: 'COMPLETE',
+        aiLineage: {
+          ...(currentSnap.aiLineage || {}),
+          QC_VALIDATOR: qcResult.aiLineage
+        },
+        aiLineageHistory: [...(currentSnap.aiLineageHistory || []), qcResult.aiLineage]
+      },
+      undefined,
+      'AI_PIPELINE'
+    ))!;
+
+    // 4. Strict evidence certification — auditVerified is granted only after current-run artifacts are verified.
+    const strictVerification = AuditVerificationService.evaluateSnapAuditState({
+      snap: currentSnap,
+      clip,
+      observations: tagResult.observations,
+      tacticalAnalyses: [tacResult.tacticalAnalysis],
+      qcReviews: [qcResult.qcReview]
+    });
+    if (strictVerification.isEvidenceVerifiedAudited) {
+      currentSnap = (await FirestoreRepository.updateSnap(
+        uid,
+        snap.snapId,
+        {
+          auditVerified: true,
+          auditCompletionSource: 'AI_PIPELINE_AUDITED',
+          firstMissingStage: 'COMPLETE',
+          isInconsistent: false,
+          inconsistencyReason: undefined
+        },
+        undefined,
+        'AI_PIPELINE'
+      ))!;
+    }
+
+    // 5. Deterministic Tendency & Vulnerability Recompute
+    await FirestoreRepository.recomputeAnalytics(uid, currentSnap.opponent);
+
+    res.json({
+      snap: currentSnap,
+      observations: tagResult.observations,
+      formationVerification: tagResult.formationVerifier,
+      tacticalAnalysis: tacResult.tacticalAnalysis,
+      qcReview: qcResult.qcReview,
+      verification: strictVerification
+    });
+  } catch (err: any) {
+    console.error('[Full Pipeline Error]', err);
+    res.status(500).json({ error: err.message || 'Full VQC pipeline execution failed' });
+  } finally {
+    releaseExpensiveRouteSlot(uid);
+  }
+});
+
+// ---------------- VQC v6.2.1 EVIDENCE-VERIFIED AUDIT COMPLETION ----------------
+
+// Single Snap Stage Verification State
+router.get('/snaps/:id/audit-state', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) return res.status(404).json({ error: 'Snap not found' });
+
+    const [clip, observations, tacticalAnalyses, qcReviews] = await Promise.all([
+      snap.clipId ? FirestoreRepository.getClipById(uid, snap.clipId) : Promise.resolve(null),
+      FirestoreRepository.getObservations(uid, snap.snapId),
+      FirestoreRepository.getTacticalAnalyses(uid, snap.snapId),
+      FirestoreRepository.getQCReviews(uid, snap.snapId)
+    ]);
+
+    const verification = AuditVerificationService.evaluateSnapAuditState({
+      snap,
+      clip: clip || undefined,
+      observations,
+      tacticalAnalyses,
+      qcReviews
+    });
+
+    res.json(verification);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to inspect snap audit state' });
+  }
+});
+
+// Resume a single Snap from its first missing pipeline stage
+router.post('/snaps/:id/resume-audit', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const slot = acquireExpensiveRouteSlot(uid);
+  if (!slot.allowed) {
+    return res.status(429).json({ error: slot.reason });
+  }
+  try {
+    const result = await AuditVerificationService.resumeSnapFromFirstMissingStage(
+      uid,
+      req.params.id
+    );
+    await FirestoreRepository.recomputeAnalytics(uid, result.snap.opponent);
+    res.json(result);
+  } catch (err: any) {
+    console.error('[Resume Snap Audit Error]', err);
+    res.status(500).json({ error: err.message || 'Failed to resume snap audit' });
+  } finally {
+    releaseExpensiveRouteSlot(uid);
+  }
+});
+
+// Inspect Game Audit Verification Status & Latest Job
+router.get('/games/:id/audit-status', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const [reconciled, latestJob] = await Promise.all([
+      AuditVerificationService.verifyAndReconcileGameAudit(uid, req.params.id, {
+        materializeUnmappedClips: false
+      }),
+      FirestoreRepository.getLatestGameAuditJobForGame(uid, req.params.id)
+    ]);
+    res.json({
+      summary: reconciled.summary,
+      reconciledSnapIds: reconciled.reconciledSnapIds,
+      unmappedClipsCreated: reconciled.unmappedClipsCreated,
+      latestJob
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to inspect game audit status' });
+  }
+});
+
+// Verify Audit (reconcile clip-to-snap mapping & stage artifacts without re-running AI)
+router.post('/games/:id/verify-audit', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const result = await AuditVerificationService.runGameAuditJobStep(uid, req.params.id, {
+      mode: 'VERIFY_ONLY'
+    });
+    res.json({
+      ...result,
+      message: `Audit verified: ${result.summary.auditedSnaps}/${result.summary.totalSnaps} snaps audited (${result.summary.validatedSnaps} full-weight validated), ${result.summary.mappedClips}/${result.summary.totalClips} clips mapped.`
+    });
+  } catch (err: any) {
+    console.error('[Verify Audit Error]', err);
+    res.status(500).json({ error: err.message || 'Failed to verify game audit' });
+  }
+});
+
+// Force Validation / Complete Audit (small-batch continuation until all snaps reach terminal audited state)
+router.post('/games/:id/complete-audit', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const slot = acquireExpensiveRouteSlot(uid);
+  if (!slot.allowed) {
+    return res.status(429).json({ error: slot.reason });
+  }
+  try {
+    const batchSize = Number(req.body?.batchSize || 3);
+    const jobId = req.body?.jobId as string | undefined;
+    const result = await AuditVerificationService.runGameAuditJobStep(uid, req.params.id, {
+      mode: 'COMPLETE_AUDIT',
+      batchSize,
+      jobId
+    });
+    res.json({
+      ...result,
+      processedSnapIds: result.processedInBatch,
+      message: result.hasMore
+        ? `Processed ${result.processedInBatch.length} snap(s) in batch (${result.summary.auditedSnaps}/${result.summary.totalSnaps} audited). Continuing next batch...`
+        : `Audit completion finished: ${result.summary.auditedSnaps}/${result.summary.totalSnaps} snaps audited (${result.summary.validatedSnaps} full-weight validated, ${result.summary.failedSnaps} failed).`
+    });
+  } catch (err: any) {
+    console.error('[Complete Audit Error]', err);
+    res.status(500).json({ error: err.message || 'Failed to complete game audit' });
+  } finally {
+    releaseExpensiveRouteSlot(uid);
+  }
+});
+
+// Retry Failed / Inconsistent Snaps from First Missing Stage
+router.post('/games/:id/retry-failed', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const slot = acquireExpensiveRouteSlot(uid);
+  if (!slot.allowed) {
+    return res.status(429).json({ error: slot.reason });
+  }
+  try {
+    const batchSize = Number(req.body?.batchSize || 3);
+    const jobId = req.body?.jobId as string | undefined;
+    const result = await AuditVerificationService.runGameAuditJobStep(uid, req.params.id, {
+      mode: 'RETRY_FAILED',
+      batchSize,
+      jobId
+    });
+    res.json({
+      ...result,
+      processedSnapIds: result.processedInBatch,
+      message: result.hasMore
+        ? `Retried ${result.processedInBatch.length} snap(s) in batch (${result.summary.auditedSnaps}/${result.summary.totalSnaps} audited). Continuing...`
+        : `Retry completed: ${result.summary.auditedSnaps}/${result.summary.totalSnaps} snaps audited (${result.summary.failedSnaps} failed).`
+    });
+  } catch (err: any) {
+    console.error('[Retry Failed Audit Error]', err);
+    res.status(500).json({ error: err.message || 'Failed to retry failed snaps' });
+  } finally {
+    releaseExpensiveRouteSlot(uid);
+  }
+});
+
+// Batch analyze pending snaps in a game (delegates to durable small-batch Complete Audit engine)
+router.post('/games/:id/analyze-pending', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const slot = acquireExpensiveRouteSlot(uid);
+  if (!slot.allowed) {
+    return res.status(429).json({ error: slot.reason });
+  }
+  try {
+    const batchSize = Number(req.body?.batchSize || 3);
+    const jobId = req.body?.jobId as string | undefined;
+    const result = await AuditVerificationService.runGameAuditJobStep(uid, req.params.id, {
+      mode: 'COMPLETE_AUDIT',
+      batchSize,
+      jobId
+    });
+    res.json({
+      ...result,
+      processedSnapIds: result.processedInBatch,
+      failedSnaps: result.summary.snapVerifications
+        .filter((v) => v.isFailed)
+        .map((v) => ({ snapId: v.snapId, error: v.lastError || 'Failed' })),
+      message: result.hasMore
+        ? `Processed ${result.processedInBatch.length} snap(s) in batch (${result.summary.auditedSnaps}/${result.summary.totalSnaps} audited).`
+        : `Audit complete: ${result.summary.auditedSnaps}/${result.summary.totalSnaps} snaps audited (${result.summary.validatedSnaps} full-weight validated).`
+    });
+  } catch (err: any) {
+    console.error('[Batch Analyze Error]', err);
+    res.status(500).json({ error: err.message || 'Batch analysis failed' });
+  } finally {
+    releaseExpensiveRouteSlot(uid);
+  }
+});
+
+// Recompute Analytics
+router.post('/games/:id/recompute-tendencies', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const game = await FirestoreRepository.getGameById(uid, req.params.id);
+    if (!game) return res.status(404).json({ error: 'Game not found' });
+
+    await FirestoreRepository.recomputeAnalytics(uid, game.opponent);
+    const tendencies = await FirestoreRepository.getTendencies(uid);
+    res.json({ message: 'Tendencies & vulnerabilities recomputed', tendencies });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to recompute tendencies' });
+  }
+});
+
+// ---------------- LINEAGE & OBSERVATIONS ----------------
+router.get('/observations', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snapId = req.query.snapId as string | undefined;
+    const gameId = req.query.gameId as string | undefined;
+    let obs = await FirestoreRepository.getObservations(uid, snapId);
+    if (gameId && !snapId) {
+      const gameSnaps = await FirestoreRepository.getSnaps(uid, gameId);
+      const snapIdSet = new Set(gameSnaps.map((s) => s.snapId));
+      obs = obs.filter((o) => snapIdSet.has(o.snapId));
+    }
+    res.json(obs);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch observations' });
+  }
+});
+
+router.post('/observations', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const parsed = CreateCoachObservationInputSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'Invalid observation payload: source/lineage fields and unknown properties are rejected.',
+        details: parsed.error.issues
+      });
+    }
+    const dto = parsed.data;
+    const snap = await FirestoreRepository.getSnapById(uid, dto.snapId);
+    if (!snap) {
+      return res.status(404).json({ error: `Snap ${dto.snapId} not found` });
+    }
+
+    // P0-INT-02: Manual coach observations are explicitly tagged COACH_OBSERVATION
+    // and never satisfy the AI_FILM_TAGGER pipeline stage.
+    const obs: RawObservation = {
+      observationId: dto.observationId || `OBS-${crypto.randomUUID()}`,
+      snapId: dto.snapId,
+      phase: dto.phase,
+      unit: dto.unit,
+      playerId: dto.playerId,
+      observationType: dto.observationType,
+      observedFact: dto.observedFact,
+      confidence: dto.confidence,
+      sourceAngle: dto.sourceAngle,
+      analyst: req.user!.email || 'COACH',
+      source: 'COACH_OBSERVATION',
+      evidenceVersion: snap.evidenceVersion || 1,
+      createdAt: new Date().toISOString()
+    };
+
+    await FirestoreRepository.addObservations(uid, [obs]);
+    res.status(201).json(obs);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to create observation' });
+  }
+});
+
+router.get('/tactical', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snapId = req.query.snapId as string | undefined;
+    const gameId = req.query.gameId as string | undefined;
+    let analyses = await FirestoreRepository.getTacticalAnalyses(uid, snapId);
+    if (gameId && !snapId) {
+      const gameSnaps = await FirestoreRepository.getSnaps(uid, gameId);
+      const snapIdSet = new Set(gameSnaps.map((s) => s.snapId));
+      analyses = analyses.filter((t) => snapIdSet.has(t.snapId));
+    }
+    res.json(analyses);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch tactical analyses' });
+  }
+});
+
+router.get('/qc', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snapId = req.query.snapId as string | undefined;
+    const gameId = req.query.gameId as string | undefined;
+    let reviews = await FirestoreRepository.getQCReviews(uid, snapId);
+    if (gameId && !snapId) {
+      const gameSnaps = await FirestoreRepository.getSnaps(uid, gameId);
+      const snapIdSet = new Set(gameSnaps.map((s) => s.snapId));
+      reviews = reviews.filter((q) => snapIdSet.has(q.snapId));
+    }
+    res.json(reviews);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch QC reviews' });
+  }
+});
+
+router.get('/revisions', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snapId = req.query.snapId as string | undefined;
+    const gameId = req.query.gameId as string | undefined;
+    let revisions = await FirestoreRepository.getRevisionLog(uid, snapId);
+    if (gameId && !snapId) {
+      const gameSnaps = await FirestoreRepository.getSnaps(uid, gameId);
+      const snapIdSet = new Set(gameSnaps.map((s) => s.snapId));
+      revisions = revisions.filter((r) => snapIdSet.has(r.snapId));
+    }
+    res.json(revisions);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch revision log' });
+  }
+});
+
+router.get('/analysis-runs', async (req: Request, res: Response) => {
+  try {
+    const snapId = req.query.snapId as string | undefined;
+    const runs = await FirestoreRepository.getAnalysisRuns(req.user!.uid, snapId);
+    res.json(runs);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch analysis runs' });
+  }
+});
+
+// ---------------- PLAYERS ----------------
+router.get('/players', async (req: Request, res: Response) => {
+  try {
+    const team = req.query.team as string | undefined;
+    const players = await FirestoreRepository.getPlayers(req.user!.uid, team);
+    res.json(players);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch players' });
+  }
+});
+
+router.patch('/players/:key', async (req: Request, res: Response) => {
+  try {
+    const updated = await FirestoreRepository.updatePlayer(req.user!.uid, req.params.key, req.body);
+    if (!updated) return res.status(404).json({ error: 'Player not found' });
+    res.json(updated);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to update player' });
+  }
+});
+
+// ---------------- SPECIAL TEAMS ----------------
+router.get('/st-snaps', async (req: Request, res: Response) => {
+  try {
+    const stSnaps = await FirestoreRepository.getSTSnaps(req.user!.uid);
+    res.json(stSnaps);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch ST snaps' });
+  }
+});
+
+router.post('/st-snaps', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const parsed = CreateSTSnapCoachInputSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'Invalid Special Teams snap payload.',
+        details: parsed.error.issues
+      });
+    }
+    const dto = parsed.data;
+    const stSnap: STSnapRecord = {
+      stRecordId: dto.stRecordId || `ST-${crypto.randomUUID()}`,
+      ownerId: uid,
+      teamId: dto.teamId,
+      snapId: dto.snapId,
+      stType: dto.stType,
+      kickType: dto.kickType,
+      kickLocation: dto.kickLocation,
+      hangTimeSeconds: dto.hangTimeSeconds,
+      snapToPuntSeconds: dto.snapToPuntSeconds,
+      snapHoldKickSeconds: dto.snapHoldKickSeconds,
+      coverageAlignment: dto.coverageAlignment,
+      gunnerAlignment: dto.gunnerAlignment,
+      releaseResult: dto.releaseResult,
+      laneDiscipline: dto.laneDiscipline,
+      contain: dto.contain,
+      fold: dto.fold,
+      safetyValve: dto.safetyValve,
+      firstContactYard: dto.firstContactYard,
+      returnStructure: dto.returnStructure,
+      returnTrack: dto.returnTrack,
+      freeDefender: dto.freeDefender,
+      interiorPush: dto.interiorPush,
+      edgePressure: dto.edgePressure,
+      result: dto.result || 'UNKNOWN',
+      confidence: dto.confidence || 'MEDIUM',
+      qcStatus: dto.qcStatus || 'REVIEW_REQUIRED',
+      notes: dto.notes
+    };
+    const created = await FirestoreRepository.createSTSnap(uid, stSnap);
+    res.status(201).json(created);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to create ST snap' });
+  }
+});
+
+router.patch('/st-snaps/:id', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const parsed = UpdateSTSnapCoachInputSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'Invalid Special Teams snap update payload.',
+        details: parsed.error.issues
+      });
+    }
+    const updated = await FirestoreRepository.updateSTSnap(uid, req.params.id, parsed.data);
+    if (!updated) return res.status(404).json({ error: 'ST snap not found' });
+    res.json(updated);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to update ST snap' });
+  }
+});
+
+// Operational, evidence-only specialist agents (external examples never enter denominators).
+router.get('/agents/advance-scout/brief', async (req: Request, res: Response) => {
+  try {
+    const snaps = await FirestoreRepository.getSnaps(req.user!.uid);
+    const opponent = typeof req.query.opponent === 'string' ? req.query.opponent : undefined;
+    return res.json(buildAdvanceScoutBrief(snaps, opponent));
+  } catch (err: any) { return res.status(500).json({ error: err.message || 'Scout brief failed' }); }
+});
+router.get('/agents/special-teams/brief', async (req: Request, res: Response) => {
+  try { return res.json(buildSpecialTeamsBrief(await FirestoreRepository.getSTSnaps(req.user!.uid))); }
+  catch (err: any) { return res.status(500).json({ error: err.message || 'Special Teams brief failed' }); }
+});
+
+// Optional specialist AI reasoning: authenticated, rate limited, evidence-constrained.
+router.post('/agents/advance-scout/analyze', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const slot = acquireExpensiveRouteSlot(uid);
+  if (!slot.allowed) return res.status(429).json({ error: slot.reason });
+  try {
+    const snaps = await FirestoreRepository.getSnaps(uid);
+    const opponent = typeof req.body?.opponent === 'string' ? req.body.opponent.slice(0,100) : undefined;
+    const brief = buildAdvanceScoutBrief(snaps, opponent);
+    const ids = brief.patterns.flatMap((p) => p.snapIds);
+    const result = await GeminiAIService.runEvidenceSpecialist('SCOUT', brief, ids);
+    return res.json({ ...result, agent: 'ADVANCE_SCOUT', inputSampleN: brief.eligibleSnaps });
+  } catch (err: any) { return res.status(422).json({ error: err.message || 'Scout inference unavailable' }); }
+  finally { releaseExpensiveRouteSlot(uid); }
+});
+router.post('/agents/special-teams/analyze', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const slot = acquireExpensiveRouteSlot(uid);
+  if (!slot.allowed) return res.status(429).json({ error: slot.reason });
+  try {
+    const brief = buildSpecialTeamsBrief(await FirestoreRepository.getSTSnaps(uid));
+    const ids = brief.units.flatMap((u) => u.recordIds);
+    const result = await GeminiAIService.runEvidenceSpecialist('SPECIAL_TEAMS', brief, ids);
+    return res.json({ ...result, agent: 'SPECIAL_TEAMS', inputSampleN: brief.eligibleN });
+  } catch (err: any) { return res.status(422).json({ error: err.message || 'ST inference unavailable' }); }
+  finally { releaseExpensiveRouteSlot(uid); }
+});
+
+// ---------------- TENDENCIES & ADVANCE SCOUT ----------------
+router.get('/tendencies', async (req: Request, res: Response) => {
+  try {
+    const tendencies = await FirestoreRepository.getTendencies(req.user!.uid);
+    res.json(tendencies);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch tendencies' });
+  }
+});
+
+router.get('/vulnerabilities', async (req: Request, res: Response) => {
+  try {
+    const vulnerabilities = await FirestoreRepository.getVulnerabilities(req.user!.uid);
+    res.json(vulnerabilities);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch vulnerabilities' });
+  }
+});
+
+router.get('/game-plan', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const opponent = req.query.opponent as string | undefined;
+    const [allSnaps, tendencies, vulnerabilities] = await Promise.all([
+      FirestoreRepository.getSnaps(uid),
+      FirestoreRepository.getTendencies(uid),
+      FirestoreRepository.getVulnerabilities(uid)
+    ]);
+
+    const gamePlan = GamePlanEngine.generateGamePlan(allSnaps, tendencies, vulnerabilities, opponent);
+    res.json(gamePlan);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to generate game plan' });
+  }
+});
+
+// Custom Pattern Lab
+router.post('/pattern-lab/evaluate', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const { conditionField, conditionValue, outcomeField, outcomeValue } = req.body || {};
+    if (
+      !TendencyEngine.ALLOWED_PATTERN_LAB_DIMENSIONS.includes(conditionField) ||
+      !TendencyEngine.ALLOWED_PATTERN_LAB_DIMENSIONS.includes(outcomeField)
+    ) {
+      return res.status(400).json({
+        error: `Invalid Pattern Lab dimension: "${String(conditionField)}" or "${String(outcomeField)}" is not an allowed football analytics dimension.`
+      });
+    }
+    const [snaps, rules, config] = await Promise.all([
+      FirestoreRepository.getSnaps(uid),
+      FirestoreRepository.getRuleLibrary(uid),
+      FirestoreRepository.getEngineConfig(uid)
+    ]);
+
+    const result = TendencyEngine.evaluateCustomPattern(
+      snaps,
+      conditionField,
+      conditionValue,
+      outcomeField,
+      outcomeValue,
+      rules,
+      config
+    );
+
+    res.json(result);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message || 'Failed to evaluate custom pattern' });
+  }
+});
+
+// ---------------- RULE LIBRARY & CONFIG ----------------
+router.get('/rule-library', async (req: Request, res: Response) => {
+  try {
+    const rules = await FirestoreRepository.getRuleLibrary(req.user!.uid);
+    res.json(rules);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch rule library' });
+  }
+});
+
+router.patch('/rule-library/:id', async (req: Request, res: Response) => {
+  try {
+    const updated = await FirestoreRepository.updateRule(req.user!.uid, req.params.id, req.body);
+    if (!updated) return res.status(404).json({ error: 'Rule not found' });
+    res.json(updated);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to update rule' });
+  }
+});
+
+router.get('/engine-config', async (req: Request, res: Response) => {
+  try {
+    const config = await FirestoreRepository.getEngineConfig(req.user!.uid);
+    res.json(config);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch engine config' });
+  }
+});
+
+router.patch('/engine-config', async (req: Request, res: Response) => {
+  try {
+    const updated = await FirestoreRepository.updateEngineConfig(req.user!.uid, req.body);
+    res.json(updated);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to update engine config' });
+  }
+});
+
+// ---------------- EXPORTS ----------------
+router.get('/export/v4', async (req: Request, res: Response) => {
+  try {
+    const allData = await FirestoreRepository.getAllData(req.user!.uid);
+    const buffer = ExcelExportService.generateV4Workbook({
+      snaps: allData.snaps,
+      rawObservations: allData.rawObservations,
+      tacticalAnalyses: allData.tacticalAnalyses,
+      revisionLog: allData.revisionLog,
+      players: allData.players,
+      tendencies: allData.tendencies,
+      vulnerabilities: allData.vulnerabilities,
+      stSnaps: allData.stSnaps
+    });
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="VQC_v4_Universal_Scout_Schema.xlsx"');
+    res.send(buffer);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to export V4 workbook' });
+  }
+});
+
+router.get('/export/v5', async (req: Request, res: Response) => {
+  try {
+    const allData = await FirestoreRepository.getAllData(req.user!.uid);
+    const buffer = ExcelExportService.generateV5Workbook({
+      snaps: allData.snaps,
+      rawObservations: allData.rawObservations,
+      tacticalAnalyses: allData.tacticalAnalyses,
+      revisionLog: allData.revisionLog,
+      players: allData.players,
+      tendencies: allData.tendencies,
+      vulnerabilities: allData.vulnerabilities,
+      stSnaps: allData.stSnaps,
+      engineConfig: allData.engineConfig,
+      ruleLibrary: allData.ruleLibrary
+    });
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="VQC_v5_Automated_Tendency_GamePlan_Engine.xlsx"');
+    res.send(buffer);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to export V5 workbook' });
+  }
+});
+
+router.get('/export/json', async (req: Request, res: Response) => {
+  try {
+    const allData = await FirestoreRepository.getAllData(req.user!.uid);
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Content-Disposition', 'attachment; filename="VQC_Full_Database_Backup.json"');
+    res.send(JSON.stringify(allData, null, 2));
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to export JSON backup' });
+  }
+});
+
+// ---------------- STORAGE DIAGNOSTICS & CONFIG ----------------
+router.get('/storage/status', (req: Request, res: Response) => {
+  const origin = req.headers.origin || (req.headers.host ? `${req.protocol}://${req.headers.host}` : undefined);
+  const status = CloudStorageService.getStatus(origin);
+  res.json(status);
+});
+
+// ---------------- CLIPS & DIRECT RESUMABLE UPLOAD ----------------
+router.get('/clips', async (req: Request, res: Response) => {
+  try {
+    const gameId = req.query.gameId as string | undefined;
+    const clips = await FirestoreRepository.getClips(req.user!.uid, gameId);
+    res.json(clips);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch clips' });
+  }
+});
+
+router.get('/clips/:id', async (req: Request, res: Response) => {
+  try {
+    const clip = await FirestoreRepository.getClipById(req.user!.uid, req.params.id);
+    if (!clip) return res.status(404).json({ error: 'Clip not found' });
+    res.json(clip);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch clip' });
+  }
+});
+
+/**
+ * Initiates direct browser-to-GCS resumable upload session.
+ * Backend creates/authorizes session and writes PENDING ClipRecord to Firestore.
+ */
+router.post('/clips/initiate-resumable-upload', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const {
+    gameId,
+    originalFilename,
+    mimeType = 'video/mp4',
+    sizeBytes = 0,
+    teamId,
+    opponentId
+  } = req.body;
+
+  if (!gameId) {
+    return res.status(400).json({ error: 'gameId is required' });
+  }
+  if (!originalFilename) {
+    return res.status(400).json({ error: 'originalFilename is required' });
+  }
+
+  const validMimes = [
+    'video/mp4',
+    'video/quicktime',
+    'video/webm',
+    'video/x-m4v',
+    'video/avi',
+    'video/x-matroska'
+  ];
+  const ext = path.extname(originalFilename).toLowerCase();
+  const isValidExt = ['.mp4', '.mov', '.webm', '.m4v', '.avi', '.mkv'].includes(ext);
+  if (!validMimes.includes(mimeType) && !isValidExt) {
+    return res.status(400).json({
+      error: `Unsupported video type: ${mimeType}. Please provide MP4, MOV, or WebM video.`
+    });
+  }
+
+  const game = await FirestoreRepository.getGameById(uid, gameId);
+  if (!game) {
+    return res.status(404).json({ error: `Game ${gameId} not found` });
+  }
+
+  const clipId = `CLIP-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+  const cleanFilename = originalFilename.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const reqOrigin =
+    req.headers.origin || (req.headers.host ? `${req.protocol}://${req.headers.host}` : undefined);
+
+  try {
+    const session = await CloudStorageService.createResumableUploadSession({
+      userId: uid,
+      teamId: teamId || game.teamId || 'default-team',
+      opponentId: opponentId || game.opponent,
+      gameId,
+      clipId,
+      originalFilename: cleanFilename,
+      mimeType,
+      sizeBytes,
+      requestOrigin: reqOrigin
+    });
+
+    const now = new Date().toISOString();
+    const clipRecord: ClipRecord = {
+      clipId,
+      gameId,
+      ownerId: uid,
+      teamId: teamId || game.teamId || 'default-team',
+      opponentId: opponentId || game.opponent,
+      filename: cleanFilename,
+      originalFilename,
+      mimeType,
+      sizeBytes,
+      storageBucket: session.storageBucket,
+      storageObjectPath: session.storageObjectPath,
+      gcsUri: session.gcsUri,
+      uploadStatus: 'PENDING',
+      analysisStatus: 'NOT_STARTED',
+      resumableUploadUrl: session.uploadUrl,
+      createdAt: now,
+      updatedAt: now
+    };
+
+    await FirestoreRepository.createClip(uid, clipRecord);
+
+    res.status(201).json({
+      clip: clipRecord,
+      uploadUrl: session.uploadUrl,
+      storageBucket: session.storageBucket,
+      storageObjectPath: session.storageObjectPath,
+      gcsUri: session.gcsUri
+    });
+  } catch (err: any) {
+    console.error(
+      JSON.stringify({
+        event: 'INITIATE_RESUMABLE_UPLOAD_ERROR',
+        clipId,
+        gameId,
+        error: err.message || String(err)
+      })
+    );
+    res.status(500).json({ error: err.message || 'Failed to initiate resumable upload session' });
+  }
+});
+
+/**
+ * Finalizes direct upload after GCS confirms 200/201.
+ * 1. Verifies object presence and non-zero size in GCS (UPLOADED).
+ * 2. Idempotently creates or retrieves the initial unanalyzed SnapMaster record (never duplicates snaps or increments counters twice).
+ * 3. Runs executeSnapMediaProcessing (PROCESSING_MEDIA -> MEDIA_READY | MEDIA_PROCESSING_FAILED | PROCESSING_REQUIRES_ASYNC_WORKER).
+ *    Never marks failed media processing as READY.
+ */
+router.post('/clips/:id/finalize-upload', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const clip = await FirestoreRepository.getClipById(uid, req.params.id);
+  if (!clip) return res.status(404).json({ error: 'Clip not found' });
+
+  try {
+    // 1. Verify object presence in GCS (Fast UPLOAD FINALIZATION boundary)
+    const verified = await CloudStorageService.finalizeUpload({
+      clipId: clip.clipId,
+      storageBucket: clip.storageBucket,
+      storageObjectPath: clip.storageObjectPath,
+      mimeType: clip.mimeType
+    });
+
+    let updatedClip = (await FirestoreRepository.updateClip(uid, clip.clipId, {
+      uploadStatus: 'UPLOADED',
+      mediaProcessingStatus: 'UPLOADED',
+      analysisStatus: 'UPLOADED',
+      sizeBytes: verified.sizeBytes || clip.sizeBytes,
+      uploadedBytes: verified.sizeBytes || clip.sizeBytes,
+      gcsUri: verified.gcsUri
+    }))!;
+
+    // 2. Idempotently create or retrieve the initial unanalyzed SnapMaster record (ZERO fabricated football values)
+    const game = await FirestoreRepository.getGameById(uid, clip.gameId);
+    const opponent = game ? game.opponent : 'Opponent';
+    const targetUnit = game ? game.targetUnit : 'DEFENSE';
+
+    const ensured = await FirestoreRepository.ensureInitialSnapForClip({
+      ownerId: uid,
+      clip: updatedClip,
+      opponent,
+      targetUnit
+    });
+    let snap = ensured.snap;
+
+    // 3. Separate MEDIA PROCESSING boundary (ffprobe + sub-clip + 12 clamped frames)
+    try {
+      const processed = await executeSnapMediaProcessing(uid, updatedClip, snap);
+      updatedClip = processed.clip;
+      snap = processed.snap;
+
+      res.json({
+        clip: updatedClip,
+        snap,
+        message: 'Video upload confirmed in Google Cloud Storage and 12 coaching frames extracted (MEDIA_READY).'
+      });
+    } catch (mediaErr: any) {
+      console.error(
+        JSON.stringify({
+          event: 'MEDIA_PROCESSING_FAILED_ON_FINALIZE',
+          clipId: clip.clipId,
+          snapId: snap.snapId,
+          errorCode: mediaErr.errorCode || 'MEDIA_PROCESSING_FAILED',
+          failedStage: mediaErr.failedStage || 'FRAME_EXTRACTION',
+          error: mediaErr.message || String(mediaErr)
+        })
+      );
+
+      // Re-fetch persisted failure states (NEVER mark READY on failure!)
+      updatedClip = (await FirestoreRepository.getClipById(uid, clip.clipId)) || updatedClip;
+      snap = (await FirestoreRepository.getSnapById(uid, snap.snapId)) || snap;
+
+      res.json({
+        clip: updatedClip,
+        snap,
+        message: `Upload confirmed in GCS, but media processing ended with status ${snap.mediaProcessingStatus}: ${mediaErr.message}`
+      });
+    }
+  } catch (err: any) {
+    console.error(
+      JSON.stringify({
+        event: 'FINALIZE_UPLOAD_ERROR',
+        clipId: clip.clipId,
+        error: err.message || String(err)
+      })
+    );
+
+    const mediaError = {
+      errorCode: err.errorCode || 'GCS_FINALIZE_FAILED',
+      errorMessage: err.message || 'Failed to verify upload in Google Cloud Storage',
+      failedStage: err.failedStage || 'GCS_FINALIZE',
+      retryable: true,
+      failedAt: new Date().toISOString()
+    };
+
+    await FirestoreRepository.updateClip(uid, clip.clipId, {
+      uploadStatus: 'FAILED',
+      mediaProcessingStatus: 'MEDIA_PROCESSING_FAILED',
+      analysisStatus: 'FAILED',
+      errorMessage: mediaError.errorMessage,
+      mediaError
+    });
+
+    res.status(err.httpStatus || 500).json({
+      error: mediaError.errorMessage,
+      errorCode: mediaError.errorCode,
+      mediaError
+    });
+  }
+});
+
+/**
+ * Returns V4 signed URL (or authenticated stream URL fallback) for private playback without making bucket public
+ */
+router.get('/clips/:id/playback-url', async (req: Request, res: Response) => {
+  try {
+    const clip = await FirestoreRepository.getClipById(req.user!.uid, req.params.id);
+    if (!clip) return res.status(404).json({ error: 'Clip not found' });
+
+    const url = await CloudStorageService.getPlaybackUrl({
+      clipId: clip.clipId,
+      storageBucket: clip.storageBucket,
+      storageObjectPath: clip.storageObjectPath,
+      expiresInMinutes: 120
+    });
+    res.json({ playbackUrl: url, clipId: clip.clipId });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to generate playback URL' });
+  }
+});
+
+/**
+ * Authenticated streaming proxy with HTTP byte range support for scrub / frame stepping
+ */
+router.get('/clips/:id/stream', async (req: Request, res: Response) => {
+  try {
+    const clip = await FirestoreRepository.getClipById(req.user!.uid, req.params.id);
+    if (!clip) return res.status(404).send('Clip not found');
+
+    const rangeHeader = req.headers.range;
+    let start: number | undefined = undefined;
+    let end: number | undefined = undefined;
+
+    if (rangeHeader) {
+      const parts = rangeHeader.replace(/bytes=/, '').split('-');
+      start = parseInt(parts[0], 10);
+      end = parts[1] ? parseInt(parts[1], 10) : undefined;
+    }
+
+    const { stream, contentLength, totalSize, contentType } =
+      await CloudStorageService.getFileStream({
+        storageBucket: clip.storageBucket,
+        storageObjectPath: clip.storageObjectPath,
+        start,
+        end
+      });
+
+    if (rangeHeader && start !== undefined) {
+      const finalEnd = end !== undefined ? end : totalSize - 1;
+      res.writeHead(206, {
+        'Content-Range': `bytes ${start}-${finalEnd}/${totalSize}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': contentLength,
+        'Content-Type': contentType
+      });
+    } else {
+      res.writeHead(200, {
+        'Content-Length': totalSize,
+        'Content-Type': contentType,
+        'Accept-Ranges': 'bytes'
+      });
+    }
+
+    (stream as any).pipe(res);
+  } catch (err: any) {
+    console.error('Stream error:', err);
+    res.status(500).send(`Streaming error: ${err.message}`);
+  }
+});
+
+router.delete('/clips/:id', async (req: Request, res: Response) => {
+  try {
+    const success = await FirestoreRepository.deleteClip(req.user!.uid, req.params.id);
+    if (!success) return res.status(404).json({ error: 'Clip not found' });
+    res.json({ message: 'Clip deleted successfully' });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to delete clip' });
+  }
+});
+
+// ---------------- OPT-IN DEMO SEED & CLEAR WORKSPACE ----------------
+router.post('/db/reset-demo', async (req: Request, res: Response) => {
+  try {
+    await FirestoreRepository.seedDemoDataForOwner(req.user!.uid);
+    res.json({ message: 'Demo reference data loaded into your Firestore workspace.' });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to load demo data' });
+  }
+});
+
+router.post('/db/clear', async (req: Request, res: Response) => {
+  try {
+    await FirestoreRepository.clearOwnerData(req.user!.uid);
+    res.json({ message: 'Workspace cleared in Firestore.' });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to clear workspace' });
+  }
+});
+
+router.post('/db/migrate', async (req: Request, res: Response) => {
+  try {
+    const { MigrationService } = await import('../db/migrationService');
+    const dryRun = req.body?.dryRun !== false;
+    const report = await MigrationService.runFirestoreMigration({
+      ownerId: req.user!.uid,
+      dryRun
+    });
+    res.json(report);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to run Firestore schema migration' });
+  }
+});
+
+export default router;

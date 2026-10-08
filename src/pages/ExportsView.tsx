@@ -1,0 +1,192 @@
+import React, { useState } from 'react';
+import {
+  FileSpreadsheet,
+  Download,
+  FileCode,
+  Printer,
+  CheckCircle2,
+  Table
+} from 'lucide-react';
+
+export const ExportsView: React.FC = () => {
+  const [downloading, setDownloading] = useState<string | null>(null);
+
+  const handleDownload = async (url: string, filename: string, id: string) => {
+    try {
+      setDownloading(id);
+      const res = await fetch(url);
+      const blob = await res.blob();
+      const downloadUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = downloadUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(downloadUrl);
+    } catch (err) {
+      console.error('Download error:', err);
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  return (
+    <div className="flex-1 p-6 bg-slate-950 text-slate-200 overflow-y-auto font-mono space-y-6">
+      {/* Header */}
+      <div className="flex justify-between items-center bg-slate-900 border border-slate-800 p-4 rounded-lg">
+        <div>
+          <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
+            <FileSpreadsheet className="w-5 h-5 text-cyan-400" />
+            Scout Data & Workbook Exports (Section 83-90)
+          </h1>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Full multi-sheet Excel workbooks, raw JSON database backups, and printable game-plan sheets.
+          </p>
+        </div>
+      </div>
+
+      {/* Export Options Grid */}
+      <div className="grid grid-cols-2 gap-6">
+        {/* V5 Workbook Export */}
+        <div className="bg-slate-900 border border-cyan-800/80 rounded-lg p-5 space-y-4 shadow-xl">
+          <div className="flex justify-between items-start">
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-cyan-950 rounded-lg border border-cyan-700 text-cyan-400">
+                <FileSpreadsheet className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">
+                  VQC v5 Automated Workbook (.xlsx)
+                </h3>
+                <span className="text-[11px] text-cyan-400 font-semibold">
+                  17 Canonical Sheets (Section 86)
+                </span>
+              </div>
+            </div>
+
+            <span className="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded font-bold">
+              Recommended
+            </span>
+          </div>
+
+          <p className="text-xs text-slate-300">
+            Contains all 17 automated sheets: SNAPS_MASTER, RAW_OBSERVATIONS, TACTICAL_ANALYSIS, REVISION_LOG, PLAYERS, AUTO_TENDENCY_ENGINE, CUSTOM_PATTERN_LAB, AUTO_GAME_PLAN, RULE_LIBRARY, ENGINE_CONFIG, and DASHBOARD.
+          </p>
+
+          <div className="text-[11px] text-slate-400 space-y-1 bg-slate-950 p-2.5 rounded border border-slate-800">
+            <div>✓ Verified conditional rate & lift calculations</div>
+            <div>✓ VPS (Vulnerability Priority Score) matrix</div>
+            <div>✓ Traceable data lineage for every play call</div>
+          </div>
+
+          <button
+            onClick={() => handleDownload('/api/export/v5', 'VQC_v5_Automated_Tendency_GamePlan_Engine.xlsx', 'v5')}
+            disabled={downloading === 'v5'}
+            className="w-full py-2.5 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white rounded text-xs font-bold transition flex items-center justify-center gap-2 shadow"
+          >
+            <Download className="w-4 h-4" />
+            <span>{downloading === 'v5' ? 'Generating Workbook...' : 'Download V5 Workbook (.xlsx)'}</span>
+          </button>
+        </div>
+
+        {/* V4 Workbook Export */}
+        <div className="bg-slate-900 border border-slate-800 rounded-lg p-5 space-y-4">
+          <div className="flex justify-between items-start">
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-slate-950 rounded-lg border border-slate-800 text-slate-400">
+                <Table className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">
+                  VQC v4 Universal Scout Schema (.xlsx)
+                </h3>
+                <span className="text-[11px] text-slate-400 font-semibold">
+                  12 Base Sheets (Section 83)
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <p className="text-xs text-slate-300">
+            The standard 12-sheet universal scout schema: VOCAB, README, SNAPS_MASTER, RAW_OBSERVATIONS, TACTICAL_ANALYSIS, REVISION_LOG, PLAYERS, TENDENCIES, VULNERABILITIES, ST_SNAPS, DATA_DICTIONARY, DASHBOARD.
+          </p>
+
+          <div className="text-[11px] text-slate-400 space-y-1 bg-slate-950 p-2.5 rounded border border-slate-800">
+            <div>✓ Standard Excel pivot table ready</div>
+            <div>✓ Complete vocabulary enum dictionary</div>
+            <div>✓ Raw observation facts with timestamps</div>
+          </div>
+
+          <button
+            onClick={() => handleDownload('/api/export/v4', 'VQC_v4_Universal_Scout_Schema.xlsx', 'v4')}
+            disabled={downloading === 'v4'}
+            className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded text-xs font-bold transition flex items-center justify-center gap-2 border border-slate-700"
+          >
+            <Download className="w-4 h-4" />
+            <span>{downloading === 'v4' ? 'Generating Workbook...' : 'Download V4 Workbook (.xlsx)'}</span>
+          </button>
+        </div>
+
+        {/* JSON Database Backup */}
+        <div className="bg-slate-900 border border-slate-800 rounded-lg p-5 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="p-3 bg-slate-950 rounded-lg border border-slate-800 text-purple-400">
+              <FileCode className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white">
+                Full Database JSON Backup
+              </h3>
+              <span className="text-[11px] text-slate-400">
+                Complete Structured System Backup
+              </span>
+            </div>
+          </div>
+
+          <p className="text-xs text-slate-300">
+            Raw JSON snapshot of all collections: snaps, rawObservations, tacticalAnalyses, qcReviews, revisionLog, players, tendencies, vulnerabilities, and ruleLibrary.
+          </p>
+
+          <button
+            onClick={() => handleDownload('/api/export/json', 'VQC_Full_Database_Backup.json', 'json')}
+            disabled={downloading === 'json'}
+            className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded text-xs font-bold transition flex items-center justify-center gap-2 border border-slate-700"
+          >
+            <Download className="w-4 h-4" />
+            <span>Download JSON Snapshot</span>
+          </button>
+        </div>
+
+        {/* Printable Executive Dossier */}
+        <div className="bg-slate-900 border border-slate-800 rounded-lg p-5 space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="p-3 bg-slate-950 rounded-lg border border-slate-800 text-amber-400">
+              <Printer className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white">
+                Coaching Staff Print Sheet
+              </h3>
+              <span className="text-[11px] text-slate-400">
+                Laminated Call Sheet Format
+              </span>
+            </div>
+          </div>
+
+          <p className="text-xs text-slate-300">
+            Formatted printable view of the Advance Scout identity report and Situational Game Plan call sheets for sideline or press-box use.
+          </p>
+
+          <button
+            onClick={() => window.print()}
+            className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded text-xs font-bold transition flex items-center justify-center gap-2 border border-slate-700"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Print Call Sheets</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
