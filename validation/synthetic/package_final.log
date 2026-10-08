@@ -1,0 +1,5 @@
+=== VQC v7.2.1 ALLOWLISTED RELEASE PACKAGER & SECRET SCANNER ===
+[PASS] Scanned 115 allowlisted source files — 0 prohibited paths or secrets found.
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+[PASS] Created single immutable release archive: vqc-v7.2.1-complete-source.zip (425.8 KB, 116 files including RELEASE_MANIFEST.json, SHA-256: df1f291e3a3cdb02a0333e6747e3fb69edee6dedcdf1bfcf1abbace5639c6612)

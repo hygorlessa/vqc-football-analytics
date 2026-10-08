@@ -1,0 +1,9 @@
+
+> vqc-football-intelligence@7.2.1 release:verify
+> node scripts/verify-release.cjs
+
+{
+  "verifiedFiles": 115,
+  "sourceTreeSha256": "0f501e078bdb6c57a54560c777057292ad2084bbb67a753151c355c78019313a",
+  "ok": true
+}

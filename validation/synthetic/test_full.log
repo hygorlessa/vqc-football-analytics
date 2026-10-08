@@ -1,0 +1,5 @@
+
+> vqc-football-intelligence@7.2.1 test
+> tsx --test tests/*.test.ts
+
+sh: 1: tsx: not found

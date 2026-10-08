@@ -1,0 +1,259 @@
+OFFLINE_SUITE_SKIPPED_MISSING_DEPENDENCY: milestone1.test.ts Cannot find module 'zod'
+OFFLINE_SUITE_SKIPPED_MISSING_DEPENDENCY: vqc-v62-hardening.test.ts Cannot find module 'xlsx'
+TAP version 13
+# Subtest: VQC v7.1 Agent Accuracy — Formation & Football Fundamentals
+    # Subtest: regression: visible 3x1 geometry is always canonical TRIPS even when Film Tagger claimed Spread
+    ok 1 - regression: visible 3x1 geometry is always canonical TRIPS even when Film Tagger claimed Spread
+      ---
+      duration_ms: 1.125208
+      type: 'test'
+      ...
+    # Subtest: regression: 2x2 geometry is Doubles / 2x2 and rejects a Trips label
+    ok 2 - regression: 2x2 geometry is Doubles / 2x2 and rejects a Trips label
+      ---
+      duration_ms: 0.224289
+      type: 'test'
+      ...
+    # Subtest: 2x1 structure is preserved as numeric family and never promoted to Trips
+    ok 3 - 2x1 structure is preserved as numeric family and never promoted to Trips
+      ---
+      duration_ms: 0.138479
+      type: 'test'
+      ...
+    # Subtest: 3x1 Bunch remains Trips family with Bunch presentation
+    ok 4 - 3x1 Bunch remains Trips family with Bunch presentation
+      ---
+      duration_ms: 0.167674
+      type: 'test'
+      ...
+    # Subtest: Empty is backfield occupancy/family context, not offensive personnel
+    ok 5 - Empty is backfield occupancy/family context, not offensive personnel
+      ---
+      duration_ms: 0.523841
+      type: 'test'
+      ...
+    # Subtest: count/distribution mismatch is rejected rather than confidently labeled
+    ok 6 - count/distribution mismatch is rejected rather than confidently labeled
+      ---
+      duration_ms: 0.177488
+      type: 'test'
+      ...
+    # Subtest: semantic validator corrects a basic Trips-vs-Spread error deterministically
+    ok 7 - semantic validator corrects a basic Trips-vs-Spread error deterministically
+      ---
+      duration_ms: 0.227043
+      type: 'test'
+      ...
+    # Subtest: contested Formation Verifier forces formation back to UNKNOWN
+    ok 8 - contested Formation Verifier forces formation back to UNKNOWN
+      ---
+      duration_ms: 0.516941
+      type: 'test'
+      ...
+    # Subtest: RUN cannot retain a pass concept or pass protection
+    ok 9 - RUN cannot retain a pass concept or pass protection
+      ---
+      duration_ms: 0.216277
+      type: 'test'
+      ...
+    # Subtest: PASS cannot retain a run-family classification
+    ok 10 - PASS cannot retain a run-family classification
+      ---
+      duration_ms: 0.341946
+      type: 'test'
+      ...
+    # Subtest: all visual agents contain the 7.1 curriculum and the Trips-vs-Spread hard rule
+    ok 11 - all visual agents contain the 7.1 curriculum and the Trips-vs-Spread hard rule
+      ---
+      duration_ms: 0.268946
+      type: 'test'
+      ...
+    1..11
+ok 1 - VQC v7.1 Agent Accuracy — Formation & Football Fundamentals
+  ---
+  duration_ms: 5.050834
+  type: 'suite'
+  ...
+# Subtest: VQC 7.1.1 foundational football reference integration
+    # Subtest: loads the attributed foundational reference layer
+    ok 1 - loads the attributed foundational reference layer
+      ---
+      duration_ms: 0.109716
+      type: 'test'
+      ...
+    # Subtest: keeps deterministic formation geometry above spread-style terminology
+    ok 2 - keeps deterministic formation geometry above spread-style terminology
+      ---
+      duration_ms: 0.080862
+      type: 'test'
+      ...
+    # Subtest: injects foundation memory into all visual review stages
+    ok 3 - injects foundation memory into all visual review stages
+      ---
+      duration_ms: 0.076726
+      type: 'test'
+      ...
+    # Subtest: extends Special Teams without substituting benchmarks for measurements
+    ok 4 - extends Special Teams without substituting benchmarks for measurements
+      ---
+      duration_ms: 0.057617
+      type: 'test'
+      ...
+    1..4
+ok 2 - VQC 7.1.1 foundational football reference integration
+  ---
+  duration_ms: 0.428467
+  type: 'suite'
+  ...
+# Subtest: VQC 7.2 external curriculum
+    # Subtest: registers every requested external source
+    ok 1 - registers every requested external source
+      ---
+      duration_ms: 0.145139
+      type: 'test'
+      ...
+    # Subtest: preserves numeric geometry as stronger than spread wording
+    ok 2 - preserves numeric geometry as stronger than spread wording
+      ---
+      duration_ms: 0.057868
+      type: 'test'
+      ...
+    # Subtest: injects player census, camera robustness, action discrimination and grounding
+    ok 3 - injects player census, camera robustness, action discrimination and grounding
+      ---
+      duration_ms: 0.155895
+      type: 'test'
+      ...
+    # Subtest: keeps Sports-1M out of fine-grained tactical authority
+    ok 4 - keeps Sports-1M out of fine-grained tactical authority
+      ---
+      duration_ms: 0.065169
+      type: 'test'
+      ...
+    # Subtest: documents scope boundaries for each external source
+    ok 5 - documents scope boundaries for each external source
+      ---
+      duration_ms: 0.070125
+      type: 'test'
+      ...
+    1..5
+ok 3 - VQC 7.2 external curriculum
+  ---
+  duration_ms: 0.620968
+  type: 'suite'
+  ...
+# Subtest: VQC 7.2 normalized external curriculum
+    # Subtest: maps Big Data Bowl 3x1 geometry without converting it to 2x2
+    ok 1 - maps Big Data Bowl 3x1 geometry without converting it to 2x2
+      ---
+      duration_ms: 0.170998
+      type: 'test'
+      ...
+    # Subtest: filters non-football VideoNet rows and preserves football action labels
+    ok 2 - filters non-football VideoNet rows and preserves football action labels
+      ---
+      duration_ms: 0.163386
+      type: 'test'
+      ...
+    # Subtest: prevents Sports-1M from becoming tactical supervision
+    ok 3 - prevents Sports-1M from becoming tactical supervision
+      ---
+      duration_ms: 0.074263
+      type: 'test'
+      ...
+    1..3
+ok 4 - VQC 7.2 normalized external curriculum
+  ---
+  duration_ms: 0.511142
+  type: 'suite'
+  ...
+# Subtest: VQC v7.2.1 production gates
+    # Subtest: accepts six real-schema-compatible annotations and enforces source limits
+    ok 1 - accepts six real-schema-compatible annotations and enforces source limits
+      ---
+      duration_ms: 0.597201
+      type: 'test'
+      ...
+    # Subtest: rejects missing game IDs, corrupt distribution, invented coverage
+    ok 2 - rejects missing game IDs, corrupt distribution, invented coverage
+      ---
+      duration_ms: 0.257048
+      type: 'test'
+      ...
+    # Subtest: prevents cross-source tactical-label escalation
+    ok 3 - prevents cross-source tactical-label escalation
+      ---
+      duration_ms: 0.235826
+      type: 'test'
+      ...
+    # Subtest: filters production examples and forbids prompt injection through raw content
+    ok 4 - filters production examples and forbids prompt injection through raw content
+      ---
+      duration_ms: 1.40494
+      type: 'test'
+      ...
+    # Subtest: rejects duplicates at store load before serving agent retrieval
+    ok 5 - rejects duplicates at store load before serving agent retrieval
+      ---
+      duration_ms: 1.240733
+      type: 'test'
+      ...
+    # Subtest: scout does not create tendencies from a single snap or unverified snaps
+    ok 6 - scout does not create tendencies from a single snap or unverified snaps
+      ---
+      duration_ms: 0.305431
+      type: 'test'
+      ...
+    # Subtest: Special Teams does not invent operation times from missing data
+    ok 7 - Special Teams does not invent operation times from missing data
+      ---
+      duration_ms: 0.243497
+      type: 'test'
+      ...
+    1..7
+ok 5 - VQC v7.2.1 production gates
+  ---
+  duration_ms: 4.492222
+  type: 'suite'
+  ...
+# Subtest: VQC specialist evidence-binding contract
+    # Subtest: rejects invented VQC IDs and one-play tendencies
+    ok 1 - rejects invented VQC IDs and one-play tendencies
+      ---
+      duration_ms: 3.984836
+      type: 'test'
+      ...
+    1..1
+ok 6 - VQC specialist evidence-binding contract
+  ---
+  duration_ms: 4.059449
+  type: 'suite'
+  ...
+# Subtest: VQC 7.2.1 external movie path and benchmark contract
+    # Subtest: extracts frames at snap and end-boundaries without upload
+    ok 1 - extracts frames at snap and end-boundaries without upload
+      ---
+      duration_ms: 1507.895993
+      type: 'test'
+      ...
+    # Subtest: reports coverage/abstention and field-level correctness against HUMAN labels
+    ok 2 - reports coverage/abstention and field-level correctness against HUMAN labels
+      ---
+      duration_ms: 0.262086
+      type: 'test'
+      ...
+    1..2
+ok 7 - VQC 7.2.1 external movie path and benchmark contract
+  ---
+  duration_ms: 1508.47747
+  type: 'suite'
+  ...
+1..7
+# tests 33
+# suites 7
+# pass 33
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1700.894568

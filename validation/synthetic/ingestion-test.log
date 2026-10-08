@@ -1,0 +1,47 @@
+{
+  "generatedAt": "2026-10-08T13:55:43.545Z",
+  "sourceCount": 6,
+  "accepted": 7,
+  "stats": {
+    "big-data-bowl-plays": {
+      "accepted": 2,
+      "filtered": 0,
+      "rejected": 2,
+      "errors": [
+        "row 2: invalid receiverAlignment: 99x99",
+        "row 4: duplicate record ID: NFL_BDB_2025:123:3"
+      ]
+    },
+    "videonet-jsonl": {
+      "accepted": 1,
+      "filtered": 0,
+      "rejected": 0,
+      "errors": []
+    },
+    "sportr-jsonl": {
+      "accepted": 1,
+      "filtered": 1,
+      "rejected": 0,
+      "errors": []
+    },
+    "football-tracking-jsonl": {
+      "accepted": 1,
+      "filtered": 0,
+      "rejected": 0,
+      "errors": []
+    },
+    "muvy-jsonl": {
+      "accepted": 1,
+      "filtered": 0,
+      "rejected": 0,
+      "errors": []
+    },
+    "sports1m-jsonl": {
+      "accepted": 1,
+      "filtered": 1,
+      "rejected": 0,
+      "errors": []
+    }
+  },
+  "policy": "Metadata-only, no third-party raw media; not opponent ground truth."
+}
