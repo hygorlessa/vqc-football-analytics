@@ -1,7 +1,7 @@
 {
   "name": "vqc-football-intelligence",
   "private": true,
-  "version": "7.2.1",
+  "version": "7.3.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -16,6 +16,7 @@
     "curriculum:build": "tsx scripts/build-external-football-curriculum.ts",
     "curriculum:normalize": "tsx scripts/normalize-external-football-curriculum.ts",
     "film:offline": "tsx scripts/prepare-offline-film.ts",
+    "film:validate": "node scripts/validate-offline-film.cjs",
     "test:offline": "node scripts/run-offline-tests.cjs",
     "release:verify": "node scripts/verify-release.cjs",
     "benchmark:film": "tsx scripts/evaluate-curriculum-benchmark.ts"

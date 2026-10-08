@@ -96,6 +96,13 @@ export async function fetchJson<T>(url: string, options?: RequestInit): Promise<
 }
 
 export const api = {
+  // VQC v7.3 read-only, authenticated review endpoints
+  getMultimodalReview: (snapId: string) =>
+    fetchJson<ReturnType<typeof import('../../server/analytics/multimodalReview').buildMultimodalReview>>(
+      `/api/snaps/${encodeURIComponent(snapId)}/multimodal-review`),
+  getTacticalDossier: (opponent: string, gameId?: string) =>
+    fetchJson<ReturnType<typeof import('../../server/analytics/tacticalDossier').buildTacticalDossier>>(
+      `/api/agents/tactical-intelligence/scout?${new URLSearchParams({ opponent, ...(gameId ? {gameId} : {}) })}`),
   // Games
   getGames: () => fetchJson<GameRecord[]>('/api/games'),
   getGame: (id: string) => fetchJson<GameRecord>(`/api/games/${id}`),

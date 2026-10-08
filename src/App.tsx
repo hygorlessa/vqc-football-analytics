@@ -5,6 +5,7 @@ import { Games } from './pages/Games';
 import { FilmRoom } from './pages/FilmRoom';
 import { QCQueue } from './pages/QCQueue';
 import { AdvanceScout } from './pages/AdvanceScout';
+import { TacticalIntelligence } from './pages/TacticalIntelligence';
 import { TendencyEngineView } from './pages/TendencyEngineView';
 import { VulnerabilitiesView } from './pages/VulnerabilitiesView';
 import { GamePlanBoard } from './pages/GamePlanBoard';
@@ -115,6 +116,7 @@ function AuthenticatedWorkspace() {
               />
             )}
             {activeTab === 'advance-scout' && <AdvanceScout />}
+            {activeTab === 'tactical-intelligence' && <TacticalIntelligence />}
             {activeTab === 'tendencies' && <TendencyEngineView />}
             {activeTab === 'vulnerabilities' && <VulnerabilitiesView />}
             {activeTab === 'game-plan' && <GamePlanBoard />}

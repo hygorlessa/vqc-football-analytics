@@ -13,7 +13,8 @@ import {
   RotateCcw,
   Sparkles,
   LogOut,
-  UserCheck
+  UserCheck,
+  ScanSearch
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 
@@ -22,6 +23,7 @@ export type AppTab =
   | 'games'
   | 'qc'
   | 'advance-scout'
+  | 'tactical-intelligence'
   | 'tendencies'
   | 'vulnerabilities'
   | 'players'
@@ -56,6 +58,7 @@ export const Navigation: React.FC<Props> = ({
       badge: pendingQCCount > 0 ? pendingQCCount : undefined
     },
     { tab: 'advance-scout', label: 'Advance Scout', icon: <Compass className="w-4 h-4" /> },
+    { tab: 'tactical-intelligence', label: 'Tactical Intelligence', icon: <ScanSearch className="w-4 h-4" /> },
     { tab: 'tendencies', label: 'Tendency Engine', icon: <TrendingUp className="w-4 h-4" /> },
     { tab: 'vulnerabilities', label: 'Vulnerabilities', icon: <Target className="w-4 h-4" /> },
     { tab: 'game-plan', label: 'Game Plan Board', icon: <Sparkles className="w-4 h-4 text-emerald-400" /> },
@@ -77,7 +80,7 @@ export const Navigation: React.FC<Props> = ({
             </div>
             <div>
               <div className="text-sm font-black tracking-wider text-slate-100 uppercase">
-                VQC v6.0
+                VQC v7.3.0
               </div>
               <div className="text-[10px] font-mono text-cyan-400 tracking-tight">
                 Virtual QC & Advance Scout

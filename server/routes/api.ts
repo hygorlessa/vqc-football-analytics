@@ -27,6 +27,8 @@ import { VideoProcessingService } from '../services/videoProcessingService';
 import { AuditVerificationService } from '../services/auditVerificationService';
 import { GCPConfig } from '../config/gcpConfig';
 import { buildAdvanceScoutBrief, buildSpecialTeamsBrief } from '../curriculum/evidenceAgents';
+import { buildMultimodalReview } from '../analytics/multimodalReview';
+import { buildTacticalDossier } from '../analytics/tacticalDossier';
 import { requireAuth } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -85,7 +87,7 @@ router.get('/health', async (_req: Request, res: Response) => {
   const ffmpegStatus = await VideoProcessingService.checkAvailability();
   res.json({
     status: gcpDiag.isConfigured && ffmpegStatus.available ? 'OK' : 'DEGRADED',
-    version: '7.2.1',
+    version: '7.3.0',
     timestamp: new Date().toISOString()
   });
 });
@@ -97,13 +99,53 @@ router.get('/public/firebase-config', (_req: Request, res: Response) => {
 // ---------------- REQUIRE FIREBASE AUTH FOR ALL PROTECTED ROUTES ----------------
 router.use(requireAuth);
 
+// v7.3: Read-only authenticated multimodal trace with active-run evidence validation.
+router.get('/snaps/:id/multimodal-review', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) return res.status(404).json({ error: 'Snap not found' });
+    const [observations, analyses, qcs] = await Promise.all([
+      FirestoreRepository.getObservations(uid, snap.snapId),
+      FirestoreRepository.getTacticalAnalyses(uid, snap.snapId),
+      FirestoreRepository.getQCReviews(uid, snap.snapId)
+    ]);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(buildMultimodalReview(snap, observations, analyses, qcs));
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message || 'Multimodal verification failed' });
+  }
+});
+
+// v7.3: Situation reports contain only the requesting owner's audited snaps.
+router.get('/agents/tactical-intelligence/scout', async (req: Request, res: Response) => {
+  try {
+    const opponent = req.query.opponent;
+    const gameId = req.query.gameId;
+    const unit = req.query.targetUnit;
+    if (typeof opponent !== 'string' || !opponent.trim() || opponent.length > 120 ||
+      (gameId !== undefined && (typeof gameId !== 'string' || gameId.length > 120)) ||
+      (unit !== undefined && !['OFFENSE','DEFENSE','SPECIAL_TEAMS'].includes(String(unit)))) {
+      return res.status(400).json({ error: 'Valid opponent and optional gameId/targetUnit are required' });
+    }
+    const snaps = await FirestoreRepository.getSnaps(req.user!.uid, typeof gameId === 'string' ? gameId : undefined);
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(buildTacticalDossier(snaps, {
+      opponent: opponent.trim(), gameId: typeof gameId === 'string' ? gameId : undefined,
+      targetUnit: unit as SnapMaster['targetUnit'] | undefined
+    }));
+  } catch (error: any) {
+    return res.status(500).json({ error: error.message || 'Tactical dossier failed' });
+  }
+});
+
 // P1-07: Detailed infrastructure diagnostics require authentication
 router.get('/health/diagnostics', async (_req: Request, res: Response) => {
   const gcpDiag = GCPConfig.getDiagnostics();
   const ffmpegStatus = await VideoProcessingService.checkAvailability();
   res.json({
     status: gcpDiag.isConfigured && ffmpegStatus.available ? 'OK' : 'DEGRADED',
-    version: '7.2.1',
+    version: '7.3.0',
     gcp: gcpDiag,
     ffmpeg: ffmpegStatus,
     timestamp: new Date().toISOString()
