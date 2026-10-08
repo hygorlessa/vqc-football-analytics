@@ -1,0 +1,5 @@
+gameId,playId,receiverAlignment,offenseFormation,pff_passCoverage,down,gameClock
+123,1,3x1,SHOTGUN,Cover 3,2,10:32
+123,2,99x99,,,,
+123,3,2x2,,Cover 2,,
+123,3,2x2,,Cover 2,,

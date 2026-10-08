@@ -1,0 +1,108 @@
+{
+  "goldN": 4,
+  "baselineN": 4,
+  "candidateN": 4,
+  "fields": [
+    "formationFamily",
+    "coverage",
+    "runFamily",
+    "playType"
+  ],
+  "baseline": {
+    "formationFamily": {
+      "eligible": 4,
+      "predicted": 4,
+      "correct": 3,
+      "wrong": 1,
+      "abstained": 0,
+      "coverage": 1,
+      "accuracyOnPredictions": 0.75,
+      "correctOverGold": 0.75,
+      "confusions": {
+        "TRIPS => DOUBLES": 1
+      }
+    },
+    "coverage": {
+      "eligible": 4,
+      "predicted": 4,
+      "correct": 4,
+      "wrong": 0,
+      "abstained": 0,
+      "coverage": 1,
+      "accuracyOnPredictions": 1,
+      "correctOverGold": 1,
+      "confusions": {}
+    },
+    "runFamily": {
+      "eligible": 0,
+      "predicted": 0,
+      "correct": 0,
+      "wrong": 0,
+      "abstained": 0,
+      "coverage": null,
+      "accuracyOnPredictions": null,
+      "correctOverGold": null,
+      "confusions": {}
+    },
+    "playType": {
+      "eligible": 4,
+      "predicted": 4,
+      "correct": 4,
+      "wrong": 0,
+      "abstained": 0,
+      "coverage": 1,
+      "accuracyOnPredictions": 1,
+      "correctOverGold": 1,
+      "confusions": {}
+    }
+  },
+  "candidate": {
+    "formationFamily": {
+      "eligible": 4,
+      "predicted": 4,
+      "correct": 4,
+      "wrong": 0,
+      "abstained": 0,
+      "coverage": 1,
+      "accuracyOnPredictions": 1,
+      "correctOverGold": 1,
+      "confusions": {}
+    },
+    "coverage": {
+      "eligible": 4,
+      "predicted": 4,
+      "correct": 3,
+      "wrong": 1,
+      "abstained": 0,
+      "coverage": 1,
+      "accuracyOnPredictions": 0.75,
+      "correctOverGold": 0.75,
+      "confusions": {
+        "Cover 1 => Cover 2": 1
+      }
+    },
+    "runFamily": {
+      "eligible": 0,
+      "predicted": 0,
+      "correct": 0,
+      "wrong": 0,
+      "abstained": 0,
+      "coverage": null,
+      "accuracyOnPredictions": null,
+      "correctOverGold": null,
+      "confusions": {}
+    },
+    "playType": {
+      "eligible": 4,
+      "predicted": 4,
+      "correct": 4,
+      "wrong": 0,
+      "abstained": 0,
+      "coverage": 1,
+      "accuracyOnPredictions": 1,
+      "correctOverGold": 1,
+      "confusions": {}
+    }
+  },
+  "caveat": "Scores only measure supplied human-labeled film cases; synthetic fixtures are pipeline tests, not accuracy proof."
+}

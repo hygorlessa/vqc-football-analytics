@@ -1,0 +1,238 @@
+{
+  "version": "7.2.1",
+  "sourceName": "synthetic_alignment.mp4",
+  "sourceSha256": "e7deb57cd9e528e6c7ec77dff62889642cf80e2675ebbdecd641690e6d427f9a",
+  "durationSeconds": 8,
+  "fpsNote": "Frames are temporal samples, not continuous tracking",
+  "snaps": [
+    {
+      "snapIndex": 1,
+      "snapMomentSeconds": 2.5,
+      "frames": [
+        {
+          "phase": "PRE_SNAP",
+          "requestedOffsetFromSnapSeconds": -1.5,
+          "actualOffsetFromSnapSeconds": -1.5,
+          "clamped": false,
+          "timestampSeconds": 1,
+          "image": "snap_001/frame_01_PRE_SNAP.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "MOTION",
+          "requestedOffsetFromSnapSeconds": -0.75,
+          "actualOffsetFromSnapSeconds": -0.75,
+          "clamped": false,
+          "timestampSeconds": 1.75,
+          "image": "snap_001/frame_02_MOTION.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "FINAL_ALIGNMENT",
+          "requestedOffsetFromSnapSeconds": -0.25,
+          "actualOffsetFromSnapSeconds": -0.25,
+          "clamped": false,
+          "timestampSeconds": 2.25,
+          "image": "snap_001/frame_03_FINAL_ALIGNMENT.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "SNAP",
+          "requestedOffsetFromSnapSeconds": 0,
+          "actualOffsetFromSnapSeconds": 0,
+          "clamped": false,
+          "timestampSeconds": 2.5,
+          "image": "snap_001/frame_04_SNAP.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "INITIAL_KEYS",
+          "requestedOffsetFromSnapSeconds": 0.125,
+          "actualOffsetFromSnapSeconds": 0.125,
+          "clamped": false,
+          "timestampSeconds": 2.625,
+          "image": "snap_001/frame_05_INITIAL_KEYS.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "FIRST_STEP",
+          "requestedOffsetFromSnapSeconds": 0.25,
+          "actualOffsetFromSnapSeconds": 0.25,
+          "clamped": false,
+          "timestampSeconds": 2.75,
+          "image": "snap_001/frame_06_FIRST_STEP.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "SAFETY_ROTATION",
+          "requestedOffsetFromSnapSeconds": 0.5,
+          "actualOffsetFromSnapSeconds": 0.5,
+          "clamped": false,
+          "timestampSeconds": 3,
+          "image": "snap_001/frame_07_SAFETY_ROTATION.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "ROUTE_STEM",
+          "requestedOffsetFromSnapSeconds": 0.75,
+          "actualOffsetFromSnapSeconds": 0.75,
+          "clamped": false,
+          "timestampSeconds": 3.25,
+          "image": "snap_001/frame_08_ROUTE_STEM.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "CONCEPT",
+          "requestedOffsetFromSnapSeconds": 1,
+          "actualOffsetFromSnapSeconds": 1,
+          "clamped": false,
+          "timestampSeconds": 3.5,
+          "image": "snap_001/frame_09_CONCEPT.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "QB_DECISION",
+          "requestedOffsetFromSnapSeconds": 1.5,
+          "actualOffsetFromSnapSeconds": 1.5,
+          "clamped": false,
+          "timestampSeconds": 4,
+          "image": "snap_001/frame_10_QB_DECISION.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "DELIVERY",
+          "requestedOffsetFromSnapSeconds": 2,
+          "actualOffsetFromSnapSeconds": 2,
+          "clamped": false,
+          "timestampSeconds": 4.5,
+          "image": "snap_001/frame_11_DELIVERY.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "FINISH",
+          "requestedOffsetFromSnapSeconds": 3,
+          "actualOffsetFromSnapSeconds": 3,
+          "clamped": false,
+          "timestampSeconds": 5.5,
+          "image": "snap_001/frame_12_FINISH.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        }
+      ],
+      "reviewChecklist": [
+        "Count eligible receivers at snap",
+        "Observe motion and alignment",
+        "Locate ball and blockers",
+        "Check post-snap coverage before labels",
+        "Record ambiguity/occlusion",
+        "Do not infer from prior film"
+      ]
+    },
+    {
+      "snapIndex": 2,
+      "snapMomentSeconds": 6.5,
+      "frames": [
+        {
+          "phase": "PRE_SNAP",
+          "requestedOffsetFromSnapSeconds": -1.5,
+          "actualOffsetFromSnapSeconds": -1.5,
+          "clamped": false,
+          "timestampSeconds": 5,
+          "image": "snap_002/frame_01_PRE_SNAP.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "MOTION",
+          "requestedOffsetFromSnapSeconds": -0.75,
+          "actualOffsetFromSnapSeconds": -0.75,
+          "clamped": false,
+          "timestampSeconds": 5.75,
+          "image": "snap_002/frame_02_MOTION.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "FINAL_ALIGNMENT",
+          "requestedOffsetFromSnapSeconds": -0.25,
+          "actualOffsetFromSnapSeconds": -0.25,
+          "clamped": false,
+          "timestampSeconds": 6.25,
+          "image": "snap_002/frame_03_FINAL_ALIGNMENT.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "SNAP",
+          "requestedOffsetFromSnapSeconds": 0,
+          "actualOffsetFromSnapSeconds": 0,
+          "clamped": false,
+          "timestampSeconds": 6.5,
+          "image": "snap_002/frame_04_SNAP.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "INITIAL_KEYS",
+          "requestedOffsetFromSnapSeconds": 0.125,
+          "actualOffsetFromSnapSeconds": 0.125,
+          "clamped": false,
+          "timestampSeconds": 6.625,
+          "image": "snap_002/frame_05_INITIAL_KEYS.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "FIRST_STEP",
+          "requestedOffsetFromSnapSeconds": 0.25,
+          "actualOffsetFromSnapSeconds": 0.25,
+          "clamped": false,
+          "timestampSeconds": 6.75,
+          "image": "snap_002/frame_06_FIRST_STEP.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "SAFETY_ROTATION",
+          "requestedOffsetFromSnapSeconds": 0.5,
+          "actualOffsetFromSnapSeconds": 0.5,
+          "clamped": false,
+          "timestampSeconds": 7,
+          "image": "snap_002/frame_07_SAFETY_ROTATION.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "ROUTE_STEM",
+          "requestedOffsetFromSnapSeconds": 0.75,
+          "actualOffsetFromSnapSeconds": 0.75,
+          "clamped": false,
+          "timestampSeconds": 7.25,
+          "image": "snap_002/frame_08_ROUTE_STEM.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "CONCEPT",
+          "requestedOffsetFromSnapSeconds": 1,
+          "actualOffsetFromSnapSeconds": 1,
+          "clamped": false,
+          "timestampSeconds": 7.5,
+          "image": "snap_002/frame_09_CONCEPT.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        },
+        {
+          "phase": "QB_DECISION",
+          "requestedOffsetFromSnapSeconds": 1.5,
+          "actualOffsetFromSnapSeconds": 1.35,
+          "clamped": true,
+          "timestampSeconds": 7.85,
+          "image": "snap_002/frame_10_QB_DECISION.jpg",
+          "sha256": "9e6989e0e69bf232c876d33077b524eb9f195d54fec50892a83317fa24aa1dbd"
+        }
+      ],
+      "reviewChecklist": [
+        "Count eligible receivers at snap",
+        "Observe motion and alignment",
+        "Locate ball and blockers",
+        "Check post-snap coverage before labels",
+        "Record ambiguity/occlusion",
+        "Do not infer from prior film"
+      ]
+    }
+  ],
+  "evidenceOnly": true,
+  "classificationStatus": "NOT_ANALYZED",
+  "rawMediaRights": "User-provided local footage; not redistributed"
+}
