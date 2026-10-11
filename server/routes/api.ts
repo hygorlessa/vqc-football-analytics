@@ -28,6 +28,7 @@ import { AuditVerificationService } from '../services/auditVerificationService';
 import { GCPConfig } from '../config/gcpConfig';
 import { buildAdvanceScoutBrief, buildSpecialTeamsBrief } from '../curriculum/evidenceAgents';
 import { buildMultimodalReview } from '../analytics/multimodalReview';
+import { assessRecordedSnapMomentConfirmation } from '../analytics/snapMomentConfirmation';
 import { buildTacticalDossier } from '../analytics/tacticalDossier';
 import {
   requireAuth,
@@ -756,6 +757,45 @@ router.delete('/snaps/:id', async (req: Request, res: Response) => {
     res.json({ message: 'Snap deleted' });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to delete snap' });
+  }
+});
+
+
+/**
+ * Coach attests that the previously tagged T=0 is correct. Does not re-extract frames or
+ * overwrite prior AI evidence. Stale frames are flagged for a separate re-extraction.
+ */
+router.post('/snaps/:id/confirm-snap-moment', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) return res.status(404).json({ error: 'Snap not found', errorCode: 'SNAP_NOT_FOUND' });
+    const expected = req.body?.expectedSnapMomentSeconds;
+    const precheck = assessRecordedSnapMomentConfirmation(snap, expected, true);
+    if (!precheck.ok) return res.status(precheck.httpStatus).json({ error: precheck.error, errorCode: precheck.errorCode });
+
+    const media = await CloudStorageService.resolveSnapMediaBundle({
+      userId: uid, snap,
+      deps: {
+        getClipWithAccessCheck: FirestoreRepository.getClipWithAccessCheck.bind(FirestoreRepository),
+        getGameClips: FirestoreRepository.getClips.bind(FirestoreRepository)
+      }
+    });
+    const decision = assessRecordedSnapMomentConfirmation(
+      snap, expected,
+      media.httpStatus === 200 && media.body.mediaStatus === 'PLAYABLE' && media.body.canConfirmSnapMoment === true
+    );
+    if (!decision.ok) return res.status(decision.httpStatus).json({ error: decision.error, errorCode: decision.errorCode });
+
+    const updated = decision.alreadyConfirmed ? snap :
+      await FirestoreRepository.updateSnap(uid, snap.snapId, decision.updates,
+        'Coach confirmed previously registered T=0 after viewing the video, without changing timestamp.',
+        req.user!.email || uid);
+    if (!updated) return res.status(404).json({ error: 'Snap not found' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ snap: updated, alreadyConfirmed: decision.alreadyConfirmed, framesNeedRefresh: decision.framesNeedRefresh });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Snap moment confirmation failed', errorCode: 'SNAP_CONFIRMATION_FAILED' });
   }
 });
 

@@ -201,6 +201,9 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
   const [loadingMediaUrls, setLoadingMediaUrls] = useState<boolean>(true);
   const [isVideoPlaybackVerified, setIsVideoPlaybackVerified] = useState<boolean>(false);
   const [extractingFrames, setExtractingFrames] = useState<boolean>(false);
+  const [confirmingRecordedMoment, setConfirmingRecordedMoment] = useState<boolean>(false);
+  const [snapMomentActionMessage, setSnapMomentActionMessage] = useState<string | null>(null);
+  const [snapMomentActionError, setSnapMomentActionError] = useState<string | null>(null);
   const [retryingMedia, setRetryingMedia] = useState<boolean>(false);
   const [creatingSnap, setCreatingSnap] = useState<boolean>(false);
 
@@ -478,11 +481,36 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
     hasPlaybackSrc: Boolean(playbackSrc)
   });
 
+
+  const handleConfirmRecordedMoment = async () => {
+    if (!allowSnapMomentConfirmation || confirmingRecordedMoment || extractingFrames) return;
+    setSnapMomentActionError(null);
+    setSnapMomentActionMessage(null);
+    setConfirmingRecordedMoment(true);
+    try {
+      const result = await api.confirmRecordedSnapMoment(snap.snapId, snap.snapMomentSeconds);
+      onSnapUpdated?.(result.snap);
+      setSnapMomentActionMessage(result.framesNeedRefresh
+        ? 'T=0 original confirmado. Reextraia/verifique os frames antes de executar nova auditoria multimodal.'
+        : 'T=0 confirmado; os frames atuais foram preservados.');
+    } catch (err: any) {
+      setSnapMomentActionError(err?.body?.error || err?.message || 'Não foi possível confirmar o T=0 registrado.');
+    } finally {
+      setConfirmingRecordedMoment(false);
+    }
+  };
+
   const handleMarkSnapMoment = async () => {
-    // Section 4: Only allow coach confirmation of the snap moment after real video playback is verified
-    if (!allowSnapMomentConfirmation) return;
+    // Only persist a changed T=0 after the coach sees the real video.
+    if (!allowSnapMomentConfirmation || confirmingRecordedMoment || extractingFrames) return;
 
     const newSnapMoment = Number(currentTime.toFixed(2));
+    if (Math.abs(newSnapMoment - snap.snapMomentSeconds) <= 0.01) {
+      await handleConfirmRecordedMoment();
+      return;
+    }
+    setSnapMomentActionError(null);
+    setSnapMomentActionMessage(null);
     const newStart = Math.max(0, Number((newSnapMoment - 3.0).toFixed(2)));
     const newEnd = Math.min(duration, Number((newSnapMoment + 6.0).toFixed(2)));
     try {
@@ -493,8 +521,10 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
         clipEndSeconds: newEnd
       });
       onSnapUpdated?.(res.snap);
-    } catch (err) {
+      setSnapMomentActionMessage('Novo T=0 salvo e frames reextraídos. Revise as evidências antes de executar nova auditoria de IA.');
+    } catch (err: any) {
       console.error('Failed to re-extract frames at new snap moment:', err);
+      setSnapMomentActionError(err?.body?.error || err?.message || 'Não foi possível corrigir o T=0.');
     } finally {
       setExtractingFrames(false);
     }
@@ -795,6 +825,28 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
           />
         </div>
 
+
+        {/* T=0 already tagged? Allow explicit, independent coach confirmation without media re-extraction. */}
+        <div className="flex flex-wrap items-center gap-2 px-1 text-[11px] font-mono">
+          {snap.segmentationStatus === 'COACH_CONFIRMED' ? (
+            <span role="status" className="flex items-center gap-1.5 rounded border border-emerald-700 bg-emerald-950/60 px-3 py-1.5 text-emerald-300">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              T=0 confirmado pelo treinador ({snap.snapMomentSeconds.toFixed(2)}s)
+            </span>
+          ) : (
+            <button type="button" onClick={() => { void handleConfirmRecordedMoment(); }}
+              disabled={!allowSnapMomentConfirmation || confirmingRecordedMoment || extractingFrames}
+              className="flex items-center gap-1.5 rounded border border-emerald-600 bg-emerald-900 hover:bg-emerald-800 px-3 py-1.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+              title="Confirmar o T=0 já registrado sem criar outro snap nem reextrair frames automaticamente">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {confirmingRecordedMoment ? 'Confirmando T=0...' : <>Confirmar T=0 existente ({snap.snapMomentSeconds.toFixed(2)}s)</>}
+            </button>
+          )}
+          <span className="text-slate-400">Se incorreto, pause no momento exato e use "Corrigir T=0 no cursor".</span>
+        </div>
+        {snapMomentActionError && <div role="alert" className="rounded border border-rose-700 bg-rose-950/50 px-2.5 py-1.5 text-[11px] text-rose-300">{snapMomentActionError}</div>}
+        {snapMomentActionMessage && <div role="status" className="rounded border border-cyan-800 bg-cyan-950/50 px-2.5 py-1.5 text-[11px] text-cyan-200">{snapMomentActionMessage}</div>}
+
         {/* Timeline Legends & Snap Marking Controls */}
         <div className="flex flex-wrap justify-between items-center gap-2 text-[10px] font-mono text-slate-400 px-1">
           <div className="flex items-center gap-3">
@@ -814,16 +866,16 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
               <>
                 <button
                   onClick={handleMarkSnapMoment}
-                  disabled={extractingFrames || !allowSnapMomentConfirmation}
+                  disabled={extractingFrames || confirmingRecordedMoment || !allowSnapMomentConfirmation}
                   className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 flex items-center gap-1 transition disabled:opacity-40 disabled:cursor-not-allowed"
                   title={
                     allowSnapMomentConfirmation
-                      ? 'Confirmar playhead atual como Momento do Snap (T=0) e extrair 12 frames JPEG reais'
+                      ? 'Corrigir o T=0 do snap existente para a posição do cursor e reextrair os frames; quando o instante não mudou, apenas confirmar'
                       : 'A confirmação do momento do snap requer que o vídeo real esteja carregado e reproduzível'
                   }
                 >
                   <Scissors className="w-3 h-3" />
-                  <span>Set Snap @ {currentTime.toFixed(1)}s</span>
+                  <span>Corrigir T=0 no cursor ({currentTime.toFixed(2)}s)</span>
                 </button>
                 <button
                   onClick={handleCreateNewSnapAtCurrentTime}

@@ -301,6 +301,11 @@ export const api = {
     }),
   deleteSnap: (id: string) =>
     fetchJson<{ message: string }>(`/api/snaps/${id}`, { method: 'DELETE' }),
+  confirmRecordedSnapMoment: (snapId: string, expectedSnapMomentSeconds: number) =>
+    fetchJson<{ snap: SnapMaster; alreadyConfirmed: boolean; framesNeedRefresh: boolean }>(
+      `/api/snaps/${encodeURIComponent(snapId)}/confirm-snap-moment`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedSnapMomentSeconds }) }
+    ),
   extractSnapFrames: (
     snapId: string,
     window?: { clipStartSeconds?: number; snapMomentSeconds?: number; clipEndSeconds?: number }
