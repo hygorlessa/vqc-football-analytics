@@ -1,5 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { Readable } from 'node:stream';
 import express from 'express';
 import http from 'node:http';
@@ -8,17 +11,22 @@ import {
   MediaPlaybackStatus
 } from '../server/services/cloudStorageService';
 import {
+  MediaSessionManager,
   createMediaSessionToken,
   verifyMediaSessionToken,
   verifyMediaSessionCookieFromHeader,
+  revokeMediaSessionToken,
+  revokeMediaSessionFromCookieHeader,
   revokeMediaSessionForUser,
-  clearMediaSessionRevocationForUser,
+  issueMediaSessionCookie,
   clearMediaSessionCookie,
+  simulateServerRestartForMediaAuth,
   hasForbiddenQueryCredential,
   requireAuth
 } from '../server/middleware/authMiddleware';
 import { createUnanalyzedSnap, ClipRecord, SnapMaster } from '../server/types/football';
-import { buildAuthenticatedMediaUrl } from '../src/api/client';
+import { api, buildAuthenticatedMediaUrl } from '../src/api/client';
+import { executeSignOutWithMediaCleanup } from '../src/auth/AuthContext';
 import {
   describeMediaPlaybackState,
   canCoachConfirmSnapMoment
@@ -655,7 +663,6 @@ describe('VQC 7.3.0 — Video Player & Media Integrity Suite', () => {
       verifyMediaSessionCookieFromHeader(`vqc_media_session=${rawCookie}`),
       null
     );
-    clearMediaSessionRevocationForUser('user-alpha');
 
     // Cookie clearing helper sets Max-Age=0 and HttpOnly; SameSite=Strict
     let clearedCookieHeader = '';
@@ -747,5 +754,338 @@ describe('VQC 7.3.0 — Video Player & Media Integrity Suite', () => {
       }),
       true
     );
+  });
+
+  // 11. Revogação seguida de nova autenticação (sem reativar tokens antigos)
+  it('11. keeps previously revoked media session tokens invalid when issueMediaSessionCookie() creates a new session on re-authentication', () => {
+    const coach = {
+      uid: 'coach-reauth-test',
+      email: 'reauth@vqc.test',
+      teamId: 'team_coach-reauth-test'
+    };
+
+    let setCookie1 = '';
+    const tokenSession1 = issueMediaSessionCookie(
+      {
+        setHeader: (_name: string, val: string) => {
+          setCookie1 = val;
+        }
+      } as any,
+      coach
+    );
+    const cookieHeader1 = setCookie1.split(';')[0];
+
+    // Session 1 is initially valid
+    assert.equal(verifyMediaSessionToken(tokenSession1)?.uid, coach.uid);
+    assert.equal(verifyMediaSessionCookieFromHeader(cookieHeader1)?.uid, coach.uid);
+
+    // User logs out: revoke Session 1 via cookie header and user cutoff
+    const revokeResult = revokeMediaSessionFromCookieHeader(cookieHeader1);
+    assert.equal(revokeResult.revoked, true);
+    assert.equal(revokeResult.uid, coach.uid);
+
+    // Session 1 is now invalid
+    assert.equal(verifyMediaSessionToken(tokenSession1), null);
+    assert.equal(verifyMediaSessionCookieFromHeader(cookieHeader1), null);
+
+    // User immediately re-authenticates (even within the same millisecond):
+    // issueMediaSessionCookie issues Session 2 WITHOUT clearing prior revocations
+    let setCookie2 = '';
+    const tokenSession2 = issueMediaSessionCookie(
+      {
+        setHeader: (_name: string, val: string) => {
+          setCookie2 = val;
+        }
+      } as any,
+      coach
+    );
+    const cookieHeader2 = setCookie2.split(';')[0];
+
+    // New Session 2 is valid
+    assert.equal(verifyMediaSessionToken(tokenSession2)?.uid, coach.uid);
+    assert.equal(verifyMediaSessionCookieFromHeader(cookieHeader2)?.uid, coach.uid);
+
+    // CRITICAL: Old Session 1 MUST remain revoked and MUST NOT be re-activated
+    assert.equal(verifyMediaSessionToken(tokenSession1), null);
+    assert.equal(verifyMediaSessionCookieFromHeader(cookieHeader1), null);
+  });
+
+  // 12. Persistência de chave de assinatura e revogação após reinicialização do servidor
+  it('12. preserves both signing key and token revocations across server restarts', () => {
+    const coach = {
+      uid: 'coach-restart-test',
+      email: 'restart@vqc.test',
+      teamId: 'team_coach-restart-test'
+    };
+
+    const revokedBeforeRestartToken = createMediaSessionToken(coach, 600);
+    assert.equal(verifyMediaSessionToken(revokedBeforeRestartToken)?.uid, coach.uid);
+
+    // Revoke first token, then issue a second active token before server restart
+    const rev = revokeMediaSessionToken(revokedBeforeRestartToken);
+    assert.equal(rev.revoked, true);
+    assert.equal(rev.persisted, true);
+
+    const activeAcrossRestartToken = createMediaSessionToken(coach, 600);
+    assert.equal(verifyMediaSessionToken(revokedBeforeRestartToken), null);
+    assert.equal(verifyMediaSessionToken(activeAcrossRestartToken)?.uid, coach.uid);
+
+    // Simulate process restart (wipes in-memory signing key cache & in-memory revocation state)
+    simulateServerRestartForMediaAuth();
+
+    // After restart:
+    // 1. Revoked token remains rejected (loaded from persistent revocation store)
+    assert.equal(verifyMediaSessionToken(revokedBeforeRestartToken), null);
+    // 2. Active token issued before restart remains valid (verified using persistent signing key)
+    assert.equal(verifyMediaSessionToken(activeAcrossRestartToken)?.uid, coach.uid);
+  });
+
+  // 13. Funcionamento com múltiplas instâncias independentes
+  it('13. enforces media session revocations across multiple independent server instances without re-activating old tokens', () => {
+    const sharedStorageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vqc-multi-instance-test-'));
+    try {
+      const instanceA = new MediaSessionManager({ storageDir: sharedStorageDir });
+      const instanceB = new MediaSessionManager({ storageDir: sharedStorageDir });
+
+      const coach = {
+        uid: 'coach-multi-instance',
+        email: 'multi@vqc.test',
+        teamId: 'team_coach-multi-instance'
+      };
+
+      // Instance A issues Session 1
+      let cookieHeader1 = '';
+      const token1 = instanceA.issueCookie(
+        {
+          setHeader: (_name: string, val: string) => {
+            cookieHeader1 = val.split(';')[0];
+          }
+        } as any,
+        coach
+      );
+
+      // Both Instance A and Instance B accept Session 1
+      assert.equal(instanceA.verifyToken(token1)?.uid, coach.uid);
+      assert.equal(instanceB.verifyToken(token1)?.uid, coach.uid);
+      assert.equal(instanceB.verifyCookieFromHeader(cookieHeader1)?.uid, coach.uid);
+
+      // Logout hits Instance A -> Instance A revokes Session 1
+      const revResult = instanceA.revokeCookieFromHeader(cookieHeader1);
+      assert.equal(revResult.revoked, true);
+      assert.equal(revResult.persisted, true);
+
+      // Re-authentication hits Instance A -> Instance A issues Session 2
+      let cookieHeader2 = '';
+      const token2 = instanceA.issueCookie(
+        {
+          setHeader: (_name: string, val: string) => {
+            cookieHeader2 = val.split(';')[0];
+          }
+        } as any,
+        coach
+      );
+
+      // Subsequent media stream request hits Instance B:
+      // Instance B MUST reject old Session 1 and MUST accept new Session 2
+      assert.equal(instanceB.verifyToken(token1), null);
+      assert.equal(instanceB.verifyCookieFromHeader(cookieHeader1), null);
+      assert.equal(instanceB.verifyToken(token2)?.uid, coach.uid);
+      assert.equal(instanceB.verifyCookieFromHeader(cookieHeader2)?.uid, coach.uid);
+    } finally {
+      fs.rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
+  });
+
+  // 14. Falha de rede durante logout não impede firebaseSignOut() e relata honestamente falha de revogação remota
+  it('14. guarantees local firebaseSignOut() executes when /api/auth/logout fails or throws, without falsely claiming remote revocation', async () => {
+    // Subcase A: logoutMediaSession throws a network exception
+    let firebaseSignOutCallsA = 0;
+    let cacheClearedCallsA = 0;
+    const fakeAuthObj = { currentUser: { uid: 'coach-net-fail' } };
+
+    const resultWhenThrows = await executeSignOutWithMediaCleanup({
+      logoutMediaSession: async () => {
+        throw new Error('fetch failed: ECONNREFUSED 127.0.0.1:3000');
+      },
+      getAuthInstance: async () => fakeAuthObj,
+      runFirebaseSignOut: async (authArg) => {
+        assert.equal(authArg, fakeAuthObj);
+        firebaseSignOutCallsA += 1;
+      },
+      clearLocalMediaCache: () => {
+        cacheClearedCallsA += 1;
+      }
+    });
+
+    assert.equal(firebaseSignOutCallsA, 1);
+    assert.equal(cacheClearedCallsA, 1);
+    assert.equal(resultWhenThrows.firebaseSignedOut, true);
+    assert.equal(resultWhenThrows.remoteMediaRevoked, false);
+    assert.equal(resultWhenThrows.remoteLogoutStatus, 'REMOTE_LOGOUT_FAILED');
+    assert.ok(resultWhenThrows.warning?.includes('ECONNREFUSED'));
+
+    // Subcase B: api.logoutMediaSession() against an unreachable/failing fetch vs. unverified request
+    const originalFetch = globalThis.fetch;
+    try {
+      // Simulate network error inside api.logoutMediaSession()
+      globalThis.fetch = (async () => {
+        throw new Error('Network offline');
+      }) as any;
+
+      const apiLogoutNetErr = await api.logoutMediaSession();
+      assert.equal(apiLogoutNetErr.remoteRevoked, false);
+      assert.equal(apiLogoutNetErr.status, 'REMOTE_LOGOUT_FAILED');
+      assert.ok(apiLogoutNetErr.error?.includes('Network offline'));
+
+      let firebaseSignOutCallsB = 0;
+      const resultWhenApiFails = await executeSignOutWithMediaCleanup({
+        logoutMediaSession: () => api.logoutMediaSession(),
+        getAuthInstance: async () => fakeAuthObj,
+        runFirebaseSignOut: async () => {
+          firebaseSignOutCallsB += 1;
+        }
+      });
+      assert.equal(firebaseSignOutCallsB, 1);
+      assert.equal(resultWhenApiFails.firebaseSignedOut, true);
+      assert.equal(resultWhenApiFails.remoteMediaRevoked, false);
+      assert.equal(resultWhenApiFails.remoteLogoutStatus, 'REMOTE_LOGOUT_FAILED');
+      assert.ok(resultWhenApiFails.warning);
+
+      // Simulate backend returning 200 COOKIE_CLEARED_ONLY when no verifiable token was sent
+      globalThis.fetch = (async () =>
+        new Response(
+          JSON.stringify({
+            status: 'COOKIE_CLEARED_ONLY',
+            mediaSessionRevoked: false,
+            cookieCleared: true,
+            reason: 'NO_VERIFIABLE_SESSION_TOKEN'
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )) as any;
+
+      const unverifiedLogout = await api.logoutMediaSession();
+      assert.equal(unverifiedLogout.remoteRevoked, false);
+      assert.equal(unverifiedLogout.cookieCleared, true);
+      assert.equal(unverifiedLogout.status, 'COOKIE_CLEARED_ONLY');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  // 15. Tentativa de reutilização de cookies antigos contra rota de streaming HTTP Range após logout e novo login
+  it('15. rejects replay of old/revoked media session cookies on HTTP Range stream routes even after user logs back in', async () => {
+    const sampleBuffer = Buffer.alloc(1024, 0x42);
+    const coach = {
+      uid: 'coach-replay-guard',
+      email: 'replay@vqc.test',
+      teamId: 'team_coach-replay-guard'
+    };
+
+    const app = express();
+    app.post('/api/auth/logout', (req, res) => {
+      const rev = revokeMediaSessionFromCookieHeader(req.headers.cookie);
+      clearMediaSessionCookie(res, false);
+      if (!rev.revoked) {
+        return res.status(200).json({
+          status: 'COOKIE_CLEARED_ONLY',
+          mediaSessionRevoked: false,
+          cookieCleared: true
+        });
+      }
+      return res.status(200).json({
+        status: 'REVOKED',
+        mediaSessionRevoked: true,
+        cookieCleared: true
+      });
+    });
+
+    app.use('/api', requireAuth, (req, res) => {
+      if (req.path === '/clips/CLIP-100/stream') {
+        const range = CloudStorageService.parseAndValidateByteRange(
+          req.headers.range,
+          sampleBuffer.length
+        );
+        if (!range.satisfiable) {
+          res.setHeader('Content-Range', `bytes */${sampleBuffer.length}`);
+          return res.status(416).end();
+        }
+        const slice = sampleBuffer.subarray(range.start, range.end + 1);
+        res.writeHead(range.isRange ? 206 : 200, {
+          ...(range.isRange
+            ? { 'Content-Range': `bytes ${range.start}-${range.end}/${sampleBuffer.length}` }
+            : {}),
+          'Accept-Ranges': 'bytes',
+          'Content-Length': range.contentLength,
+          'Content-Type': 'video/mp4'
+        });
+        Readable.from(slice).pipe(res);
+        return;
+      }
+      res.status(404).end();
+    });
+
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    const address = server.address() as { port: number };
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+
+    try {
+      // 1. Issue first session cookie (Cookie V1)
+      let rawSetCookieV1 = '';
+      issueMediaSessionCookie(
+        {
+          setHeader: (_name: string, val: string) => {
+            rawSetCookieV1 = val;
+          }
+        } as any,
+        coach
+      );
+      const cookieV1 = rawSetCookieV1.split(';')[0];
+
+      // Cookie V1 works for HTTP Range streaming before logout
+      const preLogoutRes = await fetch(`${baseUrl}/api/clips/CLIP-100/stream`, {
+        headers: { Cookie: cookieV1, Range: 'bytes=0-127' }
+      });
+      assert.equal(preLogoutRes.status, 206);
+
+      // 2. Call POST /api/auth/logout with Cookie V1
+      const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+        method: 'POST',
+        headers: { Cookie: cookieV1 }
+      });
+      assert.equal(logoutRes.status, 200);
+      const logoutBody = (await logoutRes.json()) as any;
+      assert.equal(logoutBody.status, 'REVOKED');
+      assert.equal(logoutBody.mediaSessionRevoked, true);
+      assert.ok(logoutRes.headers.get('set-cookie')?.includes('Max-Age=0'));
+
+      // 3. Coach logs in again and gets a brand-new session cookie (Cookie V2)
+      let rawSetCookieV2 = '';
+      issueMediaSessionCookie(
+        {
+          setHeader: (_name: string, val: string) => {
+            rawSetCookieV2 = val;
+          }
+        } as any,
+        coach
+      );
+      const cookieV2 = rawSetCookieV2.split(';')[0];
+
+      // 4. Attempt to reuse/replay old Cookie V1 -> MUST be rejected with 401 and cleared
+      const replayRes = await fetch(`${baseUrl}/api/clips/CLIP-100/stream`, {
+        headers: { Cookie: cookieV1, Range: 'bytes=0-127' }
+      });
+      assert.equal(replayRes.status, 401);
+      assert.ok(replayRes.headers.get('set-cookie')?.includes('Max-Age=0'));
+
+      // 5. New Cookie V2 -> MUST succeed with 206 Partial Content
+      const newSessionRes = await fetch(`${baseUrl}/api/clips/CLIP-100/stream`, {
+        headers: { Cookie: cookieV2, Range: 'bytes=0-127' }
+      });
+      assert.equal(newSessionRes.status, 206);
+      assert.equal(newSessionRes.headers.get('content-range'), 'bytes 0-127/1024');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

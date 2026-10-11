@@ -149,18 +149,64 @@ export async function fetchJson<T>(url: string, options?: RequestInit): Promise<
   return res.json();
 }
 
+export interface MediaSessionLogoutResult {
+  remoteRevoked: boolean;
+  cookieCleared: boolean;
+  status: 'REVOKED' | 'COOKIE_CLEARED_ONLY' | 'REMOTE_LOGOUT_FAILED';
+  error?: string;
+}
+
 export const api = {
-  logoutMediaSession: async (): Promise<void> => {
+  logoutMediaSession: async (): Promise<MediaSessionLogoutResult> => {
     clearMediaBlobCache();
+    let headers = new Headers();
     try {
-      const headers = await getAuthHeaders();
-      await fetch('/api/auth/logout', {
+      headers = await getAuthHeaders();
+    } catch {
+      // Proceed even if retrieving the Firebase ID token fails (e.g. offline/expired)
+      // so the browser still sends the HttpOnly vqc_media_session cookie to /api/auth/logout.
+    }
+    try {
+      const res = await fetch('/api/auth/logout', {
         method: 'POST',
         headers,
         credentials: 'same-origin'
       });
-    } catch {
-      // Ignore network errors during logout cleanup
+      let body: any = null;
+      try {
+        body = await res.json();
+      } catch {
+        body = null;
+      }
+      if (!res.ok) {
+        return {
+          remoteRevoked: false,
+          cookieCleared: Boolean(body?.cookieCleared),
+          status: 'REMOTE_LOGOUT_FAILED',
+          error: body?.error || `Remote media session logout failed with HTTP ${res.status}`
+        };
+      }
+      const remoteRevoked = body?.mediaSessionRevoked === true;
+      return {
+        remoteRevoked,
+        cookieCleared: body?.cookieCleared !== false,
+        status: remoteRevoked ? 'REVOKED' : 'COOKIE_CLEARED_ONLY',
+        ...(remoteRevoked
+          ? {}
+          : {
+              error:
+                body?.reason ||
+                'Media session cookie cleared locally, but server-side session revocation was not confirmed.'
+            })
+      };
+    } catch (err: any) {
+      return {
+        remoteRevoked: false,
+        cookieCleared: false,
+        status: 'REMOTE_LOGOUT_FAILED',
+        error:
+          err?.message || 'Network failure while attempting to revoke media session on backend.'
+      };
     }
   },
   // VQC v7.3 read-only, authenticated review endpoints

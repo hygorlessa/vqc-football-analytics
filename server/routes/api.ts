@@ -33,7 +33,7 @@ import {
   requireAuth,
   clearMediaSessionCookie,
   revokeMediaSessionForUser,
-  verifyMediaSessionCookieFromHeader
+  revokeMediaSessionFromCookieHeader
 } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -102,14 +102,19 @@ router.get('/public/firebase-config', (_req: Request, res: Response) => {
 });
 
 /**
- * Clears the HttpOnly vqc_media_session cookie and revokes any active media session tokens
+ * Clears the HttpOnly vqc_media_session cookie and revokes active media session tokens
  * for the signing-out user so captured cookies cannot be replayed after logout.
+ * Never claims a session was revoked if no verifiable cookie or Bearer token was presented.
  */
 router.post('/auth/logout', async (req: Request, res: Response) => {
+  let mediaSessionRevoked = false;
+  let revocationPersisted = false;
+
   try {
-    const cookieCoach = verifyMediaSessionCookieFromHeader(req.headers?.cookie);
-    if (cookieCoach?.uid) {
-      revokeMediaSessionForUser(cookieCoach.uid);
+    const cookieRevocation = revokeMediaSessionFromCookieHeader(req.headers?.cookie);
+    if (cookieRevocation.revoked) {
+      mediaSessionRevoked = true;
+      revocationPersisted = cookieRevocation.persisted;
     }
 
     const authHeader = req.headers?.authorization;
@@ -119,18 +124,49 @@ router.post('/auth/logout', async (req: Request, res: Response) => {
         try {
           const decoded = await GCPConfig.getFirebaseAdmin().auth().verifyIdToken(idToken);
           if (decoded?.uid) {
-            revokeMediaSessionForUser(decoded.uid);
+            const userRevocation = revokeMediaSessionForUser(decoded.uid);
+            if (userRevocation.revoked) {
+              mediaSessionRevoked = true;
+              revocationPersisted = revocationPersisted || userRevocation.persisted;
+            }
           }
         } catch {
-          // Ignore expired ID token during logout; cookie clearing still proceeds
+          // Ignore expired ID token during logout if cookie revocation already succeeded
         }
       }
     }
-  } finally {
+  } catch (err: any) {
     clearMediaSessionCookie(res, Boolean(req.secure));
     res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(503).json({
+      status: 'REVOCATION_FAILED',
+      mediaSessionRevoked: false,
+      mediaSessionCleared: false,
+      cookieCleared: true,
+      error: err?.message || 'Failed to persist media session revocation.'
+    });
   }
-  return res.status(200).json({ status: 'SIGNED_OUT', mediaSessionCleared: true });
+
+  clearMediaSessionCookie(res, Boolean(req.secure));
+  res.setHeader('Cache-Control', 'private, no-store');
+
+  if (!mediaSessionRevoked) {
+    return res.status(200).json({
+      status: 'COOKIE_CLEARED_ONLY',
+      mediaSessionRevoked: false,
+      mediaSessionCleared: false,
+      cookieCleared: true,
+      reason: 'NO_VERIFIABLE_SESSION_TOKEN'
+    });
+  }
+
+  return res.status(200).json({
+    status: 'REVOKED',
+    mediaSessionRevoked: true,
+    mediaSessionCleared: true,
+    revocationPersisted,
+    cookieCleared: true
+  });
 });
 
 // ---------------- REQUIRE FIREBASE AUTH FOR ALL PROTECTED ROUTES ----------------

@@ -10,7 +10,77 @@ import {
   updateProfile
 } from 'firebase/auth';
 import { initFirebaseAuth, getMissingFirebaseVars } from './firebaseClient';
-import { api, clearMediaBlobCache } from '../api/client';
+import { api, clearMediaBlobCache, MediaSessionLogoutResult } from '../api/client';
+
+export interface SignOutExecutionResult {
+  firebaseSignedOut: boolean;
+  remoteMediaRevoked: boolean;
+  remoteLogoutStatus: MediaSessionLogoutResult['status'];
+  warning: string | null;
+}
+
+/**
+ * Executes remote media session revocation and local Firebase sign-out with a strict `try / catch / finally`
+ * guarantee:
+ * 1. Always clears the local media blob cache and executes `firebaseSignOut(auth)` in `finally`,
+ *    even if `/api/auth/logout` rejects due to a network error, backend outage, or token error.
+ * 2. Explicitly preserves and reports remote revocation failure (`remoteMediaRevoked: false`,
+ *    `remoteLogoutStatus: 'REMOTE_LOGOUT_FAILED'`, non-null `warning`) without ever claiming that
+ *    a server-side media session was revoked when it did not occur.
+ */
+export async function executeSignOutWithMediaCleanup(deps?: {
+  logoutMediaSession?: () => Promise<MediaSessionLogoutResult>;
+  getAuthInstance?: () => Promise<any>;
+  runFirebaseSignOut?: (authInstance: any) => Promise<void>;
+  clearLocalMediaCache?: () => void;
+}): Promise<SignOutExecutionResult> {
+  const logoutFn = deps?.logoutMediaSession ?? api.logoutMediaSession;
+  const getAuthFn = deps?.getAuthInstance ?? initFirebaseAuth;
+  const firebaseSignOutFn =
+    deps?.runFirebaseSignOut ?? ((authInstance: any) => firebaseSignOut(authInstance));
+  const clearCacheFn = deps?.clearLocalMediaCache ?? clearMediaBlobCache;
+
+  let logoutResult: MediaSessionLogoutResult = {
+    remoteRevoked: false,
+    cookieCleared: false,
+    status: 'REMOTE_LOGOUT_FAILED'
+  };
+  let warning: string | null = null;
+  let firebaseSignedOut = false;
+
+  try {
+    logoutResult = await logoutFn();
+    if (logoutResult.status === 'REMOTE_LOGOUT_FAILED') {
+      warning =
+        logoutResult.error ||
+        'Local sign-out completed, but remote media session revocation failed because the backend was unreachable.';
+    }
+  } catch (err: any) {
+    logoutResult = {
+      remoteRevoked: false,
+      cookieCleared: false,
+      status: 'REMOTE_LOGOUT_FAILED',
+      error: err?.message || 'Unexpected failure during remote media session logout.'
+    };
+    warning =
+      logoutResult.error ||
+      'Local sign-out completed, but remote media session revocation failed.';
+  } finally {
+    clearCacheFn();
+    const auth = await getAuthFn();
+    if (auth) {
+      await firebaseSignOutFn(auth);
+      firebaseSignedOut = true;
+    }
+  }
+
+  return {
+    firebaseSignedOut,
+    remoteMediaRevoked: logoutResult.remoteRevoked,
+    remoteLogoutStatus: logoutResult.status,
+    warning
+  };
+}
 
 interface AuthContextValue {
   user: User | null;
@@ -81,7 +151,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const signInWithGoogle = async ( ) => {
+  const signInWithGoogle = async () => {
     setError(null);
     const auth = await initFirebaseAuth();
     if (!auth) throw new Error('Firebase Authentication is not configured.');
@@ -90,10 +160,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOut = async () => {
-    await api.logoutMediaSession();
-    const auth = await initFirebaseAuth();
-    if (auth) {
-      await firebaseSignOut(auth);
+    setError(null);
+    const result = await executeSignOutWithMediaCleanup();
+    if (result.warning) {
+      setError(result.warning);
     }
   };
 
