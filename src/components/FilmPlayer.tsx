@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import {
   Play,
   Pause,
@@ -8,10 +8,172 @@ import {
   Scissors,
   PlusCircle,
   RefreshCw,
-  Image as ImageIcon
+  Image as ImageIcon,
+  AlertTriangle,
+  ShieldAlert,
+  FileWarning,
+  WifiOff,
+  Clock,
+  Database,
+  CheckCircle2,
+  Film
 } from 'lucide-react';
 import { SnapMaster } from '../../server/types/football';
-import { api, buildAuthenticatedMediaUrl } from '../api/client';
+import {
+  api,
+  buildAuthenticatedMediaUrl,
+  MediaPlaybackStatus,
+  SnapMediaUrlsResponse
+} from '../api/client';
+
+export interface MediaStateDescriptor {
+  status: MediaPlaybackStatus;
+  badgeText: string;
+  title: string;
+  description: string;
+  recoveryHint: string;
+  tone: 'emerald' | 'amber' | 'rose' | 'cyan' | 'slate';
+  allowReloadUrl: boolean;
+  allowSwitchToSubclip: boolean;
+  allowRetryFfmpeg: boolean;
+}
+
+export function describeMediaPlaybackState(
+  status: MediaPlaybackStatus,
+  details?: {
+    errorCode?: string;
+    errorMessage?: string;
+    clipFile?: string;
+    mimeType?: string;
+    videoCodec?: string;
+    hasSnapClipFallback?: boolean;
+  }
+): MediaStateDescriptor {
+  const clipName = details?.clipFile || 'Clipe não identificado';
+  const hasSubclip = Boolean(details?.hasSnapClipFallback);
+
+  switch (status) {
+    case 'PLAYABLE':
+      return {
+        status,
+        badgeText: 'VÍDEO DISPONÍVEL E REPRODUZÍVEL',
+        title: 'Mídia Verificada para Reprodução',
+        description: `O vídeo "${clipName}" foi localizado e validado no Google Cloud Storage.`,
+        recoveryHint: 'Utilize os controles abaixo para navegar frame a frame e confirmar o momento exato do snap (T=0).',
+        tone: 'emerald',
+        allowReloadUrl: true,
+        allowSwitchToSubclip: hasSubclip,
+        allowRetryFfmpeg: false
+      };
+    case 'FILE_NOT_FOUND':
+      return {
+        status,
+        badgeText: 'ARQUIVO NÃO ENCONTRADO (404)',
+        title: 'Arquivo de Vídeo Ausente no Google Cloud Storage',
+        description:
+          details?.errorMessage ||
+          `O arquivo "${clipName}" ou o registro do clipe referenciado não foi encontrado no bucket privado do GCS.`,
+        recoveryHint: hasSubclip
+          ? 'O sub-clipe recortado do snap está disponível como alternativa segura.'
+          : 'Verifique se o upload do arquivo original foi concluído ou reenvie o clipe do jogo.',
+        tone: 'rose',
+        allowReloadUrl: true,
+        allowSwitchToSubclip: hasSubclip,
+        allowRetryFfmpeg: true
+      };
+    case 'ACCESS_DENIED':
+      return {
+        status,
+        badgeText: 'PERMISSÃO DE ACESSO NEGADA (401/403)',
+        title: 'Acesso Negado à Mídia Privada',
+        description:
+          details?.errorMessage ||
+          'Sua sessão atual ou a identidade de serviço não possui permissão de leitura para este vídeo ou o clipe pertence a outro usuário.',
+        recoveryHint:
+          'Recarregue a sessão autenticada ou verifique as permissões IAM (Storage Object Viewer) do projeto no Google Cloud.',
+        tone: 'rose',
+        allowReloadUrl: true,
+        allowSwitchToSubclip: false,
+        allowRetryFfmpeg: false
+      };
+    case 'SIGNED_URL_UNAVAILABLE_OR_EXPIRED':
+      return {
+        status,
+        badgeText: 'URL ASSINADA INDISPONÍVEL OU EXPIRADA',
+        title: 'Sessão de Mídia ou URL Assinada Expirada',
+        description:
+          details?.errorMessage ||
+          'A URL HTTPS assinada de curta duração expirou ou não pôde ser gerada pela credencial atual.',
+        recoveryHint:
+          'Clique em "Renovar Acesso / Recarregar Mídia" para emitir uma nova URL assinada ou iniciar o streaming autenticado com suporte a HTTP Range.',
+        tone: 'amber',
+        allowReloadUrl: true,
+        allowSwitchToSubclip: hasSubclip,
+        allowRetryFfmpeg: false
+      };
+    case 'UNSUPPORTED_FORMAT':
+      return {
+        status,
+        badgeText: 'FORMATO OU CODEC INCOMPATÍVEL',
+        title: 'Formato ou Codec de Vídeo Incompatível com o Navegador',
+        description:
+          details?.errorMessage ||
+          `O arquivo "${clipName}" (${details?.mimeType || 'formato desconhecido'}${
+            details?.videoCodec ? ` / codec ${details.videoCodec}` : ''
+          }) não pode ser decodificado nativamente pelo elemento HTML5 video.`,
+        recoveryHint: hasSubclip
+          ? 'Utilize o sub-clipe transcodificado em MP4 (H.264) ou reprocesse a mídia via FFmpeg.'
+          : 'Execute "Reprocessar Mídia (FFmpeg)" para gerar um sub-clipe MP4 (H.264) compatível com o navegador.',
+        tone: 'amber',
+        allowReloadUrl: true,
+        allowSwitchToSubclip: hasSubclip,
+        allowRetryFfmpeg: true
+      };
+    case 'CONNECTION_ERROR':
+      return {
+        status,
+        badgeText: 'FALHA DE CONEXÃO',
+        title: 'Falha de Conexão com o Servidor de Mídia / GCS',
+        description:
+          details?.errorMessage ||
+          'Não foi possível estabelecer conexão para carregar o stream de vídeo ou consultar o Google Cloud Storage.',
+        recoveryHint:
+          'Verifique sua conexão de rede e o servidor backend e clique em "Tentar Novamente".',
+        tone: 'rose',
+        allowReloadUrl: true,
+        allowSwitchToSubclip: hasSubclip,
+        allowRetryFfmpeg: false
+      };
+    case 'UNVERIFIED_DB_RECORD':
+    default:
+      return {
+        status: 'UNVERIFIED_DB_RECORD',
+        badgeText: 'MÍDIA REGISTRADA NO BANCO, NÃO VERIFICADA',
+        title: 'Registro de Mídia Não Verificado',
+        description:
+          details?.errorMessage ||
+          `O snap referencia "${clipName}" no Firestore, mas ainda não há vínculo inequívoco com um clipe verificado no Google Cloud Storage.`,
+        recoveryHint:
+          'Vincule ou finalize o upload do clipe correspondente dentro deste jogo antes de confirmar o momento do snap.',
+        tone: 'slate',
+        allowReloadUrl: true,
+        allowSwitchToSubclip: hasSubclip,
+        allowRetryFfmpeg: Boolean(details?.errorCode !== 'AMBIGUOUS_LEGACY_CLIP')
+      };
+  }
+}
+
+export function canCoachConfirmSnapMoment(params: {
+  mediaStatus: MediaPlaybackStatus;
+  isVideoPlaybackVerified: boolean;
+  hasPlaybackSrc: boolean;
+}): boolean {
+  return Boolean(
+    params.mediaStatus === 'PLAYABLE' &&
+      params.hasPlaybackSrc &&
+      params.isVideoPlaybackVerified
+  );
+}
 
 interface Props {
   snap: SnapMaster;
@@ -26,97 +188,255 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
   const [playbackRate, setPlaybackRate] = useState<number>(1.0);
   const [activeFrameIndex, setActiveFrameIndex] = useState<number>(3);
   const [playbackSrc, setPlaybackSrc] = useState<string>('');
+  const [fallbackSnapClipSrc, setFallbackSnapClipSrc] = useState<string>('');
+  const [activeSourceType, setActiveSourceType] = useState<'PRIMARY_CLIP' | 'SNAP_SUBCLIP' | 'NONE'>('NONE');
+  const [deliveryMode, setDeliveryMode] = useState<'SIGNED_URL' | 'AUTHENTICATED_STREAM' | 'NONE'>('NONE');
+  const [resolvedClipId, setResolvedClipId] = useState<string | null>(snap.clipId || null);
   const [frameUrls, setFrameUrls] = useState<Record<number, string>>({});
-  const [videoLoadError, setVideoLoadError] = useState<boolean>(false);
+  const [mediaStatus, setMediaStatus] = useState<MediaPlaybackStatus>('UNVERIFIED_DB_RECORD');
+  const [mediaErrorCode, setMediaErrorCode] = useState<string | undefined>(undefined);
+  const [mediaErrorMessage, setMediaErrorMessage] = useState<string | undefined>(undefined);
+  const [mediaMimeType, setMediaMimeType] = useState<string | undefined>(undefined);
+  const [mediaVideoCodec, setMediaVideoCodec] = useState<string | undefined>(undefined);
+  const [loadingMediaUrls, setLoadingMediaUrls] = useState<boolean>(true);
+  const [isVideoPlaybackVerified, setIsVideoPlaybackVerified] = useState<boolean>(false);
   const [extractingFrames, setExtractingFrames] = useState<boolean>(false);
+  const [retryingMedia, setRetryingMedia] = useState<boolean>(false);
   const [creatingSnap, setCreatingSnap] = useState<boolean>(false);
 
   const [videoDuration, setVideoDuration] = useState<number>(snap.clipEndSeconds ?? 10.0);
   const duration = Math.max(1, videoDuration);
 
-  useEffect(() => {
-    let cancelled = false;
-    setVideoDuration(snap.clipEndSeconds ?? 10.0);
-    setVideoLoadError(false);
+  const resolveUrls = useCallback(async () => {
+    setLoadingMediaUrls(true);
+    setIsVideoPlaybackVerified(false);
+    setIsPlaying(false);
 
-    async function resolveUrls() {
-      try {
-        const mediaBundle = await api.getSnapMediaUrls(snap.snapId);
-        if (cancelled) return;
+    try {
+      const mediaBundle: SnapMediaUrlsResponse = await api.getSnapMediaUrls(snap.snapId);
 
-        if (mediaBundle.playbackUrl) {
-          const resolvedVideo = await buildAuthenticatedMediaUrl(mediaBundle.playbackUrl);
-          if (!cancelled) setPlaybackSrc(resolvedVideo);
+      setMediaStatus(mediaBundle.mediaStatus || 'UNVERIFIED_DB_RECORD');
+      setMediaErrorCode(mediaBundle.errorCode);
+      setMediaErrorMessage(mediaBundle.errorMessage);
+      setMediaMimeType(mediaBundle.mimeType);
+      setMediaVideoCodec(mediaBundle.videoCodec);
+      setDeliveryMode(mediaBundle.deliveryMode || 'NONE');
+      setActiveSourceType(mediaBundle.activeSource || 'NONE');
+      setResolvedClipId(mediaBundle.clipId ?? snap.clipId ?? null);
+
+      if (mediaBundle.durationSeconds && Number.isFinite(mediaBundle.durationSeconds)) {
+        setVideoDuration(mediaBundle.durationSeconds);
+      }
+
+      const resolvedSubClip = mediaBundle.snapClipUrl
+        ? await buildAuthenticatedMediaUrl(mediaBundle.snapClipUrl)
+        : '';
+      setFallbackSnapClipSrc(resolvedSubClip);
+
+      if (mediaBundle.mediaStatus === 'PLAYABLE' && mediaBundle.playbackUrl) {
+        const resolvedPrimary = await buildAuthenticatedMediaUrl(mediaBundle.playbackUrl);
+        if (resolvedPrimary) {
+          setPlaybackSrc(resolvedPrimary);
+        } else if (resolvedSubClip) {
+          setPlaybackSrc(resolvedSubClip);
+          setActiveSourceType('SNAP_SUBCLIP');
         } else {
-          if (!cancelled) setPlaybackSrc('');
+          setPlaybackSrc('');
+          setMediaStatus('SIGNED_URL_UNAVAILABLE_OR_EXPIRED');
+          setMediaErrorMessage('A URL de reprodução retornada não pôde ser validada pelo cliente.');
         }
-
-        if (mediaBundle.frameUrls) {
-          const resolvedFrames: Record<number, string> = {};
-          for (const [k, rawUrl] of Object.entries(mediaBundle.frameUrls)) {
-            resolvedFrames[Number(k)] = await buildAuthenticatedMediaUrl(rawUrl);
-          }
-          if (!cancelled) setFrameUrls(resolvedFrames);
-          return;
-        }
-      } catch {
-        // Fallback if /media-urls is unavailable
-      }
-
-      // P1-10: Use V4 signed GCS URL only; never fall back to downloading full video stream into a browser Blob
-      const signedVideoCandidate =
-        snap.videoUrl && (snap.videoUrl.startsWith('https://') || snap.videoUrl.startsWith('http://'))
-          ? snap.videoUrl
-          : '';
-      if (!cancelled) {
-        setPlaybackSrc(signedVideoCandidate);
-      }
-
-      if (Array.isArray(snap.extractedFrames) && snap.extractedFrames.length > 0) {
-        const urls: Record<number, string> = {};
-        for (const f of snap.extractedFrames) {
-          const base = f.signedUrl || `/api/snaps/${snap.snapId}/frames/${f.index}`;
-          urls[f.index] = await buildAuthenticatedMediaUrl(base);
-        }
-        if (!cancelled) setFrameUrls(urls);
       } else {
-        if (!cancelled) setFrameUrls({});
+        setPlaybackSrc('');
       }
-    }
 
+      if (mediaBundle.frameUrls) {
+        const resolvedFrames: Record<number, string> = {};
+        for (const [k, rawUrl] of Object.entries(mediaBundle.frameUrls)) {
+          resolvedFrames[Number(k)] = await buildAuthenticatedMediaUrl(rawUrl);
+        }
+        setFrameUrls(resolvedFrames);
+      } else {
+        setFrameUrls({});
+      }
+    } catch (err: any) {
+      setPlaybackSrc('');
+      setFallbackSnapClipSrc('');
+      const status = err?.httpStatus;
+      const body = err?.body;
+      if (status === 401 || status === 403 || body?.mediaStatus === 'ACCESS_DENIED') {
+        setMediaStatus('ACCESS_DENIED');
+        setMediaErrorCode(body?.errorCode || 'MEDIA_ACCESS_DENIED');
+        setMediaErrorMessage(
+          body?.error || 'Permissão de acesso negada ao consultar as URLs de mídia deste snap.'
+        );
+      } else if (status === 404 || body?.mediaStatus === 'FILE_NOT_FOUND') {
+        setMediaStatus('FILE_NOT_FOUND');
+        setMediaErrorCode(body?.errorCode || 'SNAP_NOT_FOUND');
+        setMediaErrorMessage(
+          body?.error || 'Registro do snap ou arquivo de mídia não encontrado no servidor.'
+        );
+      } else {
+        setMediaStatus('CONNECTION_ERROR');
+        setMediaErrorCode(body?.errorCode || 'MEDIA_CONNECTION_ERROR');
+        setMediaErrorMessage(
+          body?.error || err?.message || 'Falha de conexão ao consultar o serviço de mídia.'
+        );
+      }
+    } finally {
+      setLoadingMediaUrls(false);
+    }
+  }, [snap.snapId, snap.clipId]);
+
+  useEffect(() => {
+    setVideoDuration(snap.clipEndSeconds ?? 10.0);
+    setCurrentTime(snap.snapMomentSeconds ?? 3.0);
     void resolveUrls();
-
-    if (videoRef.current) {
-      videoRef.current.currentTime = snap.snapMomentSeconds;
-      setCurrentTime(snap.snapMomentSeconds);
-    }
-
-    return () => {
-      cancelled = true;
-    };
   }, [
     snap.snapId,
     snap.clipEndSeconds,
     snap.videoUrl,
     snap.clipId,
     snap.snapMomentSeconds,
-    snap.extractedFrames
+    snap.extractedFrames,
+    resolveUrls
   ]);
 
   const handleLoadedMetadata = () => {
-    if (videoRef.current && videoRef.current.duration && Number.isFinite(videoRef.current.duration)) {
+    if (!videoRef.current) return;
+    if (videoRef.current.duration && Number.isFinite(videoRef.current.duration)) {
       setVideoDuration(videoRef.current.duration);
+    }
+    const targetTime = Math.max(
+      0,
+      Math.min(
+        videoRef.current.duration || snap.clipEndSeconds || 10,
+        snap.snapMomentSeconds ?? 3.0
+      )
+    );
+    videoRef.current.currentTime = targetTime;
+    setCurrentTime(targetTime);
+    if (videoRef.current.readyState >= 1 && videoRef.current.videoWidth > 0) {
+      setIsVideoPlaybackVerified(true);
+    }
+  };
+
+  const handleCanPlay = () => {
+    if (videoRef.current && videoRef.current.videoWidth > 0) {
+      setIsVideoPlaybackVerified(true);
+    }
+  };
+
+  const handleVideoElementError = async () => {
+    setIsPlaying(false);
+    setIsVideoPlaybackVerified(false);
+
+    // Automatic fallback to verified snapClipUrl if primary clip playback failed
+    if (
+      fallbackSnapClipSrc &&
+      playbackSrc !== fallbackSnapClipSrc &&
+      activeSourceType !== 'SNAP_SUBCLIP'
+    ) {
+      setPlaybackSrc(fallbackSnapClipSrc);
+      setActiveSourceType('SNAP_SUBCLIP');
+      return;
+    }
+
+    const mediaErr = videoRef.current?.error;
+    const isSignedUrl = playbackSrc.startsWith('https://') || playbackSrc.startsWith('http://');
+
+    // If an authenticated local stream path failed, probe headers with Range: bytes=0-0 to classify exact HTTP status
+    if (playbackSrc.startsWith('/api/')) {
+      try {
+        const probeRes = await fetch(playbackSrc, {
+          method: 'GET',
+          headers: { Range: 'bytes=0-0' },
+          credentials: 'same-origin'
+        });
+        if (probeRes.status === 401 || probeRes.status === 403) {
+          setPlaybackSrc('');
+          setMediaStatus('ACCESS_DENIED');
+          setMediaErrorMessage('Sessão de streaming expirada ou permissão negada (HTTP 401/403).');
+          return;
+        }
+        if (probeRes.status === 404) {
+          setPlaybackSrc('');
+          setMediaStatus('FILE_NOT_FOUND');
+          setMediaErrorMessage('O arquivo de vídeo não foi encontrado no Google Cloud Storage (HTTP 404).');
+          return;
+        }
+        if (probeRes.status === 415) {
+          setPlaybackSrc('');
+          setMediaStatus('UNSUPPORTED_FORMAT');
+          setMediaErrorMessage('O formato ou codec do vídeo é incompatível com o navegador (HTTP 415).');
+          return;
+        }
+        if (probeRes.status >= 500) {
+          setPlaybackSrc('');
+          setMediaStatus('CONNECTION_ERROR');
+          setMediaErrorMessage(`Falha de comunicação com o Google Cloud Storage (HTTP ${probeRes.status}).`);
+          return;
+        }
+      } catch {
+        setPlaybackSrc('');
+        setMediaStatus('CONNECTION_ERROR');
+        setMediaErrorMessage('Falha de rede durante o carregamento do stream de vídeo.');
+        return;
+      }
+    }
+
+    setPlaybackSrc('');
+    if (isSignedUrl && mediaErr?.code !== 3 && mediaErr?.code !== 4) {
+      setMediaStatus('SIGNED_URL_UNAVAILABLE_OR_EXPIRED');
+      setMediaErrorMessage(
+        'A URL assinada do Google Cloud Storage expirou ou foi recusada. Clique em "Renovar Acesso / Recarregar Mídia".'
+      );
+    } else if (mediaErr?.code === 2) {
+      setMediaStatus('CONNECTION_ERROR');
+      setMediaErrorMessage('Erro de rede ao transferir os bytes do vídeo.');
+    } else if (mediaErr?.code === 3 || mediaErr?.code === 4) {
+      setMediaStatus('UNSUPPORTED_FORMAT');
+      setMediaErrorMessage(
+        'O navegador não conseguiu decodificar este fluxo de vídeo (codec ou container incompatível).'
+      );
+    } else {
+      setMediaStatus('SIGNED_URL_UNAVAILABLE_OR_EXPIRED');
+      setMediaErrorMessage('Não foi possível iniciar a reprodução da URL de mídia atual.');
+    }
+  };
+
+  const handleSwitchToSnapSubClip = () => {
+    if (!fallbackSnapClipSrc) return;
+    setIsVideoPlaybackVerified(false);
+    setMediaStatus('PLAYABLE');
+    setActiveSourceType('SNAP_SUBCLIP');
+    setPlaybackSrc(fallbackSnapClipSrc);
+  };
+
+  const handleRetryMediaProcessing = async () => {
+    try {
+      setRetryingMedia(true);
+      const res = await api.retrySnapMedia(snap.snapId);
+      onSnapUpdated?.(res.snap);
+      await resolveUrls();
+    } catch (err: any) {
+      setMediaErrorMessage(
+        err?.body?.error || err?.message || 'Não foi possível reprocessar a mídia via FFmpeg.'
+      );
+    } finally {
+      setRetryingMedia(false);
     }
   };
 
   const togglePlay = () => {
-    if (!videoRef.current) return;
+    if (!videoRef.current || !isVideoPlaybackVerified) return;
     if (isPlaying) {
       videoRef.current.pause();
       setIsPlaying(false);
     } else {
-      videoRef.current.play().catch(() => {});
-      setIsPlaying(true);
+      videoRef.current
+        .play()
+        .then(() => setIsPlaying(true))
+        .catch(() => setIsPlaying(false));
     }
   };
 
@@ -127,13 +447,14 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
 
   const seekTo = (seconds: number) => {
     const clamped = Math.max(0, Math.min(duration, seconds));
-    if (videoRef.current) {
+    if (videoRef.current && isVideoPlaybackVerified) {
       videoRef.current.currentTime = clamped;
     }
     setCurrentTime(clamped);
   };
 
   const stepFrame = (forward: boolean) => {
+    if (!isVideoPlaybackVerified) return;
     const delta = forward ? 0.04 : -0.04;
     seekTo(currentTime + delta);
   };
@@ -151,7 +472,16 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(6, '0')}`;
   };
 
+  const allowSnapMomentConfirmation = canCoachConfirmSnapMoment({
+    mediaStatus,
+    isVideoPlaybackVerified,
+    hasPlaybackSrc: Boolean(playbackSrc)
+  });
+
   const handleMarkSnapMoment = async () => {
+    // Section 4: Only allow coach confirmation of the snap moment after real video playback is verified
+    if (!allowSnapMomentConfirmation) return;
+
     const newSnapMoment = Number(currentTime.toFixed(2));
     const newStart = Math.max(0, Number((newSnapMoment - 3.0).toFixed(2)));
     const newEnd = Math.min(duration, Number((newSnapMoment + 6.0).toFixed(2)));
@@ -171,6 +501,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
   };
 
   const handleCreateNewSnapAtCurrentTime = async () => {
+    if (!allowSnapMomentConfirmation) return;
     const newSnapMoment = Number(currentTime.toFixed(2));
     const newStart = Math.max(0, Number((newSnapMoment - 3.0).toFixed(2)));
     const newEnd = Math.min(duration, Number((newSnapMoment + 6.0).toFixed(2)));
@@ -178,7 +509,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
       setCreatingSnap(true);
       const created = await api.createSnap({
         gameId: snap.gameId,
-        clipId: snap.clipId,
+        clipId: resolvedClipId || snap.clipId,
         clipFile: snap.clipFile,
         videoUrl: snap.videoUrl,
         opponent: snap.opponent,
@@ -214,68 +545,209 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
   const currentRatio = (currentTime / duration) * 100;
 
   const hasExtractedFrames = Array.isArray(snap.extractedFrames) && snap.extractedFrames.length > 0;
+  const stateDescriptor = describeMediaPlaybackState(mediaStatus, {
+    errorCode: mediaErrorCode,
+    errorMessage: mediaErrorMessage,
+    clipFile: snap.clipFile,
+    mimeType: mediaMimeType,
+    videoCodec: mediaVideoCodec,
+    hasSnapClipFallback: Boolean(fallbackSnapClipSrc && playbackSrc !== fallbackSnapClipSrc)
+  });
+
+  const renderStateIcon = (status: MediaPlaybackStatus) => {
+    switch (status) {
+      case 'PLAYABLE':
+        return <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />;
+      case 'FILE_NOT_FOUND':
+        return <FileWarning className="w-5 h-5 text-rose-400 shrink-0" />;
+      case 'ACCESS_DENIED':
+        return <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />;
+      case 'SIGNED_URL_UNAVAILABLE_OR_EXPIRED':
+        return <Clock className="w-5 h-5 text-amber-400 shrink-0" />;
+      case 'UNSUPPORTED_FORMAT':
+        return <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />;
+      case 'CONNECTION_ERROR':
+        return <WifiOff className="w-5 h-5 text-rose-400 shrink-0" />;
+      case 'UNVERIFIED_DB_RECORD':
+      default:
+        return <Database className="w-5 h-5 text-slate-400 shrink-0" />;
+    }
+  };
 
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-lg overflow-hidden flex flex-col shadow-xl">
+      {/* Media Integrity Status Header */}
+      <div className="px-3 py-1.5 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+        <div className="flex items-center gap-2">
+          <Film className="w-3.5 h-3.5 text-cyan-400" />
+          <span className="text-slate-200 font-bold truncate max-w-[200px]" title={snap.clipFile}>
+            {snap.clipFile}
+          </span>
+          <span
+            className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+              mediaStatus === 'PLAYABLE' && isVideoPlaybackVerified
+                ? 'bg-emerald-950/90 text-emerald-300 border-emerald-700'
+                : mediaStatus === 'PLAYABLE'
+                ? 'bg-cyan-950/90 text-cyan-300 border-cyan-700'
+                : stateDescriptor.tone === 'amber'
+                ? 'bg-amber-950/90 text-amber-300 border-amber-700'
+                : stateDescriptor.tone === 'rose'
+                ? 'bg-rose-950/90 text-rose-300 border-rose-700'
+                : 'bg-slate-800 text-slate-300 border-slate-700'
+            }`}
+          >
+            {loadingMediaUrls
+              ? 'VERIFICANDO MÍDIA...'
+              : mediaStatus === 'PLAYABLE' && isVideoPlaybackVerified
+              ? stateDescriptor.badgeText
+              : mediaStatus === 'PLAYABLE'
+              ? 'CARREGANDO STREAM DE VÍDEO...'
+              : stateDescriptor.badgeText}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 text-[10px]">
+          {mediaStatus === 'PLAYABLE' && (
+            <span className="px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800">
+              {deliveryMode === 'SIGNED_URL' ? 'GCS V4 Signed HTTPS' : 'HTTP Range Stream'} •{' '}
+              {activeSourceType === 'SNAP_SUBCLIP' ? 'Sub-clipe H.264' : 'Clipe Original'}
+            </span>
+          )}
+          <span
+            className={`px-1.5 py-0.5 rounded border ${
+              snap.segmentationStatus === 'COACH_CONFIRMED'
+                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800'
+                : 'bg-amber-950/60 text-amber-300 border-amber-800'
+            }`}
+          >
+            {snap.segmentationStatus === 'COACH_CONFIRMED'
+              ? 'SNAP CONFIRMADO'
+              : 'SNAP NÃO CONFIRMADO'}
+          </span>
+        </div>
+      </div>
+
       {/* Film Viewport */}
       <div className="relative aspect-video bg-black flex items-center justify-center overflow-hidden group">
-        {playbackSrc && !videoLoadError ? (
-          <video
-            ref={videoRef}
-            src={playbackSrc}
-            onTimeUpdate={handleTimeUpdate}
-            onLoadedMetadata={handleLoadedMetadata}
-            onEnded={() => setIsPlaying(false)}
-            onError={() => setVideoLoadError(true)}
-            className="w-full h-full object-contain"
-            playsInline
-          />
+        {mediaStatus === 'PLAYABLE' && playbackSrc ? (
+          <>
+            <video
+              ref={videoRef}
+              src={playbackSrc}
+              onTimeUpdate={handleTimeUpdate}
+              onLoadedMetadata={handleLoadedMetadata}
+              onCanPlay={handleCanPlay}
+              onPlay={() => setIsPlaying(true)}
+              onPause={() => setIsPlaying(false)}
+              onEnded={() => setIsPlaying(false)}
+              onError={() => {
+                void handleVideoElementError();
+              }}
+              className="w-full h-full object-contain"
+              playsInline
+              preload="metadata"
+            />
+            {!isVideoPlaybackVerified && (
+              <div className="absolute inset-0 bg-slate-950/80 flex flex-col items-center justify-center p-4 text-center font-mono text-xs text-slate-300">
+                <RefreshCw className="w-5 h-5 text-cyan-400 animate-spin mb-2" />
+                <span>Carregando e verificando stream de vídeo real ({snap.clipFile})...</span>
+              </div>
+            )}
+          </>
         ) : (
-          <div className="w-full h-full relative bg-gradient-to-b from-slate-950 via-[#0A192F] to-slate-950 flex flex-col items-center justify-center p-6 text-center select-none">
-            <div className="relative z-10 max-w-md w-full bg-slate-900/90 border border-slate-700/80 rounded-lg p-4 shadow-2xl backdrop-blur-sm">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-2 mb-3">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
-                  <span className="font-mono text-xs font-bold text-slate-200 uppercase">
-                    {snap.clipFile}
-                  </span>
-                </div>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
-                  {snap.filmAngle}
-                </span>
-              </div>
-
-              <div className="space-y-2 text-left font-mono text-xs">
-                <div className="flex justify-between items-center text-slate-300">
-                  <span className="text-slate-500">OFFENSE:</span>
-                  <span className="text-cyan-300 font-bold">
-                    {snap.offensivePersonnel} • {snap.formation}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center text-slate-300">
-                  <span className="text-slate-500">DEFENSE:</span>
-                  <span className="text-emerald-300 font-bold">
-                    {snap.defensivePersonnel} • {snap.front}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center text-slate-300">
-                  <span className="text-slate-500">ROTATION / SHELL:</span>
-                  <span className="text-amber-300 font-semibold">
-                    {snap.shellPre} → {snap.rotation}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center text-slate-300">
-                  <span className="text-slate-500">COVERAGE CALL:</span>
-                  <span className="text-purple-300 font-bold">{snap.coverage}</span>
+          <div
+            data-testid={`media-diagnostic-${mediaStatus}`}
+            className="w-full h-full relative bg-slate-950 flex flex-col items-center justify-center p-5 text-center select-none"
+          >
+            <div className="relative z-10 max-w-lg w-full bg-slate-900/95 border border-slate-800 rounded-lg p-4 shadow-2xl text-left font-mono">
+              <div className="flex items-start gap-3 border-b border-slate-800 pb-3 mb-3">
+                {loadingMediaUrls ? (
+                  <RefreshCw className="w-5 h-5 text-cyan-400 animate-spin shrink-0 mt-0.5" />
+                ) : (
+                  renderStateIcon(stateDescriptor.status)
+                )}
+                <div className="flex-1 min-w-0">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    DIAGNÓSTICO DE INTEGRIDADE DE MÍDIA • {stateDescriptor.status}
+                  </div>
+                  <h4 className="text-sm font-bold text-white mt-0.5">
+                    {loadingMediaUrls ? 'Verificando disponibilidade do vídeo...' : stateDescriptor.title}
+                  </h4>
                 </div>
               </div>
 
-              <div className="mt-3 pt-2 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
-                <span>
-                  Snap Moment: <strong className="text-white">{snap.snapMomentSeconds}s</strong>
-                </span>
-                <span className="text-emerald-400 font-mono">T = {currentTime.toFixed(2)}s</span>
-              </div>
+              {!loadingMediaUrls && (
+                <>
+                  <p className="text-xs text-slate-300 leading-relaxed mb-2">
+                    {stateDescriptor.description}
+                  </p>
+                  <p className="text-[11px] text-slate-400 leading-relaxed mb-3 bg-slate-950/80 border border-slate-800/80 rounded p-2">
+                    {stateDescriptor.recoveryHint}
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-2 text-[10px] text-slate-400 mb-3 bg-slate-950/50 p-2 rounded border border-slate-800/60">
+                    <div>
+                      <span className="text-slate-500">ARQUIVO:</span>{' '}
+                      <span className="text-slate-200">{snap.clipFile}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">CLIP ID:</span>{' '}
+                      <span className="text-slate-200">{resolvedClipId || 'NÃO VINCULADO'}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">STATUS DB:</span>{' '}
+                      <span className="text-slate-200">{snap.mediaProcessingStatus || 'PENDING'}</span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">CÓDIGO:</span>{' '}
+                      <span className="text-amber-300">{mediaErrorCode || stateDescriptor.status}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {stateDescriptor.allowReloadUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void resolveUrls();
+                        }}
+                        disabled={loadingMediaUrls}
+                        className="px-2.5 py-1 rounded bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-800 text-[11px] flex items-center gap-1.5 transition disabled:opacity-50"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        <span>Renovar Acesso / Recarregar Mídia</span>
+                      </button>
+                    )}
+
+                    {stateDescriptor.allowSwitchToSubclip && fallbackSnapClipSrc && (
+                      <button
+                        type="button"
+                        onClick={handleSwitchToSnapSubClip}
+                        className="px-2.5 py-1 rounded bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-800 text-[11px] flex items-center gap-1.5 transition"
+                      >
+                        <Film className="w-3 h-3" />
+                        <span>Usar Sub-clipe do Snap (MP4 H.264)</span>
+                      </button>
+                    )}
+
+                    {stateDescriptor.allowRetryFfmpeg && (resolvedClipId || snap.clipId) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void handleRetryMediaProcessing();
+                        }}
+                        disabled={retryingMedia}
+                        className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[11px] flex items-center gap-1.5 transition disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${retryingMedia ? 'animate-spin' : ''}`} />
+                        <span>
+                          {retryingMedia ? 'Reprocessando via FFmpeg...' : 'Reprocessar Mídia (FFmpeg)'}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -284,8 +756,11 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
       {/* Interactive Timeline with Segment Markers */}
       <div className="p-3 bg-slate-950 border-t border-slate-800 space-y-2">
         <div
-          className="relative w-full h-8 flex items-center group cursor-pointer"
+          className={`relative w-full h-8 flex items-center group ${
+            isVideoPlaybackVerified ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
+          }`}
           onClick={(e) => {
+            if (!isVideoPlaybackVerified) return;
             const rect = e.currentTarget.getBoundingClientRect();
             const clickX = e.clientX - rect.left;
             const ratio = clickX / rect.width;
@@ -335,22 +810,30 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
           </div>
 
           <div className="flex items-center gap-2">
-            {snap.clipId && (
+            {(resolvedClipId || snap.clipId || activeSourceType === 'SNAP_SUBCLIP') && (
               <>
                 <button
                   onClick={handleMarkSnapMoment}
-                  disabled={extractingFrames}
-                  className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 flex items-center gap-1 transition disabled:opacity-50"
-                  title="Set current playhead as Snap Moment (T=0) and re-extract 12 real JPEG frames"
+                  disabled={extractingFrames || !allowSnapMomentConfirmation}
+                  className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 flex items-center gap-1 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                  title={
+                    allowSnapMomentConfirmation
+                      ? 'Confirmar playhead atual como Momento do Snap (T=0) e extrair 12 frames JPEG reais'
+                      : 'A confirmação do momento do snap requer que o vídeo real esteja carregado e reproduzível'
+                  }
                 >
                   <Scissors className="w-3 h-3" />
                   <span>Set Snap @ {currentTime.toFixed(1)}s</span>
                 </button>
                 <button
                   onClick={handleCreateNewSnapAtCurrentTime}
-                  disabled={creatingSnap}
-                  className="px-2 py-0.5 rounded bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-800 flex items-center gap-1 transition disabled:opacity-50"
-                  title="Create a new unanalyzed snap centered at the current playhead timestamp"
+                  disabled={creatingSnap || !allowSnapMomentConfirmation}
+                  className="px-2 py-0.5 rounded bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-800 flex items-center gap-1 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                  title={
+                    allowSnapMomentConfirmation
+                      ? 'Criar novo snap centrado no timestamp atual do playhead'
+                      : 'A marcação de novo snap requer reprodução real do vídeo'
+                  }
                 >
                   <PlusCircle className="w-3 h-3" />
                   <span>+ Mark New Snap Here</span>
@@ -368,7 +851,8 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
           <div className="flex items-center gap-1.5">
             <button
               onClick={togglePlay}
-              className="p-2 rounded bg-cyan-600 hover:bg-cyan-500 text-white transition shadow-sm"
+              disabled={!isVideoPlaybackVerified}
+              className="p-2 rounded bg-cyan-600 hover:bg-cyan-500 text-white transition shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
               title={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
@@ -376,7 +860,8 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
 
             <button
               onClick={() => stepFrame(false)}
-              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+              disabled={!isVideoPlaybackVerified}
+              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition disabled:opacity-40 disabled:cursor-not-allowed"
               title="Step Backward 1 Frame"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -384,7 +869,8 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
 
             <button
               onClick={() => stepFrame(true)}
-              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+              disabled={!isVideoPlaybackVerified}
+              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition disabled:opacity-40 disabled:cursor-not-allowed"
               title="Step Forward 1 Frame"
             >
               <ChevronRight className="w-4 h-4" />
@@ -392,7 +878,8 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
 
             <button
               onClick={() => seekTo(currentTime - 5)}
-              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition text-xs font-mono"
+              disabled={!isVideoPlaybackVerified}
+              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition text-xs font-mono disabled:opacity-40 disabled:cursor-not-allowed"
               title="Skip -5s"
             >
               -5s
@@ -400,7 +887,8 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
 
             <button
               onClick={() => seekTo(snap.snapMomentSeconds)}
-              className="px-2 py-1 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900 transition text-[11px] font-mono flex items-center gap-1"
+              disabled={!isVideoPlaybackVerified}
+              className="px-2 py-1 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900 transition text-[11px] font-mono flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
               title="Jump to Snap Moment"
             >
               <Bookmark className="w-3 h-3" />
@@ -409,7 +897,8 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
 
             <button
               onClick={() => seekTo(currentTime + 5)}
-              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition text-xs font-mono"
+              disabled={!isVideoPlaybackVerified}
+              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition text-xs font-mono disabled:opacity-40 disabled:cursor-not-allowed"
               title="Skip +5s"
             >
               +5s
@@ -422,7 +911,8 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
               <button
                 key={rate}
                 onClick={() => changeSpeed(rate)}
-                className={`px-1.5 py-0.5 rounded text-[11px] transition ${
+                disabled={!isVideoPlaybackVerified}
+                className={`px-1.5 py-0.5 rounded text-[11px] transition disabled:opacity-40 ${
                   playbackRate === rate
                     ? 'bg-cyan-500 text-black font-bold'
                     : 'bg-slate-800 text-slate-400 hover:text-white'

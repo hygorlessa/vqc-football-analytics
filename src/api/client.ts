@@ -20,8 +20,14 @@ import {
   SnapStageVerification,
   FormationVerificationRecord
 } from '../../server/types/football';
-import { StorageConfigStatus } from '../../server/services/cloudStorageService';
+import {
+  StorageConfigStatus,
+  MediaPlaybackStatus,
+  SnapMediaUrlsResponse
+} from '../../server/services/cloudStorageService';
 import { getCurrentIdToken } from '../auth/firebaseClient';
+
+export type { MediaPlaybackStatus, SnapMediaUrlsResponse };
 
 export async function getAuthHeaders(extraHeaders?: HeadersInit): Promise<Headers> {
   const headers = new Headers(extraHeaders);
@@ -35,67 +41,128 @@ export async function getAuthHeaders(extraHeaders?: HeadersInit): Promise<Header
 const mediaBlobUrlCache = new Map<string, string>();
 
 /**
- * Resolves a media URL for <video> or <img> elements WITHOUT ever putting Firebase ID tokens in URL query strings.
- * - If urlOrPath is a V4 Signed GCS URL (http/https), returns it directly.
- * - P1-10: Never downloads full video streams (/api/clips/.../stream) into browser memory via Blob.
- * - Only fetches small JPEG frame thumbnails (/frames/) with Authorization: Bearer header when needed.
+ * Revokes all cached frame object URLs and clears the in-memory media blob cache (called on sign-out).
+ */
+export function clearMediaBlobCache(): void {
+  if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    for (const objectUrl of mediaBlobUrlCache.values()) {
+      try {
+        URL.revokeObjectURL(objectUrl);
+      } catch {
+        // Ignore revoke errors
+      }
+    }
+  }
+  mediaBlobUrlCache.clear();
+}
+
+const FORBIDDEN_CREDENTIAL_QUERY_PATTERN =
+  /[?&](token|idToken|id_token|access_token|auth|authorization|firebaseToken|apiKey|api_key|private_key|client_secret)=/i;
+
+const AUTHENTICATED_VIDEO_STREAM_ROUTE_PATTERN =
+  /^\/api\/(?:clips\/[^/?#]+\/stream|snaps\/[^/?#]+\/subclip\/stream)$/;
+
+const AUTHENTICATED_FRAME_ROUTE_PATTERN =
+  /^\/api\/snaps\/[^/?#]+\/frames\/\d+$/;
+
+/**
+ * Resolves a media URL for <video> or <img> elements WITHOUT ever putting Firebase ID tokens in URL query strings
+ * and WITHOUT buffering full video streams into browser memory via Blob.
+ * - Rejects any URL containing credential query parameters (?token=, ?idToken=, etc.).
+ * - Returns V4 Signed GCS HTTPS URLs directly.
+ * - Returns authenticated backend video stream routes (/api/clips/:id/stream, /api/snaps/:id/subclip/stream)
+ *   directly so HTML5 <video> can execute native HTTP Range requests using the HttpOnly SameSite=Strict media session cookie.
+ * - Rejects bare filenames or unverified relative paths.
+ * - Fetches small JPEG frame thumbnails (/api/snaps/:id/frames/:idx) with Authorization: Bearer header into a cached object URL.
  */
 export async function buildAuthenticatedMediaUrl(urlOrPath: string): Promise<string> {
-  if (!urlOrPath) return '';
-  if (
-    urlOrPath.startsWith('http://') ||
-    urlOrPath.startsWith('https://') ||
-    urlOrPath.startsWith('blob:') ||
-    urlOrPath.startsWith('data:')
-  ) {
-    return urlOrPath;
-  }
+  if (!urlOrPath || typeof urlOrPath !== 'string') return '';
+  const trimmed = urlOrPath.trim();
+  if (!trimmed) return '';
 
-  // P1-10: Block full-video stream endpoints from being buffered into browser memory as a Blob
-  if (urlOrPath.includes('/stream') || urlOrPath.endsWith('.mp4') || urlOrPath.endsWith('.mov')) {
-    console.warn(
-      '[buildAuthenticatedMediaUrl] Refusing to buffer full video stream into browser Blob memory; use V4 signed GCS URL instead:',
-      urlOrPath
-    );
+  // Never allow Firebase ID tokens or secrets in URL query parameters
+  if (FORBIDDEN_CREDENTIAL_QUERY_PATTERN.test(trimmed)) {
+    console.warn('[buildAuthenticatedMediaUrl] Rejected URL containing credential query parameter.');
     return '';
   }
 
-  const cached = mediaBlobUrlCache.get(urlOrPath);
+  if (
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('blob:') ||
+    trimmed.startsWith('data:')
+  ) {
+    return trimmed;
+  }
+
+  // Allow authenticated backend HTTP Range video stream routes directly for <video src="...">
+  // (authenticated via HttpOnly SameSite=Strict media session cookie, never buffered into a full-file Blob)
+  if (AUTHENTICATED_VIDEO_STREAM_ROUTE_PATTERN.test(trimmed)) {
+    return trimmed;
+  }
+
+  // Reject bare filenames or unverified non-API paths (e.g. "Wide - Clip 001.mp4")
+  if (!AUTHENTICATED_FRAME_ROUTE_PATTERN.test(trimmed)) {
+    return '';
+  }
+
+  const cached = mediaBlobUrlCache.get(trimmed);
   if (cached) return cached;
 
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch(urlOrPath, { headers });
+    const res = await fetch(trimmed, { headers, credentials: 'same-origin' });
     if (!res.ok) {
       throw new Error(`Media fetch failed with HTTP ${res.status}`);
     }
     const blob = await res.blob();
     if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
       const objectUrl = URL.createObjectURL(blob);
-      mediaBlobUrlCache.set(urlOrPath, objectUrl);
+      mediaBlobUrlCache.set(trimmed, objectUrl);
       return objectUrl;
     }
-    return '';
+    return trimmed;
   } catch (err) {
-    console.warn('[buildAuthenticatedMediaUrl] Failed to resolve authenticated media blob:', err);
-    return '';
+    console.warn('[buildAuthenticatedMediaUrl] Failed to resolve authenticated frame blob:', err);
+    return trimmed;
   }
 }
 
 export async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
   const headers = await getAuthHeaders(options?.headers);
   const res = await fetch(url, {
+    credentials: 'same-origin',
     ...options,
     headers
   });
   if (!res.ok) {
     const errorText = await res.text();
-    throw new Error(`API Error [${res.status}]: ${errorText}`);
+    const err: any = new Error(`API Error [${res.status}]: ${errorText}`);
+    err.httpStatus = res.status;
+    try {
+      err.body = JSON.parse(errorText);
+    } catch {
+      err.body = null;
+    }
+    throw err;
   }
   return res.json();
 }
 
 export const api = {
+  logoutMediaSession: async (): Promise<void> => {
+    clearMediaBlobCache();
+    try {
+      const headers = await getAuthHeaders();
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin'
+      });
+    } catch {
+      // Ignore network errors during logout cleanup
+    }
+  },
   // VQC v7.3 read-only, authenticated review endpoints
   getMultimodalReview: (snapId: string) =>
     fetchJson<ReturnType<typeof import('../../server/analytics/multimodalReview').buildMultimodalReview>>(
@@ -164,12 +231,7 @@ export const api = {
       { method: 'POST' }
     ),
   getSnapMediaUrls: (snapId: string) =>
-    fetchJson<{
-      snapId: string;
-      playbackUrl: string;
-      snapClipUrl?: string;
-      frameUrls: Record<number, string>;
-    }>(`/api/snaps/${snapId}/media-urls`),
+    fetchJson<SnapMediaUrlsResponse>(`/api/snaps/${encodeURIComponent(snapId)}/media-urls`),
 
   // AI Pipeline
   runFilmTagger: (snapId: string) =>

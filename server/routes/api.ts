@@ -29,7 +29,12 @@ import { GCPConfig } from '../config/gcpConfig';
 import { buildAdvanceScoutBrief, buildSpecialTeamsBrief } from '../curriculum/evidenceAgents';
 import { buildMultimodalReview } from '../analytics/multimodalReview';
 import { buildTacticalDossier } from '../analytics/tacticalDossier';
-import { requireAuth } from '../middleware/authMiddleware';
+import {
+  requireAuth,
+  clearMediaSessionCookie,
+  revokeMediaSessionForUser,
+  verifyMediaSessionCookieFromHeader
+} from '../middleware/authMiddleware';
 
 const router = Router();
 
@@ -94,6 +99,38 @@ router.get('/health', async (_req: Request, res: Response) => {
 
 router.get('/public/firebase-config', (_req: Request, res: Response) => {
   res.json(GCPConfig.getPublicFirebaseClientConfig());
+});
+
+/**
+ * Clears the HttpOnly vqc_media_session cookie and revokes any active media session tokens
+ * for the signing-out user so captured cookies cannot be replayed after logout.
+ */
+router.post('/auth/logout', async (req: Request, res: Response) => {
+  try {
+    const cookieCoach = verifyMediaSessionCookieFromHeader(req.headers?.cookie);
+    if (cookieCoach?.uid) {
+      revokeMediaSessionForUser(cookieCoach.uid);
+    }
+
+    const authHeader = req.headers?.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const idToken = authHeader.substring('Bearer '.length).trim();
+      if (idToken) {
+        try {
+          const decoded = await GCPConfig.getFirebaseAdmin().auth().verifyIdToken(idToken);
+          if (decoded?.uid) {
+            revokeMediaSessionForUser(decoded.uid);
+          }
+        } catch {
+          // Ignore expired ID token during logout; cookie clearing still proceeds
+        }
+      }
+    }
+  } finally {
+    clearMediaSessionCookie(res, Boolean(req.secure));
+    res.setHeader('Cache-Control', 'private, no-store');
+  }
+  return res.status(200).json({ status: 'SIGNED_OUT', mediaSessionCleared: true });
 });
 
 // ---------------- REQUIRE FIREBASE AUTH FOR ALL PROTECTED ROUTES ----------------
@@ -272,12 +309,19 @@ async function ensureSnapMediaExtracted(
   allowDegradedAnalysis = false
 ): Promise<{ snap: SnapMaster; clip?: ClipRecord }> {
   let clip: ClipRecord | undefined;
-  if (snap.clipId) {
-    clip = (await FirestoreRepository.getClipById(uid, snap.clipId)) || undefined;
-  }
-  if (!clip) {
-    const gameClips = await FirestoreRepository.getClips(uid, snap.gameId);
-    clip = gameClips.find((c) => c.originalFilename === snap.clipFile) || gameClips[0];
+  const clipResolution = await CloudStorageService.resolveClipForSnap({
+    userId: uid,
+    snap,
+    getClipWithAccessCheck: FirestoreRepository.getClipWithAccessCheck.bind(FirestoreRepository),
+    getGameClips: FirestoreRepository.getClips.bind(FirestoreRepository)
+  });
+  if (clipResolution.status === 'RESOLVED') {
+    clip = clipResolution.clip;
+  } else if (clipResolution.status === 'ACCESS_DENIED') {
+    const err: any = new Error(clipResolution.errorMessage);
+    err.httpStatus = 403;
+    err.errorCode = clipResolution.errorCode;
+    throw err;
   }
 
   const hasFrames = Array.isArray(snap.extractedFrames) && snap.extractedFrames.length > 0;
@@ -729,63 +773,124 @@ router.post('/snaps/:id/retry-media', async (req: Request, res: Response) => {
 
 /**
  * Returns V4 Signed GCS Read URLs (or authenticated API stream paths if local ADC cannot sign V4 URLs)
- * for private video playback and all 12 extracted JPEG frames without ever putting tokens in query strings.
+ * for private video playback, sliced snap sub-clip fallback, and all 12 extracted JPEG frames
+ * without ever putting tokens in query strings.
  */
 router.get('/snaps/:id/media-urls', async (req: Request, res: Response) => {
   try {
     const uid = req.user!.uid;
-    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
-    if (!snap) return res.status(404).json({ error: 'Snap not found' });
-
-    let playbackUrl = snap.videoUrl || '';
-    if (snap.clipId) {
-      const clip = await FirestoreRepository.getClipById(uid, snap.clipId);
-      if (clip && clip.storageBucket && clip.storageObjectPath) {
-        playbackUrl = await CloudStorageService.getPlaybackUrl({
-          clipId: clip.clipId,
-          storageBucket: clip.storageBucket,
-          storageObjectPath: clip.storageObjectPath,
-          expiresInMinutes: 120
-        });
-      }
+    const snapLookup = await FirestoreRepository.getSnapWithAccessCheck(uid, req.params.id);
+    if (snapLookup.status === 'FORBIDDEN') {
+      return res.status(403).json({
+        error: 'Access denied: snap belongs to another user.',
+        errorCode: 'MEDIA_ACCESS_DENIED',
+        mediaStatus: 'ACCESS_DENIED'
+      });
+    }
+    if (snapLookup.status === 'NOT_FOUND') {
+      return res.status(404).json({
+        error: 'Snap not found',
+        errorCode: 'SNAP_NOT_FOUND',
+        mediaStatus: 'FILE_NOT_FOUND'
+      });
     }
 
-    let snapClipUrl: string | undefined;
-    if (snap.snapClipObjectPath) {
-      try {
-        snapClipUrl = await CloudStorageService.getSignedReadUrl({
-          storageBucket: CloudStorageService.getBucketName(),
-          storageObjectPath: snap.snapClipObjectPath,
-          expiresInMinutes: 120
-        });
-      } catch {
-        snapClipUrl = undefined;
+    const bundle = await CloudStorageService.resolveSnapMediaBundle({
+      userId: uid,
+      snap: snapLookup.snap,
+      deps: {
+        getClipWithAccessCheck: FirestoreRepository.getClipWithAccessCheck.bind(FirestoreRepository),
+        getGameClips: FirestoreRepository.getClips.bind(FirestoreRepository)
       }
-    }
-
-    const frameUrls: Record<number, string> = {};
-    if (Array.isArray(snap.extractedFrames)) {
-      for (const frame of snap.extractedFrames) {
-        try {
-          frameUrls[frame.index] = await CloudStorageService.getSignedReadUrl({
-            storageBucket: frame.storageBucket || CloudStorageService.getBucketName(),
-            storageObjectPath: frame.storageObjectPath,
-            expiresInMinutes: 120
-          });
-        } catch {
-          frameUrls[frame.index] = `/api/snaps/${snap.snapId}/frames/${frame.index}`;
-        }
-      }
-    }
-
-    res.json({
-      snapId: snap.snapId,
-      playbackUrl,
-      snapClipUrl,
-      frameUrls
     });
+
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.status(bundle.httpStatus).json(bundle.body);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to resolve snap media URLs' });
+    return res.status(500).json({
+      error: err.message || 'Failed to resolve snap media URLs',
+      errorCode: 'MEDIA_URL_RESOLUTION_FAILED',
+      mediaStatus: 'CONNECTION_ERROR'
+    });
+  }
+});
+
+/**
+ * Authenticated HTTP Range streaming endpoint for a snap's sliced H.264 sub-clip (snapClipObjectPath).
+ */
+router.get('/snaps/:id/subclip/stream', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snapLookup = await FirestoreRepository.getSnapWithAccessCheck(uid, req.params.id);
+    if (snapLookup.status === 'FORBIDDEN') {
+      return res.status(403).json({
+        error: 'Access denied: snap belongs to another user.',
+        errorCode: 'MEDIA_ACCESS_DENIED'
+      });
+    }
+    if (snapLookup.status === 'NOT_FOUND') {
+      return res.status(404).json({
+        error: 'Snap not found',
+        errorCode: 'SNAP_NOT_FOUND'
+      });
+    }
+
+    const snap = snapLookup.snap;
+    if (!snap.snapClipObjectPath || !snap.snapClipObjectPath.trim()) {
+      return res.status(404).json({
+        error: 'Snap sub-clip is not available.',
+        errorCode: 'SUBCLIP_NOT_FOUND'
+      });
+    }
+
+    if (
+      !CloudStorageService.isObjectPathOwnedByUser({
+        storageObjectPath: snap.snapClipObjectPath,
+        userId: uid,
+        gameId: snap.gameId,
+        snapId: snap.snapId
+      })
+    ) {
+      return res.status(403).json({
+        error: 'Access denied: snap sub-clip object path violates user/game scope.',
+        errorCode: 'SUBCLIP_SCOPE_VIOLATION'
+      });
+    }
+
+    const { stream, start, end, isRange, contentLength, totalSize, contentType } =
+      await CloudStorageService.getFileStream({
+        storageBucket: CloudStorageService.getBucketName(),
+        storageObjectPath: snap.snapClipObjectPath,
+        rangeHeader: req.headers.range
+      });
+
+    if (isRange) {
+      res.writeHead(206, {
+        'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': contentLength,
+        'Content-Type': contentType || 'video/mp4',
+        'Cache-Control': 'private, no-store'
+      });
+    } else {
+      res.writeHead(200, {
+        'Content-Length': totalSize,
+        'Content-Type': contentType || 'video/mp4',
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'private, no-store'
+      });
+    }
+
+    (stream as any).pipe(res);
+  } catch (err: any) {
+    const status = err.httpStatus || 500;
+    if (status === 416) {
+      res.setHeader('Content-Range', `bytes */${err.totalSize ?? 0}`);
+    }
+    return res.status(status).json({
+      error: err.message || 'Sub-clip streaming error',
+      errorCode: err.errorCode || 'SUBCLIP_STREAM_ERROR'
+    });
   }
 });
 
@@ -795,17 +900,46 @@ router.get('/snaps/:id/media-urls', async (req: Request, res: Response) => {
 router.get('/snaps/:id/frames/:frameIndex', async (req: Request, res: Response) => {
   try {
     const uid = req.user!.uid;
-    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
-    if (!snap) return res.status(404).send('Snap not found');
+    const snapLookup = await FirestoreRepository.getSnapWithAccessCheck(uid, req.params.id);
+    if (snapLookup.status === 'FORBIDDEN') {
+      return res.status(403).json({
+        error: 'Access denied: snap belongs to another user.',
+        errorCode: 'MEDIA_ACCESS_DENIED'
+      });
+    }
+    if (snapLookup.status === 'NOT_FOUND') {
+      return res.status(404).json({
+        error: 'Snap not found',
+        errorCode: 'SNAP_NOT_FOUND'
+      });
+    }
 
+    const snap = snapLookup.snap;
     const idx = parseInt(req.params.frameIndex, 10);
     const frame = (snap.extractedFrames || []).find((f) => f.index === idx);
-    if (!frame) {
-      return res.status(404).send('Extracted frame not found');
+    if (!frame || !frame.storageObjectPath) {
+      return res.status(404).json({
+        error: 'Extracted frame not found',
+        errorCode: 'FRAME_NOT_FOUND'
+      });
+    }
+
+    if (
+      !CloudStorageService.isObjectPathOwnedByUser({
+        storageObjectPath: frame.storageObjectPath,
+        userId: uid,
+        gameId: snap.gameId,
+        snapId: snap.snapId
+      })
+    ) {
+      return res.status(403).json({
+        error: 'Access denied: frame object path violates user/game scope.',
+        errorCode: 'FRAME_SCOPE_VIOLATION'
+      });
     }
 
     const { stream, totalSize, contentType } = await CloudStorageService.getFileStream({
-      storageBucket: frame.storageBucket,
+      storageBucket: frame.storageBucket || CloudStorageService.getBucketName(),
       storageObjectPath: frame.storageObjectPath
     });
 
@@ -816,8 +950,11 @@ router.get('/snaps/:id/frames/:frameIndex', async (req: Request, res: Response) 
     });
     (stream as any).pipe(res);
   } catch (err: any) {
-    console.error('[Frame stream error]', err);
-    res.status(500).send(`Frame streaming error: ${err.message}`);
+    const status = err.httpStatus || 500;
+    return res.status(status).json({
+      error: err.message || 'Frame streaming error',
+      errorCode: err.errorCode || 'FRAME_STREAM_ERROR'
+    });
   }
 });
 
@@ -2098,67 +2235,129 @@ router.post('/clips/:id/finalize-upload', async (req: Request, res: Response) =>
  */
 router.get('/clips/:id/playback-url', async (req: Request, res: Response) => {
   try {
-    const clip = await FirestoreRepository.getClipById(req.user!.uid, req.params.id);
-    if (!clip) return res.status(404).json({ error: 'Clip not found' });
+    const uid = req.user!.uid;
+    const clipLookup = await FirestoreRepository.getClipWithAccessCheck(uid, req.params.id);
+    if (clipLookup.status === 'FORBIDDEN') {
+      return res.status(403).json({
+        error: 'Access denied: clip belongs to another user.',
+        errorCode: 'MEDIA_ACCESS_DENIED'
+      });
+    }
+    if (clipLookup.status === 'NOT_FOUND') {
+      return res.status(404).json({
+        error: 'Clip not found',
+        errorCode: 'CLIP_NOT_FOUND'
+      });
+    }
+
+    const clip = clipLookup.clip;
+    if (
+      !CloudStorageService.isObjectPathOwnedByUser({
+        storageObjectPath: clip.storageObjectPath,
+        userId: uid
+      })
+    ) {
+      return res.status(403).json({
+        error: 'Access denied: clip object path violates user namespace.',
+        errorCode: 'CLIP_PATH_SCOPE_VIOLATION'
+      });
+    }
 
     const url = await CloudStorageService.getPlaybackUrl({
       clipId: clip.clipId,
       storageBucket: clip.storageBucket,
       storageObjectPath: clip.storageObjectPath,
-      expiresInMinutes: 120
+      expiresInMinutes: 30
     });
+    res.setHeader('Cache-Control', 'private, no-store');
     res.json({ playbackUrl: url, clipId: clip.clipId });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to generate playback URL' });
+    res.status(err.httpStatus || 500).json({ error: err.message || 'Failed to generate playback URL' });
   }
 });
 
 /**
- * Authenticated streaming proxy with HTTP byte range support for scrub / frame stepping
+ * Authenticated streaming proxy with RFC 9110 HTTP byte range support for scrub / frame stepping
  */
 router.get('/clips/:id/stream', async (req: Request, res: Response) => {
   try {
-    const clip = await FirestoreRepository.getClipById(req.user!.uid, req.params.id);
-    if (!clip) return res.status(404).send('Clip not found');
-
-    const rangeHeader = req.headers.range;
-    let start: number | undefined = undefined;
-    let end: number | undefined = undefined;
-
-    if (rangeHeader) {
-      const parts = rangeHeader.replace(/bytes=/, '').split('-');
-      start = parseInt(parts[0], 10);
-      end = parts[1] ? parseInt(parts[1], 10) : undefined;
+    const uid = req.user!.uid;
+    const clipLookup = await FirestoreRepository.getClipWithAccessCheck(uid, req.params.id);
+    if (clipLookup.status === 'FORBIDDEN') {
+      return res.status(403).json({
+        error: 'Access denied: clip belongs to another user.',
+        errorCode: 'MEDIA_ACCESS_DENIED'
+      });
+    }
+    if (clipLookup.status === 'NOT_FOUND') {
+      return res.status(404).json({
+        error: 'Clip not found',
+        errorCode: 'CLIP_NOT_FOUND'
+      });
     }
 
-    const { stream, contentLength, totalSize, contentType } =
+    const clip = clipLookup.clip;
+    if (
+      !CloudStorageService.isObjectPathOwnedByUser({
+        storageObjectPath: clip.storageObjectPath,
+        userId: uid
+      })
+    ) {
+      return res.status(403).json({
+        error: 'Access denied: clip object path violates user namespace.',
+        errorCode: 'CLIP_PATH_SCOPE_VIOLATION'
+      });
+    }
+
+    const compatibility = CloudStorageService.evaluateBrowserVideoCompatibility({
+      mimeType: clip.mimeType,
+      videoCodec: clip.videoCodec,
+      filename: clip.originalFilename || clip.filename
+    });
+    if (!compatibility.compatible) {
+      return res.status(415).json({
+        error:
+          compatibility.reason ||
+          'Video format or codec is incompatible with browser playback.',
+        errorCode: 'UNSUPPORTED_VIDEO_FORMAT',
+        mediaStatus: 'UNSUPPORTED_FORMAT'
+      });
+    }
+
+    const { stream, start, end, isRange, contentLength, totalSize, contentType } =
       await CloudStorageService.getFileStream({
         storageBucket: clip.storageBucket,
         storageObjectPath: clip.storageObjectPath,
-        start,
-        end
+        rangeHeader: req.headers.range
       });
 
-    if (rangeHeader && start !== undefined) {
-      const finalEnd = end !== undefined ? end : totalSize - 1;
+    if (isRange) {
       res.writeHead(206, {
-        'Content-Range': `bytes ${start}-${finalEnd}/${totalSize}`,
+        'Content-Range': `bytes ${start}-${end}/${totalSize}`,
         'Accept-Ranges': 'bytes',
         'Content-Length': contentLength,
-        'Content-Type': contentType
+        'Content-Type': contentType || clip.mimeType || 'video/mp4',
+        'Cache-Control': 'private, no-store'
       });
     } else {
       res.writeHead(200, {
         'Content-Length': totalSize,
-        'Content-Type': contentType,
-        'Accept-Ranges': 'bytes'
+        'Content-Type': contentType || clip.mimeType || 'video/mp4',
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'private, no-store'
       });
     }
 
     (stream as any).pipe(res);
   } catch (err: any) {
-    console.error('Stream error:', err);
-    res.status(500).send(`Streaming error: ${err.message}`);
+    const status = err.httpStatus || 500;
+    if (status === 416) {
+      res.setHeader('Content-Range', `bytes */${err.totalSize ?? 0}`);
+    }
+    return res.status(status).json({
+      error: err.message || 'Streaming error',
+      errorCode: err.errorCode || 'CLIP_STREAM_ERROR'
+    });
   }
 });
 

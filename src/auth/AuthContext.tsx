@@ -10,6 +10,7 @@ import {
   updateProfile
 } from 'firebase/auth';
 import { initFirebaseAuth, getMissingFirebaseVars } from './firebaseClient';
+import { api, clearMediaBlobCache } from '../api/client';
 
 interface AuthContextValue {
   user: User | null;
@@ -46,6 +47,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         setIsConfigured(true);
         unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+          if (!currentUser) {
+            clearMediaBlobCache();
+          }
           setUser(currentUser);
           setLoading(false);
         });
@@ -77,7 +81,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = async ( ) => {
     setError(null);
     const auth = await initFirebaseAuth();
     if (!auth) throw new Error('Firebase Authentication is not configured.');
@@ -86,6 +90,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOut = async () => {
+    await api.logoutMediaSession();
     const auth = await initFirebaseAuth();
     if (auth) {
       await firebaseSignOut(auth);

@@ -447,6 +447,18 @@ export class FirestoreRepository {
     return data;
   }
 
+  public static async getClipWithAccessCheck(
+    ownerId: string,
+    clipId: string
+  ): Promise<{ status: 'FOUND'; clip: ClipRecord } | { status: 'FORBIDDEN' } | { status: 'NOT_FOUND' }> {
+    const doc = await this.db.collection('clips').doc(clipId).get();
+    if (!doc.exists) return { status: 'NOT_FOUND' };
+    const data = doc.data() as ClipRecord | undefined;
+    if (!data) return { status: 'NOT_FOUND' };
+    if (data.ownerId !== ownerId) return { status: 'FORBIDDEN' };
+    return { status: 'FOUND', clip: data };
+  }
+
   public static async createClip(ownerId: string, clip: ClipRecord): Promise<ClipRecord> {
     await this.assertCanWriteDoc('clips', clip.clipId, ownerId);
     const record: ClipRecord = {
@@ -516,6 +528,18 @@ export class FirestoreRepository {
     const data = doc.data() as SnapMaster | undefined;
     if (!data || data.ownerId !== ownerId) return null;
     return data;
+  }
+
+  public static async getSnapWithAccessCheck(
+    ownerId: string,
+    snapId: string
+  ): Promise<{ status: 'FOUND'; snap: SnapMaster } | { status: 'FORBIDDEN' } | { status: 'NOT_FOUND' }> {
+    const doc = await this.db.collection('snaps').doc(snapId).get();
+    if (!doc.exists) return { status: 'NOT_FOUND' };
+    const data = doc.data() as SnapMaster | undefined;
+    if (!data) return { status: 'NOT_FOUND' };
+    if (data.ownerId !== ownerId) return { status: 'FORBIDDEN' };
+    return { status: 'FOUND', snap: data };
   }
 
   public static async createSnap(ownerId: string, snap: SnapMaster): Promise<SnapMaster> {

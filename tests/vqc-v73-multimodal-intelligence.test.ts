@@ -26,7 +26,7 @@ function fixture(id='s1'): {snap:SnapMaster; obs:RawObservation; tactical:Tactic
   const qc={reviewId:`q-${id}`,snapId:id,gameId:'g1',ownerId:'owner1',evidenceVersion:1,
     analysisRunId:'RUN-1',source:'AI_QC_VALIDATOR',evidenceConflict:false,classificationConflict:false,
     cameraLimitation:false,assignmentAssumption:false,resultBias:false,confidenceInflation:false,
-    concerns:[],recommendedAction:'VALIDATE'} as QCReview;
+    concerns:[],recommendedAction:'VALIDATE',reviewer:'AI_QC_VALIDATOR',comment:'test',createdAt:'2026-10-08T10:00:00Z'} as QCReview;
   return {snap,obs,tactical,qc};
 }
 describe('VQC v7.3 multimodal evidence adjudication',()=>{

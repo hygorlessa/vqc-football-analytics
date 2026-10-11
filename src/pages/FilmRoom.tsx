@@ -592,6 +592,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               snap={selectedSnap}
               onSnapUpdated={(updated) => {
                 setSnaps((prev) => prev.map((s) => (s.snapId === updated.snapId ? updated : s)));
+                void loadSnapLineage(updated.snapId);
               }}
               onSnapCreated={(created) => {
                 setSnaps((prev) => [...prev, created]);
