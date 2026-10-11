@@ -149,10 +149,17 @@ export async function fetchJson<T>(url: string, options?: RequestInit): Promise<
   return res.json();
 }
 
+export type MediaSessionLogoutStatus =
+  | 'REVOKED'
+  | 'COOKIE_CLEARED_ONLY'
+  | 'PERSISTENCE_FAILED'
+  | 'REMOTE_LOGOUT_FAILED';
+
 export interface MediaSessionLogoutResult {
   remoteRevoked: boolean;
+  revocationPersisted: boolean;
   cookieCleared: boolean;
-  status: 'REVOKED' | 'COOKIE_CLEARED_ONLY' | 'REMOTE_LOGOUT_FAILED';
+  status: MediaSessionLogoutStatus;
   error?: string;
 }
 
@@ -178,30 +185,65 @@ export const api = {
       } catch {
         body = null;
       }
+
+      // Case 1: Explicit persistence failure (HTTP 503 PERSISTENCE_FAILED / REVOCATION_FAILED,
+      // or backend reported mediaSessionRevoked without confirming revocationPersisted === true)
+      if (
+        body?.status === 'PERSISTENCE_FAILED' ||
+        body?.status === 'REVOCATION_FAILED' ||
+        (body?.mediaSessionRevoked === true && body?.revocationPersisted !== true)
+      ) {
+        return {
+          remoteRevoked: false,
+          revocationPersisted: false,
+          cookieCleared: Boolean(body?.cookieCleared),
+          status: 'PERSISTENCE_FAILED',
+          error:
+            body?.error ||
+            'Media session cookie cleared locally, but persistent server-side revocation failed.'
+        };
+      }
+
+      // Case 2: Other non-OK HTTP responses
       if (!res.ok) {
         return {
           remoteRevoked: false,
+          revocationPersisted: false,
           cookieCleared: Boolean(body?.cookieCleared),
           status: 'REMOTE_LOGOUT_FAILED',
           error: body?.error || `Remote media session logout failed with HTTP ${res.status}`
         };
       }
-      const remoteRevoked = body?.mediaSessionRevoked === true;
+
+      // Case 3: Confirmed persistent revocation (both mediaSessionRevoked and revocationPersisted must be true)
+      const confirmedPersistedRevocation =
+        body?.status === 'REVOKED' &&
+        body?.mediaSessionRevoked === true &&
+        body?.revocationPersisted === true;
+
+      if (confirmedPersistedRevocation) {
+        return {
+          remoteRevoked: true,
+          revocationPersisted: true,
+          cookieCleared: body?.cookieCleared !== false,
+          status: 'REVOKED'
+        };
+      }
+
+      // Case 4: Cookie cleared only (no verifiable session token presented)
       return {
-        remoteRevoked,
+        remoteRevoked: false,
+        revocationPersisted: false,
         cookieCleared: body?.cookieCleared !== false,
-        status: remoteRevoked ? 'REVOKED' : 'COOKIE_CLEARED_ONLY',
-        ...(remoteRevoked
-          ? {}
-          : {
-              error:
-                body?.reason ||
-                'Media session cookie cleared locally, but server-side session revocation was not confirmed.'
-            })
+        status: 'COOKIE_CLEARED_ONLY',
+        error:
+          body?.reason ||
+          'Media session cookie cleared locally, but server-side session revocation was not confirmed.'
       };
     } catch (err: any) {
       return {
         remoteRevoked: false,
+        revocationPersisted: false,
         cookieCleared: false,
         status: 'REMOTE_LOGOUT_FAILED',
         error:

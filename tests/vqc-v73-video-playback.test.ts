@@ -12,6 +12,9 @@ import {
 } from '../server/services/cloudStorageService';
 import {
   MediaSessionManager,
+  FirestoreDbLike,
+  mergeRevocationStatesMonotonically,
+  hasVerifiableMediaSessionCookie,
   createMediaSessionToken,
   verifyMediaSessionToken,
   verifyMediaSessionCookieFromHeader,
@@ -1086,6 +1089,505 @@ describe('VQC 7.3.0 — Video Player & Media Integrity Suite', () => {
       assert.equal(newSessionRes.headers.get('content-range'), 'bytes 0-127/1024');
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  // 16. Confirmação estrita de revogação persistente vs. limpeza de cookie vs. falha de persistência
+  it('16. never declares REVOKED when revocationPersisted is false and distinguishes REVOKED, COOKIE_CLEARED_ONLY, PERSISTENCE_FAILED, and REMOTE_LOGOUT_FAILED in client.ts', async () => {
+    const coach = {
+      uid: 'coach-persistence-check',
+      email: 'persist@vqc.test',
+      teamId: 'team_coach-persistence-check'
+    };
+
+    const sharedStorageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vqc-persist-confirm-'));
+    try {
+      const workingManager = new MediaSessionManager({
+        storageDir: sharedStorageDir,
+        secretOverride: 'a'.repeat(64)
+      });
+      const failingPersistenceManager = new MediaSessionManager({
+        storageDir: sharedStorageDir,
+        secretOverride: 'a'.repeat(64),
+        simulateStorageUnavailable: true
+      });
+
+      let cookieHeader = '';
+      workingManager.issueCookie(
+        {
+          setHeader: (_name: string, val: string) => {
+            cookieHeader = val.split(';')[0];
+          }
+        } as any,
+        coach
+      );
+
+      // When persistence fails, revokeCookieFromHeaderAsync MUST return revoked: false, persisted: false
+      const failedRev = await failingPersistenceManager.revokeCookieFromHeaderAsync(cookieHeader);
+      assert.equal(failedRev.persisted, false);
+      assert.equal(failedRev.revoked, false);
+      assert.ok(failedRev.error);
+
+      // Express endpoint mirroring POST /api/auth/logout contract
+      let useFailingManager = true;
+      const app = express();
+      app.post('/api/auth/logout', async (req, res) => {
+        const mgr = useFailingManager ? failingPersistenceManager : workingManager;
+        const hasCookie = mgr.hasVerifiableCookieInHeader(req.headers.cookie);
+        clearMediaSessionCookie(res, false);
+        if (!hasCookie) {
+          return res.status(200).json({
+            status: 'COOKIE_CLEARED_ONLY',
+            mediaSessionRevoked: false,
+            revocationPersisted: false,
+            cookieCleared: true,
+            reason: 'NO_VERIFIABLE_SESSION_TOKEN'
+          });
+        }
+        const rev = await mgr.revokeCookieFromHeaderAsync(req.headers.cookie);
+        if (!rev.revoked || !rev.persisted) {
+          return res.status(503).json({
+            status: 'PERSISTENCE_FAILED',
+            mediaSessionRevoked: false,
+            revocationPersisted: false,
+            cookieCleared: true,
+            error: rev.error || 'Persistence failed'
+          });
+        }
+        return res.status(200).json({
+          status: 'REVOKED',
+          mediaSessionRevoked: true,
+          revocationPersisted: true,
+          cookieCleared: true
+        });
+      });
+
+      const server = http.createServer(app);
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+      const port = (server.address() as { port: number }).port;
+      const baseUrl = `http://127.0.0.1:${port}`;
+
+      try {
+        // 1. Storage unavailable -> POST /api/auth/logout returns 503 PERSISTENCE_FAILED, NOT REVOKED
+        const resFail = await fetch(`${baseUrl}/api/auth/logout`, {
+          method: 'POST',
+          headers: { Cookie: cookieHeader }
+        });
+        assert.equal(resFail.status, 503);
+        assert.ok(resFail.headers.get('set-cookie')?.includes('Max-Age=0'));
+        const bodyFail = (await resFail.json()) as any;
+        assert.equal(bodyFail.status, 'PERSISTENCE_FAILED');
+        assert.equal(bodyFail.mediaSessionRevoked, false);
+        assert.equal(bodyFail.revocationPersisted, false);
+        assert.equal(bodyFail.cookieCleared, true);
+
+        // 2. Storage available -> POST /api/auth/logout returns 200 REVOKED with revocationPersisted: true
+        useFailingManager = false;
+        const resOk = await fetch(`${baseUrl}/api/auth/logout`, {
+          method: 'POST',
+          headers: { Cookie: cookieHeader }
+        });
+        assert.equal(resOk.status, 200);
+        const bodyOk = (await resOk.json()) as any;
+        assert.equal(bodyOk.status, 'REVOKED');
+        assert.equal(bodyOk.mediaSessionRevoked, true);
+        assert.equal(bodyOk.revocationPersisted, true);
+        assert.equal(bodyOk.cookieCleared, true);
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+
+      // 3. Verify api.logoutMediaSession() client classification for all states
+      const originalFetch = globalThis.fetch;
+      try {
+        // 3a. Server bug simulation: mediaSessionRevoked: true but revocationPersisted: false -> client MUST classify as PERSISTENCE_FAILED
+        globalThis.fetch = (async () =>
+          new Response(
+            JSON.stringify({
+              status: 'REVOKED',
+              mediaSessionRevoked: true,
+              revocationPersisted: false,
+              cookieCleared: true
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )) as any;
+
+        const unpersistedRes = await api.logoutMediaSession();
+        assert.equal(unpersistedRes.status, 'PERSISTENCE_FAILED');
+        assert.equal(unpersistedRes.remoteRevoked, false);
+        assert.equal(unpersistedRes.revocationPersisted, false);
+        assert.equal(unpersistedRes.cookieCleared, true);
+
+        // 3b. executeSignOutWithMediaCleanup when persistence fails still executes firebaseSignOut and surfaces warning
+        let fbSignedOut = 0;
+        const signOutPersistenceFail = await executeSignOutWithMediaCleanup({
+          logoutMediaSession: () => api.logoutMediaSession(),
+          getAuthInstance: async () => ({ uid: coach.uid }),
+          runFirebaseSignOut: async () => {
+            fbSignedOut += 1;
+          }
+        });
+        assert.equal(fbSignedOut, 1);
+        assert.equal(signOutPersistenceFail.firebaseSignedOut, true);
+        assert.equal(signOutPersistenceFail.remoteMediaRevoked, false);
+        assert.equal(signOutPersistenceFail.revocationPersisted, false);
+        assert.equal(signOutPersistenceFail.remoteLogoutStatus, 'PERSISTENCE_FAILED');
+        assert.ok(signOutPersistenceFail.warning);
+
+        // 3c. Confirmed persistent revocation -> REVOKED
+        globalThis.fetch = (async () =>
+          new Response(
+            JSON.stringify({
+              status: 'REVOKED',
+              mediaSessionRevoked: true,
+              revocationPersisted: true,
+              cookieCleared: true
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )) as any;
+
+        const confirmedRes = await api.logoutMediaSession();
+        assert.equal(confirmedRes.status, 'REVOKED');
+        assert.equal(confirmedRes.remoteRevoked, true);
+        assert.equal(confirmedRes.revocationPersisted, true);
+        assert.equal(confirmedRes.cookieCleared, true);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    } finally {
+      fs.rmSync(sharedStorageDir, { recursive: true, force: true });
+    }
+  });
+
+  // 17. Gravações concorrentes multi-instância (transações Firestore com OCC + bloqueio atômico local)
+  it('17. preserves 100% of concurrent revocations across multiple instances using Firestore transactions (with optimistic concurrency retries) and local atomic file locks', async () => {
+    // Part A: Centralized Firestore Transactional Store with optimistic concurrency control (OCC)
+    const docs = new Map<string, { version: number; data: any }>();
+    let transactionAttempts = 0;
+    let occRetriesTriggered = 0;
+
+    const transactionalFirestore: FirestoreDbLike = {
+      collection: (colName: string) => ({
+        doc: (docId: string) => {
+          const key = `${colName}/${docId}`;
+          return {
+            __key: key,
+            get: async () => {
+              const entry = docs.get(key);
+              return {
+                exists: Boolean(entry),
+                data: () => (entry ? JSON.parse(JSON.stringify(entry.data)) : undefined)
+              };
+            },
+            set: async (data: any) => {
+              const prev = docs.get(key);
+              docs.set(key, {
+                version: (prev?.version ?? 0) + 1,
+                data: JSON.parse(JSON.stringify(data))
+              });
+            }
+          } as any;
+        }
+      }),
+      runTransaction: async <T>(
+        updateFn: (tx: { get(docRef: any): Promise<any>; set(docRef: any, data: any): any }) => Promise<T>
+      ): Promise<T> => {
+        for (let attempt = 0; attempt < 25; attempt++) {
+          transactionAttempts += 1;
+          const readVersions = new Map<string, number>();
+          const stagedWrites = new Map<string, any>();
+
+          const tx = {
+            get: async (docRef: any) => {
+              const key = docRef.__key;
+              // Yield to event loop so concurrent transactions interleave and trigger real OCC contention
+              await new Promise((r) => setImmediate(r));
+              const entry = docs.get(key);
+              readVersions.set(key, entry?.version ?? 0);
+              return {
+                exists: Boolean(entry),
+                data: () => (entry ? JSON.parse(JSON.stringify(entry.data)) : undefined)
+              };
+            },
+            set: (docRef: any, data: any) => {
+              stagedWrites.set(docRef.__key, JSON.parse(JSON.stringify(data)));
+            }
+          };
+
+          const result = await updateFn(tx);
+          await new Promise((r) => setImmediate(r));
+
+          // Optimistic concurrency check: abort & retry if any read doc changed since tx.get()
+          let conflict = false;
+          for (const [key, readVer] of readVersions.entries()) {
+            const currentVer = docs.get(key)?.version ?? 0;
+            if (currentVer !== readVer) {
+              conflict = true;
+              break;
+            }
+          }
+          if (conflict) {
+            occRetriesTriggered += 1;
+            continue;
+          }
+
+          for (const [key, data] of stagedWrites.entries()) {
+            const currentVer = docs.get(key)?.version ?? 0;
+            docs.set(key, { version: currentVer + 1, data });
+          }
+          return result;
+        }
+        throw new Error('Max Firestore transaction retries exceeded');
+      }
+    };
+
+    const sharedSecret = 'c'.repeat(64);
+    const node1 = new MediaSessionManager({
+      isCloudRun: true,
+      secretOverride: sharedSecret,
+      firestoreDb: transactionalFirestore
+    });
+    const node2 = new MediaSessionManager({
+      isCloudRun: true,
+      secretOverride: sharedSecret,
+      firestoreDb: transactionalFirestore
+    });
+    const node3 = new MediaSessionManager({
+      isCloudRun: true,
+      secretOverride: sharedSecret,
+      firestoreDb: transactionalFirestore
+    });
+    const nodes = [node1, node2, node3];
+
+    // Issue 12 distinct session tokens across the 3 Cloud Run nodes
+    const tokensToRevoke: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const issuer = nodes[i % nodes.length];
+      const token = await issuer.createTokenAsync({
+        uid: `coach-concurrent-${i % 4}`,
+        email: `coach${i % 4}@vqc.test`,
+        teamId: `team_${i % 4}`
+      });
+      tokensToRevoke.push(token);
+    }
+
+    // Fire all 12 revocations concurrently across the 3 independent Cloud Run nodes
+    const concurrentRevResults = await Promise.all(
+      tokensToRevoke.map((token, idx) => nodes[(idx + 1) % nodes.length].revokeTokenAsync(token))
+    );
+
+    // Every single concurrent revocation must have succeeded and persisted without lost updates
+    for (const rev of concurrentRevResults) {
+      assert.equal(rev.revoked, true);
+      assert.equal(rev.persisted, true);
+    }
+    assert.ok(transactionAttempts >= 12);
+    assert.ok(occRetriesTriggered >= 1, 'Expected OCC contention retries during concurrent writes');
+
+    // Every revoked token must be rejected across ALL 3 Cloud Run nodes
+    for (const token of tokensToRevoke) {
+      for (const node of nodes) {
+        assert.equal(await node.verifyTokenAsync(token), null);
+      }
+    }
+
+    // Issue new tokens for each of the 4 coaches after concurrent revocations -> all new tokens must be valid on all nodes,
+    // while all 12 old tokens remain rejected
+    for (let c = 0; c < 4; c++) {
+      const newToken = await node1.createTokenAsync({
+        uid: `coach-concurrent-${c}`,
+        email: `coach${c}@vqc.test`,
+        teamId: `team_${c}`
+      });
+      assert.equal((await node2.verifyTokenAsync(newToken))?.uid, `coach-concurrent-${c}`);
+      assert.equal((await node3.verifyTokenAsync(newToken))?.uid, `coach-concurrent-${c}`);
+    }
+    for (const oldToken of tokensToRevoke) {
+      assert.equal(await node3.verifyTokenAsync(oldToken), null);
+    }
+
+    // Part B: Concurrent local file writes across multiple local MediaSessionManager instances
+    const localDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vqc-local-concurrent-'));
+    try {
+      const localManagers = Array.from({ length: 4 }, () =>
+        new MediaSessionManager({ storageDir: localDir, secretOverride: sharedSecret })
+      );
+      const localTokens = localManagers.map((mgr, idx) =>
+        mgr.createToken({
+          uid: `local-user-${idx}`,
+          email: `local${idx}@vqc.test`,
+          teamId: `team_local_${idx}`
+        })
+      );
+
+      const localRevs = await Promise.all(
+        localTokens.map((tok, idx) => localManagers[(idx + 1) % 4].revokeTokenAsync(tok))
+      );
+      for (const r of localRevs) {
+        assert.equal(r.revoked, true);
+        assert.equal(r.persisted, true);
+      }
+      for (const tok of localTokens) {
+        assert.equal(localManagers[0].verifyToken(tok), null);
+      }
+    } finally {
+      fs.rmSync(localDir, { recursive: true, force: true });
+    }
+  });
+
+  // 18. Indisponibilidade do armazenamento e proibição de arquivo local isolado no Cloud Run
+  it('18. forbids local-file-only distributed revocation in Cloud Run and fails closed when revocation storage is unavailable', async () => {
+    const sharedSecret = 'd'.repeat(64);
+
+    // Subcase A: Cloud Run instance WITHOUT centralized Firestore store
+    const unconfiguredCloudRunManager = new MediaSessionManager({
+      isCloudRun: true,
+      secretOverride: sharedSecret,
+      firestoreDb: null
+    });
+
+    const diag = unconfiguredCloudRunManager.getDiagnostics();
+    assert.equal(diag.environment, 'cloud_run');
+    assert.equal(diag.localFileStoreAllowed, false);
+    assert.equal(diag.revocationStoreBackend, 'disabled_cloud_run');
+    assert.equal(diag.certifiedForDistributedProduction, false);
+    assert.ok(diag.productionRequirementsPending.length > 0);
+
+    const tokenOnCloudRun = unconfiguredCloudRunManager.createToken({
+      uid: 'coach-cloudrun-nofs',
+      email: 'cloudrun@vqc.test',
+      teamId: 'team_cloudrun'
+    });
+
+    // Attempting to revoke without Firestore in Cloud Run MUST fail persistence and refuse local file fallback
+    const cloudRunRev = await unconfiguredCloudRunManager.revokeTokenAsync(tokenOnCloudRun);
+    assert.equal(cloudRunRev.revoked, false);
+    assert.equal(cloudRunRev.persisted, false);
+    assert.ok(cloudRunRev.error?.includes('Cloud Run'));
+
+    // Verification in Cloud Run without a valid centralized revocation store fails closed (null)
+    assert.equal(await unconfiguredCloudRunManager.verifyTokenAsync(tokenOnCloudRun), null);
+    assert.equal(unconfiguredCloudRunManager.verifyToken(tokenOnCloudRun), null);
+
+    // Subcase B: Firestore store becomes unavailable mid-operation (throws network/IAM error)
+    let firestoreOnline = true;
+    const flakyFirestore: FirestoreDbLike = {
+      collection: () => ({
+        doc: () => ({
+          get: async () => {
+            if (!firestoreOnline) {
+              throw new Error('14 UNAVAILABLE: Firestore service unreachable');
+            }
+            return { exists: false, data: () => undefined };
+          },
+          set: async () => {
+            if (!firestoreOnline) {
+              throw new Error('14 UNAVAILABLE: Firestore service unreachable');
+            }
+          }
+        })
+      }),
+      runTransaction: async (fn) => {
+        if (!firestoreOnline) {
+          throw new Error('14 UNAVAILABLE: Firestore transaction aborted');
+        }
+        return fn({
+          get: async () => ({ exists: false, data: () => undefined }),
+          set: () => {}
+        });
+      }
+    };
+
+    const prodManager = new MediaSessionManager({
+      isCloudRun: true,
+      secretOverride: sharedSecret,
+      firestoreDb: flakyFirestore
+    });
+
+    assert.equal(prodManager.getDiagnostics().certifiedForDistributedProduction, true);
+    const validToken = await prodManager.createTokenAsync({
+      uid: 'coach-flaky-store',
+      email: 'flaky@vqc.test',
+      teamId: 'team_flaky'
+    });
+    assert.equal((await prodManager.verifyTokenAsync(validToken))?.uid, 'coach-flaky-store');
+
+    // Now Firestore goes offline:
+    firestoreOnline = false;
+
+    // 1. Revocation attempt reports persisted: false, revoked: false (never claims success)
+    const outageRev = await prodManager.revokeTokenAsync(validToken);
+    assert.equal(outageRev.revoked, false);
+    assert.equal(outageRev.persisted, false);
+    assert.ok(outageRev.error?.includes('UNAVAILABLE'));
+
+    // 2. Token verification fails closed (returns null) during revocation store outage
+    assert.equal(await prodManager.verifyTokenAsync(validToken), null);
+  });
+
+  // 19. Impossibilidade de reativar sessões antigas (monotonicidade estrita de cutoffs e JTIs)
+  it('19. guarantees strict monotonicity so old sessions can never be reactivated by out-of-order timestamps or re-logins', () => {
+    const nowMs = Date.now();
+    const stateA = {
+      version: 1 as const,
+      updatedAtMs: nowMs,
+      revokedJtis: { jti_old: nowMs + 60_000 },
+      revokedUsers: { 'user-mono': nowMs + 5000 }
+    };
+    const stateWithOlderTimestamp = {
+      version: 1 as const,
+      updatedAtMs: nowMs - 10_000,
+      revokedJtis: { jti_second: nowMs + 120_000 },
+      revokedUsers: { 'user-mono': nowMs - 50_000 }
+    };
+
+    const merged = mergeRevocationStatesMonotonically([stateA, stateWithOlderTimestamp], nowMs);
+    // Cutoff must never decrease even when merged with an older timestamp
+    assert.equal(merged.revokedUsers['user-mono'], nowMs + 5000);
+    // Both unexpired JTIs must be retained
+    assert.equal(merged.revokedJtis.jti_old, nowMs + 60_000);
+    assert.equal(merged.revokedJtis.jti_second, nowMs + 120_000);
+
+    // Live manager check: passing a past timestamp to revokeUserSessions never lowers an existing cutoff
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vqc-monotonic-test-'));
+    try {
+      const mgr = new MediaSessionManager({
+        storageDir: tempDir,
+        secretOverride: 'e'.repeat(64)
+      });
+      const coach = {
+        uid: 'coach-monotonic',
+        email: 'mono@vqc.test',
+        teamId: 'team_mono'
+      };
+
+      const t1 = mgr.createToken(coach);
+      const rev1 = mgr.revokeToken(t1);
+      assert.equal(rev1.revoked, true);
+      assert.equal(rev1.persisted, true);
+      const cutoffAfterT1 = rev1.cutoffMs!;
+
+      // Issue T2 and revoke T2
+      const t2 = mgr.createToken(coach);
+      assert.equal(mgr.verifyToken(t2)?.uid, coach.uid);
+      const rev2 = mgr.revokeToken(t2);
+      assert.equal(rev2.revoked, true);
+      assert.ok(rev2.cutoffMs! >= cutoffAfterT1);
+
+      // Attempt to call revokeUserSessions with a timestamp in the distant past (1970 / Date.now() - 1h)
+      const revPast = mgr.revokeUserSessions(coach.uid, Date.now() - 3_600_000);
+      assert.equal(revPast.persisted, true);
+      assert.ok(revPast.cutoffMs! >= rev2.cutoffMs!);
+
+      // Issue T3 via issueCookie
+      const t3 = mgr.issueCookie({ setHeader: () => {} } as any, coach);
+      assert.equal(mgr.verifyToken(t3)?.uid, coach.uid);
+
+      // Neither T1 nor T2 can ever become valid again
+      assert.equal(mgr.verifyToken(t1), null);
+      assert.equal(mgr.verifyToken(t2), null);
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
 });

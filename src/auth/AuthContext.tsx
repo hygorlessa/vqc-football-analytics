@@ -15,6 +15,7 @@ import { api, clearMediaBlobCache, MediaSessionLogoutResult } from '../api/clien
 export interface SignOutExecutionResult {
   firebaseSignedOut: boolean;
   remoteMediaRevoked: boolean;
+  revocationPersisted: boolean;
   remoteLogoutStatus: MediaSessionLogoutResult['status'];
   warning: string | null;
 }
@@ -23,10 +24,10 @@ export interface SignOutExecutionResult {
  * Executes remote media session revocation and local Firebase sign-out with a strict `try / catch / finally`
  * guarantee:
  * 1. Always clears the local media blob cache and executes `firebaseSignOut(auth)` in `finally`,
- *    even if `/api/auth/logout` rejects due to a network error, backend outage, or token error.
- * 2. Explicitly preserves and reports remote revocation failure (`remoteMediaRevoked: false`,
- *    `remoteLogoutStatus: 'REMOTE_LOGOUT_FAILED'`, non-null `warning`) without ever claiming that
- *    a server-side media session was revoked when it did not occur.
+ *    even if `/api/auth/logout` rejects due to a network error, backend outage, or persistence failure.
+ * 2. Explicitly preserves and reports remote revocation or persistence failure (`remoteMediaRevoked: false`,
+ *    `revocationPersisted: false`, `remoteLogoutStatus: 'PERSISTENCE_FAILED' | 'REMOTE_LOGOUT_FAILED'`, non-null `warning`)
+ *    without ever claiming that a server-side media session was revoked when persistence was not confirmed.
  */
 export async function executeSignOutWithMediaCleanup(deps?: {
   logoutMediaSession?: () => Promise<MediaSessionLogoutResult>;
@@ -42,6 +43,7 @@ export async function executeSignOutWithMediaCleanup(deps?: {
 
   let logoutResult: MediaSessionLogoutResult = {
     remoteRevoked: false,
+    revocationPersisted: false,
     cookieCleared: false,
     status: 'REMOTE_LOGOUT_FAILED'
   };
@@ -50,14 +52,18 @@ export async function executeSignOutWithMediaCleanup(deps?: {
 
   try {
     logoutResult = await logoutFn();
-    if (logoutResult.status === 'REMOTE_LOGOUT_FAILED') {
+    if (
+      logoutResult.status === 'REMOTE_LOGOUT_FAILED' ||
+      logoutResult.status === 'PERSISTENCE_FAILED'
+    ) {
       warning =
         logoutResult.error ||
-        'Local sign-out completed, but remote media session revocation failed because the backend was unreachable.';
+        'Local sign-out completed, but persistent remote media session revocation could not be confirmed.';
     }
   } catch (err: any) {
     logoutResult = {
       remoteRevoked: false,
+      revocationPersisted: false,
       cookieCleared: false,
       status: 'REMOTE_LOGOUT_FAILED',
       error: err?.message || 'Unexpected failure during remote media session logout.'
@@ -74,9 +80,16 @@ export async function executeSignOutWithMediaCleanup(deps?: {
     }
   }
 
+  const confirmedRevoked = Boolean(
+    logoutResult.remoteRevoked &&
+      logoutResult.revocationPersisted &&
+      logoutResult.status === 'REVOKED'
+  );
+
   return {
     firebaseSignedOut,
-    remoteMediaRevoked: logoutResult.remoteRevoked,
+    remoteMediaRevoked: confirmedRevoked,
+    revocationPersisted: Boolean(logoutResult.revocationPersisted && confirmedRevoked),
     remoteLogoutStatus: logoutResult.status,
     warning
   };

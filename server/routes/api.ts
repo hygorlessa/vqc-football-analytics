@@ -32,8 +32,10 @@ import { buildTacticalDossier } from '../analytics/tacticalDossier';
 import {
   requireAuth,
   clearMediaSessionCookie,
-  revokeMediaSessionForUser,
-  revokeMediaSessionFromCookieHeader
+  hasVerifiableMediaSessionCookie,
+  revokeMediaSessionForUserAsync,
+  revokeMediaSessionFromCookieHeaderAsync,
+  getMediaSessionSecurityDiagnostics
 } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -102,19 +104,36 @@ router.get('/public/firebase-config', (_req: Request, res: Response) => {
 });
 
 /**
- * Clears the HttpOnly vqc_media_session cookie and revokes active media session tokens
+ * Clears the HttpOnly vqc_media_session cookie and transactionally revokes active media session tokens
  * for the signing-out user so captured cookies cannot be replayed after logout.
- * Never claims a session was revoked if no verifiable cookie or Bearer token was presented.
+ *
+ * Security Invariants:
+ * 1. Never returns `REVOKED` or `mediaSessionRevoked: true` unless `revocationPersisted === true`
+ *    has been confirmed by the underlying revocation store.
+ * 2. If a verifiable cookie or Bearer token was presented but persistence failed (`revocationPersisted === false`),
+ *    returns HTTP 503 with `status: 'PERSISTENCE_FAILED'`, `mediaSessionRevoked: false`, `revocationPersisted: false`,
+ *    and `cookieCleared: true`.
+ * 3. If no verifiable cookie or Bearer token was presented, returns HTTP 200 with `status: 'COOKIE_CLEARED_ONLY'`.
  */
 router.post('/auth/logout', async (req: Request, res: Response) => {
-  let mediaSessionRevoked = false;
-  let revocationPersisted = false;
+  let hasVerifiableTarget = false;
+  let cookiePersisted = false;
+  let userPersisted = false;
+  let persistenceFailed = false;
+  const persistenceErrors: string[] = [];
 
   try {
-    const cookieRevocation = revokeMediaSessionFromCookieHeader(req.headers?.cookie);
-    if (cookieRevocation.revoked) {
-      mediaSessionRevoked = true;
-      revocationPersisted = cookieRevocation.persisted;
+    if (hasVerifiableMediaSessionCookie(req.headers?.cookie)) {
+      hasVerifiableTarget = true;
+      const cookieRevocation = await revokeMediaSessionFromCookieHeaderAsync(req.headers?.cookie);
+      if (cookieRevocation.revoked && cookieRevocation.persisted) {
+        cookiePersisted = true;
+      } else {
+        persistenceFailed = true;
+        persistenceErrors.push(
+          cookieRevocation.error || 'Failed to persist cookie media session revocation.'
+        );
+      }
     }
 
     const authHeader = req.headers?.authorization;
@@ -124,14 +143,19 @@ router.post('/auth/logout', async (req: Request, res: Response) => {
         try {
           const decoded = await GCPConfig.getFirebaseAdmin().auth().verifyIdToken(idToken);
           if (decoded?.uid) {
-            const userRevocation = revokeMediaSessionForUser(decoded.uid);
-            if (userRevocation.revoked) {
-              mediaSessionRevoked = true;
-              revocationPersisted = revocationPersisted || userRevocation.persisted;
+            hasVerifiableTarget = true;
+            const userRevocation = await revokeMediaSessionForUserAsync(decoded.uid);
+            if (userRevocation.revoked && userRevocation.persisted) {
+              userPersisted = true;
+            } else {
+              persistenceFailed = true;
+              persistenceErrors.push(
+                userRevocation.error || 'Failed to persist user media session revocation.'
+              );
             }
           }
         } catch {
-          // Ignore expired ID token during logout if cookie revocation already succeeded
+          // Ignore expired ID token during logout; if a verifiable cookie was present its result governs
         }
       }
     }
@@ -139,8 +163,9 @@ router.post('/auth/logout', async (req: Request, res: Response) => {
     clearMediaSessionCookie(res, Boolean(req.secure));
     res.setHeader('Cache-Control', 'private, no-store');
     return res.status(503).json({
-      status: 'REVOCATION_FAILED',
+      status: 'PERSISTENCE_FAILED',
       mediaSessionRevoked: false,
+      revocationPersisted: false,
       mediaSessionCleared: false,
       cookieCleared: true,
       error: err?.message || 'Failed to persist media session revocation.'
@@ -150,21 +175,36 @@ router.post('/auth/logout', async (req: Request, res: Response) => {
   clearMediaSessionCookie(res, Boolean(req.secure));
   res.setHeader('Cache-Control', 'private, no-store');
 
-  if (!mediaSessionRevoked) {
+  if (!hasVerifiableTarget) {
     return res.status(200).json({
       status: 'COOKIE_CLEARED_ONLY',
       mediaSessionRevoked: false,
+      revocationPersisted: false,
       mediaSessionCleared: false,
       cookieCleared: true,
       reason: 'NO_VERIFIABLE_SESSION_TOKEN'
     });
   }
 
+  const confirmedPersisted = !persistenceFailed && (cookiePersisted || userPersisted);
+  if (!confirmedPersisted) {
+    return res.status(503).json({
+      status: 'PERSISTENCE_FAILED',
+      mediaSessionRevoked: false,
+      revocationPersisted: false,
+      mediaSessionCleared: false,
+      cookieCleared: true,
+      error:
+        persistenceErrors.join('; ') ||
+        'Media session revocation could not be persisted in the revocation store.'
+    });
+  }
+
   return res.status(200).json({
     status: 'REVOKED',
     mediaSessionRevoked: true,
+    revocationPersisted: true,
     mediaSessionCleared: true,
-    revocationPersisted,
     cookieCleared: true
   });
 });
@@ -216,11 +256,13 @@ router.get('/agents/tactical-intelligence/scout', async (req: Request, res: Resp
 router.get('/health/diagnostics', async (_req: Request, res: Response) => {
   const gcpDiag = GCPConfig.getDiagnostics();
   const ffmpegStatus = await VideoProcessingService.checkAvailability();
+  const mediaSessionAuth = getMediaSessionSecurityDiagnostics();
   res.json({
     status: gcpDiag.isConfigured && ffmpegStatus.available ? 'OK' : 'DEGRADED',
     version: '7.3.0',
     gcp: gcpDiag,
     ffmpeg: ffmpegStatus,
+    mediaSessionAuth,
     timestamp: new Date().toISOString()
   });
 });
