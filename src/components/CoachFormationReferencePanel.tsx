@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import type { SnapMaster } from '../../server/types/football';
 import type { CoachFormationInput,CoachFormationReference } from '../../server/analytics/coachFormationReference';
-import type { FormationCoachComparison, CoachComparisonVerdict } from '../../server/analytics/formationCoachComparison';
+import type { FormationCoachComparison } from '../../server/analytics/formationCoachComparison';
 import {api} from '../api/client';
 export const CoachFormationReferencePanel:React.FC<{snap:SnapMaster}>=({snap})=>{
  const [refs,setRefs]=useState<CoachFormationReference[]>([]);
@@ -9,12 +9,12 @@ export const CoachFormationReferencePanel:React.FC<{snap:SnapMaster}>=({snap})=>
  const [formation,setFormation]=useState<CoachFormationInput['formation']>('TRIPS LEFT');
  const [note,setNote]=useState('Formação conferida visualmente no T=0. Personnel e TE attached não avaliados.');
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[saving,setSaving]=useState(false);
- useEffect(()=>{let live=true;setRefs([]);setError('');setNotice('');setFormation('TRIPS LEFT');
+ useEffect(()=>{let live=true;setRefs([]);setComparison(null);setError('');setNotice('');setFormation('TRIPS LEFT');
   Promise.all([api.getCoachFormationReferences(snap.snapId),api.getCoachFormationComparison(snap.snapId)])
     .then(([a,c])=>{if(live){setRefs(a);setComparison(c)}})
     .catch(e=>{if(live)setError(e?.message||'Falha ao carregar registros')});
   return ()=>{live=false};
- },[snap.snapId]);
+ },[snap.snapId,snap.evidenceVersion,snap.currentAnalysisRunId,snap.snapMomentSeconds]);
  const save=async()=>{setSaving(true);setError('');setNotice('');
   try{const r=await api.createCoachFormationReference(snap.snapId,{
    formation,expectedEvidenceVersion:snap.evidenceVersion??1,expectedSnapMomentSeconds:snap.snapMomentSeconds,note

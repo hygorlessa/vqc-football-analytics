@@ -1,4 +1,4 @@
-import type { AnalysisRunRecord, FormationGeometry, QCReview, SnapMaster } from '../types/football';
+import type { AnalysisRunRecord, SnapMaster } from '../types/football';
 import type { CoachFormationReference } from './coachFormationReference';
 
 export type CoachComparisonVerdict =
