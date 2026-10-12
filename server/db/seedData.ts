@@ -20,7 +20,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   strongMinLift: 1.35,
   topGamePlanPatterns: 15,
   geminiFastModel: process.env.GEMINI_FAST_MODEL || 'gemini-2.5-flash',
-  geminiDeepModel: process.env.GEMINI_DEEP_MODEL || 'gemini-2.5-pro',
+  geminiDeepModel: process.env.GEMINI_DEEP_MODEL || 'gemini-3.1-pro-preview',
   geminiVideoModel: process.env.GEMINI_VIDEO_MODEL || 'gemini-2.5-flash'
 };
 

@@ -1146,7 +1146,16 @@ export class FirestoreRepository {
       await this.db.collection('engineConfigs').doc(ownerId).set(initial);
       return initial;
     }
-    return doc.data() as EngineConfig;
+    const existing = doc.data() as EngineConfig;
+    // One-time migration of the prior default. Do not clobber explicit nondefault models.
+    if (existing.geminiDeepModel === 'gemini-2.5-pro') {
+      const migrated = {...existing,geminiDeepModel:'gemini-3.1-pro-preview'};
+      await this.db.collection('engineConfigs').doc(ownerId).set({
+        geminiDeepModel:'gemini-3.1-pro-preview'
+      },{merge:true});
+      return migrated;
+    }
+    return existing;
   }
 
   public static async updateEngineConfig(

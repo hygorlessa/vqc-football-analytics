@@ -59,7 +59,9 @@ export class GeminiAIService {
   private static getVertexClient(): GoogleGenAI {
     if (!this.clientInstance) {
       const project = GCPConfig.getProjectId();
-      const location = GCPConfig.getVertexLocation();
+      // Gemini 3.1 Pro Preview is served through the Vertex global endpoint.
+      // Keep Firestore and GCS in their existing regions; only generative inference is global.
+      const location = process.env.VQC_VERTEX_INFERENCE_LOCATION || 'global';
 
       if (process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON || process.env.GCP_SERVICE_ACCOUNT_KEY) {
         const raw =
@@ -85,39 +87,24 @@ export class GeminiAIService {
   }
 
   /**
-   * Normalizes requested model names so legacy prototype strings ('gemini-3.8-flash')
-   * or options objects ({ modelOverride, analysisRunId }) map cleanly to real Vertex AI Gemini 2.5 models.
+   * Model routing. Gemini 3.1 Pro Preview is the documented highest-reasoning
+   * Gemini Pro in the Vertex model catalog. Legacy persisted 2.5 Pro is migrated
+   * by FirestoreRepository once, but explicit overrides remain respected.
    */
   public static resolveVertexModel(
     requestedModelOrOptions: string | AIExecutionOptions | undefined,
     role: 'TAGGER' | 'FORMATION' | 'TACTICAL' | 'QC'
   ): string {
-    const requestedModel =
-      typeof requestedModelOrOptions === 'string'
-        ? requestedModelOrOptions.trim()
-        : typeof requestedModelOrOptions === 'object' &&
-          requestedModelOrOptions !== null &&
-          typeof requestedModelOrOptions.modelOverride === 'string'
-        ? requestedModelOrOptions.modelOverride.trim()
-        : undefined;
-
-    if (role === 'TAGGER') {
-      const envModel = process.env.VERTEX_TAGGER_MODEL || process.env.GEMINI_DEEP_MODEL || 'gemini-2.5-pro';
-      if (!requestedModel || requestedModel.startsWith('gemini-3')) {
-        return envModel;
-      }
-      return requestedModel;
-    } else if (role === 'FORMATION') {
-      const envModel = process.env.VERTEX_FORMATION_MODEL || process.env.VERTEX_PRO_MODEL || process.env.GEMINI_DEEP_MODEL || 'gemini-2.5-pro';
-      if (!requestedModel || requestedModel.startsWith('gemini-3')) return envModel;
-      return requestedModel;
-    } else {
-      const envModel = process.env.VERTEX_PRO_MODEL || 'gemini-2.5-pro';
-      if (!requestedModel || requestedModel.startsWith('gemini-3')) {
-        return envModel;
-      }
-      return requestedModel;
-    }
+    const requested = typeof requestedModelOrOptions === 'string'
+      ? requestedModelOrOptions.trim()
+      : requestedModelOrOptions?.modelOverride?.trim();
+    if (requested) return requested;
+    return process.env.VQC_VERTEX_FLAGSHIP_MODEL ||
+      (role==='TAGGER'?process.env.VERTEX_TAGGER_MODEL:undefined) ||
+      (role==='FORMATION'?process.env.VERTEX_FORMATION_MODEL:undefined) ||
+      process.env.VERTEX_PRO_MODEL ||
+      process.env.GEMINI_DEEP_MODEL ||
+      'gemini-3.1-pro-preview';
   }
 
   /** Specialist AI reads only already-audited VQC records, never source benchmark records as opponent facts. */
@@ -142,7 +129,7 @@ export class GeminiAIService {
         '"evidenceIds":["existing-id"], "confidence":"HIGH|MEDIUM|LOW"}]}.\n' +
         'Only include cited record identifiers from the input; no new IDs. ' +
         'A tendency requires at least five distinct evidence IDs. Empty claims is valid.' }] }],
-      config: { responseMimeType: 'application/json', temperature: 0 }
+      config: { responseMimeType: 'application/json', temperature: model.startsWith('gemini-3') ? 1 : 0 }
     }), {ownerId,gameId:null,snapId:null,analysisRunId:null,agent,modelName:model});
     const text = response.text || '';
     if (!text) throw new StructuredOutputError('Specialist returned no JSON output', { agent });
@@ -299,7 +286,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
         config: {
           responseMimeType: 'application/json',
           responseSchema: FormationVerifierVertexResponseSchema,
-          temperature: 0
+          temperature: modelName.startsWith('gemini-3') ? 1 : 0
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'FORMATION_VERIFIER',modelName});
@@ -652,7 +639,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
         config: {
           responseMimeType: 'application/json',
           responseSchema: FilmTaggerVertexResponseSchema,
-          temperature: 0
+          temperature: modelName.startsWith('gemini-3') ? 1 : 0
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'FILM_TAGGER',modelName});
@@ -890,7 +877,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
   }
 
   /**
-   * Stage 2: Tactical Analyst (gemini-2.5-pro via Vertex AI)
+   * Stage 2: Tactical Analyst (configured flagship Gemini via Vertex AI)
    * Receives the 12 extracted gs:// JPEG frames + structured RawObservations from Film Tagger.
    * Performs semantic validation and populates field-level confidence for coverage, front, run/pass concepts, and breakdownType.
    */
@@ -1045,7 +1032,7 @@ Return strictly JSON matching these exact enum options:
         config: {
           responseMimeType: 'application/json',
           responseSchema: TacticalAnalystVertexResponseSchema,
-          temperature: 0
+          temperature: modelName.startsWith('gemini-3') ? 1 : 0
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'TACTICAL_ANALYST',modelName});
@@ -1445,7 +1432,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
         config: {
           responseMimeType: 'application/json',
           responseSchema: QCValidatorVertexResponseSchema,
-          temperature: 0
+          temperature: modelName.startsWith('gemini-3') ? 1 : 0
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'QC_VALIDATOR',modelName});
