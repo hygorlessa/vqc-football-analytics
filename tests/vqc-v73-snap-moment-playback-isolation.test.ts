@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {describe,it} from 'node:test';
 import {readFileSync} from 'node:fs';
-import {shouldRefreshVideoForSnapChange,versionedEvidenceFrameUrl} from '../src/utils/snapMomentPlaybackIsolation';
+import {shouldRefreshVideoForSnapChange,versionedEvidenceFrameUrl,timelineToPlayerSeconds,playerToTimelineSeconds} from '../src/utils/snapMomentPlaybackIsolation';
 const snap={snapId:'S001',clipId:'C001',videoUrl:'/api/clips/C001/stream',snapClipObjectPath:'snap-clips/old.mp4'};
 describe('VQC v7.3: timeline correction must not interrupt original video',()=>{
  it('keeps primary video mounted when only the subclip path changes',()=>{
@@ -30,6 +30,19 @@ describe('VQC v7.3: timeline correction must not interrupt original video',()=>{
   assert.doesNotMatch(effect,/snap\.snapClipObjectPath,[\s\S]*resolveUrls/);
   assert.match(effect,/\[snap\.snapId, snap\.videoUrl, snap\.clipId, resolveUrls\]/);
   assert.match(s,/refreshEvidenceAfterSnapCorrection\(res\.snap\)/);
+ });
+ it('converts original-clip T=0 into zero-based H264 subclip playhead time',()=>{
+  assert.equal(timelineToPlayerSeconds(4.39,'SNAP_SUBCLIP',1.39),3);
+  assert.equal(playerToTimelineSeconds(3,'SNAP_SUBCLIP',1.39),4.39);
+  assert.equal(timelineToPlayerSeconds(4.39,'PRIMARY_CLIP',1.39),4.39);
+  assert.equal(playerToTimelineSeconds(4.39,'PRIMARY_CLIP',1.39),4.39);
+  assert.equal(timelineToPlayerSeconds(0.5,'SNAP_SUBCLIP',1.39),0);
+ });
+ it('mounts a fresh derived clip on evidenceVersion change without remounting primary clip',()=>{
+  const s=readFileSync(new URL('../src/components/FilmPlayer.tsx',import.meta.url),'utf8');
+  assert.match(s,/snap\.evidenceVersion\?\?1/);
+  assert.match(s,/timelineToPlayerSeconds\(/);
+  assert.match(s,/playerToTimelineSeconds\(/);
  });
  it('does not lose the persisted snap when server changed T=0 but FFmpeg later fails',()=>{
   const s=readFileSync(new URL('../src/components/FilmPlayer.tsx',import.meta.url),'utf8');

@@ -16,3 +16,15 @@ export function versionedEvidenceFrameUrl(url:string,evidenceVersion:number):str
  const separator=url.includes('?')?'&':'?';
  return url+separator+'evidenceVersion='+encodeURIComponent(String(evidenceVersion));
 }
+
+/** Convert timestamps between original clip coordinates and the derived H264 snap subclip. */
+export function timelineToPlayerSeconds(
+  absoluteSeconds:number,source:'PRIMARY_CLIP'|'SNAP_SUBCLIP'|'NONE',clipStartSeconds:number
+):number {
+  return Math.max(0,source==='SNAP_SUBCLIP'?absoluteSeconds-clipStartSeconds:absoluteSeconds);
+}
+export function playerToTimelineSeconds(
+  playbackSeconds:number,source:'PRIMARY_CLIP'|'SNAP_SUBCLIP'|'NONE',clipStartSeconds:number
+):number {
+  return Math.max(0,source==='SNAP_SUBCLIP'?playbackSeconds+clipStartSeconds:playbackSeconds);
+}

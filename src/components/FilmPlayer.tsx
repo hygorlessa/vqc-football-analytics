@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { SnapMaster } from '../../server/types/football';
 import { decideVideoStartupRecovery, VIDEO_STARTUP_TIMEOUT_MS } from '../utils/mediaPlaybackRecovery';
-import { versionedEvidenceFrameUrl } from '../utils/snapMomentPlaybackIsolation';
+import { versionedEvidenceFrameUrl, timelineToPlayerSeconds, playerToTimelineSeconds } from '../utils/snapMomentPlaybackIsolation';
 import {
   api,
   buildAuthenticatedMediaUrl,
@@ -364,18 +364,18 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
 
   const handleLoadedMetadata = () => {
     if (!videoRef.current) return;
-    if (videoRef.current.duration && Number.isFinite(videoRef.current.duration)) {
+    if (videoRef.current.duration && Number.isFinite(videoRef.current.duration) &&
+        activeSourceType!=='SNAP_SUBCLIP') {
       setVideoDuration(videoRef.current.duration);
     }
-    const targetTime = Math.max(
-      0,
-      Math.min(
-        videoRef.current.duration || snap.clipEndSeconds || 10,
-        snap.snapMomentSeconds ?? 3.0
-      )
+    // Snap clips begin at clipStartSeconds of the original film, not at film T=0.
+    const absoluteTime=snap.snapMomentSeconds??3.0;
+    const desiredPlayerTime=timelineToPlayerSeconds(
+      absoluteTime,activeSourceType,snap.clipStartSeconds??0
     );
-    videoRef.current.currentTime = targetTime;
-    setCurrentTime(targetTime);
+    const targetTime=Math.max(0,Math.min(videoRef.current.duration||10,desiredPlayerTime));
+    videoRef.current.currentTime=targetTime;
+    setCurrentTime(playerToTimelineSeconds(targetTime,activeSourceType,snap.clipStartSeconds??0));
     markDecodedFrameReady();
   };
 
@@ -511,13 +511,17 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
   const handleTimeUpdate = () => {
     if (!videoRef.current) return;
     markDecodedFrameReady();
-    setCurrentTime(videoRef.current.currentTime);
+    setCurrentTime(playerToTimelineSeconds(
+      videoRef.current.currentTime,activeSourceType,snap.clipStartSeconds??0
+    ));
   };
 
   const seekTo = (seconds: number) => {
     const clamped = Math.max(0, Math.min(duration, seconds));
     if (videoRef.current && isVideoPlaybackVerified) {
-      videoRef.current.currentTime = clamped;
+      videoRef.current.currentTime=timelineToPlayerSeconds(
+        clamped,activeSourceType,snap.clipStartSeconds??0
+      );
     }
     setCurrentTime(clamped);
   };
@@ -770,6 +774,9 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
           <>
             <video
               ref={videoRef}
+              key={activeSourceType==='SNAP_SUBCLIP'
+                ? `${snap.snapId}-subclip-${snap.evidenceVersion??1}`
+                : `${snap.snapId}-primary-${resolvedClipId??''}`}
               src={playbackSrc}
               onTimeUpdate={handleTimeUpdate}
               onLoadedMetadata={handleLoadedMetadata}
