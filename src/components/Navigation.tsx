@@ -14,7 +14,8 @@ import {
   Sparkles,
   LogOut,
   UserCheck,
-  ScanSearch
+  ScanSearch,
+  BarChart3
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 
@@ -24,6 +25,7 @@ export type AppTab =
   | 'qc'
   | 'advance-scout'
   | 'tactical-intelligence'
+  | 'benchmark-center'
   | 'tendencies'
   | 'vulnerabilities'
   | 'players'
@@ -59,6 +61,7 @@ export const Navigation: React.FC<Props> = ({
     },
     { tab: 'advance-scout', label: 'Advance Scout', icon: <Compass className="w-4 h-4" /> },
     { tab: 'tactical-intelligence', label: 'Tactical Intelligence', icon: <ScanSearch className="w-4 h-4" /> },
+    { tab: 'benchmark-center', label: 'Benchmark Center', icon: <BarChart3 className="w-4 h-4" /> },
     { tab: 'tendencies', label: 'Tendency Engine', icon: <TrendingUp className="w-4 h-4" /> },
     { tab: 'vulnerabilities', label: 'Vulnerabilities', icon: <Target className="w-4 h-4" /> },
     { tab: 'game-plan', label: 'Game Plan Board', icon: <Sparkles className="w-4 h-4 text-emerald-400" /> },
