@@ -5,7 +5,7 @@ import {api} from '../api/client';
 export const CoachFormationReferencePanel:React.FC<{snap:SnapMaster}>=({snap})=>{
  const [refs,setRefs]=useState<CoachFormationReference[]>([]);
  const [formation,setFormation]=useState<CoachFormationInput['formation']>('TRIPS LEFT');
- const [note,setNote]=useState('A formação foi identificada como Trips Left. Personnel e TE attached não confirmados.');
+ const [note,setNote]=useState('Formação conferida visualmente no T=0. Personnel e TE attached não avaliados.');
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[saving,setSaving]=useState(false);
  useEffect(()=>{let live=true;setRefs([]);setError('');setNotice('');setFormation('TRIPS LEFT');
   api.getCoachFormationReferences(snap.snapId).then(a=>{if(live)setRefs(a)}).catch(e=>{if(live)setError(e?.message||'Falha ao carregar registros')});

@@ -779,13 +779,15 @@ router.post('/snaps/:id/coach-formation-references',async(req:Request,res:Respon
   if(!outcome.ok)return res.status(outcome.status).json({error:outcome.message,errorCode:outcome.errorCode});
   const record:CoachFormationReference={...outcome.data,referenceId:`CFR-${crypto.randomUUID()}`,
    snapId:snap.snapId,gameId:snap.gameId,ownerId:uid,reviewerUid:uid,
-   reviewerEmail:req.user!.email||undefined,createdAt:new Date().toISOString()};
+   ...(req.user!.email?{reviewerEmail:req.user!.email}:{}),createdAt:new Date().toISOString()};
   const saved=await FirestoreRepository.addCoachFormationReference(uid,record);
   res.setHeader('Cache-Control','private, no-store');
   return res.status(201).json(saved);
  }catch(err:any){
   console.error('[coach reference]',err?.message||'Error');
-  return res.status(500).json({error:'Failed to create coach reference'});
+  return res.status(err?.httpStatus===409?409:err?.httpStatus===404?404:500).json({
+    error:err?.httpStatus===409?'Snap mudou durante a gravação. Recarregue antes de registrar.': 'Failed to create coach reference'
+  });
  }
 });
 /**

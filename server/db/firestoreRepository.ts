@@ -1000,10 +1000,25 @@ export class FirestoreRepository {
   }
   public static async addCoachFormationReference(ownerId:string,reference:CoachFormationReference):Promise<CoachFormationReference>{
     if(reference.ownerId!==ownerId)throw new Error('Owner mismatch');
-    const snap=await this.getSnapById(ownerId,reference.snapId);
-    if(!snap||snap.gameId!==reference.gameId)throw new Error('Snap inaccessible');
-    await this.db.collection('coachFormationReferences').doc(reference.referenceId).create(reference);
-    return reference;
+    const snapDoc=this.db.collection('snaps').doc(reference.snapId);
+    const target=this.db.collection('coachFormationReferences').doc(reference.referenceId);
+    return this.db.runTransaction(async tx=>{
+      const persisted=await tx.get(snapDoc);
+      const snap=persisted.data() as SnapMaster|undefined;
+      if(!snap||snap.ownerId!==ownerId||snap.gameId!==reference.gameId){
+        const err:any=new Error('Snap inaccessible');
+        err.httpStatus=404;throw err;
+      }
+      if(snap.segmentationStatus!=='COACH_CONFIRMED'||
+         (snap.evidenceVersion??1)!==reference.evidenceVersion||
+         !Number.isFinite(snap.snapMomentSeconds)||
+         Math.abs(snap.snapMomentSeconds-reference.snapMomentSeconds)>0.01){
+        const err:any=new Error('Snap changed while saving: review again.');
+        err.httpStatus=409;throw err;
+      }
+      tx.create(target,reference);
+      return reference;
+    });
   }
   // ---------------- REVISIONS ----------------
   public static async getRevisionLog(
