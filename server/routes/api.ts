@@ -30,6 +30,7 @@ import { buildAdvanceScoutBrief, buildSpecialTeamsBrief } from '../curriculum/ev
 import { buildMultimodalReview } from '../analytics/multimodalReview';
 import { assessRecordedSnapMomentConfirmation } from '../analytics/snapMomentConfirmation';
 import { assessCoachFormationReference, type CoachFormationReference } from '../analytics/coachFormationReference';
+import { buildFormationCoachComparison } from '../analytics/formationCoachComparison';
 import { buildTacticalDossier } from '../analytics/tacticalDossier';
 import {
   requireAuth,
@@ -762,6 +763,23 @@ router.delete('/snaps/:id', async (req: Request, res: Response) => {
 });
 
 
+
+router.get('/snaps/:id/coach-formation-comparison',async(req:Request,res:Response)=>{
+  try{
+    const uid=req.user!.uid;
+    const snap=await FirestoreRepository.getSnapById(uid,req.params.id);
+    if(!snap)return res.status(404).json({error:'Snap not found'});
+    const [references,runs]=await Promise.all([
+      FirestoreRepository.getCoachFormationReferences(uid,snap.snapId),
+      FirestoreRepository.getAnalysisRuns(uid,snap.snapId)
+    ]);
+    res.setHeader('Cache-Control','private, no-store');
+    return res.json(buildFormationCoachComparison(snap,references,runs));
+  }catch(err:any){
+    console.error('[coach formation comparison]',err?.message||'Query failed');
+    return res.status(500).json({error:'Failed to compare formation with coach reference'});
+  }
+});
 
 router.get('/snaps/:id/coach-formation-references',async(req:Request,res:Response)=>{
  try{

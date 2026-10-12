@@ -1,20 +1,25 @@
 import React,{useEffect,useState} from 'react';
 import type { SnapMaster } from '../../server/types/football';
 import type { CoachFormationInput,CoachFormationReference } from '../../server/analytics/coachFormationReference';
+import type { FormationCoachComparison, CoachComparisonVerdict } from '../../server/analytics/formationCoachComparison';
 import {api} from '../api/client';
 export const CoachFormationReferencePanel:React.FC<{snap:SnapMaster}>=({snap})=>{
  const [refs,setRefs]=useState<CoachFormationReference[]>([]);
+ const [comparison,setComparison]=useState<FormationCoachComparison|null>(null);
  const [formation,setFormation]=useState<CoachFormationInput['formation']>('TRIPS LEFT');
  const [note,setNote]=useState('Formação conferida visualmente no T=0. Personnel e TE attached não avaliados.');
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[saving,setSaving]=useState(false);
  useEffect(()=>{let live=true;setRefs([]);setError('');setNotice('');setFormation('TRIPS LEFT');
-  api.getCoachFormationReferences(snap.snapId).then(a=>{if(live)setRefs(a)}).catch(e=>{if(live)setError(e?.message||'Falha ao carregar registros')});
+  Promise.all([api.getCoachFormationReferences(snap.snapId),api.getCoachFormationComparison(snap.snapId)])
+    .then(([a,c])=>{if(live){setRefs(a);setComparison(c)}})
+    .catch(e=>{if(live)setError(e?.message||'Falha ao carregar registros')});
   return ()=>{live=false};
  },[snap.snapId]);
  const save=async()=>{setSaving(true);setError('');setNotice('');
   try{const r=await api.createCoachFormationReference(snap.snapId,{
    formation,expectedEvidenceVersion:snap.evidenceVersion??1,expectedSnapMomentSeconds:snap.snapMomentSeconds,note
-  });setRefs(a=>[r,...a]);setNotice('Referência registrada; QC e peso estatístico preservados.');}
+  });setRefs(a=>[r,...a]);const c=await api.getCoachFormationComparison(snap.snapId);
+    setComparison(c);setNotice('Referência registrada; QC e peso estatístico preservados.');}
   catch(e:any){setError(e?.body?.error||e?.message||'Falha ao registrar');}
   finally{setSaving(false)}
  };
@@ -39,6 +44,19 @@ export const CoachFormationReferencePanel:React.FC<{snap:SnapMaster}>=({snap})=>
   {notice&&<p role="status" className="text-emerald-300">{notice}</p>}
   <strong className="text-slate-300">Referências registradas ({refs.length})</strong>
   {refs.length===0&&<p className="text-slate-500">Nenhuma referência registrada até agora.</p>}
+  {comparison && <div className="space-y-2 rounded border border-slate-700 bg-slate-950 p-3">
+    <div className="font-bold text-cyan-300">COMPARADOR IA × TREINADOR (somente leitura)</div>
+    <div className="text-slate-400">Run {comparison.analysisRunId||'N/A'} • Referência: {comparison.coachFormation||'nenhuma atual'} • QC {comparison.qcStatus} • Peso {comparison.analyticsWeight}</div>
+    {comparison.status==='CONFLICTING_COACH_REFERENCES'&&<p className="text-amber-300">Referências humanas divergentes nesta versão — comparação suspensa até revisão.</p>}
+    {comparison.status==='NO_CURRENT_REFERENCE'&&<p className="text-amber-300">Não existe referência humana válida para a versão e T=0 atuais.</p>}
+    {comparison.agents.map(agent=><div key={agent.agent} className="rounded border border-slate-800 p-2 space-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-2"><strong>{agent.agent.replaceAll('_',' ')}</strong>
+       <strong className={agent.verdict==='MATCH'?'text-emerald-300':agent.verdict==='MISMATCH'?'text-rose-300':'text-amber-300'}>{agent.verdict}</strong></div>
+      <p className="text-slate-400">Geometria informada: {agent.claimedDistribution} • Lado: {agent.claimedTripsSide} • Frames citados: {agent.evidenceFrameIndices.length}</p>
+      <p className="text-slate-400">{agent.reason}</p>
+    </div>)}
+    <p className="text-slate-500">Comparação diagnóstica de saídas originais da execução ativa. A referência humana ainda não possui citação individual de frame; não é certificação estatística de precisão, não atualiza a IA e não valida o QC.</p>
+  </div>}
   {refs.map(r=><div key={r.referenceId} className="border border-slate-800 bg-slate-950 rounded p-2">
    <strong className="text-emerald-300">{r.formation} • {r.atSnapDistribution}</strong>
    <span className="text-slate-400"> • {r.evidenceVersion===(snap.evidenceVersion??1)?'evidência atual':'evidência histórica — revalidar'}</span>

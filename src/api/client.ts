@@ -258,6 +258,9 @@ export const api = {
   getTacticalDossier: (opponent: string, gameId?: string) =>
     fetchJson<ReturnType<typeof import('../../server/analytics/tacticalDossier').buildTacticalDossier>>(
       `/api/agents/tactical-intelligence/scout?${new URLSearchParams({ opponent, ...(gameId ? {gameId} : {}) })}`),
+  getCoachFormationComparison:(snapId:string)=>
+    fetchJson<import('../../server/analytics/formationCoachComparison').FormationCoachComparison>(
+      `/api/snaps/${encodeURIComponent(snapId)}/coach-formation-comparison`),
   getCoachFormationReferences:(snapId:string)=>
     fetchJson<import('../../server/analytics/coachFormationReference').CoachFormationReference[]>(
       `/api/snaps/${encodeURIComponent(snapId)}/coach-formation-references`),
