@@ -51,7 +51,7 @@ describe('VQC 7.3 Cost & Token Intelligence — no external billing assumptions'
  it('restricts the owner on reads and writes and never stores prompt text in metered events',()=>{
   const repo=readFileSync(new URL('../server/db/firestoreRepository.ts',import.meta.url),'utf8');
   const meter=readFileSync(new URL('../server/services/aiUsageMeter.ts',import.meta.url),'utf8');
-  assert.match(repo,/collection\('aiUsageEvents'\)\.where\('ownerId', '==', ownerId\)/);
+  assert.match(repo,/collection\('aiUsageEvents'\)\.where\('ownerId',\s*'==',\s*ownerId\)/);
   assert.match(repo,/collection\('aiCostSettings'\)\.doc\(ownerId\)/);
   assert.match(meter,/status=isVertexQuotaExhaustion/);
   assert.doesNotMatch(meter,/requestPrompt:|frameBytes:|modelResponse:/);
