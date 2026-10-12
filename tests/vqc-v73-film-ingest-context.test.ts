@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {describe,it} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {FilmIngestContextSchema,CAMERA_ANGLE_FILM_MAP,filmIngestHint} from '../server/analytics/filmIngestContext';
+import {createUnanalyzedSnap} from '../server/types/football';
 const valid={cameraAngle:'WIDE',offenseJerseyColor:'WHITE',defenseJerseyColor:'BLACK',source:'COACH_PREUPLOAD'};
 describe('VQC 7.3 pre-upload visual context',()=>{
  it('accepts four explicit angles and maps to existing football film types',()=>{
@@ -28,6 +29,18 @@ describe('VQC 7.3 pre-upload visual context',()=>{
   assert.match(hint,/BLACK/);
   assert.match(hint,/Do not confuse color/);
   assert.match(filmIngestHint(undefined),/UNKNOWN/);
+ });
+ it('persists declared camera and colors on a snap without pretending to classify players',()=>{
+  const snapshot=createUnanalyzedSnap({
+    snapId:'S',gameId:'G',ownerId:'U',clipFile:'wide.mp4',opponent:'Opponent',
+    targetUnit:'OFFENSE',filmAngle:CAMERA_ANGLE_FILM_MAP.WIDE,
+    filmIngestContext:valid as any
+  });
+  assert.equal(snapshot.filmIngestContext?.offenseJerseyColor,'WHITE');
+  assert.equal(snapshot.filmIngestContext?.defenseJerseyColor,'BLACK');
+  assert.equal(snapshot.filmAngle,'SIDELINE');
+  assert.equal(snapshot.formation,'UNKNOWN');
+  assert.equal(snapshot.qcStatus,'UPLOADED');
  });
  it('injects context into all four agents and persists before resumable upload',()=>{
   const ai=readFileSync(new URL('../server/ai/geminiClient.ts',import.meta.url),'utf8');

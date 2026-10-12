@@ -657,6 +657,14 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
         </div>
       </div>
 
+      {snap.filmIngestContext && (
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-slate-950 border-b border-slate-800 font-mono text-[10px]">
+          <span className="text-cyan-300">Câmera: {snap.filmIngestContext.cameraAngle}</span>
+          <span className="text-slate-300">Ataque: {snap.filmIngestContext.offenseJerseyColor}</span>
+          <span className="text-slate-300">Defesa: {snap.filmIngestContext.defenseJerseyColor}</span>
+          <span className="text-amber-400">Orientação declarada pelo treinador — não verificação automática</span>
+        </div>
+      )}
       {/* Film Viewport */}
       <div className="relative aspect-video bg-black flex items-center justify-center overflow-hidden group">
         {mediaStatus === 'PLAYABLE' && playbackSrc ? (

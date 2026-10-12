@@ -687,7 +687,7 @@ export const VideoUploadZone: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleUploadAll}
-                disabled={isUploadingAll || tasks.length === 0}
+                disabled={isUploadingAll || tasks.length === 0 || tasks.filter(t=>t.state.phase==='READY'||t.state.phase==='FAILED').some(t=>!t.preUpload.cameraAngle||!t.preUpload.offenseJerseyColor||!t.preUpload.defenseJerseyColor)}
                 className="px-4 py-2 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white rounded font-bold text-xs flex items-center gap-1.5 shadow transition disabled:opacity-50"
               >
                 {isUploadingAll ? (
