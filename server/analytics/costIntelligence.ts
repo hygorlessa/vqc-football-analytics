@@ -29,10 +29,18 @@ export type CostRow={
  inputTokens:number;outputTokens:number;unknownUsageCalls:number;unpricedCalls:number;
  knownEstimatedBrl:number;
 };
+export type GameCostSummary={
+ gameId:string;calls:number;distinctSnaps:number;estimatedKnownBrl:number;
+ missingUsageCalls:number;unpricedCalls:number;costPerSnapBrl:number|null;
+};
+export type AuditCostSummary={
+ gameId:string|null;analysisRunId:string;calls:number;estimatedKnownBrl:number;
+ missingUsageCalls:number;unpricedCalls:number;
+};
 export interface AiCostReport {
  period:string;currency:'BRL';totalCalls:number;responded:number;quotaRejected:number;failed:number;
  inputTokens:number;outputTokens:number;unknownUsageCalls:number;unpricedCalls:number;
- knownEstimatedBrl:number;estimatedCostComplete:boolean;budgetUsePercent:number|null;
+ knownEstimatedBrl:number;estimatedCostComplete:boolean;gameTotals:GameCostSummary[];auditTotals:AuditCostSummary[];budgetUsePercent:number|null;
  budgetAlert:boolean;settings:CostSettingsInput;rows:CostRow[];warning:string;
 }
 const measurable=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
@@ -46,19 +54,31 @@ export function buildAiCostReport(events:readonly AiUsageEvent[],rawSettings:Cos
  if(!/^\d{4}-\d{2}$/.test(period))throw new Error('Invalid reporting month');
  const settings=CostSettingsSchema.parse(rawSettings),rates=new Map(settings.rates.map(x=>[x.modelName,x]));
  const scoped=events.filter(e=>e.occurredAt.startsWith(period+'-'));
- const rows=new Map<string,CostRow>();let inputTokens=0,outputTokens=0,unknownUsageCalls=0,unpricedCalls=0,knownEstimatedBrl=0;
+ const rows=new Map<string,CostRow>();
+ const byGame=new Map<string,{calls:number;snaps:Set<string>;estimatedKnownBrl:number;missingUsageCalls:number;unpricedCalls:number}>();
+ const byAudit=new Map<string,AuditCostSummary>();
+ let inputTokens=0,outputTokens=0,unknownUsageCalls=0,unpricedCalls=0,knownEstimatedBrl=0;
  for(const e of scoped){
   const key=[e.agent,e.modelName,e.gameId||'',e.snapId||''].join('|');
   if(!rows.has(key))rows.set(key,{agent:e.agent,modelName:e.modelName,gameId:e.gameId,snapId:e.snapId,calls:0,
    responded:0,quotaRejected:0,failed:0,inputTokens:0,outputTokens:0,unknownUsageCalls:0,unpricedCalls:0,knownEstimatedBrl:0});
   const row=rows.get(key)!;row.calls++;
+  const gameKey=e.gameId||'UNKNOWN';
+  if(!byGame.has(gameKey))byGame.set(gameKey,{calls:0,snaps:new Set(),estimatedKnownBrl:0,missingUsageCalls:0,unpricedCalls:0});
+  const game=byGame.get(gameKey)!;game.calls++;if(e.snapId)game.snaps.add(e.snapId);
+  const auditKey=[e.gameId||'',e.analysisRunId||'UNLINKED'].join('|');
+  if(!byAudit.has(auditKey))byAudit.set(auditKey,{
+   gameId:e.gameId,analysisRunId:e.analysisRunId||'UNLINKED',calls:0,estimatedKnownBrl:0,
+   missingUsageCalls:0,unpricedCalls:0
+  });
+  const audit=byAudit.get(auditKey)!;audit.calls++;
   if(e.status==='RESPONDED')row.responded++;else if(e.status==='QUOTA_REJECTED')row.quotaRejected++;else row.failed++;
-  if(!measurable(e.inputTokens)||!measurable(e.outputTokens)){row.unknownUsageCalls++;unknownUsageCalls++;continue;}
+  if(!measurable(e.inputTokens)||!measurable(e.outputTokens)){row.unknownUsageCalls++;unknownUsageCalls++;game.missingUsageCalls++;audit.missingUsageCalls++;continue;}
   row.inputTokens+=e.inputTokens;row.outputTokens+=e.outputTokens;inputTokens+=e.inputTokens;outputTokens+=e.outputTokens;
   const rate=rates.get(e.modelName);
-  if(!rate){row.unpricedCalls++;unpricedCalls++;continue;}
+  if(!rate){row.unpricedCalls++;unpricedCalls++;game.unpricedCalls++;audit.unpricedCalls++;continue;}
   const estimated=(e.inputTokens*rate.inputBrlPerMillion+e.outputTokens*rate.outputBrlPerMillion)/1_000_000;
-  row.knownEstimatedBrl+=estimated;knownEstimatedBrl+=estimated;
+  row.knownEstimatedBrl+=estimated;knownEstimatedBrl+=estimated;game.estimatedKnownBrl+=estimated;audit.estimatedKnownBrl+=estimated;
  }
  const budgetUsePercent=settings.monthlyBudgetBrl&&settings.monthlyBudgetBrl>0?
   knownEstimatedBrl/settings.monthlyBudgetBrl*100:null;
@@ -67,6 +87,13 @@ export function buildAiCostReport(events:readonly AiUsageEvent[],rawSettings:Cos
   failed:scoped.filter(x=>x.status==='REQUEST_FAILED').length,inputTokens,outputTokens,unknownUsageCalls,unpricedCalls,
   knownEstimatedBrl,estimatedCostComplete:unknownUsageCalls===0&&unpricedCalls===0,
   budgetUsePercent,budgetAlert:budgetUsePercent!==null&&budgetUsePercent>=settings.alertAtPercent,
+  gameTotals:[...byGame].map(([gameId,g])=>({
+    gameId,calls:g.calls,distinctSnaps:g.snaps.size,estimatedKnownBrl:g.estimatedKnownBrl,
+    missingUsageCalls:g.missingUsageCalls,unpricedCalls:g.unpricedCalls,
+    costPerSnapBrl:g.snaps.size>0&&g.missingUsageCalls===0&&g.unpricedCalls===0?
+      g.estimatedKnownBrl/g.snaps.size:null
+  })).sort((a,b)=>b.estimatedKnownBrl-a.estimatedKnownBrl),
+  auditTotals:[...byAudit.values()].sort((a,b)=>b.estimatedKnownBrl-a.estimatedKnownBrl),
   settings,rows:[...rows.values()].sort((a,b)=>b.knownEstimatedBrl-a.knownEstimatedBrl||b.calls-a.calls),
   warning:'Estimated Vertex tokens only, not Google Cloud Billing. Manual BRL rates; unknown usage and other GCP services excluded. Budget alert is advisory and never blocks requests.'};
 }

@@ -16,6 +16,19 @@ describe('VQC 7.3 Cost & Token Intelligence — no external billing assumptions'
   assert.equal(r.outputTokens,20000);assert.equal(r.knownEstimatedBrl,2.16);
   assert.equal(r.estimatedCostComplete,true);assert.equal(r.quotaRejected,0);
  });
+ it('groups usage by game and audit, reporting average only when complete',()=>{
+  const r=buildAiCostReport([
+    event(),event({eventId:'T2',snapId:'S002',analysisRunId:'RUN-2'})
+  ],settings,'2026-10');
+  assert.equal(r.gameTotals.length,1);
+  assert.equal(r.gameTotals[0].distinctSnaps,2);
+  assert.equal(r.gameTotals[0].costPerSnapBrl,2.16);
+  assert.equal(r.auditTotals.length,2);
+  const partial=buildAiCostReport([
+    event(),event({eventId:'T2',status:'QUOTA_REJECTED',inputTokens:null,outputTokens:null})
+  ],settings,'2026-10');
+  assert.equal(partial.gameTotals[0].costPerSnapBrl,null);
+ });
  it('does not pretend missing pricing means no cost',()=>{
   const r=buildAiCostReport([event()],DEFAULT_COST_SETTINGS,'2026-10');
   assert.equal(r.knownEstimatedBrl,0);assert.equal(r.unpricedCalls,1);

@@ -83,6 +83,22 @@ export const CostIntelligence:React.FC=()=>{
       {report.budgetAlert&&<p role="alert" className="text-amber-300 font-bold">Alerta: a estimativa conhecida atingiu o percentual definido do orçamento.</p>}
     </div>
     <div className="border border-slate-800 rounded-lg bg-slate-900 p-4 space-y-3">
+      <h2 className="text-base font-bold text-white">Custo conhecido por jogo e por auditoria</h2>
+      {report.gameTotals.length===0?<p className="text-slate-400">Ainda não há jogos com telemetria instrumentada.</p>:
+       <div className="overflow-x-auto"><table className="w-full text-left">
+        <thead className="text-cyan-300"><tr>{['Jogo','Chamadas','Snaps distintos','Custo estimado conhecido','Média por snap'].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead>
+        <tbody>{report.gameTotals.map(g=><tr key={g.gameId} className="border-t border-slate-800">
+         <td className="p-2">{g.gameId}</td><td className="p-2">{g.calls}</td><td className="p-2">{g.distinctSnaps}</td>
+         <td className="p-2">{brl(g.estimatedKnownBrl)}{(g.missingUsageCalls>0||g.unpricedCalls>0)&&' (parcial)'}</td>
+         <td className="p-2">{g.costPerSnapBrl===null?'Indeterminada':brl(g.costPerSnapBrl)}</td>
+        </tr>)}</tbody></table></div>}
+      <h3 className="text-sm font-bold text-cyan-300">Execuções de auditoria (run ID)</h3>
+      {report.auditTotals.map((a,i)=><div key={i} className="flex flex-wrap justify-between gap-2 border-t border-slate-800 pt-2">
+       <span>{a.gameId||'Sem jogo'} • {a.analysisRunId} • {a.calls} chamadas</span>
+       <span>{brl(a.estimatedKnownBrl)}{(a.missingUsageCalls>0||a.unpricedCalls>0)?' (estimativa parcial)':''}</span>
+      </div>)}
+    </div>
+    <div className="border border-slate-800 rounded-lg bg-slate-900 p-4 space-y-3">
       <h2 className="text-base font-bold text-white">Detalhamento por agente / modelo / jogo / snap</h2>
       {!report.rows.length?<p className="text-slate-400">Nenhuma chamada instrumentada neste mês. Auditorias antigas não são retroativamente precificadas.</p>:
       <div className="overflow-x-auto"><table className="w-full text-left"><thead><tr className="text-cyan-300 border-b border-slate-700">
