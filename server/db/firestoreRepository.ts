@@ -45,7 +45,7 @@ import { VulnerabilityEngine } from '../analytics/vulnerabilityEngine';
 import { StorageCleanupService } from '../services/storageCleanupService';
 import type { CoachFormationReference } from '../analytics/coachFormationReference';
 import { CAMERA_ANGLE_FILM_MAP } from '../analytics/filmIngestContext';
-import { VQC_STARTER_FINANCIAL_PROFILE, type AiUsageEvent, type StoredCostSettings, type CostSettingsInput } from '../analytics/costIntelligence';
+import { DEFAULT_COST_SETTINGS, VQC_STARTER_FINANCIAL_PROFILE, type AiUsageEvent, type StoredCostSettings, type CostSettingsInput } from '../analytics/costIntelligence';
 
 export class FirestoreRepository {
   private static get db() {

@@ -55,7 +55,7 @@ export interface AiCostReport {
  budgetAlert:boolean;settings:CostSettingsInput;rows:CostRow[];warning:string;
 }
 const measurable=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
-export function parseVertexUsage(raw:unknown):Pick<AiUsageEvent,'inputTokens'|'outputTokens'|'totalTokens'|'usageSource'>{
+export function parseVertexUsage(raw:unknown):Pick<AiUsageEvent,'inputTokens'|'outputTokens'|'totalTokens'|'thoughtsTokens'|'cachedInputTokens'|'usageSource'>{
  const r=raw!==null&&typeof raw==='object'?raw as Record<string,unknown>:{};
  const get=(v:unknown)=>measurable(v)?Math.floor(v):null;
  const inputTokens=get(r.promptTokenCount),outputTokens=get(r.candidatesTokenCount),totalTokens=get(r.totalTokenCount);
