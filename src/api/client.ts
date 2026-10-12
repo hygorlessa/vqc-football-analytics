@@ -258,6 +258,12 @@ export const api = {
   getTacticalDossier: (opponent: string, gameId?: string) =>
     fetchJson<ReturnType<typeof import('../../server/analytics/tacticalDossier').buildTacticalDossier>>(
       `/api/agents/tactical-intelligence/scout?${new URLSearchParams({ opponent, ...(gameId ? {gameId} : {}) })}`),
+  getCostOverview:(month?:string)=>fetchJson<import('../../server/analytics/costIntelligence').AiCostReport>(
+    '/api/cost/overview'+(month?'?'+new URLSearchParams({month}):'')),
+  saveCostSettings:(config:import('../../server/analytics/costIntelligence').CostSettingsInput)=>
+    fetchJson<import('../../server/analytics/costIntelligence').CostSettingsInput>('/api/cost/settings',{
+      method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(config)
+    }),
   getFormationBenchmark:(opponent?:string)=>fetchJson<import('../../server/analytics/formationBenchmark').FormationBenchmark>(
     '/api/benchmark/formation'+(opponent?'?'+new URLSearchParams({opponent}):'')),
   getCoachFormationComparison:(snapId:string)=>

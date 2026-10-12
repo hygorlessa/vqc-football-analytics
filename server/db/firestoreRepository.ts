@@ -45,6 +45,7 @@ import { VulnerabilityEngine } from '../analytics/vulnerabilityEngine';
 import { StorageCleanupService } from '../services/storageCleanupService';
 import type { CoachFormationReference } from '../analytics/coachFormationReference';
 import { CAMERA_ANGLE_FILM_MAP } from '../analytics/filmIngestContext';
+import { DEFAULT_COST_SETTINGS, type AiUsageEvent, type StoredCostSettings, type CostSettingsInput } from '../analytics/costIntelligence';
 
 export class FirestoreRepository {
   private static get db() {
@@ -996,6 +997,28 @@ export class FirestoreRepository {
     const snap = await query.get();
     const list = snap.docs.map((d) => d.data() as AnalysisRunRecord);
     return list.sort((a, b) => (a.executedAt || '').localeCompare(b.executedAt || ''));
+  }
+
+  // ---------------- OWNER-SCOPED AI COST REPORTING ----------------
+  public static async getCostSettings(ownerId:string):Promise<CostSettingsInput>{
+    const doc=await this.db.collection('aiCostSettings').doc(ownerId).get();
+    if(!doc.exists)return DEFAULT_COST_SETTINGS;
+    const d=doc.data() as StoredCostSettings|undefined;
+    return d&&d.ownerId===ownerId?{
+      currency:d.currency,monthlyBudgetBrl:d.monthlyBudgetBrl,
+      creditsRemainingBrl:d.creditsRemainingBrl,creditsExpiryDate:d.creditsExpiryDate,
+      alertAtPercent:d.alertAtPercent,rates:d.rates
+    }:DEFAULT_COST_SETTINGS;
+  }
+  public static async setCostSettings(ownerId:string,config:CostSettingsInput):Promise<CostSettingsInput>{
+    await this.db.collection('aiCostSettings').doc(ownerId).set({
+      ...config,ownerId,updatedAt:new Date().toISOString()
+    } as StoredCostSettings);
+    return config;
+  }
+  public static async getAiUsageEvents(ownerId:string):Promise<AiUsageEvent[]>{
+    const found=await this.db.collection('aiUsageEvents').where('ownerId','==',ownerId).get();
+    return found.docs.map(doc=>doc.data() as AiUsageEvent);
   }
 
   // Human references are append-only; never overwrite AI artifacts or analytics flags.

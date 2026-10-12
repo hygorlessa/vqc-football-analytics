@@ -34,6 +34,7 @@ import { FilmIngestContextSchema, CAMERA_ANGLE_FILM_MAP } from '../analytics/fil
 import { assessCoachFormationReference, type CoachFormationReference } from '../analytics/coachFormationReference';
 import { buildFormationCoachComparison } from '../analytics/formationCoachComparison';
 import { buildFormationBenchmark } from '../analytics/formationBenchmark';
+import { CostSettingsSchema, buildAiCostReport } from '../analytics/costIntelligence';
 import { buildTacticalDossier } from '../analytics/tacticalDossier';
 import {
   requireAuth,
@@ -217,6 +218,37 @@ router.post('/auth/logout', async (req: Request, res: Response) => {
 
 // ---------------- REQUIRE FIREBASE AUTH FOR ALL PROTECTED ROUTES ----------------
 router.use(requireAuth);
+
+// VQC Cost & Token Intelligence: estimated costs, never official Google Cloud Billing.
+router.get('/cost/overview',async(req:Request,res:Response)=>{
+  try{
+    const month=typeof req.query.month==='string'?req.query.month:new Date().toISOString().slice(0,7);
+    if(!/^\\d{4}-\\d{2}$/.test(month))return res.status(400).json({error:'Invalid month; expected YYYY-MM'});
+    const ownerId=req.user!.uid;
+    const [events,settings]=await Promise.all([
+      FirestoreRepository.getAiUsageEvents(ownerId),
+      FirestoreRepository.getCostSettings(ownerId)
+    ]);
+    res.setHeader('Cache-Control','private, no-store');
+    return res.json(buildAiCostReport(events,settings,month));
+  }catch(err:any){
+    console.error('[VQC cost report]',err?.name||'unexpected error');
+    return res.status(500).json({error:'Unable to read AI usage report'});
+  }
+});
+router.put('/cost/settings',async(req:Request,res:Response)=>{
+  const parsed=CostSettingsSchema.safeParse(req.body);
+  if(!parsed.success)return res.status(400).json({
+    error:'Invalid cost configuration',details:parsed.error.issues
+  });
+  try{
+    res.setHeader('Cache-Control','private, no-store');
+    return res.json(await FirestoreRepository.setCostSettings(req.user!.uid,parsed.data));
+  }catch(err:any){
+    console.error('[VQC cost settings]',err?.name||'unexpected error');
+    return res.status(500).json({error:'Unable to save cost settings'});
+  }
+});
 
 // Read-only coach-supervised formation benchmark, independent from game analytics and AI runs.
 router.get('/benchmark/formation',async(req:Request,res:Response)=>{
