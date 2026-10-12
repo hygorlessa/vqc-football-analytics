@@ -2053,7 +2053,7 @@ router.post('/agents/advance-scout/analyze', async (req: Request, res: Response)
     const opponent = typeof req.body?.opponent === 'string' ? req.body.opponent.slice(0,100) : undefined;
     const brief = buildAdvanceScoutBrief(snaps, opponent);
     const ids = brief.patterns.flatMap((p) => p.snapIds);
-    const result = await GeminiAIService.runEvidenceSpecialist('SCOUT', brief, ids);
+    const result = await GeminiAIService.runEvidenceSpecialist('SCOUT', brief, ids, uid);
     return res.json({ ...result, agent: 'ADVANCE_SCOUT', inputSampleN: brief.eligibleSnaps });
   } catch (err: any) { return res.status(422).json({ error: err.message || 'Scout inference unavailable' }); }
   finally { releaseExpensiveRouteSlot(uid); }
@@ -2065,7 +2065,7 @@ router.post('/agents/special-teams/analyze', async (req: Request, res: Response)
   try {
     const brief = buildSpecialTeamsBrief(await FirestoreRepository.getSTSnaps(uid));
     const ids = brief.units.flatMap((u) => u.recordIds);
-    const result = await GeminiAIService.runEvidenceSpecialist('SPECIAL_TEAMS', brief, ids);
+    const result = await GeminiAIService.runEvidenceSpecialist('SPECIAL_TEAMS', brief, ids, uid);
     return res.json({ ...result, agent: 'SPECIAL_TEAMS', inputSampleN: brief.eligibleN });
   } catch (err: any) { return res.status(422).json({ error: err.message || 'ST inference unavailable' }); }
   finally { releaseExpensiveRouteSlot(uid); }

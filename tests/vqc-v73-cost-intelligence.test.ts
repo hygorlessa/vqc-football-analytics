@@ -75,6 +75,14 @@ describe('VQC 7.3 Cost & Token Intelligence — no external billing assumptions'
   const meter=readFileSync(new URL('../server/services/aiUsageMeter.ts',import.meta.url),'utf8');
   assert.doesNotMatch(meter,/setTimeout|retryLoop|while\(/);
  });
+ it('includes Scout and Special Teams paid specialist calls with owner scoping',()=>{
+  const ai=readFileSync(new URL('../server/ai/geminiClient.ts',import.meta.url),'utf8');
+  const routes=readFileSync(new URL('../server/routes/api.ts',import.meta.url),'utf8');
+  assert.match(ai,/meteredVertexCall\(\(\) => client\.models\.generateContent/);
+  assert.match(ai,/analysisRunId:null,agent,modelName:model/);
+  assert.match(routes,/runEvidenceSpecialist\('SCOUT', brief, ids, uid\)/);
+  assert.match(routes,/runEvidenceSpecialist\('SPECIAL_TEAMS', brief, ids, uid\)/);
+ });
  it('does not execute paid AI or read Cloud Billing inside the cost dashboard',()=>{
   const panel=readFileSync(new URL('../src/pages/CostIntelligence.tsx',import.meta.url),'utf8');
   assert.match(panel,/getCostOverview/);assert.match(panel,/saveCostSettings/);

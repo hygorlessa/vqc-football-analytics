@@ -124,7 +124,8 @@ export class GeminiAIService {
   public static async runEvidenceSpecialist(
     agent: 'SCOUT' | 'SPECIAL_TEAMS',
     validatedBrief: unknown,
-    evidenceIds: string[]
+    evidenceIds: string[],
+    ownerId: string
   ): Promise<{ model: string; claims: ReturnType<typeof validateSpecialistResponse>['claims']; rejected: string[] }> {
     if (evidenceIds.length === 0) throw new Error('No validated VQC evidence available for specialist inference');
     if (evidenceIds.length > 2000) throw new Error('Too many specialist records for a single model request');
@@ -133,7 +134,7 @@ export class GeminiAIService {
     const model = this.resolveVertexModel(undefined, 'TACTICAL');
     const client = this.getVertexClient();
     const system = agent === 'SCOUT' ? ADVANCE_SCOUT_SYSTEM_PROMPT : SPECIAL_TEAMS_SYSTEM_PROMPT;
-    const response = await client.models.generateContent({
+    const response = await meteredVertexCall(() => client.models.generateContent({
       model,
       contents: [{ role: 'user', parts: [{ text: `${system}\n\n${runtimeCurriculumContext(agent)}\n\n` +
         'Source of truth is ONLY the following audited VQC structured evidence.\n' + input +
@@ -142,7 +143,7 @@ export class GeminiAIService {
         'Only include cited record identifiers from the input; no new IDs. ' +
         'A tendency requires at least five distinct evidence IDs. Empty claims is valid.' }] }],
       config: { responseMimeType: 'application/json', temperature: 0 }
-    });
+    }), {ownerId,gameId:null,snapId:null,analysisRunId:null,agent,modelName:model});
     const text = response.text || '';
     if (!text) throw new StructuredOutputError('Specialist returned no JSON output', { agent });
     let parsed: unknown;
