@@ -71,7 +71,7 @@ describe('VQC 7.3 Cost & Token Intelligence — no external billing assumptions'
  });
  it('instruments each visual-agent call once, including verifier, without retrying Vertex',()=>{
   const ai=readFileSync(new URL('../server/ai/geminiClient.ts',import.meta.url),'utf8');
-  assert.equal((ai.match(/response = await meteredVertexCall/g)||[]).length,4);
+  assert.equal((ai.match(/response = await meteredVertexCall/g)||[]).length,5); // four film agents + one shared specialist path
   const meter=readFileSync(new URL('../server/services/aiUsageMeter.ts',import.meta.url),'utf8');
   assert.doesNotMatch(meter,/setTimeout|retryLoop|while\(/);
  });
