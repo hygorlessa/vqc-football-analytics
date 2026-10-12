@@ -3,7 +3,7 @@ import { FORMATION_ORIENTATION_PROTOCOL } from './formationOrientationProtocol';
 import { VQC_BOOK_FORMATION_MEMORY, VQC_BOOK_OFFENSE_MEMORY, VQC_BOOK_DEFENSE_MEMORY } from './footballFoundationalReference';
 import { VQC_BIG_DATA_BOWL_MEMORY, VQC_PLAYER_TRACKING_MEMORY, VQC_MUVY_MEMORY, VQC_VIDEONET_MEMORY, VQC_SPORTR_MEMORY, VQC_SPORTS1M_MEMORY, VQC_EXTERNAL_FORMATION_MEMORY } from './externalFootballCurriculum';
 
-export const PROMPT_VERSION = 'VQC-7.3.0-ORIENTATION-01-FILM-TAGGER';
+export const PROMPT_VERSION = 'VQC-7.3.0-FILM-CONTEXT-02-FILM-TAGGER';
 
 export const FILM_TAGGER_SYSTEM_PROMPT = `You are the VQC Film Tagger (${PROMPT_VERSION}), the primary evidence-extraction agent for American Football film.
 

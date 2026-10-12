@@ -29,7 +29,7 @@ import { GCPConfig } from '../config/gcpConfig';
 import { buildAdvanceScoutBrief, buildSpecialTeamsBrief } from '../curriculum/evidenceAgents';
 import { buildMultimodalReview } from '../analytics/multimodalReview';
 import { assessRecordedSnapMomentConfirmation } from '../analytics/snapMomentConfirmation';
-import { FilmIngestContextSchema } from '../analytics/filmIngestContext';
+import { FilmIngestContextSchema, CAMERA_ANGLE_FILM_MAP } from '../analytics/filmIngestContext';
 import { assessCoachFormationReference, type CoachFormationReference } from '../analytics/coachFormationReference';
 import { buildFormationCoachComparison } from '../analytics/formationCoachComparison';
 import { buildFormationBenchmark } from '../analytics/formationBenchmark';
@@ -617,6 +617,12 @@ router.post('/snaps', async (req: Request, res: Response) => {
     const game = await FirestoreRepository.getGameById(uid, gameId);
     const opponent = dto.opponent || game?.opponent || 'Opponent';
     const targetUnit = dto.targetUnit || game?.targetUnit || 'DEFENSE';
+    // Explicit manually-created snaps inherit the video metadata from the actual owning clip.
+    // Do not accept user-supplied filmIngestContext from a snap mutation DTO.
+    const linkedClip = dto.clipId ? await FirestoreRepository.getClipById(uid,dto.clipId) : null;
+    if (dto.clipId && (!linkedClip || linkedClip.gameId !== gameId)) {
+      return res.status(404).json({error:'Clip does not exist in the selected game or is not accessible.'});
+    }
 
     // Always construct from createUnanalyzedSnap so no fabricated football values enter the DB
     const baseSnap = createUnanalyzedSnap({
@@ -625,8 +631,12 @@ router.post('/snaps', async (req: Request, res: Response) => {
       clipId: dto.clipId,
       ownerId: uid,
       teamId: dto.teamId || game?.teamId,
-      clipFile: dto.clipFile || 'UNKNOWN',
+      clipFile: dto.clipFile || linkedClip?.originalFilename || 'UNKNOWN',
       videoUrl: dto.videoUrl,
+      ...(linkedClip?.filmIngestContext?{
+        filmIngestContext:linkedClip.filmIngestContext,
+        filmAngle:CAMERA_ANGLE_FILM_MAP[linkedClip.filmIngestContext.cameraAngle]
+      }:{}),
       opponent,
       targetUnit,
       clipStartSeconds: typeof dto.clipStartSeconds === 'number' ? dto.clipStartSeconds : 0,

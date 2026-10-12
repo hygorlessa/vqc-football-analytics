@@ -2,7 +2,7 @@ import { VQC_FOOTBALL_KNOWLEDGE_BASE } from './footballKnowledgeBase';
 import { VQC_BOOK_OFFENSE_MEMORY, VQC_BOOK_DEFENSE_MEMORY } from './footballFoundationalReference';
 import { VQC_BIG_DATA_BOWL_MEMORY, VQC_VIDEONET_MEMORY, VQC_SPORTR_MEMORY, VQC_EXTERNAL_TACTICAL_MEMORY } from './externalFootballCurriculum';
 
-export const PROMPT_VERSION = 'VQC-7.2.1-TACTICAL-ANALYST';
+export const PROMPT_VERSION = 'VQC-7.3.0-FILM-CONTEXT-02-TACTICAL-ANALYST';
 
 export const TACTICAL_ANALYST_SYSTEM_PROMPT = `You are the VQC Tactical Analyst (${PROMPT_VERSION}), a senior American Football scheme analyst.
 
