@@ -99,12 +99,10 @@ export class GeminiAIService {
       ? requestedModelOrOptions.trim()
       : requestedModelOrOptions?.modelOverride?.trim();
     if (requested) return requested;
-    return process.env.VQC_VERTEX_FLAGSHIP_MODEL ||
-      (role==='TAGGER'?process.env.VERTEX_TAGGER_MODEL:undefined) ||
-      (role==='FORMATION'?process.env.VERTEX_FORMATION_MODEL:undefined) ||
-      process.env.VERTEX_PRO_MODEL ||
-      process.env.GEMINI_DEEP_MODEL ||
-      'gemini-3.1-pro-preview';
+    // VQC 7.3 default: legacy GEMINI_DEEP_MODEL / VERTEX_* envs must not
+    // silently downgrade specialist agents to 2.5. Explicit modelOverride
+    // and new VQC_VERTEX_FLAGSHIP_MODEL remain user-controlled.
+    return process.env.VQC_VERTEX_FLAGSHIP_MODEL || 'gemini-3.1-pro-preview';
   }
 
   /** Specialist AI reads only already-audited VQC records, never source benchmark records as opponent facts. */
