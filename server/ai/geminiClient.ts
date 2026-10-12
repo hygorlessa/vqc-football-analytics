@@ -13,6 +13,7 @@ import {
 } from '../schemas/footballSchemas';
 import { FILM_TAGGER_SYSTEM_PROMPT, PROMPT_VERSION as TAGGER_PROMPT_VERSION } from '../prompts/filmTagger';
 import { FORMATION_VERIFIER_SYSTEM_PROMPT, FORMATION_VERIFIER_PROMPT_VERSION } from '../prompts/formationVerifier';
+import { filmIngestHint } from '../analytics/filmIngestContext';
 import { TACTICAL_ANALYST_SYSTEM_PROMPT, PROMPT_VERSION as TACTICAL_PROMPT_VERSION } from '../prompts/tacticalAnalyst';
 import { QC_VALIDATOR_SYSTEM_PROMPT, PROMPT_VERSION as QC_PROMPT_VERSION } from '../prompts/qcValidator';
 import {
@@ -277,7 +278,7 @@ export class GeminiAIService {
       );
     }
 
-    const prompt = `Independently verify the offensive formation for Snap ${snap.snapId}.
+    const prompt = `${filmIngestHint(snap.filmIngestContext)}\n\nIndependently verify the offensive formation for Snap ${snap.snapId}.
 
 IMPORTANT INDEPENDENCE RULE: you are intentionally NOT being shown the Film Tagger's formation label or receiver count. Perform a fresh census from the images only. Do not infer from tendencies or prior plays.
 
@@ -525,7 +526,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
       );
     }
 
-    const prompt = `Analyze this real American Football snap film clip and the chronological high-density extracted frames:
+    const prompt = `${filmIngestHint(snap.filmIngestContext)}\n\nAnalyze this real American Football snap film clip and the chronological high-density extracted frames:
 Snap ID: ${snap.snapId}
 Clip Name: ${snap.clipFile}
 Camera Angle Hint: ${snap.filmAngle}
@@ -970,7 +971,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
             .join('\n')
         : 'No structured observations recorded.';
 
-    const prompt = `Synthesize tactical football interpretation for Snap ${snap.snapId} based on the extracted film frames and Film Tagger observations:
+    const prompt = `${filmIngestHint(snap.filmIngestContext)}\n\nSynthesize tactical football interpretation for Snap ${snap.snapId} based on the extracted film frames and Film Tagger observations:
 Film Angle: ${snap.filmAngle} | Quality: ${snap.filmQuality}
 Situation: ${snap.downBucket} & ${snap.distance ?? 'UNKNOWN'} at yard ${snap.yardLine ?? 'UNKNOWN'} (${snap.situationBucket})
 Offense: Personnel=${snap.offensivePersonnel}, Formation=${snap.formationFamily} / ${snap.formation}, Motion=${snap.motion}, PlayType=${snap.playType}
@@ -1362,7 +1363,7 @@ Return strictly JSON matching these exact enum options:
             .join('\n')
         : 'No structured observations recorded.';
 
-    const prompt = `Critique and attempt to disprove this tactical football analysis against the actual video clip and extracted frames:
+    const prompt = `${filmIngestHint(snap.filmIngestContext)}\n\nCritique and attempt to disprove this tactical football analysis against the actual video clip and extracted frames:
 Snap: ${snap.snapId} | Film Angle: ${snap.filmAngle} | Quality: ${snap.filmQuality}
 Tagged Personnel/Formation: ${snap.offensivePersonnel} / ${snap.formationFamily} / ${snap.formation} vs ${snap.defensivePersonnel} / ${snap.front}
 Formation Geometry: ${JSON.stringify(snap.formationGeometry || null)}

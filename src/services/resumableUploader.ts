@@ -103,7 +103,9 @@ export class DirectResumableUploader {
   }
 
   private getSessionStorageKey(): string {
-    return `vqc_resumable_${this.gameId}_${this.file.name}_${this.file.size}_${this.file.lastModified || 0}`;
+    const context=this.filmIngestContext;
+    const signature=context?`${context.cameraAngle}_${context.offenseJerseyColor}_${context.defenseJerseyColor}`:'LEGACY';
+    return `vqc_resumable_${this.gameId}_${this.file.name}_${this.file.size}_${this.file.lastModified || 0}_${signature}`;
   }
 
   private savePersistedSession(): void {

@@ -576,7 +576,7 @@ export const VideoUploadZone: React.FC<Props> = ({
                       <label className="text-slate-300">Ângulo da filmagem
                         <select aria-label={`Ângulo para ${task.file.name}`} value={task.preUpload.cameraAngle}
                           onChange={e=>setTasks(list=>list.map(t=>t.id===task.id?{...t,preUpload:{...t.preUpload,cameraAngle:e.target.value as FilmIngestContext['cameraAngle']}}:t))}
-                          disabled={isUploadingAll} className="block w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-white">
+                          disabled={isUploadingAll || Boolean(task.uploader)} className="block w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-white">
                           <option value="">Selecione...</option>
                           <option value="WIDE">Wide (lateral aberta)</option>
                           <option value="ENDZONE">Endzone (atrás do ataque)</option>
@@ -587,7 +587,7 @@ export const VideoUploadZone: React.FC<Props> = ({
                       {(['offenseJerseyColor','defenseJerseyColor'] as const).map(field=>(
                         <label key={field} className="text-slate-300">{field==='offenseJerseyColor'?'Uniforme do ataque':'Uniforme da defesa'}
                           <select aria-label={`${field==='offenseJerseyColor'?'Ataque':'Defesa'} ${task.file.name}`}
-                            value={task.preUpload[field]} disabled={isUploadingAll}
+                            value={task.preUpload[field]} disabled={isUploadingAll || Boolean(task.uploader)}
                             onChange={e=>setTasks(list=>list.map(t=>t.id===task.id?{...t,preUpload:{...t.preUpload,[field]:e.target.value}}:t))}
                             className="block w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-white">
                             <option value="">Selecione...</option>
