@@ -86,12 +86,17 @@ export const TacticalIntelligence: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2 text-xs font-bold">{review.status==='READY_FOR_COACH_REVIEW'?<ShieldCheck className="text-emerald-300 w-4 h-4"/>:<AlertTriangle className="text-amber-300 w-4 h-4"/>}
           <span>{review.status.replace(/_/g,' ')}</span><span className="text-slate-400">{review.supportedObservations} supported observations • {review.supportedAnalyses} supported analyses</span>
         </div>
-        <p className="text-xs text-slate-400">Evidence version {review.evidenceVersion} • Run {review.analysisRunId||'missing'} • {review.frameTimeline.length} verified frames</p>
+        <p className="text-xs text-slate-400">Evidence version {review.evidenceVersion} • Run {review.analysisRunId||'missing'} • {review.frameTimeline.length} frame metadata records</p>
         <div className="flex flex-wrap gap-2 text-xs">{review.frameTimeline.map(f=><span key={f.index} className="bg-slate-950 border border-slate-700 px-2 py-1 rounded">#{f.index} {f.phase} @ {f.relativeToSnapSeconds >=0?'+':''}{f.relativeToSnapSeconds}s</span>)}</div>
         {[...review.errors,...review.warnings].map((w,i)=><p key={i} className="text-xs text-amber-300">• {w}</p>)}
-        {review.findings.filter(f=>f.verdict!=='SUPPORTED').slice(0,20).map(f=><div key={`${f.kind}/${f.id}`} className="rounded p-2 bg-slate-950 text-xs border border-slate-800">
+        <div className="text-xs font-semibold text-cyan-300">Problemas da execução atual ({review.findings.filter(f=>f.lineage==='CURRENT_RUN' && f.verdict!=='SUPPORTED').length})</div>
+        {review.findings.filter(f=>f.lineage==='CURRENT_RUN' && f.verdict!=='SUPPORTED').map(f=><div key={`${f.kind}/${f.id}`} className="rounded p-2 bg-slate-950 text-xs border border-slate-800">
           <strong>{f.kind} {f.id}</strong> — {f.verdict}: {f.reasons.join('; ') || 'Low confidence'}
         </div>)}
+        <details className="rounded border border-slate-800 p-2 text-xs">
+          <summary className="cursor-pointer text-slate-400">Histórico de evidências ({review.findings.filter(f=>f.lineage==='HISTORICAL_OR_OTHER').length}) — não é evidência da execução atual</summary>
+          <div className="mt-2 space-y-1">{review.findings.filter(f=>f.lineage==='HISTORICAL_OR_OTHER').map(f=><div key={`${f.kind}/${f.id}`} className="rounded bg-slate-950 border border-slate-800 p-2"><strong>{f.kind} {f.id}</strong> — {f.verdict}: {f.reasons.join('; ')}</div>)}</div>
+        </details>
       </div>}
     </section>
     <p className="text-[11px] text-slate-500">Numbers include only audited VQC plays, not external training examples. Camera-angle disagreement, sparse data and uncertain assignments require coach review.</p>

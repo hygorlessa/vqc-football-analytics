@@ -17,6 +17,7 @@ export interface EvidenceFinding {
   frameIndices: number[];
   observationIds: string[];
   reasons: string[];
+  lineage: 'CURRENT_RUN' | 'HISTORICAL_OR_OTHER';
 }
 
 function phaseOf(frame: ExtractedFrameRecord): Phase {
@@ -80,7 +81,10 @@ export function buildMultimodalReview(snap: SnapMaster, observations: RawObserva
     if (p && refs.length && refs.every((i) => !frames.has(i) || phaseOf(frames.get(i)!) !== p)) reasons.push(`No frame supporting ${p} phase`);
     if (o.confidence === 'UNKNOWN') reasons.push('Unknown confidence');
     const verdict: EvidenceFinding['verdict'] = reasons.length ? 'REJECTED' : confidenceOK(o.confidence) ? 'SUPPORTED' : 'REVIEW';
-    const finding: EvidenceFinding = { id: o.observationId, kind: 'OBSERVATION', verdict, frameIndices: refs, observationIds: [], reasons };
+    const lineage = Boolean(runId) && o.analysisRunId === runId && o.evidenceVersion === evidenceVersion &&
+      o.snapId === snap.snapId && (!o.ownerId || o.ownerId === snap.ownerId) && (!o.gameId || o.gameId === snap.gameId)
+      ? 'CURRENT_RUN' as const : 'HISTORICAL_OR_OTHER' as const;
+    const finding: EvidenceFinding = { id: o.observationId, kind: 'OBSERVATION', verdict, frameIndices: refs, observationIds: [], reasons, lineage };
     findings.push(finding);
     if (verdict === 'SUPPORTED' && o.observationId && !accepted.has(o.observationId)) accepted.set(o.observationId, finding);
   }
@@ -94,7 +98,8 @@ export function buildMultimodalReview(snap: SnapMaster, observations: RawObserva
     if (!t.primaryHypothesis?.trim() || t.primaryConfidence === 'UNKNOWN') reasons.push('Unspecified or unknown hypothesis');
     const refs = [...new Set((t.supportingObservationIds || []).flatMap((id) => accepted.get(id)?.frameIndices || []))];
     const verdict: EvidenceFinding['verdict'] = reasons.length ? 'REJECTED' : confidenceOK(t.primaryConfidence) ? 'SUPPORTED' : 'REVIEW';
-    findings.push({ id: t.analysisId, kind: 'TACTICAL_ANALYSIS', verdict, frameIndices: refs, observationIds: t.supportingObservationIds || [], reasons });
+    findings.push({ id: t.analysisId, kind: 'TACTICAL_ANALYSIS', verdict, frameIndices: refs, observationIds: t.supportingObservationIds || [], reasons,
+      lineage: currentAnalyses.includes(t) ? 'CURRENT_RUN' : 'HISTORICAL_OR_OTHER' });
   }
   const qcs = qcReviews.filter((q) => q.snapId === snap.snapId && (!q.ownerId || q.ownerId === snap.ownerId) &&
     (!q.gameId || q.gameId === snap.gameId) && q.evidenceVersion === evidenceVersion && Boolean(runId) && q.analysisRunId === runId);

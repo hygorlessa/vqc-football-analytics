@@ -33,6 +33,7 @@ import {
 } from '../../server/types/football';
 import { api } from '../api/client';
 import { FilmPlayer } from '../components/FilmPlayer';
+import { partitionQCReviews } from '../utils/auditPresentation';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
 import { VideoUploadZone } from '../components/VideoUploadZone';
 
@@ -84,6 +85,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   };
 
   const selectedSnap = snaps.find((s) => s.snapId === selectedSnapId) || snaps[0];
+  const qcDisplay = partitionQCReviews(qcReviews, selectedSnap?.currentAnalysisRunId, selectedSnap?.evidenceVersion ?? 1);
 
   useEffect(() => {
     if (selectedSnap) {
@@ -482,7 +484,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           {isEvidenceVerifiedComplete ? (
             <span className="text-emerald-400 flex items-center gap-1 font-bold">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              EVIDENCE-VERIFIED AUDITED ({selectedSnap?.qcStatus} • Weight {selectedSnap?.analyticsWeight})
+              4-STAGE ARTIFACTS VERIFIED ({selectedSnap?.qcStatus} • Weight {selectedSnap?.analyticsWeight})
             </span>
           ) : isCoachValidatedManual ? (
             <span className="text-cyan-300 flex items-center gap-1 font-bold">
@@ -970,12 +972,18 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                   </button>
                 </div>
 
-                {qcReviews.length === 0 ? (
+                <div className="rounded border border-cyan-900/70 bg-cyan-950/30 p-3 text-xs space-y-1">
+                  <strong className="text-cyan-300">QC DA EXECUÇÃO ATIVA</strong>
+                  <div className="text-slate-300">Run {selectedSnap?.currentAnalysisRunId || 'não identificado'} • Evidence version {selectedSnap?.evidenceVersion ?? 1}</div>
+                  <div>Resultado atual: <strong className="text-amber-300">{selectedSnap?.qcStatus}</strong> • Peso estatístico: {selectedSnap?.analyticsWeight ?? 0}</div>
+                  <div className="text-slate-400">Relatórios anteriores não substituem o resultado da execução ativa.</div>
+                </div>
+                {qcDisplay.current.length === 0 ? (
                   <div className="p-4 bg-slate-900 rounded border border-slate-800 text-slate-500 text-center">
-                    No QC review performed on this snap yet. Click "Re-Run QC".
+                    Nenhum QC da execução ativa foi encontrado. {qcDisplay.historical.length} registros históricos continuam disponíveis abaixo.
                   </div>
                 ) : (
-                  qcReviews.map((qc) => (
+                  qcDisplay.current.map((qc) => (
                     <div key={qc.reviewId} className="space-y-3">
                       {/* 6 QC Questions Grid */}
                       <div className="grid grid-cols-2 gap-2 text-[11px]">
@@ -1021,6 +1029,20 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                       </div>
                     </div>
                   ))
+                )}
+                {qcDisplay.historical.length > 0 && (
+                  <details className="rounded border border-slate-800 bg-slate-950 p-3 text-xs">
+                    <summary className="cursor-pointer font-semibold text-amber-300">Histórico de QC ({qcDisplay.historical.length}) — não representa a execução ativa</summary>
+                    <div className="mt-3 space-y-2">
+                      {qcDisplay.historical.map(qc=>(
+                        <div key={qc.reviewId} className="rounded border border-slate-800 bg-slate-900 p-3 space-y-1">
+                          <div className="text-slate-400">Review {qc.reviewId} • Run {qc.analysisRunId || 'LEGACY'} • Version {qc.evidenceVersion ?? 'N/A'} • {qc.createdAt}</div>
+                          <div>Recomendação histórica: <strong>{qc.recommendedAction}</strong></div>
+                          <div className="text-slate-300">{qc.comment}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
                 )}
               </div>
             )}
