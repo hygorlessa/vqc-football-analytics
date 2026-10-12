@@ -4,7 +4,8 @@ export const CoachFormationInputSchema=z.object({
   formation:z.enum(['TRIPS LEFT','TRIPS RIGHT','DOUBLES 2X2','UNKNOWN']),
   expectedEvidenceVersion:z.number().int().min(1),
   expectedSnapMomentSeconds:z.number().nonnegative().refine(Number.isFinite),
-  note:z.string().max(600).optional()
+  note:z.string().max(600).optional(),
+  benchmarkPartition:z.enum(['DEVELOPMENT','HOLDOUT']).optional()
 }).strict();
 export type CoachFormationInput=z.infer<typeof CoachFormationInputSchema>;
 export interface CoachFormationReference {
@@ -13,7 +14,7 @@ export interface CoachFormationReference {
   formation:CoachFormationInput['formation']; atSnapDistribution:'3X1'|'1X3'|'2X2'|'UNKNOWN';
   tripsSide:'LEFT'|'RIGHT'|'NONE'|'UNKNOWN'; evidenceVersion:number;
   analysisRunId:string|null; snapMomentSeconds:number; evidenceFrameIndices:number[];
-  note:string; createdAt:string;
+  note:string; benchmarkPartition?:'DEVELOPMENT'|'HOLDOUT'; createdAt:string;
 }
 export function assessCoachFormationReference(snap:SnapMaster,raw:unknown):
  {ok:true;data:Omit<CoachFormationReference,'referenceId'|'snapId'|'gameId'|'ownerId'|'reviewerUid'|'reviewerEmail'|'createdAt'>}|
@@ -33,5 +34,6 @@ export function assessCoachFormationReference(snap:SnapMaster,raw:unknown):
   } as const;
   return {ok:true,data:{source:'COACH_ATTESTATION',formation:p.formation,...m[p.formation],
     evidenceVersion:snap.evidenceVersion??1,analysisRunId:snap.currentAnalysisRunId??null,
-    snapMomentSeconds:snap.snapMomentSeconds,evidenceFrameIndices:[],note:p.note?.trim()||''}};
+    snapMomentSeconds:snap.snapMomentSeconds,evidenceFrameIndices:[],note:p.note?.trim()||'',
+    benchmarkPartition:p.benchmarkPartition||'DEVELOPMENT'}};
 }

@@ -8,6 +8,7 @@ export const CoachFormationReferencePanel:React.FC<{snap:SnapMaster}>=({snap})=>
  const [comparison,setComparison]=useState<FormationCoachComparison|null>(null);
  const [formation,setFormation]=useState<CoachFormationInput['formation']>('TRIPS LEFT');
  const [note,setNote]=useState('Formação conferida visualmente no T=0. Personnel e TE attached não avaliados.');
+ const [benchmarkPartition,setBenchmarkPartition]=useState<'DEVELOPMENT'|'HOLDOUT'>('DEVELOPMENT');
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[saving,setSaving]=useState(false);
  useEffect(()=>{let live=true;setRefs([]);setComparison(null);setError('');setNotice('');setFormation('TRIPS LEFT');
   Promise.all([api.getCoachFormationReferences(snap.snapId),api.getCoachFormationComparison(snap.snapId)])
@@ -17,7 +18,7 @@ export const CoachFormationReferencePanel:React.FC<{snap:SnapMaster}>=({snap})=>
  },[snap.snapId,snap.evidenceVersion,snap.currentAnalysisRunId,snap.snapMomentSeconds]);
  const save=async()=>{setSaving(true);setError('');setNotice('');
   try{const r=await api.createCoachFormationReference(snap.snapId,{
-   formation,expectedEvidenceVersion:snap.evidenceVersion??1,expectedSnapMomentSeconds:snap.snapMomentSeconds,note
+   formation,expectedEvidenceVersion:snap.evidenceVersion??1,expectedSnapMomentSeconds:snap.snapMomentSeconds,note,benchmarkPartition
   });setRefs(a=>[r,...a]);const c=await api.getCoachFormationComparison(snap.snapId);
     setComparison(c);setNotice('Referência registrada; QC e peso estatístico preservados.');}
   catch(e:any){setError(e?.body?.error||e?.message||'Falha ao registrar');}
@@ -36,6 +37,12 @@ export const CoachFormationReferencePanel:React.FC<{snap:SnapMaster}>=({snap})=>
     {saving?'Salvando...':'Salvar referência do treinador'}
    </button>
   </div>
+  <label className="block text-slate-400">Uso no benchmark
+    <select aria-label="Conjunto de avaliação" value={benchmarkPartition} onChange={e=>setBenchmarkPartition(e.target.value as 'DEVELOPMENT'|'HOLDOUT')} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2 text-slate-200">
+      <option value="DEVELOPMENT">Desenvolvimento (exemplo já conhecido ou usado para ajustar agentes)</option>
+      <option value="HOLDOUT">Teste cego / holdout (não usado para ajustar prompts)</option>
+    </select>
+  </label>
   <label className="block text-slate-400">Observação / Limitação de visibilidade
    <textarea aria-label="Observação de formação" value={note} maxLength={600} rows={2} onChange={e=>setNote(e.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2 text-slate-200"/>
   </label>
@@ -58,7 +65,7 @@ export const CoachFormationReferencePanel:React.FC<{snap:SnapMaster}>=({snap})=>
     <p className="text-slate-500">Comparação diagnóstica de saídas originais da execução ativa. A referência humana ainda não possui citação individual de frame; não é certificação estatística de precisão, não atualiza a IA e não valida o QC.</p>
   </div>}
   {refs.map(r=><div key={r.referenceId} className="border border-slate-800 bg-slate-950 rounded p-2">
-   <strong className="text-emerald-300">{r.formation} • {r.atSnapDistribution}</strong>
+   <strong className="text-emerald-300">{r.formation} • {r.atSnapDistribution} • {r.benchmarkPartition||'DEVELOPMENT'}</strong>
    <span className="text-slate-400"> • {r.evidenceVersion===(snap.evidenceVersion??1)?'evidência atual':'evidência histórica — revalidar'}</span>
    <p className="text-slate-500">Run {r.analysisRunId||'N/A'} • T=0 {r.snapMomentSeconds.toFixed(2)}s • {new Date(r.createdAt).toLocaleString()}</p>
    {r.note&&<p className="text-slate-300">{r.note}</p>}

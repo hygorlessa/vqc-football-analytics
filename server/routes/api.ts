@@ -32,6 +32,7 @@ import { assessRecordedSnapMomentConfirmation } from '../analytics/snapMomentCon
 import { FilmIngestContextSchema } from '../analytics/filmIngestContext';
 import { assessCoachFormationReference, type CoachFormationReference } from '../analytics/coachFormationReference';
 import { buildFormationCoachComparison } from '../analytics/formationCoachComparison';
+import { buildFormationBenchmark } from '../analytics/formationBenchmark';
 import { buildTacticalDossier } from '../analytics/tacticalDossier';
 import {
   requireAuth,
@@ -215,6 +216,26 @@ router.post('/auth/logout', async (req: Request, res: Response) => {
 
 // ---------------- REQUIRE FIREBASE AUTH FOR ALL PROTECTED ROUTES ----------------
 router.use(requireAuth);
+
+// Read-only coach-supervised formation benchmark, independent from game analytics and AI runs.
+router.get('/benchmark/formation',async(req:Request,res:Response)=>{
+  try{
+    const opponent=typeof req.query.opponent==='string'?req.query.opponent.trim():'';
+    if(opponent.length>120)return res.status(400).json({error:'Invalid opponent filter'});
+    const uid=req.user!.uid;
+    const [snaps,references,runs]=await Promise.all([
+      FirestoreRepository.getSnaps(uid),
+      FirestoreRepository.getAllCoachFormationReferences(uid),
+      FirestoreRepository.getAnalysisRuns(uid)
+    ]);
+    const scope=opponent?snaps.filter(s=>s.opponent===opponent):snaps;
+    res.setHeader('Cache-Control','private, no-store');
+    return res.json(buildFormationBenchmark(scope,references,runs));
+  }catch(err:any){
+    console.error('[formation benchmark]',err?.message||'Query failed');
+    return res.status(500).json({error:'Could not load the benchmark'});
+  }
+});
 
 // v7.3: Read-only authenticated multimodal trace with active-run evidence validation.
 router.get('/snaps/:id/multimodal-review', async (req: Request, res: Response) => {

@@ -999,6 +999,10 @@ export class FirestoreRepository {
   }
 
   // Human references are append-only; never overwrite AI artifacts or analytics flags.
+  public static async getAllCoachFormationReferences(ownerId:string):Promise<CoachFormationReference[]>{
+    const result=await this.db.collection('coachFormationReferences').where('ownerId','==',ownerId).get();
+    return result.docs.map(d=>d.data() as CoachFormationReference);
+  }
   public static async getCoachFormationReferences(ownerId:string,snapId:string):Promise<CoachFormationReference[]>{
     const result=await this.db.collection('coachFormationReferences').where('ownerId','==',ownerId).where('snapId','==',snapId).get();
     return result.docs.map(d=>d.data() as CoachFormationReference).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
