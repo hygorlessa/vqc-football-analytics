@@ -45,7 +45,7 @@ import { VulnerabilityEngine } from '../analytics/vulnerabilityEngine';
 import { StorageCleanupService } from '../services/storageCleanupService';
 import type { CoachFormationReference } from '../analytics/coachFormationReference';
 import { CAMERA_ANGLE_FILM_MAP } from '../analytics/filmIngestContext';
-import { DEFAULT_COST_SETTINGS, type AiUsageEvent, type StoredCostSettings, type CostSettingsInput } from '../analytics/costIntelligence';
+import { VQC_STARTER_FINANCIAL_PROFILE, type AiUsageEvent, type StoredCostSettings, type CostSettingsInput } from '../analytics/costIntelligence';
 
 export class FirestoreRepository {
   private static get db() {
@@ -1002,7 +1002,7 @@ export class FirestoreRepository {
   // ---------------- OWNER-SCOPED AI COST REPORTING ----------------
   public static async getCostSettings(ownerId:string):Promise<CostSettingsInput>{
     const doc=await this.db.collection('aiCostSettings').doc(ownerId).get();
-    if(!doc.exists)return DEFAULT_COST_SETTINGS;
+    if(!doc.exists)return VQC_STARTER_FINANCIAL_PROFILE;
     const d=doc.data() as StoredCostSettings|undefined;
     return d&&d.ownerId===ownerId?{
       currency:d.currency,monthlyBudgetBrl:d.monthlyBudgetBrl,

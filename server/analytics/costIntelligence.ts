@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { VQC_MODEL_PRICING_BRLS } from '../config/flagshipModelPricing';
 export type AiCostAgent='FILM_TAGGER'|'FORMATION_VERIFIER'|'TACTICAL_ANALYST'|'QC_VALIDATOR'|'SCOUT'|'SPECIAL_TEAMS';
 export interface AiUsageEvent {
  eventId:string;ownerId:string;gameId:string|null;snapId:string|null;analysisRunId:string|null;
  agent:AiCostAgent;modelName:string;status:'RESPONDED'|'QUOTA_REJECTED'|'REQUEST_FAILED';
  occurredAt:string;latencyMs:number;inputTokens:number|null;outputTokens:number|null;
- totalTokens:number|null;usageSource:'VERTEX_USAGE_METADATA'|'NOT_REPORTED';
+ totalTokens:number|null;thoughtsTokens?:number|null;cachedInputTokens?:number|null;usageSource:'VERTEX_USAGE_METADATA'|'NOT_REPORTED';
 }
 const nonnegative=z.number().finite().min(0);
 export const CostSettingsSchema=z.object({
@@ -14,7 +15,11 @@ export const CostSettingsSchema=z.object({
  alertAtPercent:z.number().int().min(1).max(100),
  rates:z.array(z.object({
   modelName:z.string().trim().min(1).max(100).regex(/^[a-zA-Z0-9._/-]+$/),
-  inputBrlPerMillion:nonnegative,outputBrlPerMillion:nonnegative
+  inputBrlPerMillion:nonnegative,outputBrlPerMillion:nonnegative,
+  longContextInputBrlPerMillion:nonnegative.optional(),
+  longContextOutputBrlPerMillion:nonnegative.optional(),
+  cachedInputBrlPerMillion:nonnegative.optional(),
+  longContextCachedInputBrlPerMillion:nonnegative.optional()
  }).strict()).max(30).refine(v=>new Set(v.map(r=>r.modelName)).size===v.length)
 }).strict();
 export type CostSettingsInput=z.infer<typeof CostSettingsSchema>;
@@ -22,6 +27,12 @@ export type StoredCostSettings=CostSettingsInput&{ownerId:string;updatedAt:strin
 export const DEFAULT_COST_SETTINGS:CostSettingsInput={
  currency:'BRL',monthlyBudgetBrl:null,creditsRemainingBrl:null,
  creditsExpiryDate:null,alertAtPercent:80,rates:[]
+};
+/** Coach-provided balance and indicative dated FX; editable, not a billing synchronization. */
+export const VQC_STARTER_FINANCIAL_PROFILE:CostSettingsInput={
+ currency:'BRL',monthlyBudgetBrl:500,creditsRemainingBrl:1758.61,
+ creditsExpiryDate:'2027-01-04',alertAtPercent:80,
+ rates:VQC_MODEL_PRICING_BRLS.map(rate=>({...rate}))
 };
 export type CostRow={
  agent:AiCostAgent;modelName:string;gameId:string|null;snapId:string|null;
@@ -48,7 +59,12 @@ export function parseVertexUsage(raw:unknown):Pick<AiUsageEvent,'inputTokens'|'o
  const r=raw!==null&&typeof raw==='object'?raw as Record<string,unknown>:{};
  const get=(v:unknown)=>measurable(v)?Math.floor(v):null;
  const inputTokens=get(r.promptTokenCount),outputTokens=get(r.candidatesTokenCount),totalTokens=get(r.totalTokenCount);
- return {inputTokens,outputTokens,totalTokens,usageSource:inputTokens!==null&&outputTokens!==null?'VERTEX_USAGE_METADATA':'NOT_REPORTED'};
+ const explicitThoughts=get(r.thoughtsTokenCount);
+ const thoughtsTokens=explicitThoughts!==null?explicitThoughts:
+  (inputTokens!==null&&outputTokens!==null&&totalTokens===inputTokens+outputTokens?0:null);
+ const cachedInputTokens=get(r.cachedContentTokenCount);
+ return {inputTokens,outputTokens,totalTokens,thoughtsTokens,cachedInputTokens,
+  usageSource:inputTokens!==null&&outputTokens!==null?'VERTEX_USAGE_METADATA':'NOT_REPORTED'};
 }
 export function buildAiCostReport(events:readonly AiUsageEvent[],rawSettings:CostSettingsInput,period:string):AiCostReport{
  if(!/^\d{4}-\d{2}$/.test(period))throw new Error('Invalid reporting month');
@@ -73,11 +89,33 @@ export function buildAiCostReport(events:readonly AiUsageEvent[],rawSettings:Cos
   });
   const audit=byAudit.get(auditKey)!;audit.calls++;
   if(e.status==='RESPONDED')row.responded++;else if(e.status==='QUOTA_REJECTED')row.quotaRejected++;else row.failed++;
-  if(!measurable(e.inputTokens)||!measurable(e.outputTokens)){row.unknownUsageCalls++;unknownUsageCalls++;game.missingUsageCalls++;audit.missingUsageCalls++;continue;}
-  row.inputTokens+=e.inputTokens;row.outputTokens+=e.outputTokens;inputTokens+=e.inputTokens;outputTokens+=e.outputTokens;
+  const thoughts=e.thoughtsTokens;
+  const ambiguousReasoning=e.modelName.startsWith('gemini-3') &&
+    !measurable(thoughts) &&
+    !(measurable(e.totalTokens)&&measurable(e.inputTokens)&&measurable(e.outputTokens)&&
+      e.totalTokens===e.inputTokens+e.outputTokens);
+  const cached=measurable(e.cachedInputTokens)?e.cachedInputTokens:0;
+  if(!measurable(e.inputTokens)||!measurable(e.outputTokens)||ambiguousReasoning||
+     (measurable(e.inputTokens)&&cached>e.inputTokens)){
+    row.unknownUsageCalls++;unknownUsageCalls++;game.missingUsageCalls++;audit.missingUsageCalls++;continue;
+  }
+  const thinking=measurable(thoughts)?thoughts:0;
+  const billedOutput=e.outputTokens+thinking;
+  row.inputTokens+=e.inputTokens;row.outputTokens+=billedOutput;
+  inputTokens+=e.inputTokens;outputTokens+=billedOutput;
   const rate=rates.get(e.modelName);
   if(!rate){row.unpricedCalls++;unpricedCalls++;game.unpricedCalls++;audit.unpricedCalls++;continue;}
-  const estimated=(e.inputTokens*rate.inputBrlPerMillion+e.outputTokens*rate.outputBrlPerMillion)/1_000_000;
+  const isLong=e.inputTokens>200000;
+  if(isLong&&(rate.longContextInputBrlPerMillion===undefined||rate.longContextOutputBrlPerMillion===undefined)){
+    row.unpricedCalls++;unpricedCalls++;game.unpricedCalls++;audit.unpricedCalls++;continue;
+  }
+  const inRate=isLong?rate.longContextInputBrlPerMillion!:rate.inputBrlPerMillion;
+  const outRate=isLong?rate.longContextOutputBrlPerMillion!:rate.outputBrlPerMillion;
+  const cachedRate=isLong?rate.longContextCachedInputBrlPerMillion:rate.cachedInputBrlPerMillion;
+  if(cached>0&&cachedRate===undefined){
+    row.unpricedCalls++;unpricedCalls++;game.unpricedCalls++;audit.unpricedCalls++;continue;
+  }
+  const estimated=((e.inputTokens-cached)*inRate+cached*(cachedRate??inRate)+billedOutput*outRate)/1_000_000;
   row.knownEstimatedBrl+=estimated;knownEstimatedBrl+=estimated;game.estimatedKnownBrl+=estimated;audit.estimatedKnownBrl+=estimated;
  }
  const budgetUsePercent=settings.monthlyBudgetBrl&&settings.monthlyBudgetBrl>0?
@@ -95,5 +133,5 @@ export function buildAiCostReport(events:readonly AiUsageEvent[],rawSettings:Cos
   })).sort((a,b)=>b.estimatedKnownBrl-a.estimatedKnownBrl),
   auditTotals:[...byAudit.values()].sort((a,b)=>b.estimatedKnownBrl-a.estimatedKnownBrl),
   settings,rows:[...rows.values()].sort((a,b)=>b.knownEstimatedBrl-a.knownEstimatedBrl||b.calls-a.calls),
-  warning:'Estimated Vertex tokens only, not Google Cloud Billing. Manual BRL rates; unknown usage and other GCP services excluded. Budget alert is advisory and never blocks requests.'};
+  warning:'Estimated Vertex AI tokens, including reported thinking tokens and long-context/cached tiers. Indicative manually editable BRL rates dated 2026-10-12. NOT the Google Cloud invoice. Other services, promotions, tax and unmetered usage excluded. Budget alert is advisory and never blocks requests.'};
 }

@@ -7,7 +7,7 @@ const brl=(v:number)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'
 const num=(v:number)=>new Intl.NumberFormat('pt-BR').format(v);
 const format=(value:number|null)=>value===null?'':String(value);
 const n=(s:string)=>s.trim()===''?null:Number(s);
-const currencyLabel='R$ por 1 milhão de tokens';
+const currencyLabel='R$ por 1 milhão de tokens (câmbio indicativo USD/BRL 4,9872 em 12/10/2026)';
 
 export const CostIntelligence:React.FC=()=>{
  const [month,setMonth]=useState(new Date().toISOString().slice(0,7));
@@ -50,7 +50,7 @@ export const CostIntelligence:React.FC=()=>{
    </div>
    <div className="border border-amber-800 rounded-lg bg-amber-950/30 p-3 text-amber-200 flex gap-2">
      <AlertTriangle className="w-4 h-4 shrink-0"/>
-     <span>Estimativa baseada exclusivamente em tokens informados pelo Vertex AI e tarifas manuais. Não representa a fatura oficial, não inclui Cloud Run, Storage ou Firestore. A telemetria começa após a instalação desta versão. Alertas não bloqueiam cobranças.</span>
+     <span>Estimativa de tokens com tarifas editáveis. Pré-configuração: preços publicados em USD convertidos a câmbio indicativo USD/BRL de 12/10/2026; confirme as tarifas cobradas em BRL no seu contrato. Saldo R$ 1.758,61, expiração aproximada em 04/01/2027 e orçamento mensal sugerido R$ 500 são referências manuais, não dados sincronizados. Não é a fatura oficial; não inclui Cloud Run, Storage ou Firestore. A telemetria começa após a instalação. Alertas não bloqueiam cobranças.</span>
    </div>
    {error&&<p role="alert" className="rounded border border-rose-800 bg-rose-950 p-3 text-rose-200">{error}</p>}
    {notice&&<p role="status" className="text-emerald-300">{notice}</p>}
@@ -114,7 +114,7 @@ export const CostIntelligence:React.FC=()=>{
    </>}
    {settings&&<section className="rounded-lg border border-slate-800 bg-slate-900 p-4 space-y-4">
     <h2 className="text-base font-bold text-white">Configuração financeira manual</h2>
-    <p className="text-slate-400">Informe os valores que você confirmou no Google Cloud. A moeda é BRL; converta a tarifa oficial para BRL antes de cadastrá-la. Créditos são informativos e não são descontados automaticamente da estimativa.</p>
+    <p className="text-slate-400">Os campos iniciais utilizam o saldo e o prazo que você informou. O câmbio foi fixado em 12/10/2026 apenas para referência. Verifique os preços efetivos do Cloud Billing. As alterações só serão persistidas ao clicar em Salvar configuração.</p>
     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
      <label>Orçamento mensal (R$)
       <input aria-label="Orçamento mensal" type="number" min="0" step="0.01" value={format(settings.monthlyBudgetBrl)}
@@ -156,6 +156,21 @@ export const CostIntelligence:React.FC=()=>{
          onChange={e=>setSettings(s=>s&&({...s,rates:s.rates.map((r,i)=>i===index?{...r,[field]:Number(e.target.value)}:r)}))}
          className="block w-full mt-1 rounded bg-slate-950 border border-slate-700 p-2"/>
        </label>)}
+       {(['longContextInputBrlPerMillion','longContextOutputBrlPerMillion','cachedInputBrlPerMillion','longContextCachedInputBrlPerMillion'] as const).map(field=>(
+        <label key={field} className="text-slate-400">{({
+          longContextInputBrlPerMillion:'Entrada acima de 200 mil',
+          longContextOutputBrlPerMillion:'Saída acima de 200 mil',
+          cachedInputBrlPerMillion:'Entrada cache até 200 mil',
+          longContextCachedInputBrlPerMillion:'Entrada cache acima de 200 mil'
+        } as const)[field]} (R$ / 1M)
+         <input type="number" min="0" step="0.000001"
+          value={rate[field]??''}
+          onChange={e=>setSettings(s=>s&&({...s,rates:s.rates.map((r,i)=>i===index?{
+            ...r,[field]:e.target.value===''?undefined:Number(e.target.value)
+          }:r)}))}
+          className="block w-full mt-1 rounded bg-slate-950 border border-slate-700 p-2"/>
+        </label>
+       ))}
        <button type="button" onClick={()=>setSettings(s=>s&&({...s,rates:s.rates.filter((_,i)=>i!==index)}))}
         className="flex items-center justify-center gap-1 p-2 rounded border border-slate-700 text-rose-300">
         <Trash2 className="w-3.5 h-3.5"/> Excluir</button>
