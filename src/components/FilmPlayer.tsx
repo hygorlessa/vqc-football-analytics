@@ -302,6 +302,13 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
   }, [snap.snapId, snap.clipId]);
 
   useEffect(() => {
+    // Snap switches invalidate the old video element. Audit-only updates do not.
+    setPlaybackSrc('');
+    setIsVideoPlaybackVerified(false);
+    recoveryAttemptRef.current='';
+  },[snap.snapId]);
+
+  useEffect(() => {
     setVideoDuration(snap.clipEndSeconds ?? 10.0);
     setCurrentTime(snap.snapMomentSeconds ?? 3.0);
     void resolveUrls();
@@ -456,6 +463,15 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
       setMediaStatus('SIGNED_URL_UNAVAILABLE_OR_EXPIRED');
       setMediaErrorMessage('Não foi possível iniciar a reprodução da URL de mídia atual.');
     }
+  };
+
+  const handleReloadVideo = async () => {
+    // Force HTML5 src reload even if the authenticated route string is unchanged.
+    setPlaybackSrc('');
+    setIsVideoPlaybackVerified(false);
+    setStartupDiagnostic('');
+    recoveryAttemptRef.current='';
+    await resolveUrls();
   };
 
   const handleSwitchToSnapSubClip = () => {
@@ -754,7 +770,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
                       Usar sub-clipe H.264
                     </button>
                   )}
-                  <button type="button" onClick={()=>void resolveUrls()}
+                  <button type="button" onClick={()=>void handleReloadVideo()}
                     className="rounded border border-cyan-700 bg-cyan-950 px-3 py-2 text-cyan-200">
                     Recarregar mídia
                   </button>
@@ -817,7 +833,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
                       <button
                         type="button"
                         onClick={() => {
-                          void resolveUrls();
+                          void handleReloadVideo();
                         }}
                         disabled={loadingMediaUrls}
                         className="px-2.5 py-1 rounded bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-800 text-[11px] flex items-center gap-1.5 transition disabled:opacity-50"

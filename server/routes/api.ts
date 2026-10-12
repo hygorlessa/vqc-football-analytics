@@ -1012,6 +1012,25 @@ router.get('/snaps/:id/media-urls', async (req: Request, res: Response) => {
   }
 });
 
+
+/** Close broken private media responses; stream errors must never leave pending HTTP requests. */
+function pipePrivateMediaWithFailureHandling(stream: NodeJS.ReadableStream, res: Response): void {
+  stream.once('error', (error: Error) => {
+    console.error('[VQC] Private GCS stream failed:', error?.name || 'stream_error');
+    if (!res.headersSent) {
+      res.status(502).json({error:'Media stream interrupted',errorCode:'MEDIA_STREAM_INTERRUPTED'});
+    } else {
+      res.destroy(error);
+    }
+  });
+  res.once('close', () => {
+    if (!res.writableEnded) {
+      (stream as NodeJS.ReadableStream & {destroy?:()=>void}).destroy?.();
+    }
+  });
+  stream.pipe(res);
+}
+
 /**
  * Authenticated HTTP Range streaming endpoint for a snap's sliced H.264 sub-clip (snapClipObjectPath).
  */
@@ -1078,7 +1097,7 @@ router.get('/snaps/:id/subclip/stream', async (req: Request, res: Response) => {
       });
     }
 
-    (stream as any).pipe(res);
+    pipePrivateMediaWithFailureHandling(stream, res);
   } catch (err: any) {
     const status = err.httpStatus || 500;
     if (status === 416) {
@@ -1145,7 +1164,7 @@ router.get('/snaps/:id/frames/:frameIndex', async (req: Request, res: Response) 
       'Content-Type': contentType || 'image/jpeg',
       'Cache-Control': 'private, max-age=3600'
     });
-    (stream as any).pipe(res);
+    pipePrivateMediaWithFailureHandling(stream, res);
   } catch (err: any) {
     const status = err.httpStatus || 500;
     return res.status(status).json({
@@ -2549,7 +2568,7 @@ router.get('/clips/:id/stream', async (req: Request, res: Response) => {
       });
     }
 
-    (stream as any).pipe(res);
+    pipePrivateMediaWithFailureHandling(stream, res);
   } catch (err: any) {
     const status = err.httpStatus || 500;
     if (status === 416) {
