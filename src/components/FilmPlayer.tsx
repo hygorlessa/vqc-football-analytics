@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { SnapMaster } from '../../server/types/football';
 import { decideVideoStartupRecovery, VIDEO_STARTUP_TIMEOUT_MS } from '../utils/mediaPlaybackRecovery';
+import { versionedEvidenceFrameUrl } from '../utils/snapMomentPlaybackIsolation';
 import {
   api,
   buildAuthenticatedMediaUrl,
@@ -308,20 +309,16 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
     recoveryAttemptRef.current='';
   },[snap.snapId]);
 
+  // Load the source only when clip identity changes. Changing T=0 or the extracted
+  // frame window must NEVER trigger a second stream-resolution / playback reset.
+  useEffect(() => {
+    void resolveUrls();
+  }, [snap.snapId, snap.videoUrl, snap.clipId, resolveUrls]);
+
   useEffect(() => {
     setVideoDuration(snap.clipEndSeconds ?? 10.0);
     setCurrentTime(snap.snapMomentSeconds ?? 3.0);
-    void resolveUrls();
-  }, [
-    snap.snapId,
-    snap.clipEndSeconds,
-    snap.videoUrl,
-    snap.clipId,
-    // Frame arrays and T=0 confirmations are audit/annotation updates, not new video URLs.
-    // Their object identity must never restart playback and trap the UI behind its spinner.
-    snap.snapClipObjectPath,
-    resolveUrls
-  ]);
+  }, [snap.snapId]);
 
   // Readiness means the browser decoded a real frame, not merely that GCS metadata exists.
   const markDecodedFrameReady = () => {
@@ -551,6 +548,32 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
   });
 
 
+  /** Refresh only derived frame links after ffmpeg re-extraction.
+   * The original clip remains mounted, playing and seekable. Only an active
+   * H.264 snap sub-clip needs its own source refreshed after its GCS path changes.
+   */
+  const refreshEvidenceAfterSnapCorrection = async (updated: SnapMaster) => {
+    try {
+      const bundle=await api.getSnapMediaUrls(updated.snapId);
+      const incoming:Record<number,string>={};
+      for(const [index,url] of Object.entries(bundle.frameUrls||{})){
+        const resolved=await buildAuthenticatedMediaUrl(url);
+        incoming[Number(index)]=versionedEvidenceFrameUrl(resolved,updated.evidenceVersion||1);
+      }
+      setFrameUrls(incoming);
+      const subclip=bundle.snapClipUrl?await buildAuthenticatedMediaUrl(bundle.snapClipUrl):'';
+      setFallbackSnapClipSrc(subclip);
+      if (activeSourceType==='SNAP_SUBCLIP' && subclip && subclip!==playbackSrc){
+        setIsVideoPlaybackVerified(false);
+        setPlaybackSrc(subclip);
+        setStartupDiagnostic('Sub-clipe atualizado após a correção temporal; verificando novos frames.');
+      }
+    } catch(err:any) {
+      // A frame-link refresh must not take down an already playable source.
+      setSnapMomentActionError('T=0 salvo, mas a atualização dos links dos frames falhou: '+(err?.message||'tente atualizar a página.'));
+    }
+  };
+
   const handleConfirmRecordedMoment = async () => {
     if (!allowSnapMomentConfirmation || confirmingRecordedMoment || extractingFrames) return;
     setSnapMomentActionError(null);
@@ -591,9 +614,16 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
       });
       onSnapUpdated?.(res.snap);
       setSnapMomentActionMessage('Novo T=0 salvo e frames reextraídos. Revise as evidências antes de executar nova auditoria de IA.');
+      await refreshEvidenceAfterSnapCorrection(res.snap);
     } catch (err: any) {
       console.error('Failed to re-extract frames at new snap moment:', err);
-      setSnapMomentActionError(err?.body?.error || err?.message || 'Não foi possível corrigir o T=0.');
+      const persisted=err?.body?.snap as SnapMaster|undefined;
+      if(persisted?.snapId===snap.snapId) {
+        onSnapUpdated?.(persisted);
+        setSnapMomentActionError('O novo T=0 pode ter sido salvo, mas a extração de frames falhou. A auditoria anterior continua inválida. '+(err?.body?.error||err?.message||'Tente reextrair os frames.'));
+      } else {
+        setSnapMomentActionError(err?.body?.error || err?.message || 'Não foi possível corrigir o T=0.');
+      }
     } finally {
       setExtractingFrames(false);
     }
