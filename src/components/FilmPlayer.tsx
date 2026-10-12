@@ -19,6 +19,7 @@ import {
   Film
 } from 'lucide-react';
 import { SnapMaster } from '../../server/types/football';
+import { decideVideoStartupRecovery, VIDEO_STARTUP_TIMEOUT_MS } from '../utils/mediaPlaybackRecovery';
 import {
   api,
   buildAuthenticatedMediaUrl,
@@ -183,6 +184,7 @@ interface Props {
 
 export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const recoveryAttemptRef = useRef<string>('');
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(snap.snapMomentSeconds ?? 3.0);
   const [playbackRate, setPlaybackRate] = useState<number>(1.0);
@@ -199,6 +201,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
   const [mediaMimeType, setMediaMimeType] = useState<string | undefined>(undefined);
   const [mediaVideoCodec, setMediaVideoCodec] = useState<string | undefined>(undefined);
   const [loadingMediaUrls, setLoadingMediaUrls] = useState<boolean>(true);
+  const [startupDiagnostic, setStartupDiagnostic] = useState<string>('');
   const [isVideoPlaybackVerified, setIsVideoPlaybackVerified] = useState<boolean>(false);
   const [extractingFrames, setExtractingFrames] = useState<boolean>(false);
   const [confirmingRecordedMoment, setConfirmingRecordedMoment] = useState<boolean>(false);
@@ -212,8 +215,10 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
 
   const resolveUrls = useCallback(async () => {
     setLoadingMediaUrls(true);
-    setIsVideoPlaybackVerified(false);
+    setStartupDiagnostic('');
     setIsPlaying(false);
+    // Only a genuinely different/unplayable media element should revoke visual readiness.
+    // Refreshing signed URLs or frame thumbnails alone must not clear READY state.
 
     try {
       const mediaBundle: SnapMediaUrlsResponse = await api.getSnapMediaUrls(snap.snapId);
@@ -239,9 +244,15 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
       if (mediaBundle.mediaStatus === 'PLAYABLE' && mediaBundle.playbackUrl) {
         const resolvedPrimary = await buildAuthenticatedMediaUrl(mediaBundle.playbackUrl);
         if (resolvedPrimary) {
-          setPlaybackSrc(resolvedPrimary);
+          setPlaybackSrc(previous => {
+            if (previous !== resolvedPrimary) setIsVideoPlaybackVerified(false);
+            return resolvedPrimary;
+          });
         } else if (resolvedSubClip) {
-          setPlaybackSrc(resolvedSubClip);
+          setPlaybackSrc(previous => {
+            if (previous !== resolvedSubClip) setIsVideoPlaybackVerified(false);
+            return resolvedSubClip;
+          });
           setActiveSourceType('SNAP_SUBCLIP');
         } else {
           setPlaybackSrc('');
@@ -299,10 +310,53 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
     snap.clipEndSeconds,
     snap.videoUrl,
     snap.clipId,
-    snap.snapMomentSeconds,
-    snap.extractedFrames,
+    // Frame arrays and T=0 confirmations are audit/annotation updates, not new video URLs.
+    // Their object identity must never restart playback and trap the UI behind its spinner.
+    snap.snapClipObjectPath,
     resolveUrls
   ]);
+
+  // Readiness means the browser decoded a real frame, not merely that GCS metadata exists.
+  const markDecodedFrameReady = () => {
+    const element=videoRef.current;
+    if(element && element.readyState>=2 && element.videoWidth>0 && element.videoHeight>0) {
+      setStartupDiagnostic('');
+      setIsVideoPlaybackVerified(true);
+    }
+  };
+
+  // Real browsers can stall indefinitely without raising onError (e.g. Range requests,
+  // moov atom at end of MP4, expired signing or interrupted GCS stream).
+  // A bounded watchdog restores a recoverable UI, rather than spinning forever.
+  useEffect(()=>{
+    if(mediaStatus!=='PLAYABLE'||!playbackSrc||isVideoPlaybackVerified)return;
+    const timer=window.setTimeout(()=>{
+      const element=videoRef.current;
+      const action=decideVideoStartupRecovery({
+        readyState:element?.readyState??0,
+        videoWidth:element?.videoWidth??0,
+        videoHeight:element?.videoHeight??0,
+        source:playbackSrc,
+        subclipSource:fallbackSnapClipSrc,
+        activeSource:activeSourceType
+      });
+      if(action==='READY'){
+        setIsVideoPlaybackVerified(true);
+      }else if(action==='SWITCH_TO_SUBCLIP' && recoveryAttemptRef.current!==playbackSrc){
+        recoveryAttemptRef.current=playbackSrc;
+        setStartupDiagnostic('Clipe original não decodificou; tentando sub-clipe H.264...');
+        setActiveSourceType('SNAP_SUBCLIP');
+        setPlaybackSrc(fallbackSnapClipSrc);
+      }else{
+        setStartupDiagnostic('O vídeo não apresentou nenhum frame decodificável em 12 segundos. Verifique sua sessão, conexão/HTTP Range ou use Recarregar Mídia.');
+        setMediaErrorCode('VIDEO_START_TIMEOUT');
+        setMediaErrorMessage('O navegador não conseguiu obter um frame do stream antes do tempo limite. Mídia presente no Storage não equivale a reprodução pronta.');
+        setMediaStatus('CONNECTION_ERROR');
+        setPlaybackSrc('');
+      }
+    },VIDEO_STARTUP_TIMEOUT_MS);
+    return ()=>window.clearTimeout(timer);
+  },[playbackSrc,mediaStatus,isVideoPlaybackVerified,fallbackSnapClipSrc,activeSourceType]);
 
   const handleLoadedMetadata = () => {
     if (!videoRef.current) return;
@@ -318,20 +372,17 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
     );
     videoRef.current.currentTime = targetTime;
     setCurrentTime(targetTime);
-    if (videoRef.current.readyState >= 1 && videoRef.current.videoWidth > 0) {
-      setIsVideoPlaybackVerified(true);
-    }
+    markDecodedFrameReady();
   };
 
   const handleCanPlay = () => {
-    if (videoRef.current && videoRef.current.videoWidth > 0) {
-      setIsVideoPlaybackVerified(true);
-    }
+    markDecodedFrameReady();
   };
 
   const handleVideoElementError = async () => {
     setIsPlaying(false);
     setIsVideoPlaybackVerified(false);
+    setStartupDiagnostic('');
 
     // Automatic fallback to verified snapClipUrl if primary clip playback failed
     if (
@@ -409,6 +460,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
 
   const handleSwitchToSnapSubClip = () => {
     if (!fallbackSnapClipSrc) return;
+    setStartupDiagnostic('');
     setIsVideoPlaybackVerified(false);
     setMediaStatus('PLAYABLE');
     setActiveSourceType('SNAP_SUBCLIP');
@@ -445,6 +497,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
 
   const handleTimeUpdate = () => {
     if (!videoRef.current) return;
+    markDecodedFrameReady();
     setCurrentTime(videoRef.current.currentTime);
   };
 
@@ -675,6 +728,9 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
               onTimeUpdate={handleTimeUpdate}
               onLoadedMetadata={handleLoadedMetadata}
               onCanPlay={handleCanPlay}
+              onLoadedData={markDecodedFrameReady}
+              onSeeked={markDecodedFrameReady}
+              onPlaying={markDecodedFrameReady}
               onPlay={() => setIsPlaying(true)}
               onPause={() => setIsPlaying(false)}
               onEnded={() => setIsPlaying(false)}
@@ -689,6 +745,20 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
               <div className="absolute inset-0 bg-slate-950/80 flex flex-col items-center justify-center p-4 text-center font-mono text-xs text-slate-300">
                 <RefreshCw className="w-5 h-5 text-cyan-400 animate-spin mb-2" />
                 <span>Carregando e verificando stream de vídeo real ({snap.clipFile})...</span>
+                <span className="mt-2 text-amber-300">Se nenhum frame chegar em 12s, o VQC tenta o sub-clipe H.264 ou exibe diagnóstico de recuperação.</span>
+                {startupDiagnostic&&<span role="status" className="mt-2 text-cyan-300">{startupDiagnostic}</span>}
+                <div className="mt-3 flex flex-wrap justify-center gap-2">
+                  {fallbackSnapClipSrc && activeSourceType!=='SNAP_SUBCLIP' && (
+                    <button type="button" onClick={handleSwitchToSnapSubClip}
+                      className="rounded border border-emerald-700 bg-emerald-950 px-3 py-2 text-emerald-200">
+                      Usar sub-clipe H.264
+                    </button>
+                  )}
+                  <button type="button" onClick={()=>void resolveUrls()}
+                    className="rounded border border-cyan-700 bg-cyan-950 px-3 py-2 text-cyan-200">
+                    Recarregar mídia
+                  </button>
+                </div>
               </div>
             )}
           </>
