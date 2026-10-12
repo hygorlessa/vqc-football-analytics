@@ -114,6 +114,19 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   };
 
   const [agentError, setAgentError] = useState<string | null>(null);
+  const [quotaIssue, setQuotaIssue] = useState<{agent:string;model:string}|null>(null);
+  const reportAIError = (err:any, fallback:string) => {
+    if(err?.body?.errorCode === 'VERTEX_QUOTA_EXHAUSTED'){
+      setAgentError(null);
+      setQuotaIssue({
+        agent:err.body.failedStage||'VERTEX_AI',
+        model:err.body.modelName||'modelo configurado'
+      });
+      return;
+    }
+    setQuotaIssue(null);
+    setAgentError(err?.body?.error||err?.message||fallback);
+  };
 
   const handleRetryMedia = async () => {
     if (!selectedSnap) return;
@@ -133,6 +146,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const handleRunFilmTagger = async () => {
     if (!selectedSnap) return;
     try {
+      setQuotaIssue(null);
       setAgentError(null);
       setRunningAgent('Film Tagger + Formation Verifier (Vertex AI)');
       const res = await api.runFilmTagger(selectedSnap.snapId);
@@ -140,7 +154,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       loadSnapLineage(selectedSnap.snapId);
     } catch (err: any) {
       console.error('Film Tagger error:', err);
-      setAgentError(err.message || 'Film Tagger failed');
+      reportAIError(err,'Film Tagger failed');
     } finally {
       setRunningAgent(null);
     }
@@ -149,6 +163,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const handleRunTacticalAnalyst = async () => {
     if (!selectedSnap) return;
     try {
+      setQuotaIssue(null);
       setAgentError(null);
       setRunningAgent('Tactical Analyst (Vertex AI)');
       const res = await api.runTacticalAnalyst(selectedSnap.snapId);
@@ -156,7 +171,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       loadSnapLineage(selectedSnap.snapId);
     } catch (err: any) {
       console.error('Tactical Analyst error:', err);
-      setAgentError(err.message || 'Tactical Analyst failed');
+      reportAIError(err,'Tactical Analyst failed');
     } finally {
       setRunningAgent(null);
     }
@@ -165,6 +180,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const handleRunQCValidator = async () => {
     if (!selectedSnap) return;
     try {
+      setQuotaIssue(null);
       setAgentError(null);
       setRunningAgent('QC Validator (Vertex AI)');
       const res = await api.runQCValidator(selectedSnap.snapId);
@@ -172,7 +188,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       loadSnapLineage(selectedSnap.snapId);
     } catch (err: any) {
       console.error('QC Validator error:', err);
-      setAgentError(err.message || 'QC Validator failed');
+      reportAIError(err,'QC Validator failed');
     } finally {
       setRunningAgent(null);
     }
@@ -181,6 +197,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const handleRunFullPipeline = async () => {
     if (!selectedSnap) return;
     try {
+      setQuotaIssue(null);
       setAgentError(null);
       setRunningAgent('Full 4-Agent Pipeline (Vertex AI)');
       const res = await api.runFullPipeline(selectedSnap.snapId);
@@ -188,7 +205,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       loadSnapLineage(selectedSnap.snapId);
     } catch (err: any) {
       console.error('Full Pipeline error:', err);
-      setAgentError(err.message || 'Full Multi-Agent Pipeline failed');
+      reportAIError(err,'Full Multi-Agent Pipeline failed');
     } finally {
       setRunningAgent(null);
     }
@@ -197,6 +214,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const handleResumeAudit = async () => {
     if (!selectedSnap) return;
     try {
+      setQuotaIssue(null);
       setAgentError(null);
       setRunningAgent('Resuming from First Missing Stage');
       const res = await api.resumeSnapAudit(selectedSnap.snapId);
@@ -204,7 +222,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       loadSnapLineage(selectedSnap.snapId);
     } catch (err: any) {
       console.error('Resume Audit error:', err);
-      setAgentError(err.message || 'Resume audit failed');
+      reportAIError(err,'Resume audit failed');
     } finally {
       setRunningAgent(null);
     }
@@ -541,6 +559,24 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
         </div>
       )}
 
+      {quotaIssue && (
+        <div role="alert" className="bg-amber-950/90 border-b border-amber-700 px-4 py-3 text-xs font-mono text-amber-200 shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4"/> Limite temporário do Vertex AI (HTTP 429)
+            </strong>
+            <button type="button" onClick={()=>setQuotaIssue(null)} className="text-amber-300 hover:text-white">Fechar</button>
+          </div>
+          <p className="mt-1">
+            Etapa: {quotaIssue.agent.replaceAll('_',' ')} • Modelo: {quotaIssue.model}.
+            O vídeo e os frames permanecem disponíveis; esta etapa não foi validada.
+          </p>
+          <p className="mt-1">
+            Aguarde a disponibilidade da quota e depois use Resume ({firstMissingStage}) manualmente.
+            Não existe horário de liberação garantido. Evite executar Full Audit repetidamente: novas tentativas podem gerar custos.
+          </p>
+        </div>
+      )}
       {/* Explicit AI / Video Pipeline Error Banner */}
       {agentError && (
         <div className="bg-rose-950/90 border-b border-rose-800 px-4 py-2 text-xs font-mono text-rose-200 flex items-center justify-between shrink-0">

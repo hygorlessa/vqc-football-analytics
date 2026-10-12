@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import path from 'path';
 import { FirestoreRepository } from '../db/firestoreRepository';
 import { GeminiAIService } from '../ai/geminiClient';
+import { sendAIError } from '../errors/vertexQuotaHandling';
 import { TendencyEngine } from '../analytics/tendencyEngine';
 import { GamePlanEngine } from '../analytics/gamePlanEngine';
 import { ExcelExportService } from '../exports/excelService';
@@ -1234,8 +1235,8 @@ router.post('/snaps/:id/tag', async (req: Request, res: Response) => {
       formationVerification: result.formationVerifier
     });
   } catch (err: any) {
-    console.error('[Film Tagger Error]', err);
-    res.status(500).json({ error: err.message || 'Film Tagger failed' });
+    console.error('[Film Tagger Error]', err?.errorCode || err?.message || 'unknown');
+    return sendAIError(res,err,'Film Tagger failed');
   } finally {
     releaseExpensiveRouteSlot(uid);
   }
@@ -1308,8 +1309,8 @@ router.post('/snaps/:id/analyze', async (req: Request, res: Response) => {
       modelUsed: result.modelUsed
     });
   } catch (err: any) {
-    console.error('[Tactical Analyst Error]', err);
-    res.status(500).json({ error: err.message || 'Tactical Analyst failed' });
+    console.error('[Tactical Analyst Error]', err?.errorCode || err?.message || 'unknown');
+    return sendAIError(res,err,'Tactical Analyst failed');
   } finally {
     releaseExpensiveRouteSlot(uid);
   }
@@ -1423,8 +1424,8 @@ router.post('/snaps/:id/qc', async (req: Request, res: Response) => {
       modelUsed: result.modelUsed
     });
   } catch (err: any) {
-    console.error('[QC Validator Error]', err);
-    res.status(500).json({ error: err.message || 'QC Validator failed' });
+    console.error('[QC Validator Error]', err?.errorCode || err?.message || 'unknown');
+    return sendAIError(res,err,'QC Validator failed');
   } finally {
     releaseExpensiveRouteSlot(uid);
   }
@@ -1576,8 +1577,8 @@ router.post('/snaps/:id/full-pipeline', async (req: Request, res: Response) => {
       verification: strictVerification
     });
   } catch (err: any) {
-    console.error('[Full Pipeline Error]', err);
-    res.status(500).json({ error: err.message || 'Full VQC pipeline execution failed' });
+    console.error('[Full Pipeline Error]', err?.errorCode || err?.message || 'unknown');
+    return sendAIError(res,err,'Full VQC pipeline execution failed');
   } finally {
     releaseExpensiveRouteSlot(uid);
   }
@@ -1628,8 +1629,8 @@ router.post('/snaps/:id/resume-audit', async (req: Request, res: Response) => {
     await FirestoreRepository.recomputeAnalytics(uid, result.snap.opponent);
     res.json(result);
   } catch (err: any) {
-    console.error('[Resume Snap Audit Error]', err);
-    res.status(500).json({ error: err.message || 'Failed to resume snap audit' });
+    console.error('[Resume Snap Audit Error]', err?.errorCode || err?.message || 'unknown');
+    return sendAIError(res,err,'Failed to resume snap audit');
   } finally {
     releaseExpensiveRouteSlot(uid);
   }
@@ -1696,8 +1697,8 @@ router.post('/games/:id/complete-audit', async (req: Request, res: Response) => 
         : `Audit completion finished: ${result.summary.auditedSnaps}/${result.summary.totalSnaps} snaps audited (${result.summary.validatedSnaps} full-weight validated, ${result.summary.failedSnaps} failed).`
     });
   } catch (err: any) {
-    console.error('[Complete Audit Error]', err);
-    res.status(500).json({ error: err.message || 'Failed to complete game audit' });
+    console.error('[Complete Audit Error]', err?.errorCode || err?.message || 'unknown');
+    return sendAIError(res,err,'Failed to complete game audit');
   } finally {
     releaseExpensiveRouteSlot(uid);
   }
@@ -1726,8 +1727,8 @@ router.post('/games/:id/retry-failed', async (req: Request, res: Response) => {
         : `Retry completed: ${result.summary.auditedSnaps}/${result.summary.totalSnaps} snaps audited (${result.summary.failedSnaps} failed).`
     });
   } catch (err: any) {
-    console.error('[Retry Failed Audit Error]', err);
-    res.status(500).json({ error: err.message || 'Failed to retry failed snaps' });
+    console.error('[Retry Failed Audit Error]', err?.errorCode || err?.message || 'unknown');
+    return sendAIError(res,err,'Failed to retry failed snaps');
   } finally {
     releaseExpensiveRouteSlot(uid);
   }

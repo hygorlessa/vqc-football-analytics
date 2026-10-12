@@ -42,6 +42,7 @@ import {
   reconcileFormationClassification
 } from '../football/formationRules';
 import { StructuredOutputError, VertexAIError } from '../errors/vqcErrors';
+import { asVertexInvocationError } from '../errors/vertexQuotaHandling';
 import { runtimeCurriculumContext } from '../curriculum/knowledgeRetrieval';
 import { ADVANCE_SCOUT_SYSTEM_PROMPT, SPECIAL_TEAMS_SYSTEM_PROMPT } from '../prompts/advanceScout';
 import { validateSpecialistResponse } from '../curriculum/specialistResponse';
@@ -300,11 +301,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
         }
       });
     } catch (apiErr: any) {
-      throw new VertexAIError(
-        `Vertex AI Formation Verifier invocation failed (${modelName}): ${apiErr.message || String(apiErr)}`,
-        true,
-        { snapId: snap.snapId, modelName }
-      );
+      throw asVertexInvocationError(apiErr,'FORMATION_VERIFIER',modelName,snap.snapId);
     }
 
     const rawOutput = response.text || '';
@@ -656,11 +653,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
         }
       });
     } catch (apiErr: any) {
-      throw new VertexAIError(
-        `Vertex AI Film Tagger invocation failed (${modelName}): ${apiErr.message || String(apiErr)}`,
-        true,
-        { snapId: snap.snapId, modelName }
-      );
+      throw asVertexInvocationError(apiErr,'FILM_TAGGER',modelName,snap.snapId);
     }
 
     const latencyMs = Date.now() - startedAtMs;
@@ -1052,11 +1045,7 @@ Return strictly JSON matching these exact enum options:
         }
       });
     } catch (apiErr: any) {
-      throw new VertexAIError(
-        `Vertex AI Tactical Analyst invocation failed (${modelName}): ${apiErr.message || String(apiErr)}`,
-        true,
-        { snapId: snap.snapId, modelName }
-      );
+      throw asVertexInvocationError(apiErr,'TACTICAL_ANALYST',modelName,snap.snapId);
     }
 
     const latencyMs = Date.now() - startedAtMs;
@@ -1455,11 +1444,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
         }
       });
     } catch (apiErr: any) {
-      throw new VertexAIError(
-        `Vertex AI QC Validator invocation failed (${modelName}): ${apiErr.message || String(apiErr)}`,
-        true,
-        { snapId: snap.snapId, modelName }
-      );
+      throw asVertexInvocationError(apiErr,'QC_VALIDATOR',modelName,snap.snapId);
     }
 
     const latencyMs = Date.now() - startedAtMs;

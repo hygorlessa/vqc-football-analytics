@@ -1034,13 +1034,18 @@ export class AuditVerificationService {
         verification: finalVerification
       };
     } catch (err: any) {
-      const errorMsg = err.message || String(err);
+      const errorMsg = err?.errorCode === 'VERTEX_QUOTA_EXHAUSTED'
+        ? 'Vertex AI quota exhausted; resume manually when capacity is available.'
+        : err.message || String(err);
       await FirestoreRepository.updateSnap(
         ownerId,
         snapId,
         {
           processingLock: null,
-          aiAnalysisStatus: currentStage === 'MEDIA' ? snap.aiAnalysisStatus : 'AI_FAILED',
+          // Capacity exhaustion is external and recoverable: leave the snap pending,
+          // not failed, and preserve the first missing stage for manual resume.
+          aiAnalysisStatus: currentStage === 'MEDIA' ? snap.aiAnalysisStatus :
+            err?.errorCode === 'VERTEX_QUOTA_EXHAUSTED' ? 'AI_PENDING' : 'AI_FAILED',
           mediaProcessingStatus:
             currentStage === 'MEDIA' ? 'MEDIA_PROCESSING_FAILED' : snap.mediaProcessingStatus,
           auditVerified: false,
