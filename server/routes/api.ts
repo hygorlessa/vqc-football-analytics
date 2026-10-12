@@ -29,6 +29,7 @@ import { GCPConfig } from '../config/gcpConfig';
 import { buildAdvanceScoutBrief, buildSpecialTeamsBrief } from '../curriculum/evidenceAgents';
 import { buildMultimodalReview } from '../analytics/multimodalReview';
 import { assessRecordedSnapMomentConfirmation } from '../analytics/snapMomentConfirmation';
+import { assessCoachFormationReference, type CoachFormationReference } from '../analytics/coachFormationReference';
 import { buildTacticalDossier } from '../analytics/tacticalDossier';
 import {
   requireAuth,
@@ -761,6 +762,32 @@ router.delete('/snaps/:id', async (req: Request, res: Response) => {
 });
 
 
+
+router.get('/snaps/:id/coach-formation-references',async(req:Request,res:Response)=>{
+ try{
+  const uid=req.user!.uid,snap=await FirestoreRepository.getSnapById(uid,req.params.id);
+  if(!snap)return res.status(404).json({error:'Snap not found'});
+  res.setHeader('Cache-Control','private, no-store');
+  return res.json(await FirestoreRepository.getCoachFormationReferences(uid,snap.snapId));
+ }catch{return res.status(500).json({error:'Failed to get coach references'});}
+});
+router.post('/snaps/:id/coach-formation-references',async(req:Request,res:Response)=>{
+ try{
+  const uid=req.user!.uid,snap=await FirestoreRepository.getSnapById(uid,req.params.id);
+  if(!snap)return res.status(404).json({error:'Snap not found'});
+  const outcome=assessCoachFormationReference(snap,req.body);
+  if(!outcome.ok)return res.status(outcome.status).json({error:outcome.message,errorCode:outcome.errorCode});
+  const record:CoachFormationReference={...outcome.data,referenceId:`CFR-${crypto.randomUUID()}`,
+   snapId:snap.snapId,gameId:snap.gameId,ownerId:uid,reviewerUid:uid,
+   reviewerEmail:req.user!.email||undefined,createdAt:new Date().toISOString()};
+  const saved=await FirestoreRepository.addCoachFormationReference(uid,record);
+  res.setHeader('Cache-Control','private, no-store');
+  return res.status(201).json(saved);
+ }catch(err:any){
+  console.error('[coach reference]',err?.message||'Error');
+  return res.status(500).json({error:'Failed to create coach reference'});
+ }
+});
 /**
  * Coach attests that the previously tagged T=0 is correct. Does not re-extract frames or
  * overwrite prior AI evidence. Stale frames are flagged for a separate re-extraction.

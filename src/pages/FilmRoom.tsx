@@ -33,6 +33,7 @@ import {
 } from '../../server/types/football';
 import { api } from '../api/client';
 import { FilmPlayer } from '../components/FilmPlayer';
+import { CoachFormationReferencePanel } from '../components/CoachFormationReferencePanel';
 import { partitionQCReviews } from '../utils/auditPresentation';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
 import { VideoUploadZone } from '../components/VideoUploadZone';
@@ -978,6 +979,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                   <div>Resultado atual: <strong className="text-amber-300">{selectedSnap?.qcStatus}</strong> • Peso estatístico: {selectedSnap?.analyticsWeight ?? 0}</div>
                   <div className="text-slate-400">Relatórios anteriores não substituem o resultado da execução ativa.</div>
                 </div>
+                {selectedSnap && <CoachFormationReferencePanel snap={selectedSnap} />}
                 {qcDisplay.current.length === 0 ? (
                   <div className="p-4 bg-slate-900 rounded border border-slate-800 text-slate-500 text-center">
                     Nenhum QC da execução ativa foi encontrado. {qcDisplay.historical.length} registros históricos continuam disponíveis abaixo.

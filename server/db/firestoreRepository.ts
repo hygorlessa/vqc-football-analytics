@@ -43,6 +43,7 @@ import { INITIAL_RULE_LIBRARY } from './ruleLibrarySeed';
 import { TendencyEngine } from '../analytics/tendencyEngine';
 import { VulnerabilityEngine } from '../analytics/vulnerabilityEngine';
 import { StorageCleanupService } from '../services/storageCleanupService';
+import type { CoachFormationReference } from '../analytics/coachFormationReference';
 
 export class FirestoreRepository {
   private static get db() {
@@ -992,6 +993,18 @@ export class FirestoreRepository {
     return list.sort((a, b) => (a.executedAt || '').localeCompare(b.executedAt || ''));
   }
 
+  // Human references are append-only; never overwrite AI artifacts or analytics flags.
+  public static async getCoachFormationReferences(ownerId:string,snapId:string):Promise<CoachFormationReference[]>{
+    const result=await this.db.collection('coachFormationReferences').where('ownerId','==',ownerId).where('snapId','==',snapId).get();
+    return result.docs.map(d=>d.data() as CoachFormationReference).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  }
+  public static async addCoachFormationReference(ownerId:string,reference:CoachFormationReference):Promise<CoachFormationReference>{
+    if(reference.ownerId!==ownerId)throw new Error('Owner mismatch');
+    const snap=await this.getSnapById(ownerId,reference.snapId);
+    if(!snap||snap.gameId!==reference.gameId)throw new Error('Snap inaccessible');
+    await this.db.collection('coachFormationReferences').doc(reference.referenceId).create(reference);
+    return reference;
+  }
   // ---------------- REVISIONS ----------------
   public static async getRevisionLog(
     ownerId: string,
