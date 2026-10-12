@@ -44,6 +44,7 @@ import { TendencyEngine } from '../analytics/tendencyEngine';
 import { VulnerabilityEngine } from '../analytics/vulnerabilityEngine';
 import { StorageCleanupService } from '../services/storageCleanupService';
 import type { CoachFormationReference } from '../analytics/coachFormationReference';
+import { CAMERA_ANGLE_FILM_MAP } from '../analytics/filmIngestContext';
 
 export class FirestoreRepository {
   private static get db() {
@@ -612,6 +613,10 @@ export class FirestoreRepository {
         clipEndSeconds: 10.0,
         segmentationStatus: 'UNCONFIRMED',
         snapMomentSource: 'DEFAULT_ESTIMATE',
+        ...(params.clip.filmIngestContext?{
+          filmIngestContext:params.clip.filmIngestContext,
+          filmAngle:CAMERA_ANGLE_FILM_MAP[params.clip.filmIngestContext.cameraAngle]
+        }:{}),
         notes: `Direct Cloud Storage film clip: ${params.clip.originalFilename}`
       });
 

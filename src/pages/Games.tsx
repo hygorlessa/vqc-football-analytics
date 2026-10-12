@@ -708,7 +708,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
               gameId={uploadTargetGame.gameId}
               opponent={uploadTargetGame.opponent}
               initialFiles={stagedFilesForUpload}
-              autoStart={stagedFilesForUpload.length > 0}
+              autoStart={false}
               onUploadSuccess={(_createdSnaps) => {
                 setStagedFilesForUpload([]);
                 setUploadTargetGame(null);

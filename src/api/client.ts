@@ -501,6 +501,7 @@ export const api = {
     sizeBytes: number;
     teamId?: string;
     opponentId?: string;
+    filmIngestContext?: import('../../server/types/football').FilmIngestContext;
   }) =>
     fetchJson<{
       clip: ClipRecord;

@@ -18,7 +18,8 @@ import {
   ChevronUp
 } from 'lucide-react';
 import { api } from '../api/client';
-import { SnapMaster, ClipRecord } from '../../server/types/football';
+import { SnapMaster, ClipRecord, FilmIngestContext } from '../../server/types/football';
+import { CameraAngleSchema, JerseyColorSchema } from '../../server/analytics/filmIngestContext';
 import { StorageConfigStatus } from '../../server/services/cloudStorageService';
 import {
   DirectResumableUploader,
@@ -43,6 +44,11 @@ interface FileUploadTask {
   state: UploadProgressState;
   snap?: SnapMaster;
   clip?: ClipRecord;
+  preUpload: {
+    cameraAngle: FilmIngestContext['cameraAngle'] | '';
+    offenseJerseyColor: FilmIngestContext['offenseJerseyColor'] | '';
+    defenseJerseyColor: FilmIngestContext['defenseJerseyColor'] | '';
+  };
 }
 
 export const VideoUploadZone: React.FC<Props> = ({
@@ -76,9 +82,7 @@ export const VideoUploadZone: React.FC<Props> = ({
     ) {
       initialFilesProcessedRef.current = true;
       const createdTasks = addFiles(initialFiles);
-      if (autoStart && createdTasks.length > 0) {
-        void runTasksSequentially(createdTasks);
-      }
+      // Intentionally do NOT auto-upload staged files: coach must identify angle and jerseys first.
     }
   }, [initialFiles, autoStart, gameId]);
 
@@ -146,6 +150,7 @@ export const VideoUploadZone: React.FC<Props> = ({
       return {
         id,
         file,
+        preUpload: {cameraAngle:'',offenseJerseyColor:'',defenseJerseyColor:''},
         state: {
           filename: file.name,
           originalFilename: file.name,
@@ -175,6 +180,24 @@ export const VideoUploadZone: React.FC<Props> = ({
   };
 
   const startUploadForTask = async (task: FileUploadTask) => {
+    const ctx=task.preUpload;
+    if (!ctx.cameraAngle || !ctx.offenseJerseyColor || !ctx.defenseJerseyColor) {
+      setGlobalError('Antes de enviar, selecione o ângulo e as cores do ataque e da defesa para cada clipe.');
+      return;
+    }
+    const filmIngestContext:FilmIngestContext={
+      cameraAngle:ctx.cameraAngle,
+      offenseJerseyColor:ctx.offenseJerseyColor,
+      defenseJerseyColor:ctx.defenseJerseyColor,
+      source:'COACH_PREUPLOAD'
+    };
+    if(!CameraAngleSchema.safeParse(ctx.cameraAngle).success ||
+       !JerseyColorSchema.safeParse(ctx.offenseJerseyColor).success ||
+       !JerseyColorSchema.safeParse(ctx.defenseJerseyColor).success ||
+       (ctx.offenseJerseyColor===ctx.defenseJerseyColor&&!['OTHER','UNKNOWN'].includes(ctx.offenseJerseyColor))){
+      setGlobalError('Informações do clipe inconsistentes. Verifique as cores dos uniformes.');
+      return;
+    }
     if (!gameId) {
       setGlobalError('No active game selected. Please select or create a game folder first.');
       return;
@@ -215,7 +238,7 @@ export const VideoUploadZone: React.FC<Props> = ({
           console.error(`Task ${task.id} failed:`, err);
         }
       },
-      { opponent }
+      { opponent, filmIngestContext }
     );
 
     setTasks((prev) =>
@@ -227,6 +250,10 @@ export const VideoUploadZone: React.FC<Props> = ({
 
   const runTasksSequentially = async (targetTasks: FileUploadTask[]) => {
     if (targetTasks.length === 0) return;
+    if(targetTasks.some(t=>!t.preUpload.cameraAngle||!t.preUpload.offenseJerseyColor||!t.preUpload.defenseJerseyColor)){
+      setGlobalError('Preencha ângulo, uniforme do ataque e uniforme da defesa para todos os clipes antes do envio.');
+      return;
+    }
     setIsUploadingAll(true);
     setGlobalError(null);
 
@@ -466,10 +493,11 @@ export const VideoUploadZone: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="max-h-72 overflow-y-auto space-y-2 pr-1 scrollbar-thin">
+          <div className="max-h-[32rem] overflow-y-auto space-y-2 pr-1 scrollbar-thin">
             {tasks.map((task) => {
               const { state } = task;
               const isUploading = state.phase === 'UPLOADING';
+              const preUploadLocked = state.phase !== 'READY' && state.phase !== 'FAILED';
               const isPaused = state.phase === 'PAUSED';
               const isFailed = state.phase === 'FAILED';
               const isComplete = state.phase === 'READY_FOR_ANALYSIS';
@@ -542,6 +570,39 @@ export const VideoUploadZone: React.FC<Props> = ({
                       )}
                     </div>
                   </div>
+
+                  {(['READY','FAILED'].includes(state.phase)) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 border border-cyan-950 rounded bg-slate-950 p-2 text-[11px]">
+                      <label className="text-slate-300">Ângulo da filmagem
+                        <select aria-label={`Ângulo para ${task.file.name}`} value={task.preUpload.cameraAngle}
+                          onChange={e=>setTasks(list=>list.map(t=>t.id===task.id?{...t,preUpload:{...t.preUpload,cameraAngle:e.target.value as FilmIngestContext['cameraAngle']}}:t))}
+                          disabled={isUploadingAll} className="block w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-white">
+                          <option value="">Selecione...</option>
+                          <option value="WIDE">Wide (lateral aberta)</option>
+                          <option value="ENDZONE">Endzone (atrás do ataque)</option>
+                          <option value="ALL-22">All-22 (campo completo)</option>
+                          <option value="TV">TV / Broadcast</option>
+                        </select>
+                      </label>
+                      {(['offenseJerseyColor','defenseJerseyColor'] as const).map(field=>(
+                        <label key={field} className="text-slate-300">{field==='offenseJerseyColor'?'Uniforme do ataque':'Uniforme da defesa'}
+                          <select aria-label={`${field==='offenseJerseyColor'?'Ataque':'Defesa'} ${task.file.name}`}
+                            value={task.preUpload[field]} disabled={isUploadingAll}
+                            onChange={e=>setTasks(list=>list.map(t=>t.id===task.id?{...t,preUpload:{...t.preUpload,[field]:e.target.value}}:t))}
+                            className="block w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-white">
+                            <option value="">Selecione...</option>
+                            {JerseyColorSchema.options.map(color=><option key={color} value={color}>{color}</option>)}
+                          </select>
+                        </label>
+                      ))}
+                      <p className="col-span-full text-[10px] text-slate-500">
+                        Informações por clipe, fornecidas pelo treinador. Não substituem a conferência visual da IA.
+                      </p>
+                    </div>
+                  )}
+                  {preUploadLocked && task.clip?.filmIngestContext && (
+                    <p className="text-[10px] text-cyan-300">Contexto: {task.clip.filmIngestContext.cameraAngle} • Ataque {task.clip.filmIngestContext.offenseJerseyColor} • Defesa {task.clip.filmIngestContext.defenseJerseyColor}</p>
+                  )}
 
                   {/* Live Progress Bar as requested: Uploading Wide - Clip 027.mp4 ████████░░░░ 64% 128 MB / 200 MB */}
                   {(isUploading || isPaused || state.phase === 'UPLOAD_COMPLETE' || state.phase === 'PREPARING_AI') && (

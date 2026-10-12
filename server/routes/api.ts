@@ -29,6 +29,7 @@ import { GCPConfig } from '../config/gcpConfig';
 import { buildAdvanceScoutBrief, buildSpecialTeamsBrief } from '../curriculum/evidenceAgents';
 import { buildMultimodalReview } from '../analytics/multimodalReview';
 import { assessRecordedSnapMomentConfirmation } from '../analytics/snapMomentConfirmation';
+import { FilmIngestContextSchema } from '../analytics/filmIngestContext';
 import { assessCoachFormationReference, type CoachFormationReference } from '../analytics/coachFormationReference';
 import { buildFormationCoachComparison } from '../analytics/formationCoachComparison';
 import { buildTacticalDossier } from '../analytics/tacticalDossier';
@@ -2194,9 +2195,12 @@ router.post('/clips/initiate-resumable-upload', async (req: Request, res: Respon
     mimeType = 'video/mp4',
     sizeBytes = 0,
     teamId,
-    opponentId
+    opponentId,
+    filmIngestContext
   } = req.body;
 
+  const parsedFilmContext = filmIngestContext === undefined ? null : FilmIngestContextSchema.safeParse(filmIngestContext);
+  if (parsedFilmContext && !parsedFilmContext.success) return res.status(400).json({ error:'Invalid film ingest context', details:parsedFilmContext.error.issues });
   if (!gameId) {
     return res.status(400).json({ error: 'gameId is required' });
   }
@@ -2254,6 +2258,7 @@ router.post('/clips/initiate-resumable-upload', async (req: Request, res: Respon
       originalFilename,
       mimeType,
       sizeBytes,
+      ...(parsedFilmContext?.success?{filmIngestContext:parsedFilmContext.data}:{}),
       storageBucket: session.storageBucket,
       storageObjectPath: session.storageObjectPath,
       gcsUri: session.gcsUri,

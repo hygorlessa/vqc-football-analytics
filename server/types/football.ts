@@ -16,6 +16,12 @@ export type FilmAngle =
   | 'CROPPED'
   | 'SCREENSHOT'
   | 'UNKNOWN';
+export interface FilmIngestContext {
+  cameraAngle: 'WIDE' | 'ENDZONE' | 'ALL-22' | 'TV';
+  offenseJerseyColor: 'WHITE' | 'BLACK' | 'RED' | 'BLUE' | 'NAVY' | 'GREEN' | 'YELLOW' | 'ORANGE' | 'PURPLE' | 'GRAY' | 'MAROON' | 'OTHER' | 'UNKNOWN';
+  defenseJerseyColor: 'WHITE' | 'BLACK' | 'RED' | 'BLUE' | 'NAVY' | 'GREEN' | 'YELLOW' | 'ORANGE' | 'PURPLE' | 'GRAY' | 'MAROON' | 'OTHER' | 'UNKNOWN';
+  source: 'COACH_PREUPLOAD';
+}
 export type FilmQuality =
   | 'A — EXCELLENT'
   | 'B — GOOD'
@@ -575,6 +581,7 @@ export interface SnapMaster {
   targetUnit: 'OFFENSE' | 'DEFENSE' | 'SPECIAL_TEAMS';
   filmAngle: FilmAngle;
   filmQuality: FilmQuality;
+  filmIngestContext?: FilmIngestContext;
   isSpecialTeams: boolean;
   stType?: STType;
   // Offensive Structure
@@ -899,6 +906,7 @@ export function createUnanalyzedSnap(params: {
   yardLine?: number | null;
   filmAngle?: FilmAngle;
   filmQuality?: FilmQuality;
+  filmIngestContext?: FilmIngestContext;
   notes?: string;
 }): SnapMaster {
   const down = params.down ?? null;
@@ -970,6 +978,7 @@ export function createUnanalyzedSnap(params: {
     targetUnit: params.targetUnit,
     filmAngle: params.filmAngle || 'UNKNOWN',
     filmQuality: params.filmQuality || 'UNKNOWN',
+    ...(params.filmIngestContext?{filmIngestContext:params.filmIngestContext}:{}),
     isSpecialTeams: params.targetUnit === 'SPECIAL_TEAMS',
     offensivePersonnel: 'UNKNOWN',
     formationFamily: 'UNKNOWN',
@@ -1500,6 +1509,7 @@ export type AnalysisStatus =
   | 'FAILED';
 
 export interface ClipRecord {
+  filmIngestContext?: FilmIngestContext;
   clipId: string;
   gameId: string;
   ownerId: string;

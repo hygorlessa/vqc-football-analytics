@@ -1,5 +1,5 @@
 import { api } from '../api/client';
-import { ClipRecord, MediaErrorMetadata, SnapMaster } from '../../server/types/football';
+import { ClipRecord, MediaErrorMetadata, SnapMaster, FilmIngestContext } from '../../server/types/football';
 
 export type UploadPhase =
   | 'SELECTING'
@@ -65,6 +65,7 @@ export class DirectResumableUploader {
   private gameId: string;
   private opponent?: string;
   private teamId?: string;
+  private filmIngestContext?: FilmIngestContext;
   private callbacks: ResumableUploaderCallbacks;
   private chunkSizeBytes: number;
 
@@ -85,13 +86,14 @@ export class DirectResumableUploader {
     file: File,
     gameId: string,
     callbacks: ResumableUploaderCallbacks,
-    options?: { opponent?: string; teamId?: string; chunkSizeBytes?: number }
+    options?: { opponent?: string; teamId?: string; chunkSizeBytes?: number; filmIngestContext?: FilmIngestContext }
   ) {
     this.file = file;
     this.gameId = gameId;
     this.callbacks = callbacks;
     this.opponent = options?.opponent;
     this.teamId = options?.teamId;
+    this.filmIngestContext = options?.filmIngestContext;
     this.chunkSizeBytes = options?.chunkSizeBytes || DEFAULT_RESUMABLE_CHUNK_BYTES;
   }
 
@@ -230,7 +232,8 @@ export class DirectResumableUploader {
         mimeType: this.file.type || 'video/mp4',
         sizeBytes: this.file.size,
         opponentId: this.opponent,
-        teamId: this.teamId
+        teamId: this.teamId,
+        ...(this.filmIngestContext?{filmIngestContext:this.filmIngestContext}:{})
       });
 
       this.clipId = session.clip.clipId;
