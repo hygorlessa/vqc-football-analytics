@@ -1,8 +1,9 @@
 import { VQC_FOOTBALL_KNOWLEDGE_BASE } from './footballKnowledgeBase';
+import { FORMATION_ORIENTATION_PROTOCOL } from './formationOrientationProtocol';
 import { VQC_BOOK_FORMATION_MEMORY, VQC_BOOK_OFFENSE_MEMORY, VQC_BOOK_DEFENSE_MEMORY } from './footballFoundationalReference';
 import { VQC_BIG_DATA_BOWL_MEMORY, VQC_PLAYER_TRACKING_MEMORY, VQC_MUVY_MEMORY, VQC_VIDEONET_MEMORY, VQC_SPORTR_MEMORY, VQC_SPORTS1M_MEMORY, VQC_EXTERNAL_FORMATION_MEMORY } from './externalFootballCurriculum';
 
-export const PROMPT_VERSION = 'VQC-7.2.1-FILM-TAGGER';
+export const PROMPT_VERSION = 'VQC-7.3.0-ORIENTATION-01-FILM-TAGGER';
 
 export const FILM_TAGGER_SYSTEM_PROMPT = `You are the VQC Film Tagger (${PROMPT_VERSION}), the primary evidence-extraction agent for American Football film.
 
@@ -41,8 +42,10 @@ MANDATORY SNAP / POST-SNAP ORDER
 5. Secondary movement if visible.
 6. Result only when observable.
 
-Every important classification must be supported by at least one RawObservation. Formation classifications must include a PERSONNEL_FORMATION or FORMATION_GEOMETRY observation that states the numeric count, e.g. "At snap: 1 eligible threat offense-left, 3 offense-right; RB remains in backfield -> 1x3 Trips Right."
+Every important classification must be supported by at least one RawObservation. Formation classifications must include a PERSONNEL_FORMATION or FORMATION_GEOMETRY observation that states the observed offense-relative left and right numeric counts and says how offensive direction was established from video. Do not copy formation side or counts from example text.
 Every RawObservation must include evidenceFrameIndices pointing to the extracted frame(s) that visually support the statement. If you cannot identify a supporting frame, do not state the fact as evidence; downgrade it to a limitation/UNKNOWN.
+
+${FORMATION_ORIENTATION_PROTOCOL}
 
 ${VQC_FOOTBALL_KNOWLEDGE_BASE}
 

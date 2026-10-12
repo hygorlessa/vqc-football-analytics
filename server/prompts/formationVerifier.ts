@@ -1,8 +1,9 @@
 import { VQC_FOOTBALL_KNOWLEDGE_BASE } from './footballKnowledgeBase';
+import { FORMATION_ORIENTATION_PROTOCOL } from './formationOrientationProtocol';
 import { VQC_BOOK_FORMATION_MEMORY } from './footballFoundationalReference';
 import { VQC_BIG_DATA_BOWL_MEMORY, VQC_PLAYER_TRACKING_MEMORY, VQC_MUVY_MEMORY, VQC_SPORTR_MEMORY, VQC_EXTERNAL_FORMATION_MEMORY, VQC_EXTERNAL_QC_MEMORY } from './externalFootballCurriculum';
 
-export const FORMATION_VERIFIER_PROMPT_VERSION = 'VQC-7.2.1-FORMATION-VERIFIER';
+export const FORMATION_VERIFIER_PROMPT_VERSION = 'VQC-7.3.0-ORIENTATION-01-FORMATION-VERIFIER';
 
 export const FORMATION_VERIFIER_SYSTEM_PROMPT = `You are the VQC Formation & Structure Verifier (${FORMATION_VERIFIER_PROMPT_VERSION}).
 
@@ -23,6 +24,8 @@ MANDATORY PROCESS:
 10. If player eligibility, camera orientation, or alignment is not visible enough to count, return UNKNOWN/CONTESTED instead of guessing.
 
 The verifier may CORRECT the Film Tagger, VERIFY it, or mark the formation CONTESTED. It must never manufacture certainty.
+
+${FORMATION_ORIENTATION_PROTOCOL}
 
 ${VQC_FOOTBALL_KNOWLEDGE_BASE}
 

@@ -550,33 +550,33 @@ Extract:
 6. Structured phase-by-phase raw observations grounded in the video/frames.
 7. Explicit camera/visibility limitations.
 
-Return strictly JSON matching this schema:
+Return strictly JSON matching this schema. Numeric values and specific formations in this template are NOT predictions; use the video and UNKNOWN/null whenever evidence is missing. Never copy the example orientation:
 {
   "filmAngle": "ALL-22 / SIDELINE"|"SIDELINE"|"ENDZONE"|"BROADCAST"|"CROPPED"|"SCREENSHOT"|"UNKNOWN",
   "filmQuality": "A — EXCELLENT"|"B — GOOD"|"C — LIMITED"|"D — POOR"|"F — UNUSABLE"|"CLEAN"|"MEDIUM"|"GRAINY"|"CUTOFF"|"USABLE"|"OBSCURED"|"TOO TIGHT"|"UNKNOWN",
   "offensivePersonnel": "00P"|"10P"|"11P"|"12P"|"13P"|"20P"|"21P"|"22P"|"EMPTY"|"UNKNOWN",
   "formationFamily": "TRIPS"|"DOUBLES / 2x2"|"EMPTY"|"QUADS / 4x1"|"HEAVY"|"2-BACK"|"UNKNOWN",
-  "formation": "TRIPS RIGHT"|"TRIPS LEFT — BUNCH"|"DOUBLES / 2x2"|"EMPTY 3x2 RIGHT"|"UNKNOWN",
+  "formation": "TRIPS LEFT"|"TRIPS RIGHT"|"DOUBLES / 2x2"|"EMPTY 3x2"|"UNKNOWN",
   "formationGeometry": {
     "classificationMoment": "AT_SNAP",
     "preMotionDistribution": "2X2"|"3X1"|"1X3"|"3X2"|"2X3"|"UNKNOWN",
     "atSnapDistribution": "3X1"|"1X3"|"2X2"|"3X2"|"2X3"|"4X1"|"1X4"|"4X0"|"0X4"|"UNKNOWN",
-    "eligibleLeft": 1,
-    "eligibleRight": 3,
-    "backfieldEligibleCount": 1,
-    "attachedEligibleLeft": 0,
-    "attachedEligibleRight": 1,
-    "detachedEligibleLeft": 1,
-    "detachedEligibleRight": 2,
-    "emptyBackfield": false,
-    "tripsSide": "RIGHT",
+    "eligibleLeft": null,
+    "eligibleRight": null,
+    "backfieldEligibleCount": null,
+    "attachedEligibleLeft": null,
+    "attachedEligibleRight": null,
+    "detachedEligibleLeft": null,
+    "detachedEligibleRight": null,
+    "emptyBackfield": null,
+    "tripsSide": "UNKNOWN",
     "bunchSide": "NONE",
     "stackSide": "NONE",
     "nubSide": "NONE",
     "presentation": "NORMAL",
     "evidenceFrameIndices": [1,2,3],
     "confidence": "HIGH",
-    "notes": ["At snap: 1 eligible left, 3 right"]
+    "notes": ["Describe the observed center axis, offensive direction and reason for left/right counts"]
   },
   "backfield": "SHOTGUN"|"PISTOL"|"UNDER CENTER"|"EMPTY"|"OFFSET"|"I-BACKS"|"UNKNOWN",
   "motion": "NONE"|"JET"|"ORBIT"|"FLY"|"SHORT"|"RETURN"|"TRADE"|"SHIFT"|"UNKNOWN",
@@ -1384,21 +1384,21 @@ Audit strictly for:
 5. RESULT BIAS — Did the play outcome bias the structural tag?
 6. CONFIDENCE INFLATION — Is confidence marked HIGH/CONFIRMED despite blurred/cutoff film or missing angles?
 
-Return strictly JSON matching:
+Return strictly JSON matching the structure below; UNKNOWN/null examples are NEUTRAL PLACEHOLDERS, not a default prediction. Derive all fields from actual visual evidence:
 {
   "formationRecount": {
     "classificationMoment": "AT_SNAP",
     "preMotionDistribution": "UNKNOWN",
-    "atSnapDistribution": "1X3",
-    "eligibleLeft": 1,
-    "eligibleRight": 3,
-    "backfieldEligibleCount": 1,
-    "attachedEligibleLeft": 0,
-    "attachedEligibleRight": 0,
-    "detachedEligibleLeft": 1,
-    "detachedEligibleRight": 3,
-    "emptyBackfield": false,
-    "tripsSide": "RIGHT",
+    "atSnapDistribution": "UNKNOWN",
+    "eligibleLeft": null,
+    "eligibleRight": null,
+    "backfieldEligibleCount": null,
+    "attachedEligibleLeft": null,
+    "attachedEligibleRight": null,
+    "detachedEligibleLeft": null,
+    "detachedEligibleRight": null,
+    "emptyBackfield": null,
+    "tripsSide": "UNKNOWN",
     "bunchSide": "NONE",
     "stackSide": "NONE",
     "nubSide": "NONE",

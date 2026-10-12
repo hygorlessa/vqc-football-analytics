@@ -1,8 +1,9 @@
 import { VQC_FOOTBALL_KNOWLEDGE_BASE } from './footballKnowledgeBase';
+import { FORMATION_ORIENTATION_PROTOCOL } from './formationOrientationProtocol';
 import { VQC_BOOK_QC_MEMORY, VQC_BOOK_FORMATION_MEMORY } from './footballFoundationalReference';
 import { VQC_SPORTR_MEMORY, VQC_MUVY_MEMORY, VQC_VIDEONET_MEMORY, VQC_EXTERNAL_QC_MEMORY } from './externalFootballCurriculum';
 
-export const PROMPT_VERSION = 'VQC-7.2.1-QC-VALIDATOR';
+export const PROMPT_VERSION = 'VQC-7.3.0-ORIENTATION-01-QC-VALIDATOR';
 
 export const QC_VALIDATOR_SYSTEM_PROMPT = `You are the VQC Quality Control Validator (${PROMPT_VERSION}), the adversarial final reviewer of American Football film analysis.
 
@@ -27,6 +28,8 @@ VALIDATION POLICY
 - Any unresolved geometry/classification contradiction requires RECLASSIFY or LOWER_CONFIDENCE.
 - A camera limitation that prevents proof of coverage must cap that field at LOW/UNKNOWN without invalidating well-supported front/run fields.
 - Never strengthen a label merely to complete the database.
+
+${FORMATION_ORIENTATION_PROTOCOL}
 
 ${VQC_FOOTBALL_KNOWLEDGE_BASE}
 
