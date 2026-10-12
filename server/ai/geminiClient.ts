@@ -43,6 +43,7 @@ import {
 } from '../football/formationRules';
 import { StructuredOutputError, VertexAIError } from '../errors/vqcErrors';
 import { asVertexInvocationError } from '../errors/vertexQuotaHandling';
+import { meteredVertexCall } from '../services/aiUsageMeter';
 import { runtimeCurriculumContext } from '../curriculum/knowledgeRetrieval';
 import { ADVANCE_SCOUT_SYSTEM_PROMPT, SPECIAL_TEAMS_SYSTEM_PROMPT } from '../prompts/advanceScout';
 import { validateSpecialistResponse } from '../curriculum/specialistResponse';
@@ -291,7 +292,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
 
     let response: any;
     try {
-      response = await client.models.generateContent({
+      response = await meteredVertexCall(() => client.models.generateContent({
         model: modelName,
         contents: [{ role: 'user', parts: [...mediaParts, { text: `${FORMATION_VERIFIER_SYSTEM_PROMPT}\n\n${runtimeCurriculumContext('FORMATION')}\n\n${prompt}` }] }],
         config: {
@@ -299,7 +300,8 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
           responseSchema: FormationVerifierVertexResponseSchema,
           temperature: 0
         }
-      });
+      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+        analysisRunId:analysisRunId??null,agent:'FORMATION_VERIFIER',modelName});
     } catch (apiErr: any) {
       throw asVertexInvocationError(apiErr,'FORMATION_VERIFIER',modelName,snap.snapId);
     }
@@ -635,7 +637,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
 
     let response: any;
     try {
-      response = await client.models.generateContent({
+      response = await meteredVertexCall(() => client.models.generateContent({
         model: modelName,
         contents: [
           {
@@ -651,7 +653,8 @@ Return strictly JSON matching this schema. Numeric values and specific formation
           responseSchema: FilmTaggerVertexResponseSchema,
           temperature: 0
         }
-      });
+      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+        analysisRunId:analysisRunId??null,agent:'FILM_TAGGER',modelName});
     } catch (apiErr: any) {
       throw asVertexInvocationError(apiErr,'FILM_TAGGER',modelName,snap.snapId);
     }
@@ -1027,7 +1030,7 @@ Return strictly JSON matching these exact enum options:
 
     let response: any;
     try {
-      response = await client.models.generateContent({
+      response = await meteredVertexCall(() => client.models.generateContent({
         model: modelName,
         contents: [
           {
@@ -1043,7 +1046,8 @@ Return strictly JSON matching these exact enum options:
           responseSchema: TacticalAnalystVertexResponseSchema,
           temperature: 0
         }
-      });
+      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+        analysisRunId:analysisRunId??null,agent:'TACTICAL_ANALYST',modelName});
     } catch (apiErr: any) {
       throw asVertexInvocationError(apiErr,'TACTICAL_ANALYST',modelName,snap.snapId);
     }
@@ -1426,7 +1430,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
 
     let response: any;
     try {
-      response = await client.models.generateContent({
+      response = await meteredVertexCall(() => client.models.generateContent({
         model: modelName,
         contents: [
           {
@@ -1442,7 +1446,8 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
           responseSchema: QCValidatorVertexResponseSchema,
           temperature: 0
         }
-      });
+      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+        analysisRunId:analysisRunId??null,agent:'QC_VALIDATOR',modelName});
     } catch (apiErr: any) {
       throw asVertexInvocationError(apiErr,'QC_VALIDATOR',modelName,snap.snapId);
     }
