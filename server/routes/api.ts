@@ -223,7 +223,7 @@ router.use(requireAuth);
 router.get('/cost/overview',async(req:Request,res:Response)=>{
   try{
     const month=typeof req.query.month==='string'?req.query.month:new Date().toISOString().slice(0,7);
-    if(!/^\\d{4}-\\d{2}$/.test(month))return res.status(400).json({error:'Invalid month; expected YYYY-MM'});
+    if(!/^\d{4}-\d{2}$/.test(month))return res.status(400).json({error:'Invalid month; expected YYYY-MM'});
     const ownerId=req.user!.uid;
     const [events,settings]=await Promise.all([
       FirestoreRepository.getAiUsageEvents(ownerId),
