@@ -1002,7 +1002,10 @@ export class FirestoreRepository {
   // ---------------- OWNER-SCOPED AI COST REPORTING ----------------
   public static async getCostSettings(ownerId:string):Promise<CostSettingsInput>{
     const doc=await this.db.collection('aiCostSettings').doc(ownerId).get();
-    if(!doc.exists)return VQC_STARTER_FINANCIAL_PROFILE;
+    if(!doc.exists){
+      await this.setCostSettings(ownerId,VQC_STARTER_FINANCIAL_PROFILE);
+      return VQC_STARTER_FINANCIAL_PROFILE;
+    }
     const d=doc.data() as StoredCostSettings|undefined;
     return d&&d.ownerId===ownerId?{
       currency:d.currency,monthlyBudgetBrl:d.monthlyBudgetBrl,
