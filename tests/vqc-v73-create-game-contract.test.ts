@@ -24,11 +24,12 @@ describe('VQC 7.3 — Create Game API DTO regression', () => {
     ].sort());
   });
   it('does not forward injected server-owned counters even from a contaminated form object', () => {
-    const dto = buildCreateGamePayload({
-      ...form(),
+    // Runtime objects can contain extra properties even though TypeScript rejects them.
+    const contaminatedForm = Object.assign(form(), {
       totalClips: 8, totalSnaps: 20, validatedSnaps: 13,
       pendingQCSnaps: 4, qcStatus: 'VALIDATED'
     });
+    const dto = buildCreateGamePayload(contaminatedForm);
     for (const key of ['totalClips','totalSnaps','validatedSnaps','pendingQCSnaps','qcStatus']) {
       assert.equal(Object.hasOwn(dto,key),false,key);
     }
