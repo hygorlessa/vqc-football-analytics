@@ -20,6 +20,7 @@ import {
 import { GameRecord, OpponentRecord, GameAuditJob } from '../../server/types/football';
 import { api } from '../api/client';
 import { VideoUploadZone } from '../components/VideoUploadZone';
+import { buildCreateGamePayload } from '../utils/gameCreationPayload';
 
 interface Props {
   onOpenFilmRoom: (gameId: string) => void;
@@ -214,19 +215,14 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
     try {
       setCreatingGame(true);
       const filesToForward = [...stagedFiles];
-      const created = await api.createGame({
+      const created = await api.createGame(buildCreateGamePayload({
         opponent: newOpponent,
         season: newSeason,
         date: new Date().toISOString().split('T')[0],
-        location: newLocation,
-        targetTeam: newOpponent,
+        location: newLocation as 'Home' | 'Away' | 'Neutral',
         targetUnit: newUnit,
-        notes: newNotes,
-        totalClips: 0,
-        totalSnaps: 0,
-        validatedSnaps: 0,
-        pendingQCSnaps: 0
-      });
+        notes: newNotes
+      }));
 
       setShowCreateModal(false);
       await loadGames();
@@ -237,7 +233,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
 
       if (filesToForward.length > 0) {
         setStatusMessage(
-          `Game created! Automatically uploading ${filesToForward.length} staged video clip(s) directly to Cloud Storage...`
+          `Game created! Configure filming angle and both uniform colors for each of the ${filesToForward.length} clip(s) before starting upload.`
         );
       } else {
         setStatusMessage('New game folder created! Ready for direct GCS film upload.');
@@ -673,10 +669,10 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                 {creatingGame ? (
                   <>
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Creating & Uploading...</span>
+                    <span>Creating Game...</span>
                   </>
                 ) : (
-                  <span>Create Game & Open Film Room</span>
+                  <span>Create Game & Configure Upload</span>
                 )}
               </button>
             </div>

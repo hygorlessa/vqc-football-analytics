@@ -63,6 +63,8 @@ export const CreateGameCoachInputSchema = z
   })
   .strict();
 
+export type CreateGameCoachInput = z.input<typeof CreateGameCoachInputSchema>;
+
 export const UpdateGameCoachInputSchema = z
   .object({
     teamId: z.string().min(1).max(128).optional(),

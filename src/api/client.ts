@@ -273,7 +273,7 @@ export const api = {
   // Games
   getGames: () => fetchJson<GameRecord[]>('/api/games'),
   getGame: (id: string) => fetchJson<GameRecord>(`/api/games/${id}`),
-  createGame: (data: Partial<GameRecord>) =>
+  createGame: (data: import('../../server/schemas/mutationDtoSchemas').CreateGameCoachInput) =>
     fetchJson<GameRecord>('/api/games', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
