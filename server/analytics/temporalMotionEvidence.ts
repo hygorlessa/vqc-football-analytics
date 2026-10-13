@@ -67,12 +67,9 @@ export function hasPositiveTemporalClaim(text:string):boolean{
 }
 export function cleanUnsupportedMotionObservations<T extends Pick<RawObservation,'observationType'|'observedFact'|'confidence'|'evidenceFrameIndices'>>(
  observations:readonly T[],assessment:TemporalMotionAssessment):{observations:T[];removed:number}{
- if(assessment.status==='PROVISIONAL_CITED')return {
-  observations:observations.map(o=>hasPositiveTemporalClaim(o.observedFact)?{...o,
-    observedFact:'AI-PROVISIONAL (not independently tracked): '+o.observedFact,
-    confidence:'LOW',evidenceFrameIndices:[...assessment.frameIndices]}:o),
-  removed:0
- };
+ // Even a self-cited trajectory is not independently verified. Exclude it
+ // from the observations that Tactical Analyst and QC consume as evidence.
+ // The claimed frame indices remain available in the raw run for coach review.
  let removed=0;
  const filtered=observations.filter(o=>{
   const hasClaim=hasPositiveTemporalClaim(o.observedFact)||
