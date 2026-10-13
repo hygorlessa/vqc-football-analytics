@@ -69,6 +69,19 @@ describe('VQC 7.3.3 — blinded human-development visual benchmark',()=>{
     assert.equal(r.identity.switches,1);
     assert.equal(r.identity.switchRate,0.25);
   });
+  it('reports F1=0 when all labeled people were missed and false boxes were produced',()=>{
+    const {manifest,gold,predicted}=fixture(
+      [[0.1],[0.1],[0.1],[0.1],[0.1]],
+      [[0.65],[0.65],[0.65],[0.65],[0.65]]
+    );
+    const r=evaluateDevelopmentVisualBenchmark(manifest,gold,predicted);
+    assert.equal(r.truePositive,0);
+    assert.equal(r.falsePositive,5);
+    assert.equal(r.falseNegative,5);
+    assert.equal(r.precision,0);
+    assert.equal(r.recall,0);
+    assert.equal(r.f1,0);
+  });
   it('does not report an ID-switch rate without coach-confirmed repeated identity',()=>{
     const xs=[[0.1],[0.15],[0.23],[0.26],[0.29]];
     const {manifest,gold,predicted}=fixture(xs,xs);
