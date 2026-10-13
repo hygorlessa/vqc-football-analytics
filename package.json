@@ -22,7 +22,10 @@
     "benchmark:film": "tsx scripts/evaluate-curriculum-benchmark.ts",
     "track:offline": "tsx scripts/verify-temporal-tracking.ts",
     "dense:offline": "tsx scripts/extract-dense-pre-snap.ts",
-    "detections:review": "tsx scripts/review-dense-detections.ts"
+    "detections:review": "tsx scripts/review-dense-detections.ts",
+    "detect:offline": "python scripts/detect-players-offline.py",
+    "tracks:offline": "tsx scripts/associate-players-offline.ts",
+    "test:detector:python": "python -m unittest discover -s tests -p test_offline_person_detector.py"
   },
   "dependencies": {
     "@google-cloud/firestore": "^7.11.0",
