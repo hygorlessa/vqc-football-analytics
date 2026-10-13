@@ -68,7 +68,9 @@ export function hasPositiveTemporalClaim(text:string):boolean{
 export function cleanUnsupportedMotionObservations<T extends Pick<RawObservation,'observationType'|'observedFact'|'confidence'|'evidenceFrameIndices'>>(
  observations:readonly T[],assessment:TemporalMotionAssessment):{observations:T[];removed:number}{
  if(assessment.status==='PROVISIONAL_CITED')return {
-  observations:observations.map(o=>hasPositiveTemporalClaim(o.observedFact)?{...o,confidence:'LOW',evidenceFrameIndices:[...assessment.frameIndices]}:o),
+  observations:observations.map(o=>hasPositiveTemporalClaim(o.observedFact)?{...o,
+    observedFact:'AI-PROVISIONAL (not independently tracked): '+o.observedFact,
+    confidence:'LOW',evidenceFrameIndices:[...assessment.frameIndices]}:o),
   removed:0
  };
  let removed=0;
@@ -88,7 +90,7 @@ export function suppressUnsupportedQcMotionNarrative(params:{
  const assessment=validateMotionEvidence(params.motionEvidence,params.frames,params.snapMomentSeconds);
  const suspicious=hasPositiveTemporalClaim(params.comment)||params.concerns.some(hasPositiveTemporalClaim);
  if(!suspicious)return {...params,flagged:false,assessment};
- if(assessment.status==='PROVISIONAL_CITED')return {...params,flagged:false,assessment};
+ // Self-reported tracks are not independent pixel verification: keep human review mandatory.
  return {
   comment:'Temporal explanation withheld: unsupported pre-snap motion or formation transition. Review actual footage. Other independently established formation conflicts remain contested.',
   concerns:[

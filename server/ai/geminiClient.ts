@@ -48,6 +48,7 @@ import { probeVertexModelMetadata,type ModelMetadataReadiness } from './modelRea
 import { MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS,verifyFlagshipSmokeOutput,type FlagshipInferenceSmokeResult } from './flagshipInferenceSmoke';
 import { parseVertexUsage } from '../analytics/costIntelligence';
 import {parseSingleFramePrediction,type SingleFramePrediction} from '../analytics/singleFrameBenchmark';
+import {validateMotionEvidence,cleanUnsupportedMotionObservations,suppressUnsupportedQcMotionNarrative} from '../analytics/temporalMotionEvidence';
 import { runtimeCurriculumContext } from '../curriculum/knowledgeRetrieval';
 import { ADVANCE_SCOUT_SYSTEM_PROMPT, SPECIAL_TEAMS_SYSTEM_PROMPT } from '../prompts/advanceScout';
 import { validateSpecialistResponse } from '../curriculum/specialistResponse';
@@ -753,8 +754,20 @@ Return strictly JSON matching this schema. Numeric values and specific formation
     }
 
     const d = validated.data;
+    const originalMotion=d.motion;
+    const temporal=validateMotionEvidence(d.motionEvidence,snap.extractedFrames||[],snap.snapMomentSeconds);
+    const gated=cleanUnsupportedMotionObservations(d.observations,temporal);
+    // Only coaches can confirm motion. A self-cited AI trajectory is provisional.
+    // Do not promote invented shifts or formation transitions into game statistics.
+    d.motion='UNKNOWN';
+    d.fieldConfidence={...(d.fieldConfidence||{}),motion:'UNKNOWN'};
+    d.formationGeometry.preMotionDistribution='UNKNOWN';
+    d.formationGeometry.notes=[...d.formationGeometry.notes,
+      'TEMPORAL_MOTION_GATE: '+temporal.status+'; no coach-confirmed transition.'];
+    d.limitations=[...d.limitations,
+      'Motion '+originalMotion+' normalized to UNKNOWN ('+temporal.status+'). Removed '+gated.removed+' unsupported motion observations.'];
     const nowIso = new Date().toISOString();
-    const obs: RawObservation[] = d.observations.map((o) => ({
+    const obs: RawObservation[] = gated.observations.map((o) => ({
       observationId: `OBS-${crypto.randomUUID()}`,
       snapId: snap.snapId,
       gameId: snap.gameId,
@@ -1546,6 +1559,14 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
     }
 
     const d = val.data;
+    const motionCheck=suppressUnsupportedQcMotionNarrative({
+      comment:d.comment,concerns:d.concerns,motionEvidence:d.motionEvidence,
+      frames:snap.extractedFrames||[],snapMomentSeconds:snap.snapMomentSeconds
+    });
+    d.comment=motionCheck.comment;
+    d.concerns=motionCheck.concerns;
+    d.formationRecount.preMotionDistribution='UNKNOWN';
+    if(motionCheck.flagged)d.confidenceInflation=true;
     const nowIso = new Date().toISOString();
     const semanticCheck = SemanticValidator.validateSnapClassifications(
       snap,
@@ -1588,10 +1609,16 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
       snap.formationVerification?.status === 'CONTESTED' || snap.formationVerification?.status === 'UNVERIFIED';
     const effectiveAction = unresolvedBasicConflict && d.recommendedAction === 'VALIDATE'
       ? 'RECLASSIFY'
+      : motionCheck.flagged && (d.recommendedAction === 'VALIDATE' || 
+          (d.recommendedAction === 'RECLASSIFY' && !unresolvedBasicConflict))
+      ? 'LOWER_CONFIDENCE'
       : d.recommendedAction;
 
     if (unresolvedBasicConflict && d.recommendedAction === 'VALIDATE') {
       allConcerns.push('QC_ACTION_OVERRIDE: VALIDATE blocked because an unresolved basic football classification conflict remains.');
+    }
+    if (motionCheck.flagged) {
+      allConcerns.push('QC_UNSUPPORTED_TEMPORAL_CAUSALITY: original unverified motion narrative withheld from published QC comment.');
     }
 
     const qcReview: QCReview = {
@@ -1608,7 +1635,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
       schemaVersion: SCHEMA_VERSION,
       modelId: modelName,
       formationRecount: d.formationRecount,
-      evidenceConflict: d.evidenceConflict,
+      evidenceConflict: d.evidenceConflict || motionCheck.flagged,
       classificationConflict: d.classificationConflict || hasSemanticConflict,
       cameraLimitation: d.cameraLimitation,
       assignmentAssumption: d.assignmentAssumption,
