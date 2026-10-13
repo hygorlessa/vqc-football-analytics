@@ -6,6 +6,7 @@ import type {AiCostReport,CostSettingsInput} from '../../server/analytics/costIn
 const brl=(v:number)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(v);
 const num=(v:number)=>new Intl.NumberFormat('pt-BR').format(v);
 const format=(value:number|null)=>value===null?'':String(value);
+const displayRate=(value:number|undefined)=>value===undefined?'':Number(value.toFixed(6)).toString();
 const n=(s:string)=>s.trim()===''?null:Number(s);
 const currencyLabel='R$ por 1 milhão de tokens (câmbio indicativo USD/BRL 4,9872 em 12/10/2026)';
 
@@ -152,7 +153,7 @@ export const CostIntelligence:React.FC=()=>{
        </label>
        {(['inputBrlPerMillion','outputBrlPerMillion'] as const).map(field=><label key={field}>
         {field==='inputBrlPerMillion'?'Entrada (R$ / 1M)':'Saída (R$ / 1M)'}
-        <input type="number" min="0" step="0.000001" value={rate[field]}
+        <input type="number" min="0" step="0.000001" value={displayRate(rate[field])}
          onChange={e=>setSettings(s=>s&&({...s,rates:s.rates.map((r,i)=>i===index?{...r,[field]:Number(e.target.value)}:r)}))}
          className="block w-full mt-1 rounded bg-slate-950 border border-slate-700 p-2"/>
        </label>)}
@@ -164,7 +165,7 @@ export const CostIntelligence:React.FC=()=>{
           longContextCachedInputBrlPerMillion:'Entrada cache acima de 200 mil'
         } as const)[field]} (R$ / 1M)
          <input type="number" min="0" step="0.000001"
-          value={rate[field]??''}
+          value={displayRate(rate[field])}
           onChange={e=>setSettings(s=>s&&({...s,rates:s.rates.map((r,i)=>i===index?{
             ...r,[field]:e.target.value===''?undefined:Number(e.target.value)
           }:r)}))}

@@ -219,6 +219,23 @@ router.post('/auth/logout', async (req: Request, res: Response) => {
 // ---------------- REQUIRE FIREBASE AUTH FOR ALL PROTECTED ROUTES ----------------
 router.use(requireAuth);
 
+// Opt-in, read-only model metadata probe: NEVER sends a generation request.
+router.get('/ai/flagship/readiness', async(req:Request,res:Response)=>{
+  res.setHeader('Cache-Control','private, no-store');
+  try{
+    const config=await FirestoreRepository.getEngineConfig(req.user!.uid);
+    const model=config.geminiDeepModel;
+    const result=await GeminiAIService.inspectModelMetadata(model);
+    return res.json(result);
+  }catch(err:any){
+    console.error('[VQC flagship metadata probe]',err?.name||'error');
+    return res.status(503).json({
+      error:'Unable to check model metadata with current server configuration',
+      code:'METADATA_PROBE_FAILED',inferenceVerified:false
+    });
+  }
+});
+
 // VQC Cost & Token Intelligence: estimated costs, never official Google Cloud Billing.
 router.get('/cost/overview',async(req:Request,res:Response)=>{
   try{

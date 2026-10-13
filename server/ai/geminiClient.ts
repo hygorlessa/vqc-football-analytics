@@ -44,6 +44,7 @@ import {
 import { StructuredOutputError, VertexAIError } from '../errors/vqcErrors';
 import { asVertexInvocationError } from '../errors/vertexQuotaHandling';
 import { meteredVertexCall } from '../services/aiUsageMeter';
+import { probeVertexModelMetadata,type ModelMetadataReadiness } from './modelReadiness';
 import { runtimeCurriculumContext } from '../curriculum/knowledgeRetrieval';
 import { ADVANCE_SCOUT_SYSTEM_PROMPT, SPECIAL_TEAMS_SYSTEM_PROMPT } from '../prompts/advanceScout';
 import { validateSpecialistResponse } from '../curriculum/specialistResponse';
@@ -84,6 +85,13 @@ export class GeminiAIService {
       }
     }
     return this.clientInstance;
+  }
+
+  /** Read-only SDK models.get (GET): no generateContent, no video frames, no billable model tokens.
+   * Visibility is not a successful inference test.
+   */
+  public static inspectModelMetadata(model:string):Promise<ModelMetadataReadiness>{
+    return probeVertexModelMetadata(model,()=>this.getVertexClient().models.get({model}));
   }
 
   /**

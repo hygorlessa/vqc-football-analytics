@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { EngineConfig, RuleLibraryEntry } from '../../server/types/football';
 import { api } from '../api/client';
+import type { ModelMetadataReadiness } from '../../server/ai/modelReadiness';
 
 export const SettingsView: React.FC = () => {
   const [config, setConfig] = useState<EngineConfig | null>(null);
@@ -18,6 +19,15 @@ export const SettingsView: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
   const [selectedRuleId, setSelectedRuleId] = useState<string>('');
+  const [modelCheck,setModelCheck]=useState<ModelMetadataReadiness|null>(null);
+  const [checkingModel,setCheckingModel]=useState(false);
+  const [modelCheckError,setModelCheckError]=useState('');
+  const checkReadiness=async()=>{
+    setCheckingModel(true);setModelCheck(null);setModelCheckError('');
+    try{setModelCheck(await api.getFlagshipModelReadiness());}
+    catch(e:any){setModelCheckError(e?.body?.error||'Consulta de metadados indisponível. Confira o backend.');}
+    finally{setCheckingModel(false);}
+  };
 
   useEffect(() => {
     loadSettings();
@@ -29,6 +39,7 @@ export const SettingsView: React.FC = () => {
       const [cfg, r] = await Promise.all([api.getEngineConfig(), api.getRuleLibrary()]);
       setConfig(cfg);
       setRules(r);
+      setModelCheck(null);
       if (r.length > 0) setSelectedRuleId(r[0].ruleId);
     } catch (err) {
       console.error('Failed to load settings:', err);
@@ -41,6 +52,7 @@ export const SettingsView: React.FC = () => {
     if (!config) return;
     try {
       await api.updateEngineConfig(config);
+      setModelCheck(null);
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 3000);
     } catch (err) {
@@ -140,6 +152,21 @@ export const SettingsView: React.FC = () => {
                   className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
                 />
               </div>
+            </div>
+            <div className="border-t border-slate-800 pt-3 text-xs space-y-2">
+              <h3 className="font-bold text-cyan-300">Diagnóstico de acesso ao modelo (sem gerar conteúdo)</h3>
+              <p className="text-slate-400">Consulta SOMENTE metadados do modelo configurado no servidor via Vertex AI. Não executa agentes, não envia frames e não comprova quota ou sucesso de inferência.</p>
+              <button type="button" onClick={()=>void checkReadiness()} disabled={checkingModel}
+                className="border border-cyan-800 rounded px-3 py-2 text-cyan-300 disabled:opacity-50">
+                {checkingModel?'Consultando metadados...':'Verificar metadados do modelo'}
+              </button>
+              {modelCheck&&<div role="status" className="p-3 rounded border border-slate-700 bg-slate-950 space-y-1">
+                <p>Modelo consultado: <strong>{modelCheck.model}</strong></p>
+                <p>Estado: <strong>{modelCheck.status}</strong></p>
+                <p>{modelCheck.detail}</p>
+                <p className="text-amber-300">Inferência validada: NÃO • Tokens gerados: 0</p>
+              </div>}
+              {modelCheckError&&<p role="alert" className="text-rose-300">{modelCheckError}</p>}
             </div>
           </div>
 

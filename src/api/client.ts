@@ -487,6 +487,8 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     }),
+  getFlagshipModelReadiness: () =>
+    fetchJson<import('../../server/ai/modelReadiness').ModelMetadataReadiness>('/api/ai/flagship/readiness'),
   getEngineConfig: () => fetchJson<EngineConfig>('/api/engine-config'),
   updateEngineConfig: (data: Partial<EngineConfig>) =>
     fetchJson<EngineConfig>('/api/engine-config', {
