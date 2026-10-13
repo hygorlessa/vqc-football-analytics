@@ -218,7 +218,13 @@ def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int):
             self.end_headers()
             self.wfile.write(content)
 
+        def trusted_host(self):
+            return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+
         def do_GET(self):
+            if not self.trusted_host():
+                self.reply(403,b"Local host only","text/plain")
+                return
             if self.path=="/":
                 html=HTML.replace("__TOKEN__",json.dumps(token)).encode("utf-8")
                 self.reply(200,html,"text/html; charset=utf-8")
@@ -227,6 +233,8 @@ def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int):
             elif self.path.startswith("/frame/"):
                 try:
                     index=int(self.path[len("/frame/"):])
+                    if index < 0 or index >= manifest["frameCount"]:
+                        raise ValueError("Frame index outside manifest")
                     data=detector.verified_jpeg(base,manifest["frames"][index])
                     self.reply(200,data,"image/jpeg")
                 except (ValueError,IndexError,OSError):
@@ -236,7 +244,7 @@ def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int):
 
         def do_POST(self):
             length=self.headers.get("Content-Length","")
-            if self.path!="/api/save" or self.headers.get("X-VQC-Token")!=token or self.headers.get("Origin")!=f"http://127.0.0.1:{self.server.server_port}":
+            if not self.trusted_host() or self.path!="/api/save" or self.headers.get("X-VQC-Token")!=token or self.headers.get("Origin")!=f"http://127.0.0.1:{self.server.server_port}":
                 self.reply(403,b'{"error":"Invalid local origin or access token"}',"application/json")
                 return
             try:
