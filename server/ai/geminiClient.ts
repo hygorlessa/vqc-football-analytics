@@ -47,6 +47,7 @@ import { meteredVertexCall } from '../services/aiUsageMeter';
 import { probeVertexModelMetadata,type ModelMetadataReadiness } from './modelReadiness';
 import { MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS,verifyFlagshipSmokeOutput,type FlagshipInferenceSmokeResult } from './flagshipInferenceSmoke';
 import { parseVertexUsage } from '../analytics/costIntelligence';
+import {parseSingleFramePrediction,type SingleFramePrediction} from '../analytics/singleFrameBenchmark';
 import { runtimeCurriculumContext } from '../curriculum/knowledgeRetrieval';
 import { ADVANCE_SCOUT_SYSTEM_PROMPT, SPECIAL_TEAMS_SYSTEM_PROMPT } from '../prompts/advanceScout';
 import { validateSpecialistResponse } from '../curriculum/specialistResponse';
@@ -128,6 +129,41 @@ export class GeminiAIService {
         ? 'Inferência de texto executada e JSON mínimo validado. Multimodalidade, quota sustentada e precisão tática ainda não foram verificadas.'
         : 'O modelo respondeu, mas não produziu o JSON esperado. A chamada pode ter sido cobrada; confira o registro de tokens.'
     };
+  }
+
+  /** ONE user-authorized image-only benchmark; no film replay or film agents.
+   * No human label or reference note enters the model prompt.
+   */
+  public static async runSingleFrameVision(params:{
+    ownerId:string;gameId:string;snapId:string;modelName:string;
+    frameIndex:number;frameUri:string;ingestHint:string;analysisRunId:string
+  }):Promise<SingleFramePrediction|null>{
+    const prompt=`You are reviewing ONE real still image of an American football play near the snap.
+Describe ONLY what is unambiguously visible. Do not invent movement, blocking,
+routes, defensive coverage or team identity. You have no access to the coach's
+answer or notes. The visual team-side direction is not necessarily offense-left.
+Left/right MUST be determined from the offense's perspective facing the defense,
+never the viewer's screen. The QB/center and line direction are evidence.
+If the offense's perspective cannot be determined, return UNKNOWN.
+Only FOUR formation categories are allowed: TRIPS LEFT (3X1, LEFT),
+TRIPS RIGHT (1X3, RIGHT), DOUBLES 2X2 (2X2, NONE), UNKNOWN (UNKNOWN, UNKNOWN).
+Do not count offensive linemen among receivers; avoid assuming TE attached
+or offensive personnel from a cropped camera image.
+Coach-declared camera/uniform metadata is UNVERIFIED and may be wrong:
+${params.ingestHint}
+Return ONLY an object with keys formation,distribution,tripsSide,visualEvidence,limitations.
+visualEvidence and limitations must be concise plain strings (<=500 chars).
+When evidence is unclear, abstain with UNKNOWN for all three categorical fields.`;
+    const response=await meteredVertexCall(()=>this.getVertexClient().models.generateContent({
+      model:params.modelName,
+      contents:[{role:'user',parts:[
+        {fileData:{fileUri:params.frameUri,mimeType:'image/jpeg'}},
+        {text:prompt}
+      ]}],
+      config:{responseMimeType:'application/json',temperature:params.modelName.startsWith('gemini-3')?1:0,maxOutputTokens:1536}
+    }),{ownerId:params.ownerId,gameId:params.gameId,snapId:params.snapId,
+        analysisRunId:params.analysisRunId,agent:'SINGLE_FRAME_BENCHMARK',modelName:params.modelName});
+    return parseSingleFramePrediction(response.text);
   }
 
   /**

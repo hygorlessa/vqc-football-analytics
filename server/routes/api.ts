@@ -30,10 +30,11 @@ import { GCPConfig } from '../config/gcpConfig';
 import { buildAdvanceScoutBrief, buildSpecialTeamsBrief } from '../curriculum/evidenceAgents';
 import { buildMultimodalReview } from '../analytics/multimodalReview';
 import { assessRecordedSnapMomentConfirmation } from '../analytics/snapMomentConfirmation';
-import { FilmIngestContextSchema, CAMERA_ANGLE_FILM_MAP } from '../analytics/filmIngestContext';
+import { FilmIngestContextSchema, CAMERA_ANGLE_FILM_MAP, filmIngestHint } from '../analytics/filmIngestContext';
 import { assessCoachFormationReference, type CoachFormationReference } from '../analytics/coachFormationReference';
 import { buildFormationCoachComparison } from '../analytics/formationCoachComparison';
 import { buildFormationBenchmark } from '../analytics/formationBenchmark';
+import {SingleFrameBenchmarkInputSchema,checkSingleFrameEligibility,compareSingleFramePrediction,type SingleFrameBenchmarkRecord} from '../analytics/singleFrameBenchmark';
 import { CostSettingsSchema, buildAiCostReport } from '../analytics/costIntelligence';
 import { buildTacticalDossier } from '../analytics/tacticalDossier';
 import {
@@ -892,6 +893,77 @@ router.delete('/snaps/:id', async (req: Request, res: Response) => {
 
 
 
+// A standalone opt-in single-JPEG benchmark: no automatic QC promotion or changes to the 4-agent pipeline.
+const singleFrameCooldowns=new Map<string,number>();
+const SINGLE_FRAME_COOLDOWN_MS=10*60*1000;
+router.get('/snaps/:id/single-frame-benchmarks',async(req:Request,res:Response)=>{
+  const uid=req.user!.uid;
+  try{
+    if(!await FirestoreRepository.getSnapById(uid,req.params.id))return res.status(404).json({error:'Snap não encontrado'});
+    res.setHeader('Cache-Control','private, no-store');
+    return res.json(await FirestoreRepository.getSingleFrameBenchmarks(uid,req.params.id));
+  }catch{return res.status(500).json({error:'Erro ao consultar benchmarks do frame'});}
+});
+router.post('/snaps/:id/single-frame-benchmarks',async(req:Request,res:Response)=>{
+  const uid=req.user!.uid;
+  res.setHeader('Cache-Control','private, no-store');
+  const parsed=SingleFrameBenchmarkInputSchema.safeParse(req.body);
+  if(!parsed.success)return res.status(400).json({error:'Confirme o custo e selecione uma única imagem e referência atuais.'});
+  const input=parsed.data;
+  const snap=await FirestoreRepository.getSnapById(uid,req.params.id);
+  if(!snap)return res.status(404).json({error:'Snap não encontrado'});
+  const referenceList=await FirestoreRepository.getCoachFormationReferences(uid,snap.snapId);
+  const eligible=checkSingleFrameEligibility(snap,referenceList,input);
+  if(!eligible.ok)return res.status(409).json({error:eligible.message,errorCode:eligible.code});
+  const config=await FirestoreRepository.getEngineConfig(uid);
+  if(input.expectedModel!==config.geminiDeepModel)
+    return res.status(409).json({error:'Modelo alterado; atualize o painel antes de autorizar o teste.'});
+  const key=uid+':'+snap.snapId;
+  const remaining=(singleFrameCooldowns.get(key)||0)-Date.now();
+  if(remaining>0){
+    res.setHeader('Retry-After',String(Math.ceil(remaining/1000)));
+    return res.status(429).json({error:'Teste de frame recente: aguarde 10 minutos antes de repetir.',errorCode:'SINGLE_FRAME_COOLDOWN'});
+  }
+  const slot=acquireExpensiveRouteSlot(uid);
+  if(!slot.allowed)return res.status(429).json({error:slot.reason,errorCode:'CONCURRENCY_LIMIT'});
+  singleFrameCooldowns.set(key,Date.now()+SINGLE_FRAME_COOLDOWN_MS);
+  const benchmarkId='SFB-'+crypto.randomUUID();
+  try{
+    const prediction=await GeminiAIService.runSingleFrameVision({
+      ownerId:uid,gameId:snap.gameId,snapId:snap.snapId,modelName:config.geminiDeepModel,
+      frameIndex:eligible.frame.index,frameUri:eligible.frame.gcsUri,
+      ingestHint:filmIngestHint(snap.filmIngestContext),
+      analysisRunId:benchmarkId
+    });
+    const verdict=compareSingleFramePrediction(prediction,eligible.reference);
+    const record:SingleFrameBenchmarkRecord={
+      benchmarkId,ownerId:uid,gameId:snap.gameId,snapId:snap.snapId,
+      modelName:config.geminiDeepModel,analysisRunId:benchmarkId,
+      referenceId:eligible.reference.referenceId,
+      partition:eligible.reference.benchmarkPartition||'DEVELOPMENT',
+      coachFormation:eligible.reference.formation,
+      predictedFormation:prediction?.formation||'UNKNOWN',
+      verdict:verdict.verdict,reason:verdict.reason,frameIndex:eligible.frame.index,
+      frameGcsUri:eligible.frame.gcsUri,frameOffsetSeconds:eligible.frame.offsetFromSnapSeconds,
+      frameTimestampSeconds:eligible.frame.timestampSeconds,
+      snapMomentSeconds:snap.snapMomentSeconds,evidenceVersion:snap.evidenceVersion??1,
+      parsed:prediction!==null,prediction,createdAt:new Date().toISOString()
+    };
+    await FirestoreRepository.addSingleFrameBenchmark(uid,record);
+    return res.status(201).json(record);
+  }catch(err:any){
+    console.error('[VQC one frame benchmark]',err?.name||'error');
+    if(err?.httpStatus===409)return res.status(409).json({
+      error:'O snap mudou durante o teste; a comparação não foi salva. A chamada pode ter consumido créditos.'
+    });
+    const mapped=asVertexInvocationError(err,'SINGLE_FRAME_BENCHMARK',config.geminiDeepModel,snap.snapId);
+    if(mapped.errorCode==='VERTEX_QUOTA_EXHAUSTED')return sendAIError(res,mapped,'Quota do Vertex AI');
+    return res.status(502).json({
+      error:'Teste multimodal não concluído. Verifique os logs do Vertex AI; a chamada pode ter consumido créditos.',
+      errorCode:'SINGLE_FRAME_INFERENCE_FAILED'
+    });
+  }finally{releaseExpensiveRouteSlot(uid);}
+});
 router.get('/snaps/:id/coach-formation-comparison',async(req:Request,res:Response)=>{
   try{
     const uid=req.user!.uid;

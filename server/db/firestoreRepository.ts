@@ -44,6 +44,7 @@ import { TendencyEngine } from '../analytics/tendencyEngine';
 import { VulnerabilityEngine } from '../analytics/vulnerabilityEngine';
 import { StorageCleanupService } from '../services/storageCleanupService';
 import type { CoachFormationReference } from '../analytics/coachFormationReference';
+import type { SingleFrameBenchmarkRecord } from '../analytics/singleFrameBenchmark';
 import { CAMERA_ANGLE_FILM_MAP } from '../analytics/filmIngestContext';
 import { DEFAULT_COST_SETTINGS, VQC_STARTER_FINANCIAL_PROFILE, type AiUsageEvent, type StoredCostSettings, type CostSettingsInput } from '../analytics/costIntelligence';
 
@@ -1022,6 +1023,31 @@ export class FirestoreRepository {
   public static async getAiUsageEvents(ownerId:string):Promise<AiUsageEvent[]>{
     const found=await this.db.collection('aiUsageEvents').where('ownerId','==',ownerId).get();
     return found.docs.map(doc=>doc.data() as AiUsageEvent);
+  }
+
+  // Separate append-only benchmark evidence; never changes snap QC or agent outputs.
+  public static async getSingleFrameBenchmarks(ownerId:string,snapId:string):Promise<SingleFrameBenchmarkRecord[]>{
+    const list=await this.db.collection('singleFrameBenchmarks')
+      .where('ownerId','==',ownerId).where('snapId','==',snapId).get();
+    return list.docs.map(d=>d.data() as SingleFrameBenchmarkRecord)
+      .sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  }
+  public static async addSingleFrameBenchmark(ownerId:string,record:SingleFrameBenchmarkRecord):Promise<void>{
+    if(record.ownerId!==ownerId)throw new Error('Owner mismatch');
+    const snapDoc=this.db.collection('snaps').doc(record.snapId);
+    const benchDoc=this.db.collection('singleFrameBenchmarks').doc(record.benchmarkId);
+    await this.db.runTransaction(async tx=>{
+      const current=await tx.get(snapDoc);
+      const snap=current.data() as SnapMaster|undefined;
+      if(!snap||snap.ownerId!==ownerId||snap.gameId!==record.gameId||
+          snap.segmentationStatus!=='COACH_CONFIRMED'||
+          (snap.evidenceVersion??1)!==record.evidenceVersion||
+          Math.abs((snap.snapMomentSeconds??-999)-record.snapMomentSeconds)>0.01){
+        const error:any=new Error('Evidence changed during benchmark; retry only after reviewing T=0');
+        error.httpStatus=409;throw error;
+      }
+      tx.create(benchDoc,record);
+    });
   }
 
   // Human references are append-only; never overwrite AI artifacts or analytics flags.
