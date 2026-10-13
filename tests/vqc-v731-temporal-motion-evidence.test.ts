@@ -119,6 +119,8 @@ describe('VQC 7.3.1 temporal evidence regression (synthetic only, no holdout lab
   assert.match(ai,/d\.expectedResponsibility='Responsibility involving an alleged/);
   assert.match(ai,/d\.uncertaintyReason='Original temporal explanation withheld/);
   assert.match(ai,/evidenceConflict: d\.evidenceConflict \|\| temporalIssue/);
+  assert.match(ai,/upstreamTemporalIssue=.*TACTICAL_TEMPORAL_CLAIM_UNVERIFIED:/);
+  assert.match(ai,/QC_UPSTREAM_TEMPORAL_UNVERIFIED/);
  });
  it('retains unknown history with static at-snap doubles geometry',()=>{
   const notes=removeUnsupportedTemporalNotes(['At T=0, two offensive receivers are aligned on each side']);
