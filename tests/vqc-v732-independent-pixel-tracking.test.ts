@@ -21,7 +21,7 @@ function render(index:number,panX:number,panY:number,playerX:number,playerY:numb
     }
   }
   if(!options.occluded)drawMarker(playerX,playerY);
-  if(options.duplicate)drawMarker(playerX+14,playerY);
+  if(options.duplicate)drawMarker(playerX+9,playerY);
   return {index,timestampSeconds:7.17+index*0.75,phase:'PRE-SNAP',width,height,pixels};
 }
 function run(frames:GrayTrackingFrame[],seedSource:'AI_PROVISIONAL'|'COACH_SELECTED'='AI_PROVISIONAL'){
