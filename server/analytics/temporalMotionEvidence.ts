@@ -58,6 +58,11 @@ export function validateMotionEvidence(
     'Two chronological pre-snap frames and a plausible claimed trajectory are cited. Coordinates and identity are AI claims, not independently verified pixel tracks; human review still required.',
     [first.index,last.index]);
 }
+/** Preserve independent geometry while removing unverified narrative from ancillary AI notes. */
+export function removeUnsupportedTemporalNotes(notes:readonly string[]):{notes:string[];removed:number}{
+ const retained=notes.filter(note=>!hasPositiveTemporalClaim(note));
+ return {notes:retained,removed:notes.length-retained.length};
+}
 export const MOTION_CLAIM_LANGUAGE=/(?:\b(?:pre[ -]?snap )?motion\b|\b(?:shift|shifts|shifted|shifting)\b|\b(?:moving|moved|movement|motioned)\b|\b(?:transit(?:ion|ioned)|changes? (?:from|to)|goes? from)\b)/i;
 export function hasPositiveTemporalClaim(text:string):boolean{
   if(!MOTION_CLAIM_LANGUAGE.test(text))return false;
@@ -72,9 +77,17 @@ export function cleanUnsupportedMotionObservations<T extends Pick<RawObservation
  // The claimed frame indices remain available in the raw run for coach review.
  let removed=0;
  const filtered=observations.filter(o=>{
-  const hasClaim=hasPositiveTemporalClaim(o.observedFact)||
-    /\b(?:motion|movement|shift|transition)\b/i.test(o.observationType)&&
-    !/\b(?:no|none|unknown|not observed)\b/i.test(o.observedFact);
+  const phase=('phase' in o && typeof o.phase==='string') ? o.phase : '';
+  const mentionsPreSnap=/\b(?:pre[ -]?snap|before (?:the )?snap)\b/i.test(o.observedFact);
+  const postSnapContext=!mentionsPreSnap && (
+    /\b(?:post[ -]?snap|after (?:the )?snap|following (?:the )?snap)\b/i.test(o.observedFact) ||
+    /^(?:EARLY POST-SNAP|POST-SNAP DEVELOPMENT|CONCEPT DEVELOPMENT|DECISION \/ THROW|BREAKDOWN POINT|FINISH \/ AFTERMATH)$/.test(phase)
+  );
+  const hasClaim=!postSnapContext && (
+    hasPositiveTemporalClaim(o.observedFact) ||
+    (/\b(?:motion|movement|shift|transition)\b/i.test(o.observationType) &&
+     !/\b(?:no|none|unknown|not observed)\b/i.test(o.observedFact))
+  );
   if(hasClaim){removed++;return false;}
   return true;
  });
