@@ -1,0 +1,80 @@
+# VQC 7.3.2 — Fase 2C: detector local e associação conservadora
+
+## Entrega e limites
+
+A branch de desenvolvimento recebeu dois backends de **inferência real de pessoas** no Python/OpenCV:
+
+- **HOG**: classificador HOG/SVM de pedestres embutido no OpenCV, com CPU e sem pesos externos. Útil para verificar o pipeline de ponta a ponta; **não é um bom detector para filmagem All-22 aérea**. Falsos negativos, inclusive zero detecções, são esperados.
+- **YOLOX ONNX COCO**: um backend mais promissor que só opera se o operador fornecer **pesos ONNX locais e licenciados**, compatíveis com a saída Nx85, 80 classes, pessoa como classe 0 e strides 8/16/32. Sem P6. Suporta cabeçalho raw/decoded. Não baixa pesos, não treina e não faz chamadas remotas. Pesos de terceiros ainda não foram homologados nesta versão.
+
+O script gera o contrato VQC-7.3.2-PLAYER-DETECTIONS-01, usando os SHA-256 e timestamps do dense-manifest.json. Importa os JPEGs **reais** do diretório local, valida identidade do run, sequência, integridade de cada imagem, tamanho e localização segura dos arquivos.
+
+Foi adicionado um algoritmo de **associação conservadora de detecções** em TypeScript. Ele cria segmentos temporários candidate-track-*, por proximidade e correspondência de tamanho, exigindo correspondência única mútua. Ambiguidade, grandes saltos ou desaparecimentos interrompem a trajetória em vez de simular continuidade. Nenhum dos dois módulos identifica uniformes, número da camisa ou identidade comprovada.
+
+## Instalação local (Antigravity / Windows)
+
+Usar um ambiente virtual Python separado e fora da pasta do Git. Primeiro confirmar se o Python 3.11 está instalado:
+
+~~~powershell
+py -3.11 --version
+py -3.11 -m venv "$env:USERPROFILE\vqc-detector-env"
+& "$env:USERPROFILE\vqc-detector-env\Scripts\python.exe" -m pip install --disable-pip-version-check opencv-python-headless==4.12.0.88 numpy==2.2.6
+~~~
+
+Todos os dados dos clipes, modelos e saídas devem permanecer fora do repositório.
+
+### Executar o baseline real do OpenCV
+
+O dense-manifest.json precisa ter sido gerado pelo comando npm run dense:offline, para frames de desenvolvimento com snap realmente confirmado.
+
+~~~powershell
+& "$env:USERPROFILE\vqc-detector-env\Scripts\python.exe" scripts/detect-players-offline.py --manifest "C:\VQC-media\example-dense\dense-manifest.json" --out "C:\VQC-media\example-hog-detections.json" --backend hog
+~~~
+
+O arquivo JSON de saída deve ser novo. Em geral o HOG detecta mal jogadores pequenos, parcialmente ocultos e vistos de cima. Um frame sem caixas **não** significa ausência de jogadores.
+
+### Rodar YOLOX ONNX local, se houver modelo compatível
+
+~~~powershell
+& "$env:USERPROFILE\vqc-detector-env\Scripts\python.exe" scripts/detect-players-offline.py --manifest "C:\VQC-media\example-dense\dense-manifest.json" --out "C:\VQC-media\example-yolox-detections.json" --backend yolox --model "C:\VQC-models\yolox-coco.onnx" --yolox-head raw --input-size 640 --min-score 0.5
+~~~
+
+Os caminhos são fictícios. O arquivo .onnx **não** é entregue ou baixado pelo VQC. Se a exportação retornar caixas já decodificadas no espaço 640x640, usar --yolox-head decoded. Outras saídas não são interpretadas automaticamente. A importação de pesos deve observar licença e proveniência.
+
+### Conferir as detecções e produzir tracklets offline
+
+~~~powershell
+npm run detections:review -- "C:\VQC-media\example-dense\dense-manifest.json" "C:\VQC-media\example-hog-detections.json"
+npm run tracks:offline -- "C:\VQC-media\example-dense\dense-manifest.json" "C:\VQC-media\example-hog-detections.json" "C:\VQC-media\example-tracklets-new.json"
+~~~
+
+Os IDs candidate-track-* são **temporários**, não identidades de atletas. Os registros nunca recebem motion confirmado:
+playerIdentity = UNVERIFIED; cameraStabilization = NOT_VERIFIED; motion = UNKNOWN;
+automaticMotionApproval = false; canUseInTacticalAnalysis = false.
+
+A associação só aceita um conjunto completo de frames que passe pelo verificador de hash e linhagem. Quadros com zero caixas são mantidos como observação inconclusiva, não prova negativa. Cruzamentos, pan da câmera e oclusões podem dividir um mesmo atleta em segmentos diferentes; o código não tenta recuperar trajetórias perdidas sem evidência.
+
+## Garantias de isolamento
+
+- Não altera as 12 imagens canônicas, Film Tagger, QC, RawObservations, SnapMaster, Firestore, GCS, tendências ou Game Plan.
+- Não há upload, deploy, alteração retroativa de auditorias, download automático de modelos ou chamadas Vertex.
+- O histórico de HOLDOUT não entra em treinamento, ajuste de thresholds, testes ou prompts.
+- Todos os dados e detecções ficam no disco local.
+- Não afirma que scores de detectores são confiança de identidade nem precisão tática.
+
+## Testes e aceite
+
+~~~powershell
+npm run lint
+npm test
+npm run build
+& "$env:USERPROFILE\vqc-detector-env\Scripts\python.exe" -m unittest discover -s tests -p test_offline_person_detector.py -v
+~~~
+
+O GitHub Actions utiliza Python 3.11, OpenCV headless e NumPy somente para executar testes offline adicionais. Os testes Python incluem inferência HOG em JPEG sintético, adulteração de mídia e interpretação do head YOLOX em tensores sintéticos. Ainda **não** incluem avaliação com pesos ONNX reais nem teste de precisão com jogadores de um filme real.
+
+## Próximo marco
+
+Aferir detecção real de atletas em um dataset de desenvolvimento anotado por treinador, medir recall, precision, taxa de falsos positivos e *ID switches*; comparar o YOLOX licenciado e ajustado à perspectiva All-22 contra o HOG. Validar compensação de câmera com homografia, identificação de jersey, temporalidade PTS exata e painel de revisão do treinador **antes** de permitir qualquer promoção para os agentes táticos.
+
+OpenCV 4.5+ adota Apache-2.0 e o pacote opencv-python possui wrapper MIT; modelos ONNX e datasets exigem verificação de licença específica.
