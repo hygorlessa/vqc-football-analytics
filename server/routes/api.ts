@@ -915,6 +915,15 @@ router.post('/snaps/:id/single-frame-benchmarks',async(req:Request,res:Response)
   const referenceList=await FirestoreRepository.getCoachFormationReferences(uid,snap.snapId);
   const eligible=checkSingleFrameEligibility(snap,referenceList,input);
   if(!eligible.ok)return res.status(409).json({error:eligible.message,errorCode:eligible.code});
+  // Same strict ownership rules as the authenticated JPEG streaming route.
+  const frame=eligible.frame;
+  if(!frame.storageObjectPath||
+    !CloudStorageService.isObjectPathOwnedByUser({
+      storageObjectPath:frame.storageObjectPath,userId:uid,gameId:snap.gameId,snapId:snap.snapId
+    })||frame.storageBucket!==CloudStorageService.getBucketName()||
+    frame.gcsUri!==`gs://${frame.storageBucket}/${frame.storageObjectPath}`){
+    return res.status(403).json({error:'Frame fora do escopo de armazenamento autorizado.',errorCode:'FRAME_SCOPE_VIOLATION'});
+  }
   const config=await FirestoreRepository.getEngineConfig(uid);
   if(input.expectedModel!==config.geminiDeepModel)
     return res.status(409).json({error:'Modelo alterado; atualize o painel antes de autorizar o teste.'});
