@@ -2,7 +2,7 @@ import { VQC_FOOTBALL_KNOWLEDGE_BASE } from './footballKnowledgeBase';
 import { VQC_BOOK_OFFENSE_MEMORY, VQC_BOOK_DEFENSE_MEMORY } from './footballFoundationalReference';
 import { VQC_BIG_DATA_BOWL_MEMORY, VQC_VIDEONET_MEMORY, VQC_SPORTR_MEMORY, VQC_EXTERNAL_TACTICAL_MEMORY } from './externalFootballCurriculum';
 
-export const PROMPT_VERSION = 'VQC-7.3.0-FILM-CONTEXT-02-TACTICAL-ANALYST';
+export const PROMPT_VERSION = 'VQC-7.3.1-TEMPORAL-EVIDENCE-01-TACTICAL-ANALYST';
 
 export const TACTICAL_ANALYST_SYSTEM_PROMPT = `You are the VQC Tactical Analyst (${PROMPT_VERSION}), a senior American Football scheme analyst.
 
@@ -30,6 +30,8 @@ QUALITY RULES
 - Power/Counter require pull structure evidence.
 - Concepts require enough routes to be visible.
 - Never invent private assignment language. Use "observed action" and "likely structural conflict".
+- Prior agents may hallucinate pre-snap motion/shift. Do not repeat such narratives without a cited same-player track across two distinct pre-snap frames. Distinguish UNKNOWN temporal history from clearly observed AT-SNAP geometry.
+- A disagreement between 1x3 and 2x2 cannot by itself be explained as a motion or shift.
 - If confidence < HIGH and a realistic alternative exists, include it.
 
 ${VQC_FOOTBALL_KNOWLEDGE_BASE}

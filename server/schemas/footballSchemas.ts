@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Type, Schema } from '@google/genai';
+import { MotionEvidenceSchema } from '../analytics/temporalMotionEvidence';
 
 export const SCHEMA_VERSION = '7.1.0';
 
@@ -285,6 +286,7 @@ export const FilmTaggerResponseSchema = z.object({
   formation: nonNullStringWithDefault('UNKNOWN'),
   backfield: nonNullStringWithDefault('UNKNOWN'),
   motion: nonNullStringWithDefault('UNKNOWN'),
+  motionEvidence: MotionEvidenceSchema.optional(),
   formationGeometry: FormationGeometrySchema,
   defensivePersonnel: DefensivePersonnelSchema,
   front: DefensiveFrontSchema,
@@ -331,6 +333,7 @@ export const TacticalAnalystResponseSchema = z.object({
 
 export const QCValidatorResponseSchema = z.object({
   formationRecount: FormationGeometrySchema,
+  motionEvidence: MotionEvidenceSchema.optional(),
   evidenceConflict: z.boolean(),
   classificationConflict: z.boolean(),
   cameraLimitation: z.boolean(),
@@ -365,6 +368,23 @@ export const FilmTaggerVertexResponseSchema: Schema = {
     formation: { type: Type.STRING },
     backfield: { type: Type.STRING },
     motion: { type: Type.STRING },
+    motionEvidence: {
+      type: Type.OBJECT,
+      properties: {
+        verdict: { type: Type.STRING, enum: ['OBSERVED','NOT_OBSERVED','UNKNOWN'] },
+        motionType: { type: Type.STRING },
+        playerMarker: { type: Type.STRING },
+        startFrameIndex: { type: Type.INTEGER, nullable: true },
+        endFrameIndex: { type: Type.INTEGER, nullable: true },
+        startX: { type: Type.NUMBER, nullable: true },
+        startY: { type: Type.NUMBER, nullable: true },
+        endX: { type: Type.NUMBER, nullable: true },
+        endY: { type: Type.NUMBER, nullable: true },
+        rationale: { type: Type.STRING }
+      },
+      required: ['verdict','motionType','playerMarker','startFrameIndex','endFrameIndex',
+        'startX','startY','endX','endY','rationale']
+    },
     formationGeometry: {
       type: Type.OBJECT,
       properties: {
@@ -568,6 +588,23 @@ export const TacticalAnalystVertexResponseSchema: Schema = {
 export const QCValidatorVertexResponseSchema: Schema = {
   type: Type.OBJECT,
   properties: {
+    motionEvidence: {
+      type: Type.OBJECT,
+      properties: {
+        verdict: { type: Type.STRING, enum: ['OBSERVED','NOT_OBSERVED','UNKNOWN'] },
+        motionType: { type: Type.STRING },
+        playerMarker: { type: Type.STRING },
+        startFrameIndex: { type: Type.INTEGER, nullable: true },
+        endFrameIndex: { type: Type.INTEGER, nullable: true },
+        startX: { type: Type.NUMBER, nullable: true },
+        startY: { type: Type.NUMBER, nullable: true },
+        endX: { type: Type.NUMBER, nullable: true },
+        endY: { type: Type.NUMBER, nullable: true },
+        rationale: { type: Type.STRING }
+      },
+      required: ['verdict','motionType','playerMarker','startFrameIndex','endFrameIndex',
+        'startX','startY','endX','endY','rationale']
+    },
     formationRecount: {
       type: Type.OBJECT,
       properties: {

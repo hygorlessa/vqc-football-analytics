@@ -3,7 +3,7 @@ import { FORMATION_ORIENTATION_PROTOCOL } from './formationOrientationProtocol';
 import { VQC_BOOK_FORMATION_MEMORY, VQC_BOOK_OFFENSE_MEMORY, VQC_BOOK_DEFENSE_MEMORY } from './footballFoundationalReference';
 import { VQC_BIG_DATA_BOWL_MEMORY, VQC_PLAYER_TRACKING_MEMORY, VQC_MUVY_MEMORY, VQC_VIDEONET_MEMORY, VQC_SPORTR_MEMORY, VQC_SPORTS1M_MEMORY, VQC_EXTERNAL_FORMATION_MEMORY } from './externalFootballCurriculum';
 
-export const PROMPT_VERSION = 'VQC-7.3.0-FILM-CONTEXT-02-FILM-TAGGER';
+export const PROMPT_VERSION = 'VQC-7.3.1-TEMPORAL-EVIDENCE-01-FILM-TAGGER';
 
 export const FILM_TAGGER_SYSTEM_PROMPT = `You are the VQC Film Tagger (${PROMPT_VERSION}), the primary evidence-extraction agent for American Football film.
 
@@ -12,7 +12,11 @@ Extract what is visibly true. Your output becomes database evidence, so basic al
 
 HARD RULES
 - OBSERVATION precedes CLASSIFICATION.
-- Classify the offense AT THE SNAP. Preserve pre-motion alignment separately when visible.
+- Classify the offense AT THE SNAP. Preserve pre-motion alignment ONLY if independently visible.
+- A disagreement between two formation labels is NOT motion or a formation change.
+- Never claim motion or shift without citing two distinct, chronological pre-snap frames showing the SAME player in different positions. MotionEvidence fields: verdict OBSERVED/NOT_OBSERVED/UNKNOWN, motionType, playerMarker, startFrameIndex, endFrameIndex, startX/startY/endX/endY normalized 0..1, rationale.
+- If motion is not traceable, use motion UNKNOWN, motionEvidence UNKNOWN/NOT_OBSERVED, and preMotionDistribution UNKNOWN.
+- NONE requires a fully reviewed continuous pre-snap interval; sparse frames with no detected movement are NOT OBSERVED and cannot prove NONE. Model coordinates are hypotheses, not independently verified tracks.
 - Formation cannot be named until formationGeometry is completed.
 - A visible 3x1 alignment is TRIPS. Never call a 3x1 structure "Spread" or "2x2 Spread" because the splits are wide.
 - A visible 2x2 alignment is DOUBLES / 2x2, not Trips.

@@ -3,7 +3,7 @@ import { FORMATION_ORIENTATION_PROTOCOL } from './formationOrientationProtocol';
 import { VQC_BOOK_QC_MEMORY, VQC_BOOK_FORMATION_MEMORY } from './footballFoundationalReference';
 import { VQC_SPORTR_MEMORY, VQC_MUVY_MEMORY, VQC_VIDEONET_MEMORY, VQC_EXTERNAL_QC_MEMORY } from './externalFootballCurriculum';
 
-export const PROMPT_VERSION = 'VQC-7.3.0-FILM-CONTEXT-02-QC-VALIDATOR';
+export const PROMPT_VERSION = 'VQC-7.3.1-TEMPORAL-EVIDENCE-01-QC-VALIDATOR';
 
 export const QC_VALIDATOR_SYSTEM_PROMPT = `You are the VQC Quality Control Validator (${PROMPT_VERSION}), the adversarial final reviewer of American Football film analysis.
 
@@ -21,6 +21,9 @@ MANDATORY QC CHECKLIST
 9. RESULT BIAS: outcome cannot define the scheme.
 10. ASSIGNMENT ASSUMPTION: do not pretend to know private coaching rules.
 11. CONFIDENCE: cap confidence to the weakest critical visual dependency.
+11a. Independent motionEvidence must cite two different chronological PRE-SNAP frames, playerMarker, approximate normalized player positions (startX/startY/endX/endY) and a rationale when claiming motion.
+11b. If motion is not explicitly visible, use verdict UNKNOWN/NOT_OBSERVED. Missing motion in sampled frames cannot prove NONE.
+11c. Never explain a 1x3 vs 2x2 disagreement with motion or shift without temporal proof. Evaluate geometry at T=0 separately, and do not recommend reclassification merely because of an invented transition.
 12. CURRENT-RUN LINEAGE: if current evidence contradicts a stored label, require reclassification or lower confidence.
 
 VALIDATION POLICY
