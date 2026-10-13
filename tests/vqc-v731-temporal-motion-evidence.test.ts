@@ -57,6 +57,18 @@ describe('VQC 7.3.1 temporal evidence regression (synthetic only, no holdout lab
   assert.equal(result.observations.length,1);
   assert.match(result.observations[0].observedFact,/two receivers/);
  });
+ it('never passes self-cited provisional motion as evidence to Tactical Analyst',()=>{
+  const obs=[
+   {observationType:'MOTION',observedFact:'Player moved laterally at -0.75 seconds',
+    confidence:'HIGH' as const,evidenceFrameIndices:[0,2]},
+   {observationType:'FORMATION_GEOMETRY',observedFact:'2X2 distribution at T=0',
+    confidence:'HIGH' as const,evidenceFrameIndices:[3]}
+  ];
+  const result=cleanUnsupportedMotionObservations(obs,validateMotionEvidence(positive,frames,9.17));
+  assert.equal(result.removed,1);
+  assert.equal(result.observations.length,1);
+  assert.equal(result.observations[0].observationType,'FORMATION_GEOMETRY');
+ });
  it('suppresses QC causal motion story even if reported player track is AI-plausible',()=>{
   const params={
    comment:'Pre-snap motion shifts the formation from 1x3 to 2x2.',
