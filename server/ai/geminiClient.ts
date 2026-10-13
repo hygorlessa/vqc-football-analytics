@@ -48,7 +48,7 @@ import { probeVertexModelMetadata,type ModelMetadataReadiness } from './modelRea
 import { MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS,verifyFlagshipSmokeOutput,type FlagshipInferenceSmokeResult } from './flagshipInferenceSmoke';
 import { parseVertexUsage } from '../analytics/costIntelligence';
 import {parseSingleFramePrediction,type SingleFramePrediction} from '../analytics/singleFrameBenchmark';
-import {validateMotionEvidence,cleanUnsupportedMotionObservations,suppressUnsupportedQcMotionNarrative} from '../analytics/temporalMotionEvidence';
+import {validateMotionEvidence,cleanUnsupportedMotionObservations,suppressUnsupportedQcMotionNarrative,hasPositiveTemporalClaim} from '../analytics/temporalMotionEvidence';
 import { runtimeCurriculumContext } from '../curriculum/knowledgeRetrieval';
 import { ADVANCE_SCOUT_SYSTEM_PROMPT, SPECIAL_TEAMS_SYSTEM_PROMPT } from '../prompts/advanceScout';
 import { validateSpecialistResponse } from '../curriculum/specialistResponse';
@@ -392,6 +392,14 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
     }
 
     const d = validated.data;
+    // Independent verifier recounts at-snap geometry, not a hypothetical causal
+    // history. Pre-motion distribution requires proof beyond conflicting labels.
+    d.geometry.preMotionDistribution='UNKNOWN';
+    if(hasPositiveTemporalClaim(d.explanation)){
+      d.issues=[...d.issues,
+        'FORMATION_VERIFIER_TEMPORAL_UNSUPPORTED: motion/shift narrative withheld pending independent tracking.'];
+      d.explanation='At-snap formation recount only. Any alleged pre-snap motion or transition is unverified.';
+    }
     const deterministic = reconcileFormationClassification({
       geometry: d.geometry,
       claimedFamily: d.correctedFormationFamily,
@@ -1159,6 +1167,22 @@ Return strictly JSON matching these exact enum options:
     }
 
     const d = val.data;
+    // A tactical story about why geometry changed must not be manufactured from
+    // contradictory formation labels. Preserve original raw output only in lineage.
+    const temporalClaims=[d.observedAction,d.resultingConflict,d.breakdownPoint,d.gamePlanNote]
+      .filter((value):value is string=>typeof value==='string'&&hasPositiveTemporalClaim(value));
+    if(temporalClaims.length){
+      d.observedAction=hasPositiveTemporalClaim(d.observedAction)
+        ? 'Temporal player movement cannot be established from independently verified frame tracking.'
+        : d.observedAction;
+      d.resultingConflict=hasPositiveTemporalClaim(d.resultingConflict)
+        ? 'Unverified temporal movement must not be used to infer a tactical mismatch.'
+        : d.resultingConflict;
+      if(d.breakdownPoint&&hasPositiveTemporalClaim(d.breakdownPoint))d.breakdownPoint='Temporal mechanism unverified';
+      if(d.gamePlanNote&&hasPositiveTemporalClaim(d.gamePlanNote))d.gamePlanNote='Review alleged motion on original film before tactical planning.';
+      d.uncertaintyReason=[d.uncertaintyReason,
+        'TACTICAL_TEMPORAL_CLAIM_UNVERIFIED: displacement not independently validated.'].filter(Boolean).join(' | ');
+    }
     const nowIso = new Date().toISOString();
     const obsIds = effectiveObservations.map((o) => o.observationId);
 
