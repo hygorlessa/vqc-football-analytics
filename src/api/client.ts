@@ -269,6 +269,12 @@ export const api = {
   getCoachFormationComparison:(snapId:string)=>
     fetchJson<import('../../server/analytics/formationCoachComparison').FormationCoachComparison>(
       `/api/snaps/${encodeURIComponent(snapId)}/coach-formation-comparison`),
+  getSingleFrameBenchmarks:(snapId:string)=>fetchJson<import('../../server/analytics/singleFrameBenchmark').SingleFrameBenchmarkRecord[]>(
+    `/api/snaps/${encodeURIComponent(snapId)}/single-frame-benchmarks`),
+  runSingleFrameBenchmark:(snapId:string,payload:import('../../server/analytics/singleFrameBenchmark').SingleFrameBenchmarkInput)=>
+    fetchJson<import('../../server/analytics/singleFrameBenchmark').SingleFrameBenchmarkRecord>(
+      `/api/snaps/${encodeURIComponent(snapId)}/single-frame-benchmarks`,
+      {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),
   getCoachFormationReferences:(snapId:string)=>
     fetchJson<import('../../server/analytics/coachFormationReference').CoachFormationReference[]>(
       `/api/snaps/${encodeURIComponent(snapId)}/coach-formation-references`),
