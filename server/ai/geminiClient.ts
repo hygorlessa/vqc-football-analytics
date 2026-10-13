@@ -48,7 +48,7 @@ import { probeVertexModelMetadata,type ModelMetadataReadiness } from './modelRea
 import { MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS,verifyFlagshipSmokeOutput,type FlagshipInferenceSmokeResult } from './flagshipInferenceSmoke';
 import { parseVertexUsage } from '../analytics/costIntelligence';
 import {parseSingleFramePrediction,type SingleFramePrediction} from '../analytics/singleFrameBenchmark';
-import {validateMotionEvidence,cleanUnsupportedMotionObservations,suppressUnsupportedQcMotionNarrative,hasPositiveTemporalClaim} from '../analytics/temporalMotionEvidence';
+import {validateMotionEvidence,cleanUnsupportedMotionObservations,suppressUnsupportedQcMotionNarrative,hasPositiveTemporalClaim,removeUnsupportedTemporalNotes} from '../analytics/temporalMotionEvidence';
 import { runtimeCurriculumContext } from '../curriculum/knowledgeRetrieval';
 import { ADVANCE_SCOUT_SYSTEM_PROMPT, SPECIAL_TEAMS_SYSTEM_PROMPT } from '../prompts/advanceScout';
 import { validateSpecialistResponse } from '../curriculum/specialistResponse';
@@ -395,6 +395,12 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
     // Independent verifier recounts at-snap geometry, not a hypothetical causal
     // history. Pre-motion distribution requires proof beyond conflicting labels.
     d.geometry.preMotionDistribution='UNKNOWN';
+    const verifierNotes=removeUnsupportedTemporalNotes(d.geometry.notes);
+    d.geometry.notes=verifierNotes.notes;
+    const verifierIssues=removeUnsupportedTemporalNotes(d.issues);
+    d.issues=verifierIssues.notes;
+    if(verifierNotes.removed+verifierIssues.removed>0)
+      d.issues.push('FORMATION_VERIFIER_TEMPORAL_NOTES_WITHHELD: unverified movement assertions removed.');
     if(hasPositiveTemporalClaim(d.explanation)){
       d.issues=[...d.issues,
         'FORMATION_VERIFIER_TEMPORAL_UNSUPPORTED: motion/shift narrative withheld pending independent tracking.'];
@@ -770,9 +776,11 @@ Return strictly JSON matching this schema. Numeric values and specific formation
     d.motion='UNKNOWN';
     d.fieldConfidence={...(d.fieldConfidence||{}),motion:'UNKNOWN'};
     d.formationGeometry.preMotionDistribution='UNKNOWN';
-    d.formationGeometry.notes=[...d.formationGeometry.notes,
+    const taggerNotes=removeUnsupportedTemporalNotes(d.formationGeometry.notes);
+    d.formationGeometry.notes=[...taggerNotes.notes,
       'TEMPORAL_MOTION_GATE: '+temporal.status+'; no coach-confirmed transition.'];
-    d.limitations=[...d.limitations,
+    const taggerLimitations=removeUnsupportedTemporalNotes(d.limitations);
+    d.limitations=[...taggerLimitations.notes,
       'Motion '+originalMotion+' normalized to UNKNOWN ('+temporal.status+'). Removed '+gated.removed+' unsupported motion observations.'];
     const nowIso = new Date().toISOString();
     const obs: RawObservation[] = gated.observations.map((o) => ({
@@ -1169,9 +1177,13 @@ Return strictly JSON matching these exact enum options:
     const d = val.data;
     // A tactical story about why geometry changed must not be manufactured from
     // contradictory formation labels. Preserve original raw output only in lineage.
-    const temporalClaims=[d.observedAction,d.resultingConflict,d.breakdownPoint,d.gamePlanNote]
+    const temporalClaims=[d.observedAction,d.resultingConflict,d.breakdownPoint,d.gamePlanNote,d.expectedResponsibility,d.uncertaintyReason]
       .filter((value):value is string=>typeof value==='string'&&hasPositiveTemporalClaim(value));
     if(temporalClaims.length){
+      if(d.expectedResponsibility&&hasPositiveTemporalClaim(d.expectedResponsibility))
+        d.expectedResponsibility='Responsibility involving an alleged pre-snap movement is unverified.';
+      if(d.uncertaintyReason&&hasPositiveTemporalClaim(d.uncertaintyReason))
+        d.uncertaintyReason='Original temporal explanation withheld for independent verification.';
       d.observedAction=hasPositiveTemporalClaim(d.observedAction)
         ? 'Temporal player movement cannot be established from independently verified frame tracking.'
         : d.observedAction;
@@ -1590,7 +1602,14 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
     d.comment=motionCheck.comment;
     d.concerns=motionCheck.concerns;
     d.formationRecount.preMotionDistribution='UNKNOWN';
-    if(motionCheck.flagged)d.confidenceInflation=true;
+    const qcTemporalNotes=removeUnsupportedTemporalNotes(d.formationRecount.notes);
+    d.formationRecount.notes=qcTemporalNotes.notes;
+    const temporalIssue=motionCheck.flagged || qcTemporalNotes.removed>0;
+    if(temporalIssue){
+      d.confidenceInflation=true;
+      if(qcTemporalNotes.removed>0)
+        d.concerns.push('QC_TEMPORAL_NOTES_WITHHELD: unverified movement assertions removed from formation recount.');
+    }
     const nowIso = new Date().toISOString();
     const semanticCheck = SemanticValidator.validateSnapClassifications(
       snap,
@@ -1633,7 +1652,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
       snap.formationVerification?.status === 'CONTESTED' || snap.formationVerification?.status === 'UNVERIFIED';
     const effectiveAction = unresolvedBasicConflict && d.recommendedAction === 'VALIDATE'
       ? 'RECLASSIFY'
-      : motionCheck.flagged && (d.recommendedAction === 'VALIDATE' || 
+      : temporalIssue && (d.recommendedAction === 'VALIDATE' || 
           (d.recommendedAction === 'RECLASSIFY' && !unresolvedBasicConflict))
       ? 'LOWER_CONFIDENCE'
       : d.recommendedAction;
@@ -1641,7 +1660,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
     if (unresolvedBasicConflict && d.recommendedAction === 'VALIDATE') {
       allConcerns.push('QC_ACTION_OVERRIDE: VALIDATE blocked because an unresolved basic football classification conflict remains.');
     }
-    if (motionCheck.flagged) {
+    if (temporalIssue) {
       allConcerns.push('QC_UNSUPPORTED_TEMPORAL_CAUSALITY: original unverified motion narrative withheld from published QC comment.');
     }
 
@@ -1659,7 +1678,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
       schemaVersion: SCHEMA_VERSION,
       modelId: modelName,
       formationRecount: d.formationRecount,
-      evidenceConflict: d.evidenceConflict || motionCheck.flagged,
+      evidenceConflict: d.evidenceConflict || temporalIssue,
       classificationConflict: d.classificationConflict || hasSemanticConflict,
       cameraLimitation: d.cameraLimitation,
       assignmentAssumption: d.assignmentAssumption,
