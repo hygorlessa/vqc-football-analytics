@@ -20,7 +20,9 @@
     "test:offline": "node scripts/run-offline-tests.cjs",
     "release:verify": "node scripts/verify-release.cjs",
     "benchmark:film": "tsx scripts/evaluate-curriculum-benchmark.ts",
-    "track:offline": "tsx scripts/verify-temporal-tracking.ts"
+    "track:offline": "tsx scripts/verify-temporal-tracking.ts",
+    "dense:offline": "tsx scripts/extract-dense-pre-snap.ts",
+    "detections:review": "tsx scripts/review-dense-detections.ts"
   },
   "dependencies": {
     "@google-cloud/firestore": "^7.11.0",
