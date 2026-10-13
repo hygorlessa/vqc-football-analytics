@@ -137,6 +137,8 @@ def decode_yolox_head(np, raw, image_width: int, image_height: int,
     for i in range(array.shape[0]):
         row = array[i]
         score = float(row[4] * row[5])
+        if not 0 <= float(row[4]) <= 1 or not 0 <= float(row[5]) <= 1:
+            raise ValueError("YOLOX objectness and person probability must be in [0,1].")
         if not 0 <= score <= 1 or score < min_score:
             continue
         cx, cy, bw, bh = map(float, row[:4])
@@ -206,7 +208,7 @@ def infer(manifest_path: pathlib.Path, backend: str, model_path: pathlib.Path | 
         net = cv2.dnn.readNetFromONNX(str(model))
         model_hash = sha256(model.read_bytes())
         detector_id = "YOLOX_ONNX_LOCAL_CANDIDATE"
-        detector_version = "opencv-" + cv2.__version__ + "-onnx-" + model_hash[:16] + "-" + head
+        detector_version = "opencv-" + cv2.__version__ + "-onnx-" + model_hash + "-" + head
     else:
         hog = cv2.HOGDescriptor()
         hog.setSVMDetector(cv2.HOGDescriptor_getDefaultPeopleDetector())
