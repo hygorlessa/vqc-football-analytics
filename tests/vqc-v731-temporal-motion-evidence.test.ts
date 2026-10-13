@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import type {ExtractedFrameRecord} from '../server/types/football';
 import {
  validateMotionEvidence,cleanUnsupportedMotionObservations,
- suppressUnsupportedQcMotionNarrative,MotionEvidenceSchema
+ suppressUnsupportedQcMotionNarrative,MotionEvidenceSchema,removeUnsupportedTemporalNotes
 } from '../server/analytics/temporalMotionEvidence';
 const frames=[
  {index:0,timestampSeconds:7.67,offsetFromSnapSeconds:-1.5,phase:'PRE-SNAP'},
@@ -88,8 +88,42 @@ describe('VQC 7.3.1 temporal evidence regression (synthetic only, no holdout lab
   assert.match(ai,/d\.formationRecount\.preMotionDistribution='UNKNOWN'/);
   assert.match(ai,/d\.comment=motionCheck\.comment/);
   assert.match(ai,/d\.confidenceInflation=true/);
-  assert.match(ai,/motionCheck\.flagged.*d\.recommendedAction === 'VALIDATE'/);
+  assert.match(ai,/temporalIssue.*d\.recommendedAction === 'VALIDATE'/);
   assert.match(ai,/rawModelOutput: text/);
+ });
+ it('removes speculative shift stories embedded in geometry notes while retaining census notes',()=>{
+  const result=removeUnsupportedTemporalNotes([
+   'Eligible threats split two and two at the snap',
+   'Receiver shifts the formation from 1x3 to 2x2',
+   'Ball located at the offensive center'
+  ]);
+  assert.equal(result.removed,1);
+  assert.equal(result.notes.length,2);
+  assert.ok(result.notes.every(n=>!n.includes('shifts')));
+ });
+ it('keeps explicitly post-snap movement observations for coverage and route analysis',()=>{
+  const obs=[
+    {phase:'EARLY POST-SNAP',observationType:'DEFENSIVE_ROTATION',observedFact:'Safety shifted after the snap to deep middle',confidence:'HIGH' as const,evidenceFrameIndices:[4]},
+    {phase:'PRE-SNAP',observationType:'MOTION',observedFact:'Receiver moved before the snap from left to right',confidence:'HIGH' as const,evidenceFrameIndices:[0,2]}
+  ];
+  const result=cleanUnsupportedMotionObservations(obs,validateMotionEvidence(positive,frames,9.17));
+  assert.equal(result.removed,1);
+  assert.equal(result.observations.length,1);
+  assert.equal(result.observations[0].phase,'EARLY POST-SNAP');
+ });
+ it('verifies ancillary guardrails for tactical free-text and QC geometry notes',()=>{
+  const ai=readFileSync(new URL('../server/ai/geminiClient.ts',import.meta.url),'utf8');
+  assert.match(ai,/removeUnsupportedTemporalNotes\(d\.geometry\.notes\)/);
+  assert.match(ai,/removeUnsupportedTemporalNotes\(d\.formationGeometry\.notes\)/);
+  assert.match(ai,/removeUnsupportedTemporalNotes\(d\.formationRecount\.notes\)/);
+  assert.match(ai,/d\.expectedResponsibility='Responsibility involving an alleged/);
+  assert.match(ai,/d\.uncertaintyReason='Original temporal explanation withheld/);
+  assert.match(ai,/evidenceConflict: d\.evidenceConflict \|\| temporalIssue/);
+ });
+ it('retains unknown history with static at-snap doubles geometry',()=>{
+  const notes=removeUnsupportedTemporalNotes(['At T=0, two offensive receivers are aligned on each side']);
+  assert.deepEqual(notes.notes,['At T=0, two offensive receivers are aligned on each side']);
+  assert.equal(validateMotionEvidence(undefined,frames,9.17).normalizedMotion,'UNKNOWN');
  });
  it('prompts demand two chronological pre-snap frames and do not copy coach references',()=>{
   const tagger=readFileSync(new URL('../server/prompts/filmTagger.ts',import.meta.url),'utf8');
