@@ -43,7 +43,7 @@ describe('VQC 7.3: one-frame multimodal benchmark without QC promotion',()=>{
     assert.equal(checkSingleFrameEligibility(snap,[ref],{...input,expectedEvidenceVersion:2}).ok,false);
     assert.equal(checkSingleFrameEligibility(snap,[ref],{...input,frameIndex:9}).ok,false);
     assert.equal(checkSingleFrameEligibility(snap,[],input).ok,false);
-    assert.equal(checkSingleFrameEligibility({...snap,segmentationStatus:'UNKNOWN'},[ref],input).ok,false);
+    assert.equal(checkSingleFrameEligibility({...snap,segmentationStatus:undefined},[ref],input).ok,false);
   });
   it('rejects conflicting current human references',()=>{
     assert.equal(checkSingleFrameEligibility(snap,[ref,{...ref,referenceId:'CFR-2',formation:'TRIPS RIGHT'}],input).ok,false);
