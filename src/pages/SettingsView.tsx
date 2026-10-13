@@ -12,6 +12,7 @@ import {
 import { EngineConfig, RuleLibraryEntry } from '../../server/types/football';
 import { api } from '../api/client';
 import type { ModelMetadataReadiness } from '../../server/ai/modelReadiness';
+import type { FlagshipInferenceSmokeResult } from '../../server/ai/flagshipInferenceSmoke';
 
 export const SettingsView: React.FC = () => {
   const [config, setConfig] = useState<EngineConfig | null>(null);
@@ -22,6 +23,17 @@ export const SettingsView: React.FC = () => {
   const [modelCheck,setModelCheck]=useState<ModelMetadataReadiness|null>(null);
   const [checkingModel,setCheckingModel]=useState(false);
   const [modelCheckError,setModelCheckError]=useState('');
+  const [smokeConsent,setSmokeConsent]=useState(false);
+  const [smokeBusy,setSmokeBusy]=useState(false);
+  const [smokeResult,setSmokeResult]=useState<FlagshipInferenceSmokeResult|null>(null);
+  const [smokeError,setSmokeError]=useState('');
+  const runPaidSmoke=async()=>{
+    if(!smokeConsent||!config||smokeBusy)return;
+    setSmokeBusy(true);setSmokeResult(null);setSmokeError('');setSmokeConsent(false);
+    try{setSmokeResult(await api.runFlagshipSmokeTest(config.geminiDeepModel));}
+    catch(e:any){setSmokeError(e?.body?.error||e?.message||'Teste não realizado. Verifique os logs do servidor.');}
+    finally{setSmokeBusy(false);}
+  };
   const checkReadiness=async()=>{
     setCheckingModel(true);setModelCheck(null);setModelCheckError('');
     try{setModelCheck(await api.getFlagshipModelReadiness());}
@@ -40,6 +52,7 @@ export const SettingsView: React.FC = () => {
       setConfig(cfg);
       setRules(r);
       setModelCheck(null);
+      setSmokeResult(null);setSmokeConsent(false);
       if (r.length > 0) setSelectedRuleId(r[0].ruleId);
     } catch (err) {
       console.error('Failed to load settings:', err);
@@ -52,7 +65,7 @@ export const SettingsView: React.FC = () => {
     if (!config) return;
     try {
       await api.updateEngineConfig(config);
-      setModelCheck(null);
+      setModelCheck(null);setSmokeResult(null);setSmokeConsent(false);
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 3000);
     } catch (err) {
@@ -167,6 +180,26 @@ export const SettingsView: React.FC = () => {
                 <p className="text-amber-300">Inferência validada: NÃO • Tokens gerados: 0</p>
               </div>}
               {modelCheckError&&<p role="alert" className="text-rose-300">{modelCheckError}</p>}
+              <div className="border-t border-slate-800 pt-3 space-y-2">
+                <h3 className="font-bold text-cyan-300">Teste real de inferência (opcional e pago)</h3>
+                <p className="text-amber-300">Executa apenas uma solicitação de TEXTO ao modelo salvo, com saída limitada a 512 tokens. Poderá consumir créditos. Não envia frames e não executa auditorias. O servidor impõe intervalo mínimo de 10 minutos entre tentativas nesta instância.</p>
+                <label className="flex items-start gap-2">
+                  <input type="checkbox" checked={smokeConsent} onChange={e=>setSmokeConsent(e.target.checked)}
+                    className="mt-0.5"/>
+                  <span>Autorizo uma chamada paga de teste ao Vertex AI usando o modelo configurado.</span>
+                </label>
+                <button type="button" onClick={()=>void runPaidSmoke()} disabled={!smokeConsent||smokeBusy}
+                  className="border rounded px-3 py-2 border-amber-700 text-amber-200 disabled:opacity-40">
+                  {smokeBusy?'Executando uma única chamada...':'Executar teste de inferência (consome créditos)'}
+                </button>
+                {smokeResult&&<div role="status" className="rounded border border-slate-700 bg-slate-950 p-3 space-y-1">
+                  <p>Modelo executado: <strong>{smokeResult.model}</strong></p>
+                  <p>Estado: <strong>{smokeResult.status}</strong></p>
+                  <p>{smokeResult.message}</p>
+                  <p>Tokens: entrada {smokeResult.tokens.input??'não informado'} • saída {smokeResult.tokens.output??'não informado'} • raciocínio {smokeResult.tokens.thinking??'não informado'} • total {smokeResult.tokens.total??'não informado'}</p>
+                </div>}
+                {smokeError&&<p role="alert" className="text-rose-300">{smokeError}</p>}
+              </div>
             </div>
           </div>
 

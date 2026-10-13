@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import path from 'path';
 import { FirestoreRepository } from '../db/firestoreRepository';
 import { GeminiAIService } from '../ai/geminiClient';
-import { sendAIError } from '../errors/vertexQuotaHandling';
+import { sendAIError,asVertexInvocationError } from '../errors/vertexQuotaHandling';
 import { TendencyEngine } from '../analytics/tendencyEngine';
 import { GamePlanEngine } from '../analytics/gamePlanEngine';
 import { ExcelExportService } from '../exports/excelService';
@@ -219,6 +219,10 @@ router.post('/auth/logout', async (req: Request, res: Response) => {
 // ---------------- REQUIRE FIREBASE AUTH FOR ALL PROTECTED ROUTES ----------------
 router.use(requireAuth);
 
+// One bounded paid smoke request per authenticated account per 10 minutes, in this server process.
+const flagshipSmokeCooldowns=new Map<string,number>();
+const FLAGSHIP_SMOKE_COOLDOWN_MS=10*60*1000;
+
 // Opt-in, read-only model metadata probe: NEVER sends a generation request.
 router.get('/ai/flagship/readiness', async(req:Request,res:Response)=>{
   res.setHeader('Cache-Control','private, no-store');
@@ -233,6 +237,48 @@ router.get('/ai/flagship/readiness', async(req:Request,res:Response)=>{
       error:'Unable to check model metadata with current server configuration',
       code:'METADATA_PROBE_FAILED',inferenceVerified:false
     });
+  }
+});
+
+/** The only paid readiness endpoint: explicit acknowledgement, model lock,
+ * per-owner cooldown and standard concurrency slot. No automatic reattempt.
+ */
+router.post('/ai/flagship/smoke-test',async(req:Request,res:Response)=>{
+  const uid=req.user!.uid;
+  res.setHeader('Cache-Control','private, no-store');
+  if(req.body?.acknowledgeCost!==true || typeof req.body?.expectedModel!=='string'){
+    return res.status(400).json({error:'Confirme explicitamente que o teste pode consumir créditos.',code:'COST_ACK_REQUIRED'});
+  }
+  const now=Date.now(),next=flagshipSmokeCooldowns.get(uid)||0;
+  if(now<next){
+    res.setHeader('Retry-After',String(Math.ceil((next-now)/1000)));
+    return res.status(429).json({
+      error:'Teste recente detectado. Aguarde o intervalo de segurança antes de outra tentativa.',
+      code:'SMOKE_TEST_COOLDOWN',retryAfterSeconds:Math.ceil((next-now)/1000)
+    });
+  }
+  const slot=acquireExpensiveRouteSlot(uid);
+  if(!slot.allowed)return res.status(429).json({error:slot.reason,code:'CONCURRENCY_LIMIT'});
+  try{
+    const config=await FirestoreRepository.getEngineConfig(uid);
+    if(config.geminiDeepModel!==req.body.expectedModel){
+      return res.status(409).json({error:'O modelo salvo mudou. Atualize Config & Rules antes do teste.',code:'MODEL_CHANGED'});
+    }
+    // The lock is applied before the await: consecutive clicks cannot double-bill.
+    flagshipSmokeCooldowns.set(uid,Date.now()+FLAGSHIP_SMOKE_COOLDOWN_MS);
+    const result=await GeminiAIService.runFlagshipInferenceSmoke(config.geminiDeepModel,uid);
+    return res.json(result);
+  }catch(err:any){
+    console.error('[VQC smoke test]',err?.name||'provider_error');
+    const model=typeof req.body?.expectedModel==='string'?req.body.expectedModel:'configured_model';
+    const mapped=asVertexInvocationError(err,'MODEL_SMOKE_TEST',model,'NO_SNAP');
+    if(mapped.errorCode==='VERTEX_QUOTA_EXHAUSTED')return sendAIError(res,mapped,'Quota do Vertex AI esgotada');
+    return res.status(502).json({
+      error:'A inferência não foi concluída. Verifique as permissões ou a disponibilidade do modelo e os logs do servidor.',
+      code:'FLAGSHIP_INFERENCE_FAILED',inferenceVerified:false
+    });
+  }finally{
+    releaseExpensiveRouteSlot(uid);
   }
 });
 

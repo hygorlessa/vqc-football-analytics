@@ -45,6 +45,8 @@ import { StructuredOutputError, VertexAIError } from '../errors/vqcErrors';
 import { asVertexInvocationError } from '../errors/vertexQuotaHandling';
 import { meteredVertexCall } from '../services/aiUsageMeter';
 import { probeVertexModelMetadata,type ModelMetadataReadiness } from './modelReadiness';
+import { MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS,verifyFlagshipSmokeOutput,type FlagshipInferenceSmokeResult } from './flagshipInferenceSmoke';
+import { parseVertexUsage } from '../analytics/costIntelligence';
 import { runtimeCurriculumContext } from '../curriculum/knowledgeRetrieval';
 import { ADVANCE_SCOUT_SYSTEM_PROMPT, SPECIAL_TEAMS_SYSTEM_PROMPT } from '../prompts/advanceScout';
 import { validateSpecialistResponse } from '../curriculum/specialistResponse';
@@ -92,6 +94,40 @@ export class GeminiAIService {
    */
   public static inspectModelMetadata(model:string):Promise<ModelMetadataReadiness>{
     return probeVertexModelMetadata(model,()=>this.getVertexClient().models.get({model}));
+  }
+
+  /**
+   * EXACTLY ONE paid, bounded text-only request — called only from the
+   * explicitly cost-acknowledged, authenticated smoke-test API.
+   * No video, snapshots, full-game pipeline, fallback, loops or retries.
+   */
+  public static async runFlagshipInferenceSmoke(model:string,ownerId:string):Promise<FlagshipInferenceSmokeResult>{
+    const response=await meteredVertexCall(
+      ()=>this.getVertexClient().models.generateContent({
+        model,
+        contents:[{role:'user',parts:[{text:'Return ONLY the JSON object {"vqc_smoke_test":"OK"}. Do not include any other fields.'}]}],
+        config:{
+          responseMimeType:'application/json',
+          temperature:model.startsWith('gemini-3')?1:0,
+          maxOutputTokens:MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS
+        }
+      }),
+      {ownerId,gameId:null,snapId:null,analysisRunId:'SMOKE-'+crypto.randomUUID(),
+       agent:'MODEL_SMOKE_TEST',modelName:model}
+    );
+    const usage=parseVertexUsage(response.usageMetadata);
+    const verified=verifyFlagshipSmokeOutput(response.text);
+    return {status:verified?'INFERENCE_OK':'MODEL_RESPONDED_BUT_INVALID',
+      model,timestamp:new Date().toISOString(),inferenceRequestCompleted:true,
+      structuredOutputVerified:verified,
+      tokens:{
+        input:usage.inputTokens,output:usage.outputTokens,thinking:usage.thoughtsTokens??null,
+        total:usage.totalTokens,source:usage.usageSource
+      },
+      message:verified
+        ? 'Inferência de texto executada e JSON mínimo validado. Multimodalidade, quota sustentada e precisão tática ainda não foram verificadas.'
+        : 'O modelo respondeu, mas não produziu o JSON esperado. A chamada pode ter sido cobrada; confira o registro de tokens.'
+    };
   }
 
   /**

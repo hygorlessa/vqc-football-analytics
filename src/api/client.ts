@@ -487,6 +487,11 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     }),
+  runFlagshipSmokeTest: (expectedModel: string) =>
+    fetchJson<import('../../server/ai/flagshipInferenceSmoke').FlagshipInferenceSmokeResult>('/api/ai/flagship/smoke-test', {
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({acknowledgeCost:true,expectedModel})
+    }),
   getFlagshipModelReadiness: () =>
     fetchJson<import('../../server/ai/modelReadiness').ModelMetadataReadiness>('/api/ai/flagship/readiness'),
   getEngineConfig: () => fetchJson<EngineConfig>('/api/engine-config'),

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { VQC_MODEL_PRICING_BRLS } from '../config/flagshipModelPricing';
-export type AiCostAgent='FILM_TAGGER'|'FORMATION_VERIFIER'|'TACTICAL_ANALYST'|'QC_VALIDATOR'|'SCOUT'|'SPECIAL_TEAMS';
+export type AiCostAgent='FILM_TAGGER'|'FORMATION_VERIFIER'|'TACTICAL_ANALYST'|'QC_VALIDATOR'|'SCOUT'|'SPECIAL_TEAMS'|'MODEL_SMOKE_TEST';
 export interface AiUsageEvent {
  eventId:string;ownerId:string;gameId:string|null;snapId:string|null;analysisRunId:string|null;
  agent:AiCostAgent;modelName:string;status:'RESPONDED'|'QUOTA_REJECTED'|'REQUEST_FAILED';
