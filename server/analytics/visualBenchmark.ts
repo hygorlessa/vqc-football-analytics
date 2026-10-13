@@ -195,8 +195,8 @@ export function evaluateDevelopmentVisualBenchmark(
   }
   const precision=tp+fp?round(tp/(tp+fp)):null;
   const recall=tp+fn?round(tp/(tp+fn)):null;
-  const f1=precision!==null&&recall!==null&&precision+recall
-    ?round(2*precision*recall/(precision+recall)):null;
+  const f1=precision===null||recall===null?null
+    :precision+recall===0?0:round(2*precision*recall/(precision+recall));
   return {version:VISUAL_BENCHMARK_VERSION,purpose:'OFFLINE_DEVELOPMENT_EVALUATION_ONLY',
     split:'DEVELOPMENT',status:'MEASURED_WITH_HUMAN_REFERENCE',
     snapId:manifest.snapId,evidenceVersion:manifest.evidenceVersion,
