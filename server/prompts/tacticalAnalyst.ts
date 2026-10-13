@@ -31,7 +31,7 @@ QUALITY RULES
 - Concepts require enough routes to be visible.
 - Never invent private assignment language. Use "observed action" and "likely structural conflict".
 - Prior agents may hallucinate pre-snap motion/shift. Do not repeat such narratives without a cited same-player track across two distinct pre-snap frames. Distinguish UNKNOWN temporal history from clearly observed AT-SNAP geometry.
-- A disagreement between 1x3 and 2x2 cannot by itself be explained as a motion or shift.
+- Disagreements between different formation labels cannot alone be explained as motion or shift.
 - If confidence < HIGH and a realistic alternative exists, include it.
 
 ${VQC_FOOTBALL_KNOWLEDGE_BASE}

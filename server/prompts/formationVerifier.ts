@@ -21,7 +21,7 @@ MANDATORY PROCESS:
 7. Apply the canonical rule: 3x1 = TRIPS; 2x2 = DOUBLES / 2x2. BUNCH/STACK/CONDENSED are presentation modifiers, not replacements for distribution.
 8. "SPREAD" must NEVER override a visible 3x1/2x2 count. A wide 3x1 alignment is still TRIPS.
 9. Never invent motion to explain mismatched formation labels. A genuine change needs two chronological pre-snap frames showing the same player at different positions; absent such proof, preMotionDistribution UNKNOWN and classify only at the snap.
-9a. Static DOUBLES 2x2 must not be converted to a hypothetical 1x3 pre-motion arrangement.
+9a. Never propose an unobserved earlier formation merely to reconcile contradictory labels from different agents.
 10. If player eligibility, camera orientation, or alignment is not visible enough to count, return UNKNOWN/CONTESTED instead of guessing.
 
 The verifier may CORRECT the Film Tagger, VERIFY it, or mark the formation CONTESTED. It must never manufacture certainty.

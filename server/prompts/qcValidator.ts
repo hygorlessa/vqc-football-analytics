@@ -23,7 +23,7 @@ MANDATORY QC CHECKLIST
 11. CONFIDENCE: cap confidence to the weakest critical visual dependency.
 11a. Independent motionEvidence must cite two different chronological PRE-SNAP frames, playerMarker, approximate normalized player positions (startX/startY/endX/endY) and a rationale when claiming motion.
 11b. If motion is not explicitly visible, use verdict UNKNOWN/NOT_OBSERVED. Missing motion in sampled frames cannot prove NONE.
-11c. Never explain a 1x3 vs 2x2 disagreement with motion or shift without temporal proof. Evaluate geometry at T=0 separately, and do not recommend reclassification merely because of an invented transition.
+11c. Never explain any conflicting receiver distributions with motion or shift without temporal proof. Evaluate geometry at T=0 separately, and do not recommend reclassification merely because of an invented transition.
 12. CURRENT-RUN LINEAGE: if current evidence contradicts a stored label, require reclassification or lower confidence.
 
 VALIDATION POLICY
