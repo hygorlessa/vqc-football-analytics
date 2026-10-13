@@ -25,7 +25,9 @@
     "detections:review": "tsx scripts/review-dense-detections.ts",
     "detect:offline": "python scripts/detect-players-offline.py",
     "tracks:offline": "tsx scripts/associate-players-offline.ts",
-    "test:detector:python": "python -m unittest discover -s tests -p test_offline_person_detector.py"
+    "test:detector:python": "python -m unittest discover -s tests -p test_offline_*.py",
+    "gold:annotate:offline": "python scripts/annotate-players-offline.py",
+    "benchmark:visual:offline": "tsx scripts/benchmark-visual-offline.ts"
   },
   "dependencies": {
     "@google-cloud/firestore": "^7.11.0",
