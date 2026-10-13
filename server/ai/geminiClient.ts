@@ -1604,11 +1604,16 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
     d.formationRecount.preMotionDistribution='UNKNOWN';
     const qcTemporalNotes=removeUnsupportedTemporalNotes(d.formationRecount.notes);
     d.formationRecount.notes=qcTemporalNotes.notes;
-    const temporalIssue=motionCheck.flagged || qcTemporalNotes.removed>0;
+    // An upstream tactical causal hallucination must not be silently promoted by QC,
+    // even when the QC model omits the story from its own comment.
+    const upstreamTemporalIssue=(analysis.uncertaintyReason||'').includes('TACTICAL_TEMPORAL_CLAIM_UNVERIFIED:');
+    const temporalIssue=motionCheck.flagged || qcTemporalNotes.removed>0 || upstreamTemporalIssue;
     if(temporalIssue){
       d.confidenceInflation=true;
       if(qcTemporalNotes.removed>0)
         d.concerns.push('QC_TEMPORAL_NOTES_WITHHELD: unverified movement assertions removed from formation recount.');
+      if(upstreamTemporalIssue)
+        d.concerns.push('QC_UPSTREAM_TEMPORAL_UNVERIFIED: Tactical Analyst motion explanation remains unverified; automatic validation blocked.');
     }
     const nowIso = new Date().toISOString();
     const semanticCheck = SemanticValidator.validateSnapClassifications(
