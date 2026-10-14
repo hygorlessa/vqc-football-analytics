@@ -38,6 +38,20 @@ A pasta de saída deve ser nova e o vídeo original precisa conter os tempos inf
 
 A interface abrirá em http://127.0.0.1 em porta aleatória. Arraste caixas sobre cada jogador. Indique visibilidade e câmera; só preencha athleteId quando o mesmo atleta tiver sido realmente confirmado. Confirme todos os frames, informe o revisor e salve o JSON. O arquivo deve ser novo. Encerre o servidor com Ctrl+C depois de salvar.
 
+#### Novidade: replicar caixas se o alinhamento permanecer estático
+
+Para o piloto de 10 frames de Wide - Clip 001.mp4, **não precisa desenhar todas as posições dez vezes** quando os jogadores permanecem no mesmo lugar e a câmera está parada:
+
+1. Anote manualmente um frame de referência, marque câmera como **STATIC** e clique em **Confirmar revisão deste quadro**.
+2. Clique em **Replicar caixas para os demais frames vazios** e confirme a operação. A posição e o tamanho de cada retângulo são copiados para os demais frames elegíveis. Frames previamente anotados/revisados e marcados como PAN, ZOOM ou CUT não são sobrescritos.
+3. Abra **cada frame** replicado. As caixas aparecem **laranjas tracejadas** até a verificação. Confira os jogadores na imagem real e, se houve pequena movimentação, câmera diferente ou outra divergência, utilize **Excluir e redesenhar** para aquela caixa. Não mantenha cópias de geometria inadequada.
+4. Indique câmera STATIC **se isso for verdade no frame atual**, marque **Conferi visualmente TODAS as caixas copiadas neste frame** e clique em **Confirmar revisão deste quadro**. Repita para todos os frames pendentes.
+5. IDs pessoais não são copiados automaticamente. Se reconhecer visualmente o mesmo atleta, preencha o campo de ID individual em cada caixa; caso contrário mantenha identidade desconhecida. A ferramenta não afirma "motion NONE" ao copiar.
+
+A operação gera a marca interna COPIED_PENDING_REVIEW, impedindo exportação antes da validação individual. Na confirmação, a caixa recebe COPIED_VERIFIED e referência do frame de origem. O GOLD antigo sem esse campo ainda funciona. O relatório passa a indicar quantas caixas foram desenhadas manualmente e quantas foram copiadas **e verificadas**.
+
+**Atenção:** ausência de motion ofensivo não garante que todos os jogadores nem a câmera estejam perfeitamente estáticos. Se o campo panoramiza ou há deslocamento visível, marque a câmera adequadamente e faça a anotação independente nesse frame. Replicar caixas é uma ferramenta de produtividade, não evidência tática de motion ausente.
+
 A ferramenta não usa bibliotecas remotas, limita o servidor a localhost, impede caminhos de arquivos fora do diretório e valida os SHA-256 dos JPEGs antes de abrir e salvar. POST exige token interno de sessão e origem local.
 
 ### 3. Detectar (baseline real HOG)
