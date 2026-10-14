@@ -140,6 +140,15 @@ describe('VQC 7.3.3 — blinded human-development visual benchmark',()=>{
       ...copiedGold.frames.slice(2)
     ]}).success,false);
     assert.equal(CoachDevelopmentGoldSchema.safeParse({...copiedGold,frames:[
+      {...copiedGold.frames[0],cameraState:'PAN'},
+      copiedGold.frames[1],...copiedGold.frames.slice(2)
+    ]}).success,false);
+    assert.equal(CoachDevelopmentGoldSchema.safeParse({...copiedGold,frames:[
+      copiedGold.frames[0],
+      {...copiedGold.frames[1],cameraState:'ZOOM'},
+      ...copiedGold.frames.slice(2)
+    ]}).success,false);
+    assert.equal(CoachDevelopmentGoldSchema.safeParse({...copiedGold,frames:[
       copiedGold.frames[0],{...copiedGold.frames[1],boxes:[{...boxes[0],copiedFromFrameIndex:undefined}]},
       ...copiedGold.frames.slice(2)
     ]}).success,false);
