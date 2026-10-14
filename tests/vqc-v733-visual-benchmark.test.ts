@@ -122,6 +122,28 @@ describe('VQC 7.3.3 — blinded human-development visual benchmark',()=>{
       gold.frames[0],gold.frames[0],...gold.frames.slice(2)
     ]},predicted),/BENCHMARK_DUPLICATE_GOLD_FRAME/);
   });
+  it('counts individually verified copied gold boxes without inferring football motion',()=>{
+    const {manifest,gold,predicted}=fixture([[0.1],[0.1],[0.1],[0.1],[0.1]],[[0.1],[0.1],[0.1],[0.1],[0.1]]);
+    const boxes=gold.frames[1].boxes.map(b=>({...b,annotationMethod:'COPIED_VERIFIED' as const,copiedFromFrameIndex:0}));
+    const copiedGold={...gold,frames:[gold.frames[0],{...gold.frames[1],boxes},...gold.frames.slice(2)]};
+    const score=evaluateDevelopmentVisualBenchmark(manifest,copiedGold,predicted);
+    assert.deepEqual(score.annotationProvenance,{manuallyDrawn:4,copiedAndIndividuallyVerified:1});
+    assert.equal(score.precision,1);
+    assert.equal(score.footballMotion,'NOT_EVALUATED');
+    assert.equal(score.automaticMotionApproval,false);
+    assert.equal(CoachDevelopmentGoldSchema.safeParse({...copiedGold,frames:[
+      copiedGold.frames[0],{...copiedGold.frames[1],boxes:[{...boxes[0],annotationMethod:'COPIED_PENDING_REVIEW'}]},
+      ...copiedGold.frames.slice(2)
+    ]}).success,false);
+    assert.equal(CoachDevelopmentGoldSchema.safeParse({...copiedGold,frames:[
+      copiedGold.frames[0],{...copiedGold.frames[1],boxes:[{...boxes[0],copiedFromFrameIndex:1}]},
+      ...copiedGold.frames.slice(2)
+    ]}).success,false);
+    assert.equal(CoachDevelopmentGoldSchema.safeParse({...copiedGold,frames:[
+      copiedGold.frames[0],{...copiedGold.frames[1],boxes:[{...boxes[0],copiedFromFrameIndex:undefined}]},
+      ...copiedGold.frames.slice(2)
+    ]}).success,false);
+  });
   it('never counts boxes below IoU 0.5 as correct player detections',()=>{
     const g=box(0.1),p=box(0.14);
     assert.ok(Math.abs(intersectionOverUnion(g,p)-1/3)<1e-10);
