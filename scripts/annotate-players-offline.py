@@ -27,7 +27,10 @@ p,small{color:#cbd5e1}canvas{display:block;width:100%;height:auto;touch-action:n
 fieldset{border:1px solid #374151;border-radius:8px;margin:12px 0;padding:12px}
 label{display:inline-block;margin:5px}input,select,button{font-size:15px;padding:8px;border-radius:6px;border:1px solid #475569;background:#f8fafc;color:#111827}
 button{cursor:pointer;margin:4px}button:disabled{opacity:.5}#msg{white-space:pre-wrap;color:#fdba74}
-#boxes button{font-size:12px;padding:4px}#boxes{display:flex;flex-wrap:wrap;gap:5px}
+#boxes button{font-size:12px;padding:4px}#boxes{display:flex;flex-direction:column;gap:6px}
+#boxes>div{padding:5px;border:1px solid #475569;border-radius:6px}
+#boxes input{max-width:150px;font-size:13px;padding:5px}
+.copy-note{color:#fdba74;font-size:13px}
 button.primary{background:#bae6fd}#counter{font-weight:bold}
 </style></head><body><main>
 <h1>VQC · Gold Label Humano | Desenvolvimento</h1>
@@ -41,6 +44,12 @@ button.primary{background:#bae6fd}#counter{font-weight:bold}
 <p><small>ID em branco significa identidade DESCONHECIDA. O retângulo é uma observação humana, não uma classificação tática.</small></p>
 <div id="boxes"></div>
 <button id="confirm" class="primary">Confirmar revisão deste quadro</button>
+<fieldset><legend>Reutilizar alinhamento estático — opcional</legend>
+<p><small>Desenhe e confirme um frame com câmera STATIC. Depois replique as posições como rascunho nos outros quadros ainda vazios. O sistema NÃO presume ausência de motion: confira cada imagem, reposicione/desenhe novamente quando necessário e confirme cada quadro.</small></p>
+<button id="copy" type="button">Replicar caixas para os demais frames vazios</button>
+<p class="copy-note" id="copyStatus"></p>
+<label id="copyCheckRow" style="display:none"><input type="checkbox" id="copyVerified"> Conferi visualmente TODAS as caixas copiadas neste frame; geometria, pessoas e câmera estão corretas.</label>
+</fieldset>
 </fieldset>
 <fieldset><legend>Fechamento do lote</legend>
 <label>Identificação do revisor: <input id="reviewer" placeholder="ex.: staff-01"></label>
@@ -50,7 +59,7 @@ button.primary{background:#bae6fd}#counter{font-weight:bold}
 'use strict';
 const TOKEN=__TOKEN__;
 let manifest=null,current=0,image=new Image(),drag=null,nextAnnotation=1;
-let reviewed=[],boxes=[],cameras=[];
+let reviewed=[],boxes=[],cameras=[],copyVerified=[];
 const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
 const $=id=>document.getElementById(id);
 function cbox(x,y,w,h){return {x:+x.toFixed(6),y:+y.toFixed(6),width:+w.toFixed(6),height:+h.toFixed(6)}}
@@ -60,8 +69,10 @@ function paint(){
  ctx.drawImage(image,0,0);
  ctx.lineWidth=Math.max(2,canvas.width/300);
  for(const item of boxes[current]){
-   const b=item.box;ctx.strokeStyle='#facc15';
+   const b=item.box;ctx.strokeStyle=item.annotationMethod==='COPIED_PENDING_REVIEW'?'#fb923c':'#facc15';
+   ctx.setLineDash(item.annotationMethod==='COPIED_PENDING_REVIEW'?[8,5]:[]);
    ctx.strokeRect(b.x*canvas.width,b.y*canvas.height,b.width*canvas.width,b.height*canvas.height);
+   ctx.setLineDash([]);
    ctx.font=Math.max(14,canvas.width/55)+'px sans-serif';ctx.fillStyle='#facc15';
    ctx.fillText(item.athleteId||'?',b.x*canvas.width,Math.max(16,b.y*canvas.height-3));
  }
@@ -72,12 +83,33 @@ function controls(){
  $('prev').disabled=current===0;$('next').disabled=current===manifest.frames.length-1;
  $('confirm').textContent=reviewed[current]?'Revisado ✓ (reconfirmar)':'Confirmar revisão deste quadro';
  $('camera').value=cameras[current];
+ $('copy').disabled=!reviewed[current]||cameras[current]!=='STATIC'||boxes[current].length===0;
+ const hasCopies=boxes[current].some(b=>b.annotationMethod?.startsWith('COPIED_'));
+ $('copyCheckRow').style.display=hasCopies?'block':'none';
+ $('copyVerified').checked=copyVerified[current]||false;
+ $('copyStatus').textContent=hasCopies?'Caixas copiadas: posições ainda exigem revisão independente neste quadro. Corrija com Excluir e redesenhe se necessário.':'Copiar mantém somente a geometria; identidade dos atletas NÃO é propagada.';
  const list=$('boxes');list.replaceChildren();
  boxes[current].forEach((a,i)=>{
+   const wrap=document.createElement('div');
+   const tag=document.createElement('span');
+   tag.textContent='Caixa '+(i+1)+(a.annotationMethod?.startsWith('COPIED_')?' · CÓPIA':' · MANUAL')+' · ';
+   const input=document.createElement('input');
+   input.placeholder='ID humano ou vazio';input.value=a.athleteId||'';
+   input.setAttribute('aria-label','ID do atleta na caixa '+(i+1));
+   input.onchange=()=>{
+     const raw=input.value.trim();
+     if(raw.length>80||(raw&&boxes[current].some((other,j)=>j!==i&&other.athleteId===raw))){
+       $('msg').textContent='ID inválido/duplicado. Corrija a identificação.';input.value=a.athleteId||'';return;
+     }
+     a.athleteId=raw||null;
+     a.identityConfidence=raw?'COACH_CONFIRMED':'UNKNOWN';
+     reviewed[current]=false;copyVerified[current]=false;
+     controls();paint();
+   };
    const btn=document.createElement('button');
-   btn.textContent='Excluir caixa '+(i+1)+' ('+(a.athleteId||'ID desconhecido')+')';
-   btn.onclick=()=>{boxes[current].splice(i,1);reviewed[current]=false;controls();paint();};
-   list.append(btn);
+   btn.textContent='Excluir e redesenhar '+(i+1);
+   btn.onclick=()=>{boxes[current].splice(i,1);reviewed[current]=false;copyVerified[current]=false;controls();paint();};
+   wrap.append(tag,input,btn);list.append(wrap);
  });
 }
 function go(i){
@@ -110,17 +142,50 @@ canvas.addEventListener('pointerup',e=>{
  }
  boxes[current].push({annotationId:'manual-'+String(nextAnnotation++),athleteId:rawId||null,
    identityConfidence:rawId?'COACH_CONFIRMED':'UNKNOWN',
-   visibility:$('visibility').value,box:cbox(x/canvas.width,y/canvas.height,w/canvas.width,h/canvas.height)});
- reviewed[current]=false;controls();paint();
+   visibility:$('visibility').value,annotationMethod:'MANUAL',
+   box:cbox(x/canvas.width,y/canvas.height,w/canvas.width,h/canvas.height)});
+ reviewed[current]=false;copyVerified[current]=false;controls();paint();
 });
-$('camera').onchange=()=>{cameras[current]=$('camera').value;reviewed[current]=false;controls();};
+$('camera').onchange=()=>{cameras[current]=$('camera').value;reviewed[current]=false;copyVerified[current]=false;controls();};
+$('copyVerified').onchange=()=>{copyVerified[current]=$('copyVerified').checked;reviewed[current]=false;controls();};
 $('prev').onclick=()=>go(Math.max(0,current-1));
 $('next').onclick=()=>go(Math.min(manifest.frames.length-1,current+1));
-$('confirm').onclick=()=>{reviewed[current]=true;controls();};
+$('copy').onclick=()=>{
+ if(!reviewed[current]||cameras[current]!=='STATIC'||boxes[current].length===0){
+   $('msg').textContent='Confirme primeiro um frame com caixas e câmera STATIC.';return;
+ }
+ const targets=manifest.frames.map((_,i)=>i).filter(i=>i!==current&&!reviewed[i]&&boxes[i].length===0&&!['PAN','ZOOM','CUT'].includes(cameras[i]));
+ if(!targets.length){$('msg').textContent='Sem frames vazios elegíveis; nenhum dado foi sobrescrito.';return;}
+ if(!window.confirm('Criar rascunho de '+boxes[current].length+' caixas em '+targets.length+' frames? Todos ficarão NÃO REVISADOS. IDs dos atletas não serão replicados. Verifique cada frame antes de salvar.'))return;
+ for(const i of targets){
+   boxes[i]=boxes[current].map(b=>({
+     annotationId:'copy-'+String(nextAnnotation++),
+     athleteId:null,identityConfidence:'UNKNOWN',visibility:b.visibility,
+     annotationMethod:'COPIED_PENDING_REVIEW',copiedFromFrameIndex:current,
+     box:{...b.box}
+   }));
+   reviewed[i]=false;copyVerified[i]=false;
+ }
+ $('msg').textContent='Rascunho copiado para '+targets.length+' frames; confirme cada um individualmente. Frames anotados anteriormente foram preservados.';
+ controls();
+};
+$('confirm').onclick=()=>{
+ const copied=boxes[current].some(b=>b.annotationMethod?.startsWith('COPIED_'));
+ if(copied&&(cameras[current]!=='STATIC'||!copyVerified[current])){
+   $('msg').textContent='Para confirmar caixas copiadas: confira cada uma visualmente, selecione câmera STATIC e marque a caixa de verificação.';return;
+ }
+ boxes[current].forEach(b=>{
+   if(b.annotationMethod==='COPIED_PENDING_REVIEW')b.annotationMethod='COPIED_VERIFIED';
+ });
+ reviewed[current]=true;controls();$('msg').textContent='Quadro '+(current+1)+' confirmado pelo revisor.';
+};
 $('save').onclick=async()=>{
  const reviewerId=$('reviewer').value.trim();
  if(reviewerId.length<2||reviewerId.length>120){$('msg').textContent='Identifique o revisor (2-120 caracteres).';return;}
  if(reviewed.some(v=>!v)){$('msg').textContent='Todos os quadros devem ser marcados como revisados, inclusive vazios.';return;}
+ if(boxes.some(frame=>frame.some(b=>b.annotationMethod==='COPIED_PENDING_REVIEW'))){
+   $('msg').textContent='Existem cópias pendentes de revisão; não é permitido salvar.';return;
+ }
  const gold={version:'VQC-7.3.3-COACH-GOLD-01',datasetSplit:'DEVELOPMENT',
    provenance:'HUMAN_COACH_ANNOTATION',snapId:manifest.snapId,
    evidenceVersion:manifest.evidenceVersion,analysisRunId:manifest.analysisRunId,
@@ -135,7 +200,7 @@ $('save').onclick=async()=>{
  }catch(e){$('msg').textContent='Falha local: '+String(e);}
 };
 fetch('/api/manifest').then(r=>{if(!r.ok)throw Error('Manifesto inválido');return r.json();}).then(m=>{
- manifest=m;reviewed=m.frames.map(()=>false);boxes=m.frames.map(()=>[]);cameras=m.frames.map(()=>'UNKNOWN');go(0);
+ manifest=m;reviewed=m.frames.map(()=>false);boxes=m.frames.map(()=>[]);cameras=m.frames.map(()=>'UNKNOWN');copyVerified=m.frames.map(()=>false);go(0);
 }).catch(e=>{$('msg').textContent=String(e);});
 </script></body></html>"""
 
@@ -168,8 +233,22 @@ def validate_gold(gold: dict, manifest: dict):
             raise ValueError("Too many annotations")
         used_ids=set();athletes=set()
         for box in box_list:
-            if not isinstance(box,dict) or set(box)!={"annotationId","athleteId","identityConfidence","visibility","box"}:
+            base_fields={"annotationId","athleteId","identityConfidence","visibility","box"}
+            optional_fields={"annotationMethod","copiedFromFrameIndex"}
+            if not isinstance(box,dict) or not base_fields.issubset(box) or not set(box).issubset(base_fields|optional_fields):
                 raise ValueError("Malformed box")
+            method=box.get("annotationMethod","MANUAL")
+            if method not in ("MANUAL","COPIED_VERIFIED"):
+                raise ValueError("Unverified or invalid copied annotation method")
+            if method=="COPIED_VERIFIED":
+                src=box.get("copiedFromFrameIndex")
+                if (not isinstance(src,int) or isinstance(src,bool) or
+                    not 0<=src<manifest["frameCount"] or src==frame["frameIndex"]):
+                    raise ValueError("Copied box needs a different source frame")
+                if frame["cameraState"]!="STATIC" or frames[src]["cameraState"]!="STATIC":
+                    raise ValueError("Copied box requires STATIC camera at source and destination")
+            elif "copiedFromFrameIndex" in box:
+                raise ValueError("Manual boxes cannot claim copied source")
             annotation_id=box["annotationId"]
             if not isinstance(annotation_id,str) or not 1<=len(annotation_id)<=120 or annotation_id in used_ids:
                 raise ValueError("Duplicate/invalid annotation ID")
