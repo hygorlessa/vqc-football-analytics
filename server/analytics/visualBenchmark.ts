@@ -12,10 +12,15 @@ const GoldBoxSchema=z.object({
   athleteId:z.string().min(1).max(80).nullable(),
   identityConfidence:z.enum(['COACH_CONFIRMED','UNKNOWN']),
   visibility:z.enum(['CLEAR','PARTIAL','HEAVILY_OCCLUDED']),
+  /** Legacy boxes without this field are treated as manually annotated. */
+  annotationMethod:z.enum(['MANUAL','COPIED_VERIFIED']).optional(),
+  copiedFromFrameIndex:z.number().int().min(0).max(44).optional(),
   box:NormalizedPlayerBoxSchema
 }).strict().superRefine((v,ctx)=>{
   if((v.identityConfidence==='COACH_CONFIRMED') !== (v.athleteId!==null))
     ctx.addIssue({code:'custom',message:'Confirmed identity requires athleteId; unknown identity must be null.'});
+  if((v.annotationMethod==='COPIED_VERIFIED') !== (v.copiedFromFrameIndex!==undefined))
+    ctx.addIssue({code:'custom',message:'Copied boxes require COPIED_VERIFIED and a source frame index.'});
 });
 const GoldFrameSchema=z.object({
   frameIndex:z.number().int().min(0).max(44),
@@ -30,6 +35,8 @@ const GoldFrameSchema=z.object({
   f.boxes.forEach((b,i)=>{
     if(ids.has(b.annotationId))ctx.addIssue({code:'custom',message:'Duplicate annotationId',path:['boxes',i]});
     ids.add(b.annotationId);
+    if(b.copiedFromFrameIndex===f.frameIndex)
+      ctx.addIssue({code:'custom',message:'Copied source must differ from destination frame',path:['boxes',i]});
     if(b.athleteId){
       if(athletes.has(b.athleteId))ctx.addIssue({code:'custom',message:'Duplicate confirmed athleteId in frame',path:['boxes',i]});
       athletes.add(b.athleteId);
@@ -107,6 +114,7 @@ export interface VisualBenchmarkReport{
   truePositive:number;falsePositive:number;falseNegative:number;
   precision:number|null;recall:number|null;f1:number|null;
   meanMatchedIoU:number|null;
+  annotationProvenance:{manuallyDrawn:number;copiedAndIndividuallyVerified:number};
   identity:{goldConsecutiveOpportunities:number;comparablePairs:number;switches:number;switchRate:number|null;unmatchedOpportunities:number};
   frames:VisualFrameMetrics[];
   /** A measured detection score does not certify football motion or player re-identification. */
@@ -152,6 +160,7 @@ export function evaluateDevelopmentVisualBenchmark(
     }
   const frameMetrics:VisualFrameMetrics[]=[];
   let tp=0,fp=0,fn=0,goldCount=0,predCount=0,iouSum=0;
+  let manuallyDrawn=0,copiedAndIndividuallyVerified=0;
   const perFrameIdentity:Array<Map<string,string|null>>=[];
   const goldIdentityPresent:Array<Set<string>>=[];
   for(const reference of manifest.frames){
@@ -161,7 +170,11 @@ export function evaluateDevelopmentVisualBenchmark(
     const matchedGold=new Set(pairs.map(m=>m.goldIndex));
     const t=pairs.length,f=detected.candidates.length-t,n=goldFrame.boxes.length-t;
     const visibilityMisses={CLEAR:0,PARTIAL:0,HEAVILY_OCCLUDED:0};
-    goldFrame.boxes.forEach((b,i)=>{if(!matchedGold.has(i))visibilityMisses[b.visibility]++;});
+    goldFrame.boxes.forEach((b,i)=>{
+      if(!matchedGold.has(i))visibilityMisses[b.visibility]++;
+      if(b.annotationMethod==='COPIED_VERIFIED')copiedAndIndividuallyVerified++;
+      else manuallyDrawn++;
+    });
     const identity=new Map<string,string|null>();
     const present=new Set<string>();
     goldFrame.boxes.forEach(b=>{if(b.identityConfidence==='COACH_CONFIRMED')present.add(b.athleteId!);});
@@ -206,6 +219,7 @@ export function evaluateDevelopmentVisualBenchmark(
     annotatedObjects:goldCount,predictedObjects:predCount,
     truePositive:tp,falsePositive:fp,falseNegative:fn,
     precision,recall,f1,meanMatchedIoU:tp?round(iouSum/tp):null,
+    annotationProvenance:{manuallyDrawn,copiedAndIndividuallyVerified},
     identity:{goldConsecutiveOpportunities:opportunities,comparablePairs:comparable,
       switches,switchRate:comparable?round(switches/comparable):null,
       unmatchedOpportunities:opportunities-comparable},
@@ -216,6 +230,7 @@ export function evaluateDevelopmentVisualBenchmark(
       'ID switch rate excludes undetected/unconfirmed consecutive pairs; report coverage separately.',
       'Frame timestamps are FFmpeg requested seek times, not verified actual decoded PTS.',
       'This development split cannot establish generalization to unseen teams, cameras or holdout film.',
-      'Gold labels require human coach review; machine-generated boxes are NEVER ground truth.'
+      'Gold labels require human coach review; machine-generated boxes are NEVER ground truth.',
+      'Copied boxes preserve geometry only and require separate visual confirmation in each frame; their positions do not prove absence of football motion.'
     ]};
 }
