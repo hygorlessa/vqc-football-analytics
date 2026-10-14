@@ -53,7 +53,17 @@ export const CoachDevelopmentGoldSchema=z.object({
   sourceVideoSha256:SHA256,
   reviewerId:z.string().min(2).max(120),
   frames:z.array(GoldFrameSchema).min(3).max(45)
-}).strict();
+}).strict().superRefine((gold,ctx)=>{
+  const sourceFrames=new Map(gold.frames.map(frame=>[frame.frameIndex,frame]));
+  gold.frames.forEach((frame,i)=>frame.boxes.forEach((box,j)=>{
+    if(box.annotationMethod!=='COPIED_VERIFIED')return;
+    const origin=sourceFrames.get(box.copiedFromFrameIndex!);
+    if(frame.cameraState!=='STATIC'||origin?.cameraState!=='STATIC')
+      ctx.addIssue({code:'custom',
+        message:'Copied boxes require STATIC camera in both source and destination frames.',
+        path:['frames',i,'boxes',j]});
+  }));
+});
 export type CoachDevelopmentGold=z.infer<typeof CoachDevelopmentGoldSchema>;
 type Box=z.infer<typeof NormalizedPlayerBoxSchema>;
 type GoldFrame=z.infer<typeof GoldFrameSchema>;
