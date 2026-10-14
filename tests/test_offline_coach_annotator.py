@@ -63,6 +63,52 @@ class AnnotationSecurityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"exceeds frame"):
             tool.validate_gold(gold,manifest)
 
+    def test_copied_verified_position_is_allowed_only_for_static_source_and_target(self):
+        manifest,gold=sample()
+        original={"annotationId":"box-0","athleteId":"WR1",
+                  "identityConfidence":"COACH_CONFIRMED","visibility":"CLEAR",
+                  "annotationMethod":"MANUAL",
+                  "box":{"x":0.25,"y":0.2,"width":0.12,"height":0.35}}
+        gold["frames"][0]["boxes"]=[original]
+        gold["frames"][0]["cameraState"]="STATIC"
+        copied={"annotationId":"copy-1","athleteId":None,
+                "identityConfidence":"UNKNOWN","visibility":"CLEAR",
+                "annotationMethod":"COPIED_VERIFIED","copiedFromFrameIndex":0,
+                "box":{"x":0.25,"y":0.2,"width":0.12,"height":0.35}}
+        gold["frames"][1]["boxes"]=[copied]
+        gold["frames"][1]["cameraState"]="STATIC"
+        self.assertIsNone(tool.validate_gold(gold,manifest))
+        gold["frames"][1]["cameraState"]="PAN"
+        with self.assertRaisesRegex(ValueError,"requires STATIC"):
+            tool.validate_gold(gold,manifest)
+        gold["frames"][1]["cameraState"]="STATIC"
+        gold["frames"][0]["cameraState"]="UNKNOWN"
+        with self.assertRaisesRegex(ValueError,"requires STATIC"):
+            tool.validate_gold(gold,manifest)
+
+    def test_rejects_unverified_or_source_less_copies_and_never_confirms_motion(self):
+        manifest,gold=sample()
+        gold["frames"][0]["cameraState"]="STATIC"
+        gold["frames"][1]["cameraState"]="STATIC"
+        copied={"annotationId":"copy-1","athleteId":None,
+                "identityConfidence":"UNKNOWN","visibility":"CLEAR",
+                "annotationMethod":"COPIED_PENDING_REVIEW","copiedFromFrameIndex":0,
+                "box":{"x":0.25,"y":0.2,"width":0.12,"height":0.35}}
+        gold["frames"][1]["boxes"]=[copied]
+        with self.assertRaisesRegex(ValueError,"Unverified"):
+            tool.validate_gold(gold,manifest)
+        copied["annotationMethod"]="COPIED_VERIFIED"
+        copied.pop("copiedFromFrameIndex")
+        with self.assertRaisesRegex(ValueError,"needs a different source"):
+            tool.validate_gold(gold,manifest)
+        copied["copiedFromFrameIndex"]=1
+        with self.assertRaisesRegex(ValueError,"needs a different source"):
+            tool.validate_gold(gold,manifest)
+        copied["copiedFromFrameIndex"]=0
+        self.assertIsNone(tool.validate_gold(gold,manifest))
+        self.assertNotIn("motion",gold)
+        self.assertNotIn("motion",gold["frames"][1])
+
     def test_requires_unknown_identity_when_no_athlete_id(self):
         manifest,gold=sample()
         gold["frames"][0]["boxes"]=[{"annotationId":"a","athleteId":None,
