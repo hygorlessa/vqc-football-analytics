@@ -46,7 +46,7 @@ const source='boxes[0]=[{annotationId:"manual-1",athleteId:"WR1",'
   +'box:{x:0.2,y:0.3,width:0.1,height:0.25}}];';
 
 describe('VQC 7.3.3 static-alignment replication in actual browser UI',()=>{
-  it('copies coordinates to all 9 other frames but never propagates identity, review or motion',async()=>{
+  it('copies coordinates and athlete IDs to nine DRAFT frames, requiring independent identity confirmation',async()=>{
     const {state}=await boot();
     state(source+'cameras[0]="STATIC";reviewed[0]=true;controls();$("copy").onclick();');
     const result=JSON.parse(state('JSON.stringify({originals:boxes[0],drafts:boxes.slice(1),reviewed,allIds:boxes.flatMap(b=>b.map(x=>x.annotationId))})'));
@@ -54,7 +54,7 @@ describe('VQC 7.3.3 static-alignment replication in actual browser UI',()=>{
     assert.equal(result.drafts.length,9);
     for(const draft of result.drafts){
       assert.equal(draft.length,1);
-      assert.equal(draft[0].athleteId,null);
+      assert.equal(draft[0].athleteId,'WR1');
       assert.equal(draft[0].identityConfidence,'UNKNOWN');
       assert.equal(draft[0].annotationMethod,'COPIED_PENDING_REVIEW');
       assert.equal(draft[0].copiedFromFrameIndex,0);
@@ -68,10 +68,54 @@ describe('VQC 7.3.3 static-alignment replication in actual browser UI',()=>{
     state('cameras[1]="STATIC";controls();$("confirm").onclick();');
     assert.equal(state('reviewed[1]'),false);
     state('copyVerified[1]=true;controls();$("confirm").onclick();');
+    assert.equal(state('reviewed[1]'),false,'geometry review alone cannot verify athlete identity');
+    assert.equal(state('boxes[1][0].identityConfidence'),'UNKNOWN');
+    state('copyIdentityVerified[1]=true;controls();$("confirm").onclick();');
     assert.equal(state('reviewed[1]'),true);
     assert.equal(state('boxes[1][0].annotationMethod'),'COPIED_VERIFIED');
+    assert.equal(state('boxes[1][0].identityConfidence'),'COACH_CONFIRMED');
     assert.equal(state('reviewed[2]'),false);
     assert.equal(state('boxes[2][0].annotationMethod'),'COPIED_PENDING_REVIEW');
+    assert.equal(state('boxes[2][0].identityConfidence'),'UNKNOWN');
+    assert.equal(state('copyIdentityVerified[2]'),false);
+  });
+  it('can correct or erase a replicated athlete ID independently without altering other frames',async()=>{
+    const {state}=await boot();
+    state(source+'cameras[0]="STATIC";reviewed[0]=true;controls();$("copy").onclick();go(1);');
+    assert.equal(state('boxes[1][0].athleteId'),'WR1');
+    assert.equal(state('boxes[2][0].athleteId'),'WR1');
+    // Simulate a human changing the copied ID on the visible per-box input.
+    state('$("boxes").children[0].children[1].value="WR2";$("boxes").children[0].children[1].onchange();');
+    assert.equal(state('boxes[1][0].athleteId'),'WR2');
+    assert.equal(state('boxes[1][0].identityConfidence'),'UNKNOWN');
+    assert.equal(state('boxes[2][0].athleteId'),'WR1');
+    assert.equal(state('boxes[0][0].athleteId'),'WR1');
+    state('cameras[1]="STATIC";copyVerified[1]=true;controls();$("confirm").onclick();');
+    assert.equal(state('reviewed[1]'),false);
+    state('copyIdentityVerified[1]=true;controls();$("confirm").onclick();');
+    assert.equal(state('reviewed[1]'),true);
+    assert.equal(state('boxes[1][0].identityConfidence'),'COACH_CONFIRMED');
+
+    state('go(2);$("boxes").children[0].children[1].value="";$("boxes").children[0].children[1].onchange();');
+    assert.equal(state('boxes[2][0].athleteId'),null);
+    state('cameras[2]="STATIC";copyVerified[2]=true;controls();$("confirm").onclick();');
+    assert.equal(state('reviewed[2]'),true,'no copied identity means no identity check is required');
+    assert.equal(state('boxes[2][0].identityConfidence'),'UNKNOWN');
+    assert.equal(state('boxes[1][0].athleteId'),'WR2');
+  });
+  it('rejects duplicated identities and makes edited verified copies pending again',async()=>{
+    const {state}=await boot();
+    state(source+'boxes[0].push({annotationId:"manual-2",athleteId:"WR2",identityConfidence:"COACH_CONFIRMED",visibility:"CLEAR",annotationMethod:"MANUAL",box:{x:0.6,y:0.3,width:0.1,height:0.2}});'
+     +'cameras[0]="STATIC";reviewed[0]=true;controls();$("copy").onclick();go(1);');
+    state('$("boxes").children[1].children[1].value="WR1";$("boxes").children[1].children[1].onchange();');
+    assert.equal(state('boxes[1][1].athleteId'),'WR2');
+    state('cameras[1]="STATIC";copyVerified[1]=true;copyIdentityVerified[1]=true;controls();$("confirm").onclick();');
+    assert.equal(state('reviewed[1]'),true);
+    state('$("boxes").children[0].children[1].value="WR3";$("boxes").children[0].children[1].onchange();');
+    assert.equal(state('reviewed[1]'),false);
+    assert.equal(state('boxes[1][0].annotationMethod'),'COPIED_PENDING_REVIEW');
+    assert.equal(state('boxes[1][0].identityConfidence'),'UNKNOWN');
+    assert.equal(state('copyIdentityVerified[1]'),false);
   });
   it('does not copy from a panning camera or overwrite reviewed/previously annotated frames',async()=>{
     const {state}=await boot();
