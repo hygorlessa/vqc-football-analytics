@@ -4,6 +4,8 @@ dist/
 server.js
 coverage/
 .DS_Store
+**pycache**/
+*.py[cod]
 *.log
 .env
 .env.*

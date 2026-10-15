@@ -2,6 +2,10 @@
 
 Production-oriented American Football film analysis, Quality Control, Advance Scout and Game Planning platform.
 
+## Development and collaboration
+
+Before changing the repository, read [AGENTS.md](AGENTS.md), the [current project status](docs/VQC_STATUS.md), the [technical architecture and evidence boundaries](docs/VQC_ARCHITECTURE.md), and the [ChatGPT + Codex + Antigravity + GitHub collaboration protocol](docs/VQC_COLLABORATION.md).
+
 ## v7.1 focus: Agent Accuracy
 
 VQC 7.1 rebuilds the film-analysis staff around a shared football curriculum and independent structural verification. The default film pipeline is:

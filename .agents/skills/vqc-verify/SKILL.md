@@ -29,7 +29,8 @@ npm run build
 
 6. Em alterações de mídia, executar os testes FFmpeg do repositório sem usar vídeos privados como fixture versionada. Não baixar modelos, não executar Vertex, não publicar nem fazer deploy.
 7. Execute git diff --check. Confira diff, hashes e formatos de arquivos impactados.
-8. Se houver push: verifique status e logs do GitHub Actions **do SHA exato**. Não confunda conclusão em progresso com aprovação.
+8. Somente ao preparar uma release, execute `npm run release:verify` como verificação de integridade somente leitura. Se falhar, reporte a divergência; não regenere `RELEASE_MANIFEST.json`, não altere hashes e não crie pacote para forçar aprovação.
+9. Se houver push: verifique status e logs do GitHub Actions **do SHA exato**. Não confunda conclusão em progresso com aprovação.
 
 ## Resultado obrigatório
 
