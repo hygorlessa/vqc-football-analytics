@@ -443,6 +443,25 @@ describe('VQC 7.3.4-E real unified frame-0 annotation interface', () => {
           const canvas = page.locator('#canvas');
           const bounds = await canvas.boundingBox();
           assert.ok(bounds);
+          if (index === 0) {
+            await page.evaluate(() => {
+              const target = window as typeof window & {__vqcPointerTrace?: string[]};
+              target.__vqcPointerTrace = [];
+              const c = document.querySelector('#canvas') as HTMLCanvasElement;
+              for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel',
+                'lostpointercapture', 'click']) {
+                c.addEventListener(type, (event) => {
+                  const r = c.getBoundingClientRect();
+                  const p = event as PointerEvent;
+                  target.__vqcPointerTrace?.push(
+                    type + ' at ' + p.clientX + ',' + p.clientY +
+                    ' canvas=' + r.x + ',' + r.y + ',' + r.width + ',' + r.height +
+                    ' mode=' + (document.querySelector('#pointMode')?.classList.contains('active') ? 'POINT' : 'BOX') +
+                    ' msg=' + document.querySelector('#msg')?.textContent?.slice(0,75));
+                });
+              }
+            });
+          }
           const column = index % 11;
           const line = Math.floor(index / 11);
           const x = bounds.x + bounds.width * (0.03 + column * 0.085);
@@ -471,8 +490,10 @@ describe('VQC 7.3.4-E real unified frame-0 annotation interface', () => {
           // row button whose DOM is rebuilt during the advance.
           await page.click('#btnConfirmAndNext');
           const actualCount = await page.locator('#count').innerText();
+          const pointerTrace = index === 0 ? await page.evaluate(() =>
+            (window as typeof window & {__vqcPointerTrace?: string[]}).__vqcPointerTrace ?? []) : [];
           assert.match(actualCount, new RegExp(`^${index + 1}/22 confirmados`),
-            `confirmation failed at athlete ${index + 1}: ${await page.locator('#msg').innerText()}`);
+            `confirmation failed at athlete ${index + 1}: ${await page.locator('#msg').innerText()} / pointerTrace=${JSON.stringify(pointerTrace)}`);
         }
         assert.match(await page.locator('#count').innerText(), /22\/22 confirmados/);
         await page.click('#save');
