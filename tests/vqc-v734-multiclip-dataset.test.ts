@@ -430,6 +430,9 @@ describe('VQC 7.3.4-E real unified frame-0 annotation interface', () => {
         assert.match(await page.locator('#msg').innerText(), /bloqueada/i);
         assert.equal(existsSync(fixture.outputPath), false);
         await page.fill('#reviewer', 'synthetic-coach');
+        // The synthetic frame is only 96x64 pixels. Exercise the real
+        // coach-visible 150% zoom before drawing with native mouse events.
+        await page.click('#btnZoom150');
 
         for (let index = 0; index < 22; index++) {
           await page.locator('.athlete').nth(index).locator('[data-act=select]').click();
@@ -446,7 +449,7 @@ describe('VQC 7.3.4-E real unified frame-0 annotation interface', () => {
           const y = bounds.y + bounds.height * (0.08 + line * 0.45);
           await page.mouse.move(x, y);
           await page.mouse.down();
-          await page.mouse.move(x + bounds.width * 0.045, y + bounds.height * 0.18);
+          await page.mouse.move(x + bounds.width * 0.045, y + bounds.height * 0.18, {steps: 5});
           await page.mouse.up();
           if (index === 0) {
             const canvasTexts = await page.evaluate(() =>
