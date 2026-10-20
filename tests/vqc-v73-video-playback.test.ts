@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test';
+import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -100,6 +100,14 @@ function makeSnap(overrides: Partial<SnapMaster> = {}): SnapMaster {
 }
 
 describe('VQC 7.3.0 — Video Player & Media Integrity Suite', () => {
+  beforeEach(() => {
+    mock.method(CloudStorageService, 'getSignedReadUrl', async () => {
+      throw new Error('TEST_SIGNING_UNAVAILABLE');
+    });
+  });
+
+  afterEach(() => mock.restoreAll());
+
   // 1. Vídeo com URL assinada válida
   it('1. resolves a playable video with a short-lived V4 signed HTTPS URL when signing succeeds', async () => {
     const clip = makeClip();

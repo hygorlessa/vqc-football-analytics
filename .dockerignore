@@ -11,3 +11,4 @@ infra
 *.zip
 .e2e-cache
 .tmp
+scripts/track-player-interactive.py
