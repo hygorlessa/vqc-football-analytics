@@ -6,6 +6,11 @@ Production-oriented American Football film analysis, Quality Control, Advance Sc
 
 Before changing the repository, read [AGENTS.md](AGENTS.md), the [current project status](docs/VQC_STATUS.md), the [technical architecture and evidence boundaries](docs/VQC_ARCHITECTURE.md), and the [ChatGPT + Codex + Antigravity + GitHub collaboration protocol](docs/VQC_COLLABORATION.md).
 
+Versioning note: `package.json` identifies the application line as 7.3.0, while
+`metadata.json` and `RELEASE_MANIFEST.json` still describe the last packaged
+release, 7.2.1. The 7.3.3 fixes and 7.3.4 offline tracking tools on this branch
+are development work, not a regenerated or published release.
+
 ## v7.1 focus: Agent Accuracy
 
 VQC 7.1 rebuilds the film-analysis staff around a shared football curriculum and independent structural verification. The default film pipeline is:
@@ -70,5 +75,15 @@ New authenticated **Tactical Intelligence** screen and backend read-only reports
 - `npm test` includes the new adversarial v7.3 validation suites.
 
 See [the v7.3.0 validation and rollout guide](docs/VQC_V7_3_MULTIMODAL_TACTICAL_INTELLIGENCE.md).
+
+## v7.3.4 — quarantined offline tracking infrastructure
+
+The trajectory GOLD, tracking benchmark, multi-athlete supervisor and multiclip
+dataset tools are local DEVELOPMENT-only infrastructure. They remain isolated
+from tactical agents and do not establish player identity, motion/shift labels
+or sports accuracy. See the [trajectory GOLD contract](docs/VQC_7_3_4_TRAJECTORY_GOLD_SPEC.md),
+[tracking benchmark](docs/VQC_7_3_4_TRACKING_BENCHMARK.md),
+[supervisor](docs/VQC_7_3_4_MULTIATHLETE_SUPERVISOR.md) and
+[multiclip dataset](docs/VQC_7_3_4_MULTICLIP_DATASET.md) documentation.
 
 **Review gate:** Do not merge/deploy until `npm ci && npm run lint && npm test && npm run build` pass in Antigravity, followed by Firebase/Vertex multimodal testing on rights-cleared, human-labeled footage. Synthetic integrity tests do not prove recognition accuracy.

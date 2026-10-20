@@ -1,10 +1,10 @@
 # VQC — Estado verificável do projeto
 
-**Snapshot de referência:** 2026-10-14. **Branch de desenvolvimento:** feature/vqc-7.3-multimodal-tactical-intelligence. **Baseline antes dos arquivos de coordenação:** 903b326c8ba89b2eb9ef0555b2ed500f013d09e6.
+**Snapshot de referência:** 2026-10-20. **Branch de desenvolvimento:** feature/vqc-7.3-multimodal-tactical-intelligence. **HEAD-base auditado antes da publicação:** f0c5bbc1269b21898ba78121e831f86104cf69a0.
 
-> Este documento é uma fotografia de engenharia, não uma auditoria live da implantação em nuvem. Consulte git log, GitHub Actions e a versão do código antes de atribuir resultados novos. O package.json ainda identifica a versão 7.3.0; as fases offline 7.3.1–7.3.3 são incrementos de desenvolvimento e não implicam release de produção.
+> Este documento é uma fotografia de engenharia, não uma auditoria live da implantação em nuvem. Consulte git log, GitHub Actions e a versão do código antes de atribuir resultados novos. `package.json` identifica 7.3.0; `metadata.json` e `RELEASE_MANIFEST.json` ainda identificam o pacote 7.2.1; 7.3.3 e 7.3.4 são linhas de desenvolvimento não publicadas.
 
-## Estado atual: VQC 7.3.3 / laboratório visual offline
+## Estado atual: VQC 7.3.3 + infraestrutura experimental 7.3.4
 
 | Capacidade | Estado verificável | Limite |
 | --- | --- | --- |
@@ -19,26 +19,40 @@
 | Associação multiobjeto conservadora | server/analytics/playerAssociation.ts | Tracklets temporários; abstém em ambiguidades; sem homografia |
 | GOLD humano local | scripts/annotate-players-offline.py | Revisão individual; caixas replicadas exigem verificação quadro a quadro |
 | Benchmark humano × detector | server/analytics/visualBenchmark.ts, scripts/benchmark-visual-offline.ts | IoU>=0,5, TP/FP/FN, precisão/recall/F1, IoU médio e métricas limitadas de ID switches; não mede tática |
+| GOLD humano de trajetórias | `trajectoryGoldSchema.ts` e `annotate-trajectories-offline.py` | Frames posteriores exigem decisão humana; frame 0 é âncora, não evidência independente |
+| Runners de tracking offline | MIL, Optical Flow ROI, template multiescala e baselines em `run-trajectory-trackers-offline.py` | Identidade inicializada não é identidade certificada; perdas/abstenções não podem ser imputadas |
+| Supervisor multiatleta | Fusão MIL + Flow com política V1/V2 explícita | Experimental; não gera motion/shift nem aprovação tática; replay de decisões não prova acurácia |
+| Dataset multiclipes | Registry, intake, ledger, âncora e benchmark estratificado | DEVELOPMENT e artefatos privados fora do Git; grupos correlacionados não podem cruzar splits |
 | Controle de linhagem/integridade | Contratos, manifestos e SHA-256 nos scripts offline | Hash íntegro prova bytes, não verdade tática nem ausência de viés humano |
 
 ## Última verificação conhecida
 
-No baseline citado, o workflow da branch completou com **249 testes TypeScript em 38 suítes** e **11 testes Python**, lint e build bem-sucedidos. Isso não é uma alegação de testes locais no computador do operador nem de precisão esportiva. Novas alterações precisam de novo run atrelado ao commit.
+No snapshot local de pré-publicação, `npm test` passou com **287 testes**
+(280 aprovados e 7 testes de navegador omitidos pelo comando padrão), os testes
+Python offline passaram **70/70**, e lint/build concluíram. O gate opt-in executou
+os dois arquivos de interface com navegador real e fixtures sintéticas em série:
+**22/22 aprovados**, sem skips. Isso não é uma alegação de precisão esportiva
+nem substitui um run de CI atrelado ao commit.
 
 Pipeline CI: .github/workflows/vqc-verify.yml.
 
-## Piloto humano em andamento
+## Evidência DEVELOPMENT local
 
-A equipe preparou um conjunto de **10 frames pré-snap de desenvolvimento**, com momento T=0 confirmado visualmente e manifesto local SHA-256. O vídeo e GOLD ficam fora do repositório. A interface agora permite copiar **geometria** entre frames estáticos, mantendo status pendente até revisão individual. Não há relatório quantitativo real comprovado nesta fotografia.
+Existem artefatos locais de DEVELOPMENT para trajetórias e múltiplos clipes,
+incluindo benchmarks e replays pareados de políticas. Eles permanecem fora do
+Git. Os documentos públicos registram contratos, comandos sintéticos e limites;
+não publicam mídia, GOLD, caminhos do operador, hashes privados nem métricas
+como se fossem validação esportiva. O replay V1/V2 usa os mesmos inputs
+congelados e mede diferença de decisão/cobertura, não ganho causal de precisão.
 
 ## Faltam evidências para as próximas alegações
 
-1. GOLD anotado por treinador, de dados **DEVELOPMENT** e sem exposição anterior às caixas preditas, com integridade e identidade do run conferidas.
-2. Relatório JSON/CSV do benchmark real, estratificado por câmera, tamanho e oclusão, acompanhado de revisão de falsos positivos e negativos.
-3. Avaliação de pesos YOLOX licenciados com formato compatível; HOG é baseline, não solução final.
-4. Medir precisão de associação incluindo pares ausentes, fragmentações e trocas de identidade. Um switchRate baixo com poucos pares comparáveis não basta.
-5. Corrigir tempo exato de PTS, compensação de câmera, associações após oclusão e confirmação robusta de atletas antes de inferência temporal futebolística.
-6. Definir critérios de aceite **antes** de abrir dados reservados e verificar eventual generalização em conjunto independente que permaneceu intocado durante desenvolvimento.
+1. Revisão independente dos artefatos humanos e das oportunidades realmente comparáveis, sem reutilizar referência assistida como GOLD independente.
+2. Critérios de aceite congelados antes de qualquer avaliação separada; nenhuma política pode ser selecionada usando dados reservados.
+3. Generalização entre sessões/câmeras independentes e tratamento mensurável de oclusões, cruzamentos, perdas e trocas de identidade.
+4. PTS decodificado quando necessário; `FFMPEG_SEEK_REQUEST_NOT_VERIFIED_PTS` continua sendo apenas o seek solicitado.
+5. Avaliação separada de identidade e semântica tática. Pixel/NCE/IoU isolados não determinam motion, shift, formação ou função do atleta.
+6. Reconciliação formal das versões 7.2.1/7.3.0/7.3.3/7.3.4 antes de regenerar manifests e publicar uma release.
 
 ## Política de releases
 
@@ -49,6 +63,10 @@ A equipe preparou um conjunto de **10 frames pré-snap de desenvolvimento**, com
 
 Documentação detalhada:
 - docs/VQC_7_3_3_COACH_GOLD_BENCHMARK.md
+- docs/VQC_7_3_4_TRAJECTORY_GOLD_SPEC.md
+- docs/VQC_7_3_4_TRACKING_BENCHMARK.md
+- docs/VQC_7_3_4_MULTIATHLETE_SUPERVISOR.md
+- docs/VQC_7_3_4_MULTICLIP_DATASET.md
 - docs/VQC_7_3_2_PHASE2C_LOCAL_DETECTOR.md
 - docs/VQC_7_3_2_PHASE2A_2B_HANDOFF.md
 - docs/VQC_7_3_2_INDEPENDENT_TRACKING.md

@@ -1,6 +1,6 @@
 # VQC — Arquitetura técnica e fronteiras de evidência
 
-Revisado contra os caminhos do repositório em 2026-10-14. Este documento é um **mapa do código**, não uma certificação de que todos os componentes estão implantados ou calibrados.
+Revisado contra os caminhos do repositório em 2026-10-20. Este documento é um **mapa do código**, não uma certificação de que todos os componentes estão implantados ou calibrados.
 
 ## 1. Aplicação integrada (online, quando configurada)
 
@@ -26,7 +26,7 @@ Arquivos relevantes: server/services/auditVerificationService.ts, server/analyti
 
 Toda classificação persistida precisa ser rastreada ao snap, run, evidência, frames e auditoria atual. A UI, a classificação gerada e a decisão final de QC são camadas diferentes. O conhecimento externo em server/curriculum/ pode orientar terminologia; **nunca** vira fato observado do adversário por si só.
 
-## 2. Laboratório isolado para visão computacional (offline, 7.3.2–7.3.3)
+## 2. Laboratório isolado para visão computacional (offline, 7.3.2–7.3.4)
 
 ~~~text
 Vídeo de DEVELOPMENT autorizado + T=0 humano
@@ -53,6 +53,25 @@ Implementações: server/analytics/densePreSnapFrames.ts; playerDetections.ts; p
 
 **Dois packs distintos:** os 12 frames canônicos do servidor **não** são substituídos pelos frames densos PRE-SNAP do laboratório. Não publicar rascunhos offline como observações validadas.
 
+O caminho experimental 7.3.4 acrescenta outra fronteira isolada:
+
+~~~text
+Registry/ledger DEVELOPMENT + manifesto e frames locais
+  |-- âncora humana do frame 0: 22 caixas + 22 TORSO_CENTER
+  |-- runner cego: pixels + inicialização, sem GOLD posterior
+  |     |-- MIL / Optical Flow ROI / template / baselines
+  |     \-- supervisor MIL+Flow com política V1 ou V2 explícita
+  |-- anotação humana posterior, em processo separado
+  \-- avaliador pós-run: métricas estratificadas + cobertura/abstenção
+
+Saídas privadas fora do Git -> nenhuma promoção automática para agentes táticos
+~~~
+
+Contratos Zod ficam em `server/analytics/*Schema.ts`; os produtores Python
+validam as mesmas versões, hashes e fronteiras. O supervisor recebe uma política
+congelada explícita: V1 permanece somente para replay histórico e V2 não pode ser
+declarada melhor sem comparação quantitativa independente.
+
 ## 3. Contratos e camadas de confiança
 
 - **T=0:** instante confirmado pelo treinador quando necessário; fases pré/post-snap não devem ser misturadas.
@@ -62,11 +81,14 @@ Implementações: server/analytics/densePreSnapFrames.ts; playerDetections.ts; p
 - **Associação:** candidate-track-NN não reconhece o atleta, não corrige homografia e não reidentifica após lacuna de tracking.
 - **GOLD humano:** annotations desenhadas MANUAL ou copiadas COPIED_VERIFIED; cópias exigem câmera estática e revisão em cada quadro; não constituem prova de ausência de motion.
 - **Benchmark:** pareamento IoU >= 0,5 com métricas de detecção; switch de ID só em pares consecutivos com o mesmo atleta confirmado por treinador; reportar pares não comparáveis. Nenhuma métrica certifica formação, motion, coverage ou conceito ofensivo.
+- **Trajectory GOLD:** `TORSO_CENTER` humano e centro geométrico de caixa são semânticas distintas; frame 0 é âncora e não entra na acurácia.
+- **Supervisor:** V1/V2 recebem MIL e Flow congelados; cobertura e abstenção são publicadas separadamente de erros, e identidade permanece não certificada.
+- **Multiclipes:** autorização, split e grupo de correlação são verificados antes de cada leitura. A proteção reduz acessos acidentais, mas não derrota um operador privilegiado do sistema operacional.
 - **Tática/QC:** hipótese -> evidências independentes -> análise semântica -> revisão humana -> elegibilidade por dimensão. Contradições resultam em UNKNOWN/CONTESTED/INSUFFICIENT; não serão promovidas automaticamente.
 
 ## 4. Política de segurança e custos
 
-Mídia de atletas e arquivos GOLD devem ficar em armazenamento privado local, fora do Git. Não misturar vídeos de treino/desenvolvimento com HOLDOUT. Não chamar Vertex, fazer deploy, upload ou acessar custos GCP como parte de testes offline sem consentimento explícito. Executar somente modelos localmente licenciados/compatíveis.
+Mídia de atletas, GOLD, ledgers e relatórios operacionais devem ficar em armazenamento privado local, fora do Git. Escritas privadas que apontem para a raiz do repositório falham fechadas. Não misturar vídeos de treino/desenvolvimento com HOLDOUT. Não chamar Vertex, fazer deploy, upload ou acessar custos GCP como parte de testes offline sem consentimento explícito. Executar somente modelos localmente licenciados/compatíveis.
 
 ## 5. Mapa para manutenção
 
@@ -78,6 +100,9 @@ Mídia de atletas e arquivos GOLD devem ficar em armazenamento privado local, fo
 | Detecção offline | scripts/detect-players-offline.py; server/analytics/playerDetections.ts | tests/test_offline_person_detector.py, vqc-v732-* |
 | Anotação/cópias | scripts/annotate-players-offline.py | tests/test_offline_coach_annotator.py; tests/vqc-v733-annotation-copy-ui.test.ts |
 | Benchmark visual | server/analytics/visualBenchmark.ts; scripts/benchmark-visual-offline.ts | tests/vqc-v733-visual-benchmark*.test.ts |
+| Trajectory GOLD | scripts/annotate-trajectories-offline.py; server/analytics/trajectoryGoldSchema.ts | tests/test_offline_trajectory_annotator.py; tests/vqc-v734-trajectory-gold.test.ts |
+| Tracking/supervisor | scripts/run-trajectory-trackers-offline.py; scripts/supervise-multiathlete-tracking-offline.py | testes Python e Zod vqc-v734 correspondentes |
+| Dataset multiclipes | scripts/multiclip_tracking_dataset.py; server/analytics/multiClipTrackingDatasetSchema.ts | tests/test_offline_multiclip_tracking_dataset.py; tests/vqc-v734-multiclip-dataset.test.ts |
 | Regras, tendências e gameplan | server/analytics/*; server/types/football.ts | testes específicos + verificação de claims e denominadores |
 
 Veja docs/VQC_COLLABORATION.md para divisão de trabalho entre ChatGPT, Codex e Antigravity.
