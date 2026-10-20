@@ -30,7 +30,14 @@ jobs:
       - name: Install Chromium for opt-in browser tests
         run: ./node_modules/.bin/playwright-core install --with-deps chromium
       - name: Resolve Playwright Chromium executable
-        run: echo "E2E_BROWSER_EXECUTABLE=$(node --input-type=module --eval \"import {chromium} from 'playwright-core'; process.stdout.write(chromium.executablePath())\")" >> "$GITHUB_ENV"
+        shell: bash
+        run: |
+          browser_path="$(node --input-type=module --eval 'import { chromium } from "playwright-core"; process.stdout.write(chromium.executablePath())')"
+          if [ ! -x "$browser_path" ]; then
+            echo "::error::Playwright Chromium executable missing: $browser_path"
+            exit 1
+          fi
+          printf 'E2E_BROWSER_EXECUTABLE=%s\n' "$browser_path" >> "$GITHUB_ENV"
       - name: Test real offline annotation interfaces in Chromium
         env:
           VQC_RUN_LOCAL_BROWSER_TESTS: '1'
