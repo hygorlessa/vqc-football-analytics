@@ -74,6 +74,7 @@ canvas{max-width:100%;max-height:100%;cursor:crosshair;display:block;flex:0 0 au
 .row{display:flex;gap:6px;align-items:center}
 .row input{min-width:0;flex:1}
 .small{font-size:12px;color:#94a3b8}
+#coordIndicator{flex:0 0 170px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .warn{color:#fcd34d;font-size:12px;line-height:1.4}
 .ok{color:#4ade80;font-size:12px;line-height:1.4}
 #msg{padding:8px 10px;border-radius:6px;background:#16202e;border:1px solid #2d3c50;min-height:36px;white-space:pre-wrap;font-size:12px}
