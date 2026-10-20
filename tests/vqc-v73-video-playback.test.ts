@@ -108,6 +108,16 @@ describe('VQC 7.3.0 — Video Player & Media Integrity Suite', () => {
 
   afterEach(() => mock.restoreAll());
 
+  it('keeps test-lifecycle detection out of the production storage service', () => {
+    const serviceSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'server/services/cloudStorageService.ts'),
+      'utf8'
+    );
+
+    assert.doesNotMatch(serviceSource, /npm_lifecycle_event/);
+    assert.doesNotMatch(serviceSource, /process\.argv\.some\([^\n]+--test/);
+  });
+
   // 1. Vídeo com URL assinada válida
   it('1. resolves a playable video with a short-lived V4 signed HTTPS URL when signing succeeds', async () => {
     const clip = makeClip();
