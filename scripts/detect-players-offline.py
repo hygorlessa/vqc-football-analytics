@@ -31,6 +31,10 @@ def read_manifest(filename: pathlib.Path) -> dict:
     if filename.stat().st_size > MAX_JSON_BYTES:
         raise ValueError("Manifest exceeds size limit.")
     data = json.loads(filename.read_text(encoding="utf-8"))
+    return validate_manifest_document(data)
+
+
+def validate_manifest_document(data: dict) -> dict:
     required = ("snapId", "analysisRunId", "evidenceVersion", "frames",
                 "snapMomentSeconds", "version", "frameCount", "purpose")
     if any(k not in data for k in required):

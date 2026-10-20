@@ -86,6 +86,30 @@ class AnnotationSecurityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"requires STATIC"):
             tool.validate_gold(gold,manifest)
 
+    def test_accepts_individually_verified_copied_athlete_id_and_rejects_unconfirmed_identity(self):
+        manifest,gold=sample()
+        gold["frames"][0]["cameraState"]="STATIC"
+        gold["frames"][1]["cameraState"]="STATIC"
+        gold["frames"][0]["boxes"]=[{
+            "annotationId":"source-1","athleteId":"WR-A",
+            "identityConfidence":"COACH_CONFIRMED","visibility":"CLEAR",
+            "annotationMethod":"MANUAL",
+            "box":{"x":0.2,"y":0.2,"width":0.1,"height":0.3}}]
+        copied={
+            "annotationId":"copy-1","athleteId":"WR-A",
+            "identityConfidence":"COACH_CONFIRMED","visibility":"CLEAR",
+            "annotationMethod":"COPIED_VERIFIED","copiedFromFrameIndex":0,
+            "box":{"x":0.2,"y":0.2,"width":0.1,"height":0.3}}
+        gold["frames"][1]["boxes"]=[copied]
+        self.assertIsNone(tool.validate_gold(gold,manifest))
+        copied["identityConfidence"]="UNKNOWN"
+        with self.assertRaisesRegex(ValueError,"Identity confirmation mismatch"):
+            tool.validate_gold(gold,manifest)
+        copied["identityConfidence"]="COACH_CONFIRMED"
+        copied["annotationMethod"]="COPIED_PENDING_REVIEW"
+        with self.assertRaisesRegex(ValueError,"Unverified"):
+            tool.validate_gold(gold,manifest)
+
     def test_rejects_unverified_or_source_less_copies_and_never_confirms_motion(self):
         manifest,gold=sample()
         gold["frames"][0]["cameraState"]="STATIC"
