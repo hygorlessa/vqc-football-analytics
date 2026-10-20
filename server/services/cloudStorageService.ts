@@ -944,7 +944,16 @@ export class CloudStorageService {
     const { userId, snap } = params;
     const allowStreamFallback = params.allowStreamFallback !== false;
     const inspectObj = params.deps?.inspectObject || this.inspectObject.bind(this);
-    const signUrl = params.deps?.getSignedReadUrl || this.getSignedReadUrl.bind(this);
+    const isTestLifecycle =
+      process.env.NODE_ENV === 'test' ||
+      process.env.npm_lifecycle_event === 'test' ||
+      process.argv.some(a => a.includes('--test'));
+    const defaultSignUrl = isTestLifecycle
+      ? async () => {
+          throw new Error('Unmocked getSignedReadUrl in test lifecycle');
+        }
+      : this.getSignedReadUrl.bind(this);
+    const signUrl = params.deps?.getSignedReadUrl || defaultSignUrl;
 
     if (snap.ownerId && snap.ownerId !== userId) {
       return {

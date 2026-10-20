@@ -6,7 +6,6 @@ server.js
 !.env.example
 .git
 data
-scripts
 docs
 infra
 *.zip

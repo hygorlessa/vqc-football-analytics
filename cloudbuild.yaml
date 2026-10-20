@@ -59,3 +59,5 @@ substitutions:
 images:
   - '${_REGION}-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/vqc-app:$COMMIT_SHA'
   - '${_REGION}-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy/vqc-app:latest'
+
+timeout: '1800s'
