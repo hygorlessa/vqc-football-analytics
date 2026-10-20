@@ -15,6 +15,41 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Inventory npm advisories (read-only, non-blocking)
+        shell: bash
+        run: |
+          npm audit --json > "$RUNNER_TEMP/vqc-audit-all.json" || true
+          npm audit --omit=dev --json > "$RUNNER_TEMP/vqc-audit-production.json" || true
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          const root = process.env.RUNNER_TEMP;
+          for (const [scope, filename] of [
+            ['ALL', 'vqc-audit-all.json'],
+            ['PRODUCTION', 'vqc-audit-production.json'],
+          ]) {
+            const report = JSON.parse(readFileSync(root + '/' + filename, 'utf8'));
+            if (!report.metadata?.vulnerabilities || !report.vulnerabilities) {
+              console.error(scope + ': npm audit did not return a valid vulnerability report');
+              process.exitCode = 1;
+              continue;
+            }
+            console.log('VQC_NPM_AUDIT_COUNTS ' + JSON.stringify({
+              scope, counts: report.metadata.vulnerabilities,
+              dependencies: report.metadata.dependencies
+            }));
+            for (const [name, item] of Object.entries(report.vulnerabilities)) {
+              console.log('VQC_NPM_AUDIT_ENTRY ' + JSON.stringify({
+                scope, name, severity: item.severity, direct: item.isDirect,
+                range: item.range, fixAvailable: item.fixAvailable,
+                affectedNodes: item.nodes, effects: item.effects,
+                via: item.via.map(v => typeof v === 'string' ? {dependency: v} : {
+                  source: v.source, title: v.title, url: v.url,
+                  severity: v.severity, range: v.range, name: v.name
+                })
+              }));
+            }
+          }
+          JS
       - name: Install FFmpeg and FFprobe for real-media validation tests
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: npm run lint
