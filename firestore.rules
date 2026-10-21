@@ -9,8 +9,11 @@ service cloud.firestore {
       return isSignedIn() && resourceData != null && resourceData.ownerId == request.auth.uid;
     }
 
+    // A coach may read their own profile, but not self-assign roles,
+    // permissions, access levels or other server-owned attributes.
     match /users/{userId} {
-      allow read, write: if isSignedIn() && request.auth.uid == userId;
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create, update, delete: if false;
     }
 
     // All domain, AI pipeline, audit, and analytics collections are server-owned and

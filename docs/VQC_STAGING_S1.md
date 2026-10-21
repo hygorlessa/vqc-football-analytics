@@ -16,7 +16,7 @@ Ambiente-alvo aprovado pelo proprietário:
 - leitura permitida de registros do proprietário nos 15 domínios de coleção do VQC;
 - negação de leitura cruzada, leitura anônima e mutações diretas para coleções gerenciadas pelo servidor;
 - consultas Firestore com filtro `ownerId`; rejeição de consultas que poderiam revelar dados alheios;
-- `/users/{uid}` permite leitura/escrita do próprio usuário, mas não do outro;
+- `/users/{uid}` permite **somente leitura** do próprio usuário; toda escrita (inclusive `role`, `accessLevel` e `permissions`) é bloqueada para SDK cliente e reservada ao backend;
 - `/engineConfigs/{uid}` permite leitura do próprio usuário, bloqueia alterações cliente e acesso de outro usuário;
 - acesso a coleções desconhecidas negado e dados originais intactos depois de operações proibidas.
 
@@ -41,3 +41,9 @@ A aplicação de produção não deve ser usada para login das duas contas de st
 5. Sem custo Vertex/GCS/Cloud Run e sem deploy até autorização explícita.
 
 No Spark, o Auth e Firestore reais podem ser usados dentro das quotas, mas qualquer escrita de dados sintéticos no staging deve ter escopo e limpeza controlados. O teste CI emulado aqui **não gera essas escritas**.
+
+## Ajuste de privilégio mínimo — profiles (S1)
+
+A revisão detectou que as regras originais no repositório permitiam escrita irrestrita em `/users/{uid}` pelo próprio usuário. Essa capacidade não deve ser publicada em staging sem saber se um campo controlará permissões futuras. A regra foi endurecida para permitir **somente leitura do próprio perfil**, com criação/edição/exclusão sempre negadas ao SDK cliente. O teste de emulador agora tenta promover `role: 'coach'` para `'admin'`, modificar campos comuns e excluir o próprio perfil; todos devem ser negados e o valor do servidor mantido. Qualquer futura edição de perfil deve ter rota autenticada e autorizada no backend.
+
+**Importante:** essas regras endurecidas estão versionadas, **não publicadas no Firebase real**. A configuração real que o usuário verificou permanece `allow read, write: if false;`; não publicar sem aprovação e verificação do ambiente de staging.

@@ -127,13 +127,25 @@ test('S1: real rules reject unauthorized and cross-user Firestore operations',
       await expectForbidden(getDocs(query(collection(a.db,'games'),
         where('ownerId','==',bid))),'foreign owner query');
 
-      // Personal user documents have narrower self-service read/write rules.
-      await setDoc(doc(a.db,'users',aid),{displayName:'Synthetic A'});
-      await setDoc(doc(b.db,'users',bid),{displayName:'Synthetic B'});
+      // Privileged synthetic seed; the client can read only its profile, never
+      // self-authorize a role or mutate server-owned profile fields.
+      await server.doc('users/'+aid).set({displayName:'Synthetic A',role:'coach'});
+      await server.doc('users/'+bid).set({displayName:'Synthetic B',role:'coach'});
       assert.equal((await getDoc(doc(a.db,'users',aid))).data()?.displayName,'Synthetic A');
+      assert.equal((await getDoc(doc(b.db,'users',bid))).data()?.role,'coach');
       await expectForbidden(getDoc(doc(a.db,'users',bid)),'A reads B profile');
       await expectForbidden(setDoc(doc(a.db,'users',bid),{displayName:'Hacked'}),
         'A overwrites B profile');
+      await expectForbidden(setDoc(doc(a.db,'users',aid),{role:'admin'}),
+        'A self-assigns elevated privileges');
+      await expectForbidden(updateDoc(doc(a.db,'users',aid),{role:'admin'}),
+        'A changes role on their own profile');
+      await expectForbidden(updateDoc(doc(a.db,'users',aid),{displayName:'Mutated'}),
+        'A modifies their own server-managed profile');
+      await expectForbidden(deleteDoc(doc(a.db,'users',aid)),
+        'A deletes their own server-managed profile');
+      await expectForbidden(setDoc(doc(a.db,'users','fresh-user'),{role:'admin'}),
+        'A creates a profile for a different user');
       await expectForbidden(getDoc(doc(anon.db,'users',aid)),'unauthenticated profile read');
       await expectForbidden(setDoc(doc(anon.db,'users',aid),{displayName:'Untrusted'}),
         'unauthenticated profile write');
@@ -147,6 +159,7 @@ test('S1: real rules reject unauthorized and cross-user Firestore operations',
 
       // Data remains intact after denied operations.
       assert.equal((await server.doc('games/s1-a').get()).get('kind'),'synthetic-staging-s1');
+      assert.equal((await server.doc('users/'+aid).get()).get('role'),'coach');
       assert.equal((await server.doc('users/'+bid).get()).get('displayName'),'Synthetic B');
     } finally {
       await Promise.allSettled([signOut(a.auth),signOut(b.auth),
