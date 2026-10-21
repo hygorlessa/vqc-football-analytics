@@ -1,5 +1,6 @@
 import { initializeApp, FirebaseApp, getApps } from 'firebase/app';
 import { getAuth, Auth } from 'firebase/auth';
+import { assertVqcWebIsolation } from '../../server/config/environmentIsolation';
 
 export interface FirebaseWebConfig {
   apiKey: string;
@@ -66,7 +67,9 @@ export async function initFirebaseAuth(): Promise<Auth | null> {
       appId: config.appId
     };
 
+    assertVqcWebIsolation(import.meta.env.VITE_VQC_ENVIRONMENT, finalConfig);
     firebaseApp = getApps().length > 0 ? getApps()[0] : initializeApp(finalConfig);
+    assertVqcWebIsolation(import.meta.env.VITE_VQC_ENVIRONMENT, firebaseApp.options);
     firebaseAuth = getAuth(firebaseApp);
     return firebaseAuth;
   })();

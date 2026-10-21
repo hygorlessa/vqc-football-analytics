@@ -3,6 +3,8 @@
  * Single source of truth for Cloud Run, Cloud Storage, CORS, and synchronous processing limits.
  */
 
+import { assertVqcServerIsolation } from './environmentIsolation';
+
 export interface BucketCorsEntry {
   origin: string[];
   method: string[];
@@ -16,6 +18,7 @@ export class DeploymentConfig {
   }
 
   public static get GCP_PROJECT_ID(): string {
+    assertVqcServerIsolation();
     return (
       process.env.GCP_PROJECT_ID ||
       process.env.GOOGLE_CLOUD_PROJECT ||
@@ -25,6 +28,7 @@ export class DeploymentConfig {
   }
 
   public static get GCP_PROJECT_NUMBER(): string {
+    assertVqcServerIsolation();
     return process.env.GCP_PROJECT_NUMBER || '706973594445';
   }
 
@@ -33,6 +37,7 @@ export class DeploymentConfig {
   }
 
   public static get GCS_BUCKET(): string {
+    assertVqcServerIsolation();
     return (
       process.env.GCS_BUCKET ||
       process.env.GCS_BUCKET_NAME ||
@@ -42,6 +47,7 @@ export class DeploymentConfig {
   }
 
   public static get PUBLIC_APP_ORIGIN(): string {
+    assertVqcServerIsolation();
     return (
       process.env.PUBLIC_APP_ORIGIN ||
       `https://${this.APP_SERVICE_NAME}-${this.GCP_PROJECT_NUMBER}.${this.GCP_REGION}.run.app`
@@ -82,6 +88,7 @@ export class DeploymentConfig {
    * Explicit Cloud Run resource & scaling contract for the unified Milestone 1 service.
    */
   public static get CLOUD_RUN_SPEC() {
+    assertVqcServerIsolation();
     return {
       serviceName: this.APP_SERVICE_NAME,
       region: this.GCP_REGION,

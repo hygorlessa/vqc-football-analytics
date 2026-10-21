@@ -1,6 +1,7 @@
 import { applicationDefault, cert, getApps, initializeApp, type App, type ServiceAccount } from 'firebase-admin/app';
 import { Firestore } from '@google-cloud/firestore';
 import { Storage } from '@google-cloud/storage';
+import { assertVqcServerIsolation, resolveVqcEnvironment, VQC_PRODUCTION, VQC_STAGING } from './environmentIsolation';
 
 export class GCPConfig {
   private static firebaseApp: App | null = null;
@@ -8,6 +9,7 @@ export class GCPConfig {
   private static storageInstance: Storage | null = null;
 
   public static getProjectId(): string | undefined {
+    assertVqcServerIsolation();
     if (process.env.GCP_PROJECT_ID) return process.env.GCP_PROJECT_ID;
     if (process.env.GOOGLE_CLOUD_PROJECT) return process.env.GOOGLE_CLOUD_PROJECT;
     if (process.env.VITE_FIREBASE_PROJECT_ID) return process.env.VITE_FIREBASE_PROJECT_ID;
@@ -31,6 +33,7 @@ export class GCPConfig {
   }
 
   public static getBucketName(): string | undefined {
+    assertVqcServerIsolation();
     return (
       process.env.GCS_BUCKET ||
       process.env.GCS_BUCKET_NAME ||
@@ -62,6 +65,7 @@ export class GCPConfig {
   }
 
   public static getPublicFirebaseClientConfig() {
+    assertVqcServerIsolation();
     const projectId =
       process.env.VITE_FIREBASE_PROJECT_ID ||
       process.env.FIREBASE_PROJECT_ID ||
@@ -84,6 +88,7 @@ export class GCPConfig {
   }
 
   public static getServiceAccountCredentials(): Record<string, any> | undefined {
+    assertVqcServerIsolation();
     const raw = process.env.GCP_SERVICE_ACCOUNT_KEY;
     if (!raw) return undefined;
     try {
@@ -94,13 +99,28 @@ export class GCPConfig {
   }
 
   public static getFirebaseAdmin(): App {
-    if (this.firebaseApp) return this.firebaseApp;
+    assertVqcServerIsolation();
+    if (this.firebaseApp) {
+      const mode = resolveVqcEnvironment(process.env);
+      const wanted = mode === 'staging' ? VQC_STAGING.projectId :
+        mode === 'production' ? VQC_PRODUCTION.projectId : undefined;
+      if (wanted && this.firebaseApp.options.projectId !== wanted) {
+        throw new Error('VQC_S0_ISOLATION: cached Firebase Admin app belongs to another project');
+      }
+      return this.firebaseApp;
+    }
 
     const projectId = this.getProjectId();
     const creds = this.getServiceAccountCredentials();
 
     const existingApp = getApps()[0];
     if (existingApp) {
+      const mode = resolveVqcEnvironment(process.env);
+      const wanted = mode === 'staging' ? VQC_STAGING.projectId :
+        mode === 'production' ? VQC_PRODUCTION.projectId : undefined;
+      if (wanted && existingApp.options.projectId !== wanted) {
+        throw new Error('VQC_S0_ISOLATION: existing Firebase Admin app belongs to another project');
+      }
       this.firebaseApp = existingApp;
       return existingApp;
     }
@@ -123,6 +143,7 @@ export class GCPConfig {
   }
 
   public static getFirestore(): Firestore {
+    assertVqcServerIsolation();
     if (this.firestoreInstance) return this.firestoreInstance;
 
     const projectId = this.getProjectId();
@@ -148,6 +169,7 @@ export class GCPConfig {
   }
 
   public static getStorage(): Storage {
+    assertVqcServerIsolation();
     if (this.storageInstance) return this.storageInstance;
 
     const projectId = this.getProjectId();

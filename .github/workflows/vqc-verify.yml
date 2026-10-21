@@ -84,6 +84,11 @@ jobs:
         run: |
           ./node_modules/.bin/tsx scripts/vqc-generate-xlsx-fixtures.ts "$RUNNER_TEMP/vqc-xlsx-fixtures"
           python3 scripts/vqc-verify-xlsx-structure.py "$RUNNER_TEMP/vqc-xlsx-fixtures" tests/fixtures/vqc-xlsx-semantics-legacy.json
+      - name: Verify offline staging isolation gates and deployment preflight
+        run: |
+          ./node_modules/.bin/tsx --test tests/vqc-staging-isolation.test.ts
+          node --test tests/vqc-cloudbuild-target.test.cjs
+          ./node_modules/.bin/tsx scripts/validate-staging-build.ts
       - run: npm run lint
       - run: npm test
       - name: Set up isolated Python for offline detector tests
