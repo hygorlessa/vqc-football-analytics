@@ -1,9 +1,9 @@
-import admin from 'firebase-admin';
+import { applicationDefault, cert, getApps, initializeApp, type App, type ServiceAccount } from 'firebase-admin/app';
 import { Firestore } from '@google-cloud/firestore';
 import { Storage } from '@google-cloud/storage';
 
 export class GCPConfig {
-  private static firebaseApp: admin.app.App | null = null;
+  private static firebaseApp: App | null = null;
   private static firestoreInstance: Firestore | null = null;
   private static storageInstance: Storage | null = null;
 
@@ -93,29 +93,30 @@ export class GCPConfig {
     }
   }
 
-  public static getFirebaseAdmin(): admin.app.App {
+  public static getFirebaseAdmin(): App {
     if (this.firebaseApp) return this.firebaseApp;
 
     const projectId = this.getProjectId();
     const creds = this.getServiceAccountCredentials();
 
-    if (admin.apps.length > 0 && admin.apps[0]) {
-      this.firebaseApp = admin.apps[0];
-      return this.firebaseApp;
+    const existingApp = getApps()[0];
+    if (existingApp) {
+      this.firebaseApp = existingApp;
+      return existingApp;
     }
 
     if (creds) {
-      this.firebaseApp = admin.initializeApp({
-        credential: admin.credential.cert(creds as admin.ServiceAccount),
+      this.firebaseApp = initializeApp({
+        credential: cert(creds as ServiceAccount),
         projectId: projectId || creds.project_id
       });
     } else if (projectId) {
-      this.firebaseApp = admin.initializeApp({
-        credential: admin.credential.applicationDefault(),
+      this.firebaseApp = initializeApp({
+        credential: applicationDefault(),
         projectId
       });
     } else {
-      this.firebaseApp = admin.initializeApp();
+      this.firebaseApp = initializeApp();
     }
 
     return this.firebaseApp;

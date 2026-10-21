@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { getAuth } from 'firebase-admin/auth';
 import crypto from 'crypto';
 import path from 'path';
 import { FirestoreRepository } from '../db/firestoreRepository';
@@ -149,7 +150,7 @@ router.post('/auth/logout', async (req: Request, res: Response) => {
       const idToken = authHeader.substring('Bearer '.length).trim();
       if (idToken) {
         try {
-          const decoded = await GCPConfig.getFirebaseAdmin().auth().verifyIdToken(idToken);
+          const decoded = await getAuth(GCPConfig.getFirebaseAdmin()).verifyIdToken(idToken);
           if (decoded?.uid) {
             hasVerifiableTarget = true;
             const userRevocation = await revokeMediaSessionForUserAsync(decoded.uid);

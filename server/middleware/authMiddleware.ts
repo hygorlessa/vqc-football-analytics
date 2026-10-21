@@ -3,6 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { Request, Response, NextFunction } from 'express';
+import { getAuth } from 'firebase-admin/auth';
 import { GCPConfig } from '../config/gcpConfig';
 import { AuthorizationError } from '../errors/vqcErrors';
 
@@ -1240,7 +1241,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     }
 
     const app = GCPConfig.getFirebaseAdmin();
-    const decoded = await app.auth().verifyIdToken(idToken);
+    const decoded = await getAuth(app).verifyIdToken(idToken);
 
     if (!decoded || !decoded.uid) {
       clearMediaSessionCookie(res, Boolean(req.secure));

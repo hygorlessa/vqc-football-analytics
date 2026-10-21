@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {getAuth} from 'firebase-admin/auth';
 import {test} from 'node:test';
 import {deleteApp, initializeApp} from 'firebase/app';
 import {
@@ -40,6 +41,11 @@ test('patched gRPC is compatible with VQC server Firestore and Firebase client o
     }, 'vqc-firestore-grpc-emulator');
     const client = getFirestore(app);
     connectFirestoreEmulator(client, host, port);
+    // Firebase Admin v14 removed the legacy app.auth() namespace.
+    // Instantiate its modular Auth service locally without contacting production.
+    const adminApp = GCPConfig.getFirebaseAdmin();
+    assert.equal(adminApp.options.projectId, PROJECT);
+    assert.equal(getAuth(adminApp).app, adminApp);
     const server = GCPConfig.getFirestore();
     const path = 'vqc_grpc_compat_checks/synthetic-only';
     const serverRef = server.doc(path);

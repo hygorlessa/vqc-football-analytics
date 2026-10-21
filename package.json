@@ -30,7 +30,7 @@
     "benchmark:visual:offline": "tsx scripts/benchmark-visual-offline.ts"
   },
   "dependencies": {
-    "@google-cloud/firestore": "^7.11.0",
+    "@google-cloud/firestore": "^9.3.1",
     "@google-cloud/storage": "^8.2.0",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
@@ -38,7 +38,7 @@
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "firebase": "^11.4.0",
-    "firebase-admin": "^13.2.0",
+    "firebase-admin": "^14.5.0",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "react": "^19.0.1",
