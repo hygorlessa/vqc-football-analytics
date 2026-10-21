@@ -40,6 +40,13 @@
 - [CI geral aprovado](https://github.com/hygorlessa/vqc-football-analytics/actions/runs/39528536349): 281 testes Node aprovados (8 opt-in omitidos no comando padrão), 70 Python, 22 Chromium opt-in, lint e build.
 - Limite: **não homologado com banco/Auth reais, IAM/regras, cookies autenticados ou Cloud Run**; o próximo lote de dependência é `xlsx`, separado. Não tocou vídeo, GOLD ou HOLDOUT. Mais detalhes em `docs/VQC_DEPENDENCY_SECURITY_AUDIT_2026-10-20.md`.
 
+## Segurança de dependências — campanha encerrada na branch de desenvolvimento (2026-10-20/21 UTC)
+
+- 12 alertas iniciais (5 altos, 7 moderados) → **0 alertas npm** (`npm audit` total e `--omit=dev`), por meio do gRPC corrigido, Firestore/Firebase Admin modernizados e SheetJS CE 0.20.3 do distribuidor oficial.
+- `xlsx` fixado por URL e SHA-512 no `package-lock.json`. Exportações V4 e V5 sintéticas passaram por **comparação integral de conteúdo semântico independente** contra a versão 0.18.5: 12/18 abas e 354/461 células, hashes iguais, sem fórmulas inesperadas.
+- [CI completo verde e auditoria zerada](https://github.com/hygorlessa/vqc-football-analytics/actions/runs/39530923682); [Auth e Firestore Emulator verdes](https://github.com/hygorlessa/vqc-football-analytics/actions/runs/39530923685). O CI permanente passa a falhar se surgirem advisories novos e verifica versões, origem e hash do tarball.
+- **Não equivale a release homologada**: CI sintético não valida ambiente real, IAM/regras, planilhas com dados privados nem infraestrutura de produção. O PR segue draft; nenhum deploy, GOLD, HOLDOUT ou gate esportivo foi executado. Detalhes em `docs/VQC_DEPENDENCY_SECURITY_AUDIT_2026-10-20.md`.
+
 ## Última verificação conhecida
 
 No snapshot local de pré-publicação, `npm test` passou com **287 testes**

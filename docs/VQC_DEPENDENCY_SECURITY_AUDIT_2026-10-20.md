@@ -1,10 +1,10 @@
 # VQC — Auditoria de segurança de dependências (2026-10-20)
 
-Status: **AUDITADO / CORREÇÃO DE DEPENDÊNCIAS AINDA NÃO APLICADA**.
+Status: **REMEDIAÇÃO DE DEPENDÊNCIAS CONCLUÍDA NA BRANCH DE DESENVOLVIMENTO; STAGING REAL PENDENTE**. Os números abaixo de 12/8/1 alertas são etapas históricas, não o estado atual.
 Branch: `feature/vqc-7.3-multimodal-tactical-intelligence`.
 Referência de dependências: commit `44a54c043dce5e0562d7217f8f09e1311c0e7853`; `package-lock.json` SHA blob `afa2ba5c35655baad6dc3ab60216f4f5a20f74b1`.
 Evidência: [GitHub Actions — auditoria e CI aprovados](https://github.com/hygorlessa/vqc-football-analytics/actions/runs/39518330256).
-O inventário roda de forma informativa, **não bloqueia CI**, e compara `npm audit --json` com `npm audit --omit=dev --json`.
+O inventário inicial rodava de forma informativa. Após a remediação do SheetJS, o CI **bloqueia regressões** se `npm audit --json` ou `npm audit --omit=dev --json` retornar qualquer vulnerabilidade.
 
 ## Resultado verificável
 
@@ -115,3 +115,19 @@ Decisão: **não fazer alterações forçadas de versão durante a fase de inven
 - PR #1 permanece draft; não realizar merge ou publicação de release antes da homologação de infraestrutura e dos demais gates.
 
 **Decisão:** SDKs modernizados na branch de desenvolvimento com regressões automatizadas verdes; manter emuladores como gate permanente para futuras alterações e preservar o override gRPC até uma solução upstream segura.
+
+## Correção final SheetJS / xlsx — 2026-10-20/21 UTC
+
+**Status:** `CONCLUÍDO EM CI / PRODUÇÃO NÃO HOMOLOGADA`.
+
+- `xlsx` alterado de **0.18.5** do registro npm legado para **0.20.3** do canal oficial SheetJS CE: `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`.
+- O lockfile foi **gerado pelo npm, não escrito manualmente**, com URL direta e SHA-512 imutável de integridade: `sha512-oLDq3jw7AcLqKWH2AhCpVTZl8mf6X2YReP+Neh0SJUzV/BdZYjth94tG5toiMB1PPrYtxOCfaoUCkvtuH+3AJA==` (blob Git do lockfile `ac098e62afef02e61de03b2319c338ae0ba6daee`). A regeneração de teste produziu diff vazio e `npm ci` foi aprovado.
+- Ambas as vulnerabilidades divulgadas em `xlsx@0.18.5` (GHSA-4r6h-8v6p-xvw6: prototype pollution; GHSA-5pgg-2g8v-p4x9: ReDoS) afetam versões anteriores às correções 0.19.3/0.20.2. A versão 0.20.3 oficial está fora desses intervalos conhecidos. Os riscos originais dependem sobretudo da leitura de planilhas especialmente preparadas; o código VQC revisado **gera** os exports e não lê XLSX nesse serviço.
+- Testes **independentes de bibliotecas JavaScript XLSX**: `scripts/vqc-generate-xlsx-fixtures.ts` gera planilhas V4/V5 com dados integralmente sintéticos; `scripts/vqc-verify-xlsx-structure.py` abre o ZIP, lê XML dos worksheets com `xml.etree`, normaliza tipos/células, **recusa fórmulas inesperadas**, confere nomes e sequência das **12 abas V4 / 18 abas V5**, checa textos, números e strings iniciadas em `=` como literais.
+- `tests/fixtures/vqc-xlsx-semantics-legacy.json` fixa SHA-256 do conteúdo semântico de **354 células V4 / 461 células V5**, capturado na versão 0.18.5. O exportador 0.20.3 apresentou **os mesmos hashes**, comprovando equivalência semântica célula a célula para o conjunto sintético — não se trata de uma afirmação de equivalência para toda entrada possível.
+- **Evidências no SHA com pacote atualizado:** [CI geral aprovado com 0 vulnerabilidades de produção e totais, snapshot XLSX idêntico, 281 testes Node, 70 Python, 22 Chromium, lint e build](https://github.com/hygorlessa/vqc-football-analytics/actions/runs/39530923682); [FireStore/Auth emulados aprovados](https://github.com/hygorlessa/vqc-football-analytics/actions/runs/39530923685).
+- Proteções permanentes: `npm ci` valida integridade do tarball; CI confere origem oficial e hash exatos do pacote; `npm audit` falha o pipeline para novos advisories; CI executa comparação V4/V5 em todos os PRs com alteração na branch. O workflow temporário de resolução via npm foi retirado na finalização.
+- **Disponibilidade/reprodutibilidade:** o build depende da disponibilidade do CDN oficial em cache limpo; o SHA-512 reduz risco de conteúdo alterado, mas não garante disponibilidade do host. O próprio SheetJS sugere vendoring do tarball para maior resiliência. Qualquer mudança de domínio, pin, conteúdo, licença ou versão deve ser auditada e submetida ao mesmo gate.
+- **Limite explícito:** 0 alertas do npm é evidência de ausência de advisories **conhecidos ao npm naquele snapshot**, não prova ausência total de vulnerabilidades. Recomendado homologar exports V4/V5 com amostras autorizadas em staging, validar abertura em Excel/LibreOffice por equipe responsável, permissões de arquivos/cookies e integração de produção antes do merge/release. Nenhum deploy, mídia privada, GOLD, HOLDOUT, custo Vertex ou benchmark esportivo foi iniciado.
+
+**Resultado histórico da campanha:** 12 alertas (5 altos/7 moderados) → gRPC 8 → SDKs Google/Firebase 1 → **SheetJS 0**. O PR #1 permanece draft e não mesclado.
