@@ -1,0 +1,37 @@
+name: VQC Temporary SheetJS Lockfile Resolver
+on:
+  pull_request:
+    paths:
+      - package.json
+      - .github/workflows/vqc-xlsx-lock-preview.yml
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Generate reproducible SheetJS lockfile using npm
+        shell: bash
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
+          const entry=lock.packages['node_modules/xlsx'];
+          const wanted='https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz';
+          if(entry?.version!=='0.20.3'||entry.resolved!==wanted||!entry.integrity?.startsWith('sha512-')) {
+            throw new Error('SheetJS source, version or SHA-512 integrity does not match');
+          }
+          console.log('VQC_SHEETJS_PIN '+JSON.stringify({
+            version:entry.version, resolved:entry.resolved, integrity:entry.integrity
+          }));
+          JS
+          echo "::group::VQC_SHEETJS_LOCKFILE_DIFF"
+          git diff --unified=0 -- package-lock.json
+          echo "::endgroup::"
