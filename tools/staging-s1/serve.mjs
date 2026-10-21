@@ -22,7 +22,7 @@ const policy=[
   "form-action 'self'"
 ].join('; ');
 const server=http.createServer((req,res)=>{
-  const local=(req.headers.host||'')==='127.0.0.1:4177';
+  const local=['127.0.0.1:4177','localhost:4177'].includes(req.headers.host||'');
   const okMethod=req.method==='GET'||req.method==='HEAD';
   const url=new URL(req.url||'/', 'http://127.0.0.1:4177');
   const rel=url.pathname==='/'?'/index.html':url.pathname;

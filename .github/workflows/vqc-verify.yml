@@ -137,6 +137,10 @@ jobs:
           console.log('VQC_S1_BUNDLE_ISOLATION_OK');
           JS
           cp tools/staging-s1/serve.mjs tools/staging-s1/dist/serve.mjs
+      - name: Smoke-test downloadable S1 bundle in real Chromium (no credentials)
+        env:
+          VQC_RUN_S1_WEB_BROWSER_TESTS: '1'
+        run: ./node_modules/.bin/tsx --test tests/vqc-s1-web-client-browser.test.ts
       - name: Upload ready-to-run S1 client (no deployments)
         uses: actions/upload-artifact@v4
         with:
