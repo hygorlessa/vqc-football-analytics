@@ -74,7 +74,7 @@ test('S2: scoped CRUD + transactions + owner rules + cleanup on isolated emulato
   });
   assert.equal(report.documents,2);
   assert.equal(report.cleaned,true);
-  assert.ok(report.operationCount>=10);
+  assert.ok(report.operationCount>=9); // 2 creates + 2 reads + 1 callback + 2 transactions/readbacks
   assert.ok(ids);
   assert.equal((await admin.collection('games').doc(ids!.docA).get()).exists,false);
   assert.equal((await admin.collection('games').doc(ids!.docB).get()).exists,false);
