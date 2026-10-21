@@ -12,7 +12,7 @@ import {assertLocalS2ADC} from './adc';
 
 async function main():Promise<void>{
  const live=process.argv.includes('--live');
- if(process.argv.some(arg=>!['--live','--dry-run'].includes(arg))) {
+ if(process.argv.slice(2).some(arg=>!['--live','--dry-run'].includes(arg))) {
   throw Error('VQC_S2_BLOCKED: supported arguments --dry-run / --live only');
  }
  const target={
