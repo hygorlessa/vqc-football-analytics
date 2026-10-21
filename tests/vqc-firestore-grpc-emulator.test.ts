@@ -19,7 +19,7 @@ function requireLocalEmulator(): {host: string; port: number} {
   assert.ok(port >= 1024 && port <= 65535, 'A non-privileged emulator port is required');
   assert.equal(process.env.GCP_PROJECT_ID, PROJECT);
   assert.equal(process.env.GOOGLE_CLOUD_PROJECT, PROJECT);
-  assert.equal(process.env.GCP_SERVICE_ACCOUNT_KEY, undefined,
+  assert.ok(!process.env.GCP_SERVICE_ACCOUNT_KEY,
     'The emulator gate must never load real service account credentials');
   assert.ok(!process.env.GOOGLE_APPLICATION_CREDENTIALS,
     'The emulator gate must never load application default credentials');
