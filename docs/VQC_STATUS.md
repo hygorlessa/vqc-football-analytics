@@ -25,6 +25,13 @@
 | Dataset multiclipes | Registry, intake, ledger, âncora e benchmark estratificado | DEVELOPMENT e artefatos privados fora do Git; grupos correlacionados não podem cruzar splits |
 | Controle de linhagem/integridade | Contratos, manifestos e SHA-256 nos scripts offline | Hash íntegro prova bytes, não verdade tática nem ausência de viés humano |
 
+## Compatibilidade Firestore / gRPC — atualização de infraestrutura (2026-10-20)
+
+- gRPC `1.9.16` substituído por `1.14.5` via override npm, reduzindo alertas de dependência de **12** para **8** (de 5 altas/7 moderadas para 1 alta/7 moderadas).
+- Teste **independente de integração com Firestore Emulator local**: SDK servidor `GCPConfig.getFirestore()` ↔ SDK JavaScript `firebase/firestore`, com documento sintético, escrita, leitura cruzada, atualização, transação, consulta e exclusão; **1/1 aprovado**, sem serviços reais ou credenciais. [Gate](https://github.com/hygorlessa/vqc-football-analytics/actions/runs/39526679925).
+- CI geral no mesmo SHA: [aprovado](https://github.com/hygorlessa/vqc-football-analytics/actions/runs/39526679939).
+- **Limite:** override segue fora da faixa declarada `~1.9.0` do Firestore upstream; testes locais não validam IAM, regras de produção, sessão autenticada, TLS real, deploy ou Cloud Run. Homologação de staging ainda é requisito para release. Veja `docs/VQC_DEPENDENCY_SECURITY_AUDIT_2026-10-20.md`.
+
 ## Última verificação conhecida
 
 No snapshot local de pré-publicação, `npm test` passou com **287 testes**
