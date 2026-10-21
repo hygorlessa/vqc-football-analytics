@@ -69,3 +69,19 @@ Não confundir os pacotes já atualizados em ramos aninhados com a remoção das
 - https://firebase.google.com/support/release-notes/admin/node
 
 Decisão: **não fazer alterações forçadas de versão durante a fase de inventário**. A implementação da remediação terá commits e gates separados.
+
+## Remediação gRPC — etapa aplicada e verificada (2026-10-20)
+
+**Estado:** `APROVADO EM CI / NÃO HOMOLOGADO EM INTEGRAÇÃO FIREBASE REAL`.
+
+- Versão vulnerável de `node_modules/@grpc/grpc-js`: **1.9.16** → **1.14.5**.
+- `package.json` recebeu `"overrides": {"@grpc/grpc-js": "1.14.5"}` no commit `99b01eee0aca83ba4480261a895231b953447fe2`.
+- Lockfile produzido por `npm install --package-lock-only --ignore-scripts --no-audit --no-fund`, com SHA de blob Git **`d597ab3180fd933196ad6d7bab1f9a815bfe246d`**, commit `6f853147e908e2584c97be34b86aa906f8d7cf84`. A resolução reexecutada no CI não apresentou diff adicional; `npm ci` passou.
+- Resolver do npm moveu o gRPC corrigido para a cópia raiz, removeu duplicidade sob `google-gax`, manteve um `@grpc/proto-loader` próprio e atualizou metadados opcionais/dev do lockfile. Nenhuma alteração de código do backend, frontend, sistema tático ou dados esportivos.
+- **Antes:** 12 pacotes reportados, 5 altos, 7 moderados. **Depois:** 8 pacotes reportados, 1 alto, 7 moderados. As quatro entradas altas associadas a `@grpc/grpc-js`, `@firebase/firestore`, `@firebase/firestore-compat` e `firebase` saíram do relatório.
+- Evidência: [CI completo verde no commit do lockfile](https://github.com/hygorlessa/vqc-football-analytics/actions/runs/39520598026), com `npm ci`, lint, `npm test` (281 aprovados, 7 browser opt-in omitidos nesse comando), 70/70 Python, **22/22 Chromium opt-in** e `npm run build`.
+- O workflow temporário `vqc-grpc-lock-preview.yml`, criado apenas para obter uma resolução auditável do npm sem editar lockfiles manualmente, será removido na finalização do marco. O pipeline permanente de inventário não bloqueante permanece.
+
+**Risco residual explícito:** `@firebase/firestore@4.8.0` declara `@grpc/grpc-js: ~1.9.0`. O override **ultrapassa a faixa declarada pelo upstream**, portanto os testes sintéticos e o build não provam compatibilidade de tráfego gRPC ou autenticação em ambiente Firestore/Firebase real. Antes de promover a release, realizar teste de integração permitido, em ambiente staging controlado, cobrindo autenticação, consultas e transações Firestore, revogação de sessão e modos de falha. Não executar Vertex/GCP pagos, tocar GOLD/HOLDOUT ou fazer deploy sem autorização específica.
+
+**Próximo lote:** avaliar separadamente o `xlsx` remanescente (alto) e a cadeia `@google-cloud/firestore` / `firebase-admin` / `google-gax` / `uuid` / `retry-request` / `teeny-request` (7 moderados). Não aplicar `npm audit fix --force`.
