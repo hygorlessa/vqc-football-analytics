@@ -93,3 +93,53 @@ ou isolamento de todos os recursos de domínio. Esses são gates separados.
 o conjunto do repositório em emuladores. Não há credenciais reais no CI.
 O projeto continua no Spark. Operações GCS/Cloud Run requerem revisão de
 custo e autorização em etapa posterior.
+
+## Evidência da execução S1-C no Firebase real — 2026-10-21 (operador)
+
+**Resultado: PASS no escopo de autenticação e leituras avaliadas.** Dois relatórios
+gerados pelo cliente Web isolado foram enviados pelo operador, sem e-mails,
+senhas, tokens ou UIDs. Projeto declarado: `analise-de-videos-vqc-staging`.
+
+| Verificação | Resultado informado | Evidência resumida |
+| --- | --- | --- |
+| Cliente com projeto, domínio e App ID fixos em staging | PASS | Conexão configurada exclusivamente para staging |
+| Login real e-mail/senha — treinador A | PASS | Firebase Auth staging |
+| Login real e-mail/senha — treinador B | PASS | Firebase Auth staging |
+| `aud` e `iss` dos tokens de A e B | PASS | Token Firebase staging; validação repetida durante leituras |
+| Leitura própria — A | PASS | `getDocFromServer` autorizado; documento inexistente |
+| Leitura própria — B | PASS | `getDocFromServer` autorizado; documento inexistente |
+| Leitura cruzada B → A | PASS | `permission-denied`, primeiro relatório |
+| Leitura cruzada A → B | PASS | `permission-denied`, segundo relatório |
+| Logout | PASS | `inMemoryPersistence`; saída bem-sucedida |
+| Leitura sem login | PASS | `permission-denied`, segundo relatório |
+| Senha artificial incorreta | PASS | Firebase rejeitou a credencial |
+| Escrita real em Firestore | NÃO EXECUTADO | Restringida por desenho do cliente |
+| IAM, Firebase Admin, Cloud Run, GCS | NÃO EXECUTADO | Fora do escopo S1-C |
+
+### Interpretação e rastreabilidade
+
+- Este é um **atestado manual do operador com relatório textual do cliente**;
+  não se trata de atestado independente da API administrativa de Firebase,
+  captura de log do servidor, ou leitura de dado pessoal.
+- O primeiro relatório incluiu B → A e o segundo incluiu A → B. O `PENDING`
+  original significava que o cliente ainda não conhecia o outro UID; ambas
+  as direções foram depois verificadas no conjunto dos dois relatórios.
+- **Leitura própria autorizada não comprova leitura de documento existente**:
+  os perfis `users/<UID>` ainda não existem. O resultado valida a aplicação
+  das regras à requisição real e à identidade autenticada.
+- `permission-denied` em leituras cruzadas e sem login é evidência direta
+  da aplicação das regras do cliente no Firestore real do projeto de staging.
+- Os relatórios não mostram execução de gravações, consulta de coleções de
+  domínio, autorização das rotas do backend, IAM, revogação administrativa de
+  tokens, GCS, Cloud Run ou regras em produção. **Não marcar esses gates
+  como homologados**.
+- O projeto continua no plano Spark; nenhum teste remunerado foi autorizado.
+
+### Próximas decisões
+
+Prosseguir para verificação de dados sintéticos **com autorização, delimitação
+de coleções/IDs, rollback e identidade administrativa de staging estrita**,
+antes de testar persistência e fluxos de backend. GCS e Cloud Run exigem um
+plano separado de faturamento e permissões. A sincronização do workspace
+Antigravity pode ocorrer após o fechamento dos próximos gates; nenhum comando
+de limpeza deve tocar `docs/superpowers/`.
