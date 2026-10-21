@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <meta name="referrer" content="no-referrer"/>
+  <title>VQC • Gate S1 Staging</title>
+  <link rel="stylesheet" href="/style.css"/>
+</head>
+<body>
+<main class="wrap">
+  <header class="heading">
+    <p class="eyebrow">VQC · HOMOLOGAÇÃO ISOLADA · GATE S1</p>
+    <h1>Autenticação e permissões</h1>
+    <p>Cliente temporário de testes. Acesso somente ao Firebase Staging, sem funções de gravação no Firestore.</p>
+    <div class="tag">PROJETO FIXO: analise-de-videos-vqc-staging</div>
+  </header>
+  <section class="panel" aria-labelledby="setupTitle">
+    <h2 id="setupTitle">1. Conexão com staging</h2>
+    <p>Copie a <strong>Chave de API da Web</strong> em Firebase Staging → Configurações do projeto → Geral → VQC Staging Web. Não utilize chaves de conta de serviço ou tokens.</p>
+    <form id="connectForm">
+      <label for="apiKey">Chave pública de API Web (somente em memória)</label>
+      <div class="field-row">
+        <input id="apiKey" name="apiKey" type="password" minlength="16" autocomplete="off" spellcheck="false" required placeholder="Cole a chave da configuração Web do staging"/>
+        <button type="submit">Conectar</button>
+      </div>
+    </form>
+    <p id="connectStatus" class="message" role="status" aria-live="polite">Não conectado.</p>
+  </section>
+  <section class="panel" aria-labelledby="loginTitle">
+    <h2 id="loginTitle">2. Entrar com usuário de teste</h2>
+    <p>Use as duas contas que você criou no <strong>Authentication do staging</strong>. Escolha A ou B; os UIDs ficam somente nesta sessão da página.</p>
+    <form id="loginForm">
+      <div class="form-grid">
+        <div><label for="coach">Conta testada</label><select id="coach"><option value="A">Treinador A</option><option value="B">Treinador B</option></select></div>
+        <div><label for="email">E-mail da conta de teste</label><input id="email" type="email" autocomplete="off" required placeholder="conta do staging"/></div>
+        <div><label for="password">Senha</label><input id="password" type="password" autocomplete="off" required placeholder="Não será registrada"/></div>
+      </div>
+      <div class="actions">
+        <button type="submit" id="loginBtn" disabled>Entrar no staging</button>
+        <button type="button" id="logoutBtn" class="outline" disabled>Sair</button>
+        <button type="button" id="wrongBtn" class="outline" disabled>Testar senha incorreta (1 tentativa)</button>
+      </div>
+    </form>
+    <p id="session" class="message" role="status" aria-live="polite">Nenhuma sessão ativa.</p>
+    <div class="uid-board">
+      <p>UID A: <code id="uidA">Ainda não autenticado</code></p>
+      <p>UID B: <code id="uidB">Ainda não autenticado</code></p>
+    </div>
+  </section>
+  <section class="panel" aria-labelledby="checksTitle">
+    <h2 id="checksTitle">3. Conferir regras reais (somente leitura)</h2>
+    <p>O perfil pode não existir: uma leitura autorizada sem documento também é um resultado válido. O teste cruzado só é executado depois de identificarmos os dois UIDs.</p>
+    <div class="actions">
+      <button id="readBtn" disabled type="button">Testar leitura própria e cruzada</button>
+      <button id="anonBtn" disabled type="button" class="outline">Sair e testar acesso anônimo</button>
+    </div>
+    <p class="safe-note">Não executamos <code>setDoc</code>, <code>updateDoc</code> ou <code>deleteDoc</code> no Firestore real. A validação de escritas negadas já ocorreu nos emuladores e no simulador.</p>
+  </section>
+  <section class="panel" aria-labelledby="resultsTitle">
+    <h2 id="resultsTitle">Resultados</h2>
+    <p>Registre evidências sem copiar e-mails, senhas, tokens ou UIDs para o relatório.</p>
+    <ul id="results" aria-live="polite"><li>Nenhum teste executado.</li></ul>
+    <div class="actions">
+      <button id="copyReport" class="outline" type="button">Copiar relatório sem dados pessoais</button>
+      <button id="clearReport" class="outline" type="button">Limpar resultados</button>
+    </div>
+  </section>
+  <footer>VQC Staging S1 · Sem produção · Sem GCS · Sem Vertex · Sem exportação de dados</footer>
+</main>
+<script type="module" src="/app.ts"></script>
+</body>
+</html>
