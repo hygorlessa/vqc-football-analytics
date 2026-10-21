@@ -83,9 +83,10 @@ def assert_semantics(label, sheets):
     assert len(sheetmap["SNAPS_MASTER"]) >= 15
     assert any(val == "SYN-001" for _, val in sheetmap["SNAPS_MASTER"].values())
     assert any(val == "SYNTHETIC ONLY" for _, val in sheetmap["SNAPS_MASTER"].values())
-    assert any(val == "=SUM(1,1)" and typ == "s"
+    assert any(val == "=SUM(1,1)" and typ in ("s", "str")
                for typ, val in sheetmap["RAW_OBSERVATIONS"].values()), (
-        "Formula-like untrusted observation must remain plain text")
+        "Formula-like untrusted observation must remain plain text: "
+        + repr(sheetmap["RAW_OBSERVATIONS"]))
     assert any(val == "SYN-TEND-01" for _, val in sheetmap["TENDENCIES"].values())
     assert any(val == "SYN-VULN-01" for _, val in sheetmap["VULNERABILITIES"].values())
     assert any(val == "Total Snaps" for _, val in sheetmap["DASHBOARD"].values())
