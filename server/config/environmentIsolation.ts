@@ -37,7 +37,7 @@ export function resolveVqcEnvironment(env: EnvironmentVars): 'staging'|'producti
   const stageTarget = projectFields.some(k=>env[k]?.trim()===VQC_STAGING.projectId) ||
     env.GCP_PROJECT_NUMBER?.trim()===VQC_STAGING.projectNumber;
   if(stageTarget && mode!=='staging') bad('VQC_ENVIRONMENT=staging required for staging project');
-  return mode || 'legacy';
+  return mode === 'staging' ? 'staging' : mode === 'production' ? 'production' : 'legacy';
 }
 
 export function assertVqcServerIsolation(env: EnvironmentVars = process.env): void {
