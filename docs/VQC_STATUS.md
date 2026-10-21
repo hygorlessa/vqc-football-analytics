@@ -32,6 +32,14 @@
 - CI geral no mesmo SHA: [aprovado](https://github.com/hygorlessa/vqc-football-analytics/actions/runs/39526679939).
 - **Limite:** override segue fora da faixa declarada `~1.9.0` do Firestore upstream; testes locais não validam IAM, regras de produção, sessão autenticada, TLS real, deploy ou Cloud Run. Homologação de staging ainda é requisito para release. Veja `docs/VQC_DEPENDENCY_SECURITY_AUDIT_2026-10-20.md`.
 
+## Modernização Firestore/Firebase Admin — etapa de segurança (2026-10-20/21 UTC)
+
+- **Firestore** `7.11.6 → 9.3.1`; **Firebase Admin** `13.10.0 → 14.5.0`, com migração da API antiga para `firebase-admin/app` e `firebase-admin/auth` (Node 22).
+- Lockfile refeito e verificado pelo npm, gRPC `1.14.5` mantido. **Vulnerabilidades restantes: 1 alta (`xlsx`), 0 moderadas, 0 críticas**, ante 12 no inventário inicial.
+- Firestore Emulator **e Auth Emulator** isolados testaram persistência e transação entre os dois SDKs, emissão local de token anônimo, `verifyIdToken` modular e rejeição de token inválido. [Emuladores aprovados](https://github.com/hygorlessa/vqc-football-analytics/actions/runs/39528536184).
+- [CI geral aprovado](https://github.com/hygorlessa/vqc-football-analytics/actions/runs/39528536349): 281 testes Node aprovados (8 opt-in omitidos no comando padrão), 70 Python, 22 Chromium opt-in, lint e build.
+- Limite: **não homologado com banco/Auth reais, IAM/regras, cookies autenticados ou Cloud Run**; o próximo lote de dependência é `xlsx`, separado. Não tocou vídeo, GOLD ou HOLDOUT. Mais detalhes em `docs/VQC_DEPENDENCY_SECURITY_AUDIT_2026-10-20.md`.
+
 ## Última verificação conhecida
 
 No snapshot local de pré-publicação, `npm test` passou com **287 testes**
