@@ -101,7 +101,8 @@ export async function executeS2ScopedCrud(
   afterCreate?: (refs: S2Refs) => Promise<void>
 ): Promise<S2Result> {
   verifyS2Owners(owners);
-  const runId=randomUUID().replace(/-/g,'');
+  const envRunId = process.env.VQC_S2_RUN_ID;
+  const runId = (envRunId && /^[0-9a-f]{32}$/.test(envRunId)) ? envRunId : randomUUID().replace(/-/g,'');
   const idA='vqc_s2_'+runId+'_a',idB='vqc_s2_'+runId+'_b';
   const scopeData = {
     project: S2_PROJECT, database: '(default)', collection: S2_COLLECTION,
