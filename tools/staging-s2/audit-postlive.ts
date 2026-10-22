@@ -12,12 +12,20 @@ import {assertLocalS2ADC} from './adc';
 
 async function main():Promise<void> {
   const args=process.argv.slice(2);
-  if (args.length!==2) throw Error('VQC_S2_POSTLIVE_BAD_ARGS');
+  if (args.length!==2 && args.length!==4) throw Error('VQC_S2_POSTLIVE_BAD_ARGS');
   const [docA,docB]=args;
   const a=/^vqc_s2_([0-9a-f]{32})_a$/.exec(docA);
   const b=/^vqc_s2_([0-9a-f]{32})_b$/.exec(docB);
   if (!a || !b || a[1]!==b[1]) {
     throw Error('VQC_S2_POSTLIVE_BAD_SCOPE');
+  }
+  const runId = a[1];
+  if (args.length === 4) {
+    const [, , docIllegal, docForged] = args;
+    if (docIllegal !== `vqc_s2_illegal_set_vqc_s2_${runId}_a` ||
+        docForged !== `vqc_s2_forged_vqc_s2_${runId}_b`) {
+      throw Error('VQC_S2_POSTLIVE_BAD_SCOPE: 4-doc audit paths must match runId');
+    }
   }
   verifyS2ReadOnlyEnvironment(process.env);
   const keyFilename=assertLocalS2ADC();
@@ -29,19 +37,19 @@ async function main():Promise<void> {
   });
   try {
     // No collection queries or enumeration, and no write method is imported.
-    const [snapA,snapB]=await Promise.all([
-      db.collection(S2_COLLECTION).doc(docA).get(),
-      db.collection(S2_COLLECTION).doc(docB).get()
-    ]);
+    const snaps = await Promise.all(args.map(id => db.collection(S2_COLLECTION).doc(id).get()));
+    const docResults = snaps.map(s => ({ id: s.id, exists: s.exists }));
+    const residues = snaps.filter(s => s.exists).map(s => s.id);
     console.log('VQC_S2_POSTLIVE_RESULT '+JSON.stringify({
       project:S2_PROJECT,
       database:'(default)',
       collection:S2_COLLECTION,
-      docA, docB,
-      docAExists:snapA.exists,
-      docBExists:snapB.exists
+      runId,
+      documentsChecked: docResults,
+      residueCount: residues.length,
+      residues
     }));
-    if (snapA.exists || snapB.exists) {
+    if (residues.length > 0) {
       console.error('VQC_S2_POSTLIVE_RESIDUE_BLOCKED');
       process.exitCode=2;
     } else {

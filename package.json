@@ -36,7 +36,9 @@
     "s2:firestore:read-only": "tsx tools/staging-s2/probe-readonly.ts",
     "audit:vertex:readonly": "tsx tools/staging-vertex-audit/run-vertex-ledger-audit.ts",
     "audit:vertex:wif": "tsx tools/staging-vertex-audit/run-vertex-ledger-wif.ts",
-    "audit:dev:readiness:wif": "tsx tools/staging-development-readiness/run-wif-readiness.ts"
+    "audit:dev:readiness:wif": "tsx tools/staging-development-readiness/run-wif-readiness.ts",
+    "s2:client:dry-run": "tsx tools/staging-s2/client-cross-user.ts --dry-run",
+    "s2:client:live": "tsx tools/staging-s2/client-cross-user.ts --live"
   },
   "dependencies": {
     "@google-cloud/firestore": "^9.3.1",
