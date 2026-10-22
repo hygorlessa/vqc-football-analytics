@@ -4,6 +4,11 @@ on:
     paths:
       - server/staging/s2ScopedFirestore.ts
       - tests/vqc-s2-contract.test.ts
+      - tests/vqc-s2-readonly.test.ts
+      - tests/vqc-s2-adc.test.ts
+      - tools/staging-s2/adc.ts
+      - tools/staging-s2/probe-readonly.ts
+      - tools/staging-s2/run.ts
       - tests/vqc-s2-firestore-emulator.test.ts
       - .github/workflows/vqc-staging-s2.yml
       - firestore.rules
@@ -28,7 +33,7 @@ jobs:
           java-version: '21'
       - run: npm ci
       - name: Verify S2 configuration safety with pure offline tests
-        run: ./node_modules/.bin/tsx --test tests/vqc-s2-contract.test.ts
+        run: ./node_modules/.bin/tsx --test tests/vqc-s2-contract.test.ts tests/vqc-s2-readonly.test.ts tests/vqc-s2-adc.test.ts
       - name: Validate CRUD, owner rules and error-path cleanup in local emulators
         shell: bash
         env:

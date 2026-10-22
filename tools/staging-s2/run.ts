@@ -30,8 +30,9 @@ async function main():Promise<void>{
   b:process.env.VQC_S2_USER_B_UID||''
  };
  verifyS2Owners(owners);
- assertLocalS2ADC();
- const db=new Firestore({projectId:S2_PROJECT,ignoreUndefinedProperties:true});
+ const keyFilename=assertLocalS2ADC();
+ // Explicit keyFilename prevents fallback to unrelated default ADC credentials.
+ const db=new Firestore({projectId:S2_PROJECT,databaseId:'(default)',keyFilename,ignoreUndefinedProperties:true});
  try {
   console.log('VQC_S2_LIVE_SCOPED_START '+JSON.stringify({
     project:S2_PROJECT,collection:'games',maxDocuments:2,approved:true

@@ -47,6 +47,33 @@ export function verifyS2Environment(env: Vars, mode: S2Mode): void {
     reject('explicit S2 live-write approval missing');
   }
 }
+/**
+ * No-write S2 real Firestore preflight. This is intentionally separate from
+ * verifyS2Environment(...,'live') and must reject a write authorization.
+ */
+export function verifyS2ReadOnlyEnvironment(env: Vars): void {
+  noSecrets(env);
+  if (env.VQC_ENVIRONMENT !== 'staging' ||
+      env.GCP_PROJECT_ID !== S2_PROJECT ||
+      env.GOOGLE_CLOUD_PROJECT !== S2_PROJECT ||
+      env.GCP_PROJECT_NUMBER !== S2_PROJECT_NUMBER ||
+      (env.GCLOUD_PROJECT && env.GCLOUD_PROJECT !== S2_PROJECT) ||
+      (env.FIREBASE_PROJECT_ID && env.FIREBASE_PROJECT_ID !== S2_PROJECT) ||
+      (env.CLOUDSDK_CORE_PROJECT && env.CLOUDSDK_CORE_PROJECT !== S2_PROJECT)) {
+    reject('readonly requires the exact staging project ID and number');
+  }
+  if (env.FIRESTORE_EMULATOR_HOST || env.FIREBASE_AUTH_EMULATOR_HOST ||
+      env.FIRESTORE_HOST) {
+    reject('readonly may not override the Firestore endpoint');
+  }
+  if (env.CI === 'true' || env.GITHUB_ACTIONS === 'true') {
+    reject('real readonly probe cannot run from CI');
+  }
+  if (env.VQC_S2_LIVE_WRITE_CONFIRM) {
+    reject('readonly never accepts a live-write approval token');
+  }
+}
+
 export function verifyS2Owners(owner: S2OwnerPair): void {
   const valid = (s: string) => /^[A-Za-z0-9_-]{6,128}$/.test(s);
   if (!valid(owner.a) || !valid(owner.b) || owner.a === owner.b) {

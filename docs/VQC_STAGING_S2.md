@@ -116,3 +116,54 @@ Não tocar GOLD/HOLDOUT, vídeos privados nem recursos de produção.
 O S2 será considerado homologado no Firestore real apenas após obter
 a identidade correta, executar a transação sintética com limpeza e
 confirmar leituras cliente A/B sobre jogos existentes, com evidência PASS.
+
+## S2-C: credenciais temporárias verificadas e pré-teste real só de leitura
+
+Em 2026-10-21, o operador confirmou a ativação da IAM Service Account
+Credentials API, a ausência de chaves JSON gerenciadas, o papel
+`roles/datastore.user` da conta S2 em staging, a ligação direta
+`roles/iam.serviceAccountTokenCreator` de sua conta Google **na conta S2**,
+a validação estrutural `VQC_S2_ADC_OK`, e emissão de token
+`VQC_S2_IMPERSONATION_TOKEN_PASS` (evidências textuais do operador).
+**Ainda não há validação do Firestore real nem de gravações reais.**
+
+### Correção essencial de isolamento ADC do Node.js
+
+As versões da biblioteca `google-auth-library` nem sempre descobrem o arquivo
+ADC em `CLOUDSDK_CONFIG`, podendo cair no arquivo ADC padrão de outro
+projeto. Para eliminar essa ambiguidade, **ambos** os comandos S2 reais
+passam ao `@google-cloud/firestore` o `keyFilename` que acaba de ser
+verificado como `impersonated_service_account` do staging. Nunca utilizam
+a descoberta implícita nem aceitam uma chave JSON de conta de serviço.
+
+### Pré-teste real de leitura (nenhuma escrita)
+
+Execute no **mesmo PowerShell** onde a configuração isolada de ADC
+foi validada, após sincronizar o repositório:
+
+```powershell
+$env:CLOUDSDK_CONFIG = Join-Path $env:LOCALAPPDATA "VQC\s2-gcloud"
+$env:VQC_ENVIRONMENT = "staging"
+$env:GCP_PROJECT_ID = "analise-de-videos-vqc-staging"
+$env:GOOGLE_CLOUD_PROJECT = "analise-de-videos-vqc-staging"
+$env:GCP_PROJECT_NUMBER = "86434161634"
+Remove-Item Env:VQC_S2_LIVE_WRITE_CONFIRM -ErrorAction SilentlyContinue
+npm run s2:firestore:read-only
+```
+
+**PASS esperado:** `VQC_S2_FIRESTORE_READ_ONLY_PASS`.
+
+O cliente faz apenas um `get()` autenticado por Firebase Server SDK em
+`games/vqc_s2_readonly_probe_<UUID>`. Se o documento não existe,
+o Firestore retorna `exists=false`; isso demonstra conectividade IAM e
+capacidade de leitura sem expor documentos de jogos existentes. Não faz
+`list()`, queries, create, update ou delete, e não altera dados.
+Uma colisão improvável falha com `INCONCLUSIVE` e também não altera nada.
+
+O código de pré-teste rejeita as variáveis de produção, emuladores,
+marcadores de aprovação de escrita, perfis ADC padrão ou chaves estáticas.
+Um PASS **não confirma permissão de escrita**, nem políticas do
+Firebase Client SDK; isso requer etapa futura separada.
+
+**Não execute `s2:firestore:live` após o PASS sem aprovação explícita
+para criação e exclusão dos dois documentos sintéticos.**

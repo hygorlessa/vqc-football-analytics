@@ -31,7 +31,8 @@
     "s1:client:dev": "vite --config tools/staging-s1/vite.config.ts",
     "s1:client:build": "vite build --config tools/staging-s1/vite.config.ts",
     "s2:firestore:dry-run": "tsx tools/staging-s2/run.ts --dry-run",
-    "s2:firestore:live": "tsx tools/staging-s2/run.ts --live"
+    "s2:firestore:live": "tsx tools/staging-s2/run.ts --live",
+    "s2:firestore:read-only": "tsx tools/staging-s2/probe-readonly.ts"
   },
   "dependencies": {
     "@google-cloud/firestore": "^9.3.1",
