@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  verifyS2Environment, verifyS2Owners, assertS2OwnedDocument,
+  verifyS2Environment, verifyS2Owners, assertS2OwnedDocument, executeS2ScopedCrud,
   S2_PROJECT, S2_PROJECT_NUMBER, S2_EMULATOR_PROJECT, S2_CONFIRMATION
 } from '../server/staging/s2ScopedFirestore';
 
@@ -16,6 +16,7 @@ const emu=()=>({
 });
 test('S2 refuses production or missing staging identity',()=>{
  assert.doesNotThrow(()=>verifyS2Environment(live(),'live'));
+ assert.doesNotThrow(()=>verifyS2Environment({...live(),GCLOUD_PROJECT:S2_PROJECT},'live'));
  for(const env of [
   {...live(),GCP_PROJECT_ID:'analise-de-videos-vqc'},
   {...live(),GOOGLE_CLOUD_PROJECT:'analise-de-videos-vqc'},
@@ -23,6 +24,8 @@ test('S2 refuses production or missing staging identity',()=>{
   {...live(),VQC_ENVIRONMENT:'production'},
   {...live(),VQC_S2_LIVE_WRITE_CONFIRM:''},
   {...live(),FIRESTORE_EMULATOR_HOST:'127.0.0.1:8085'},
+  {...live(),FIRESTORE_HOST:'custom.firestore.endpoint'},
+  {...live(),GCLOUD_PROJECT:'analise-de-videos-vqc'},
   {...live(),GOOGLE_APPLICATION_CREDENTIALS:'/tmp/key.json'},
   {...live(),CI:'true'},
   {...live(),FIREBASE_PROJECT_ID:'analise-de-videos-vqc'}
@@ -53,4 +56,96 @@ test('S2 cleanup provenance rejects mismatched owners or forged markers',()=>{
  for(const changed of [{...doc,ownerId:'coach_67890'},{...doc,s2Synthetic:false},{...doc,gameId:'other'},{...doc,s2RunId:'else'}]){
   assert.throws(()=>assertS2OwnedDocument(changed,doc.gameId,doc.s2RunId,doc.ownerId),/VQC_S2_BLOCKED/);
  }
+});
+
+interface MockStoreItem {
+  data: Record<string, unknown>;
+  updateTime: { seconds: number };
+}
+
+function createMockFirestore(opts?: {
+  failOnCreateB?: boolean;
+  tamperProvenanceOnCleanup?: boolean;
+}) {
+  const store = new Map<string, MockStoreItem>();
+  const deleted: string[] = [];
+
+  const mockDb = {
+    collection(colName: string) {
+      assert.equal(colName, 'games');
+      return {
+        doc(docId: string) {
+          return {
+            id: docId,
+            async create(data: Record<string, unknown>) {
+              if (store.has(docId)) throw new Error('ALREADY_EXISTS');
+              store.set(docId, { data: { ...data }, updateTime: { seconds: 1 } });
+              if (opts?.failOnCreateB && docId.endsWith('_b')) {
+                throw new Error('SIMULATED_AMBIGUOUS_CREATE_NETWORK_TIMEOUT');
+              }
+            },
+            async get() {
+              const item = store.get(docId);
+              if (!item) return { exists: false, data: () => undefined, get: () => undefined, updateTime: undefined };
+              let data = item.data;
+              if (opts?.tamperProvenanceOnCleanup) {
+                data = { ...data, s2Synthetic: false };
+              }
+              return {
+                exists: true,
+                data: () => data,
+                get: (k: string) => data[k],
+                updateTime: item.updateTime
+              };
+            },
+            async delete(precond?: { lastUpdateTime?: { seconds: number } }) {
+              const item = store.get(docId);
+              if (!item) throw new Error('NOT_FOUND');
+              if (precond?.lastUpdateTime && precond.lastUpdateTime !== item.updateTime) {
+                throw new Error('PRECONDITION_FAILED');
+              }
+              store.delete(docId);
+              deleted.push(docId);
+            }
+          };
+        }
+      };
+    },
+    async runTransaction(fn: (tx: any) => Promise<void>) {
+      const tx = {
+        async get(ref: any) { return ref.get(); },
+        update(ref: any, updateData: Record<string, unknown>) {
+          const item = store.get(ref.id);
+          if (!item) throw new Error('NOT_FOUND');
+          item.data = { ...item.data, ...updateData };
+          item.updateTime = { seconds: item.updateTime.seconds + 1 };
+        }
+      };
+      await fn(tx);
+    }
+  };
+
+  return { mockDb: mockDb as any, store, deleted };
+}
+
+test('S2 executeS2ScopedCrud cleans up even after ambiguous create() with verified provenance', async () => {
+  const { mockDb, store, deleted } = createMockFirestore({ failOnCreateB: true });
+  await assert.rejects(
+    executeS2ScopedCrud(mockDb, { a: 'coach_12345', b: 'coach_67890' }),
+    /SIMULATED_AMBIGUOUS_CREATE_NETWORK_TIMEOUT/
+  );
+  // Both synthetic documents must be cleaned up because both reached store and have valid provenance
+  assert.equal(store.size, 0);
+  assert.equal(deleted.length, 2);
+});
+
+test('S2 executeS2ScopedCrud refuses to delete documents without valid provenance', async () => {
+  const { mockDb, store, deleted } = createMockFirestore({ tamperProvenanceOnCleanup: true });
+  await assert.rejects(
+    executeS2ScopedCrud(mockDb, { a: 'coach_12345', b: 'coach_67890' }),
+    /VQC_S2_CLEANUP_FAILED/
+  );
+  // Deletion must never happen when provenance is invalid
+  assert.equal(deleted.length, 0);
+  assert.equal(store.size, 2);
 });
