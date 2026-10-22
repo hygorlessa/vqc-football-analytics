@@ -3,6 +3,7 @@
  * Never touches real production. No cloud access in this module.
  */
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
 import type { Firestore, DocumentReference } from '@google-cloud/firestore';
 
 export const S2_PROJECT = 'analise-de-videos-vqc-staging';
@@ -37,11 +38,15 @@ export function verifyS2Environment(env: Vars, mode: S2Mode): void {
       env.GCP_PROJECT_ID !== S2_PROJECT ||
       env.GOOGLE_CLOUD_PROJECT !== S2_PROJECT ||
       env.GCP_PROJECT_NUMBER !== S2_PROJECT_NUMBER ||
+      (env.GCLOUD_PROJECT && env.GCLOUD_PROJECT !== S2_PROJECT) ||
       (env.FIREBASE_PROJECT_ID && env.FIREBASE_PROJECT_ID !== S2_PROJECT) ||
       (env.CLOUDSDK_CORE_PROJECT && env.CLOUDSDK_CORE_PROJECT !== S2_PROJECT)) {
     reject('live execution requires exact staging project id and number');
   }
-  if (env.FIRESTORE_EMULATOR_HOST || env.FIREBASE_AUTH_EMULATOR_HOST) reject('live cannot use emulators');
+  if (env.FIRESTORE_EMULATOR_HOST || env.FIREBASE_AUTH_EMULATOR_HOST ||
+      env.FIRESTORE_HOST) {
+    reject('live cannot use emulators or custom endpoints');
+  }
   if (env.CI === 'true' || env.GITHUB_ACTIONS === 'true') reject('live writes forbidden on CI');
   if (env.VQC_S2_LIVE_WRITE_CONFIRM !== S2_CONFIRMATION) {
     reject('explicit S2 live-write approval missing');
@@ -98,6 +103,14 @@ export async function executeS2ScopedCrud(
   verifyS2Owners(owners);
   const runId=randomUUID().replace(/-/g,'');
   const idA='vqc_s2_'+runId+'_a',idB='vqc_s2_'+runId+'_b';
+  const scopeData = {
+    project: S2_PROJECT, database: '(default)', collection: S2_COLLECTION,
+    docA: idA, docB: idB, runId, recordedAt: new Date().toISOString()
+  };
+  console.log('VQC_S2_RUN_SCOPE ' + JSON.stringify(scopeData));
+  if (process.env.VQC_S2_RUN_SCOPE_FILE) {
+    fs.writeFileSync(process.env.VQC_S2_RUN_SCOPE_FILE, JSON.stringify(scopeData, null, 2) + '\n', { flag: 'wx' });
+  }
   const entries: Array<{ref:DocumentReference;owner:string;id:string}> = [
     {ref:db.collection(S2_COLLECTION).doc(idA),owner:owners.a,id:idA},
     {ref:db.collection(S2_COLLECTION).doc(idB),owner:owners.b,id:idB}
@@ -139,11 +152,13 @@ export async function executeS2ScopedCrud(
     }
   } catch (error) { failure=error; }
   const cleanupErrors:string[]=[];
-  // Scoped cleanup always executes, including on test failure.
-  for(const item of created.reverse()) {
+  // Scoped cleanup checks all run entries, including on ambiguous create() or test failure.
+  for(const item of entries.slice().reverse()) {
     try{
       const before=await item.ref.get();
       if (!before.exists) continue;
+      // Pre-deletion provenance check: verify runId, ownerId, gameId and s2Synthetic
+      // Never delete a document without strictly verified provenance.
       assertS2OwnedDocument(before.data(),item.id,runId,item.owner);
       if(!before.updateTime)reject('no updateTime for delete precondition');
       // Prevent deletion if any other process modified the document.
