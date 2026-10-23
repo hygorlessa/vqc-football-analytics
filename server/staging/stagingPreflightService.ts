@@ -114,6 +114,7 @@ export interface VqcS35ExecutionManifest {
     deletionPlanId: string;
   };
   scopedGcsPaths: string[];
+  authorizedFirestoreCollections?: string[];
 }
 
 export interface StagingPreflightContext {
@@ -627,6 +628,12 @@ export function verifyManifestScopedCleanup(
   illegalDeletions: string[];
 } {
   const allowedDocIds = new Set(Object.values(manifest.scopedIds));
+  if (manifest.scopedIds.snapId) {
+    allowedDocIds.add(`archive_${manifest.scopedIds.snapId}_v1`);
+  }
+  if (manifest.scopedIds.gameId) {
+    allowedDocIds.add(`DEL-PLAN-${manifest.scopedIds.gameId}`);
+  }
   const allowedGcsPaths = new Set(manifest.scopedGcsPaths);
 
   const deletedDocsSet = new Set(deletedDocIds);
@@ -650,7 +657,7 @@ export function verifyManifestScopedCleanup(
 
   // Verify that all manifest documents were deleted
   const uncleanedDocIds: string[] = [];
-  for (const docId of allowedDocIds) {
+  for (const docId of Object.values(manifest.scopedIds)) {
     if (!deletedDocsSet.has(docId)) {
       uncleanedDocIds.push(docId);
     }

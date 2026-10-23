@@ -11,7 +11,14 @@ const files = [
   'tools/staging-s35/cors-staging.json',
   'tools/staging-s35/00-readonly-preflight.ps1',
   'tools/staging-s35/01-operator-provisioning.ps1',
-  'tools/staging-s35/s35-live-executor.ts'
+  'tools/staging-s35/s35-live-executor.ts',
+  'server/db/firestoreRepository.ts',
+  'server/services/hybridStorageService.ts',
+  'server/services/s3EvidenceReadGate.ts',
+  'server/services/temporalOutboxWorker.ts',
+  'server/services/s3TemporalLineage.ts',
+  'server/services/s3GcsIntegrityGate.ts',
+  'server/routes/api.ts'
 ];
 
 console.log('=== EXECUTABLE CODE FINGERPRINTS (SHA-256) ===');
@@ -44,7 +51,8 @@ manifest.authorizedFirestoreCollections = [
   "temporalIdempotency",
   "gcsObjectLocks",
   "idempotencyKeys",
-  "staging_auth_ledger"
+  "staging_auth_ledger",
+  "deletionPlans"
 ];
 
 // Write updated manifest

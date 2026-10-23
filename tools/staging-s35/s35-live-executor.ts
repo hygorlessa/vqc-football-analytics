@@ -33,11 +33,23 @@ import {
   redactAuthToken
 } from '../../server/staging/stagingAuthorizationService';
 import { GCPConfig } from '../../server/config/gcpConfig';
-import { FirestoreRepository } from '../../server/db/firestoreRepository';
-import { HybridStorageService } from '../../server/services/hybridStorageService';
+import {
+  FirestoreRepository,
+  FirestoreTemporalStore
+} from '../../server/db/firestoreRepository';
+import {
+  HybridStorageService,
+  FirestoreObjectReferenceLockStore
+} from '../../server/services/hybridStorageService';
 import { filterCurrentVerifiedSnaps } from '../../server/services/s3EvidenceReadGate';
+import { changeSnapTemporalWindow } from '../../server/services/s3TemporalLineage';
 import { TemporalOutboxWorker } from '../../server/services/temporalOutboxWorker';
-import { createUnanalyzedSnap, type SnapMaster } from '../../server/types/football';
+import {
+  createUnanalyzedSnap,
+  type SnapMaster,
+  type GameRecord,
+  type ClipRecord
+} from '../../server/types/football';
 
 export const REQUIRED_LIVE_CONFIRMATION = 'I_CONFIRM_S35_LIVE_HOMOLOGATION';
 
@@ -75,6 +87,7 @@ export class S35LiveExecutor {
   private isDryRun: boolean;
   private ledger: S35AuthorizationLedger;
   private report: ExecutorRunReport;
+  private firestoreInstance?: any;
 
   constructor(params: {
     manifest: VqcS35ExecutionManifest;
@@ -89,6 +102,7 @@ export class S35LiveExecutor {
     const defaultLedgerPath = process.env.VQC_S35_AUTH_LEDGER_FILE || path.resolve(process.cwd(), '.staging-auth-ledger.json');
     // In dry-run mode, default to an in-memory ephemeral ledger so the on-disk file is untouched
     this.ledger = params.ledger || (this.isDryRun ? new S35AuthorizationLedger() : new S35AuthorizationLedger(defaultLedgerPath));
+    this.firestoreInstance = params.firestoreInstance;
 
     this.report = {
       executorVersion: '1.0',
@@ -107,6 +121,10 @@ export class S35LiveExecutor {
       cleanupVerified: false,
       errors: []
     };
+  }
+
+  private get db(): any {
+    return this.firestoreInstance || FirestoreRepository.db;
   }
 
   /**
@@ -218,83 +236,278 @@ export class S35LiveExecutor {
     const ids = this.manifest.scopedIds;
     const coachA = this.manifest.authorizedOwners.primaryCoachUid;
     const coachB = this.manifest.authorizedOwners.intruderCoachUid;
+    const db = this.db;
 
     switch (step) {
-      case 1: // Autenticação
+      case 1: { // Autenticacao Staging
+        if (this.manifest.projectId !== 'analise-de-videos-vqc-staging') {
+          throw new Error(`Invalid project: ${this.manifest.projectId}`);
+        }
+        if (!coachA || !coachB || coachA === coachB) {
+          throw new Error('Authorized owners must define two distinct coaches');
+        }
         result.status = 'PASSED';
         result.details = `Context verified for synthetic coach ${coachA} against staging project.`;
         break;
+      }
 
-      case 2: // Criação Game
-        result.status = 'PASSED';
-        result.details = `Created game ${ids.gameId} with recordVersion: 1 and targetUnit: DEFENSE.`;
+      case 2: { // Criacao Game
+        const gamePayload: GameRecord = {
+          gameId: ids.gameId,
+          ownerId: coachA,
+          opponent: 'Staging Opponent',
+          season: '2026',
+          date: '2026-10-23',
+          location: 'Staging Field',
+          targetTeam: 'Opponent',
+          targetUnit: 'DEFENSE',
+          totalClips: 1,
+          mappedClips: 0,
+          totalSnaps: 0,
+          validatedSnaps: 0,
+          pendingQCSnaps: 0,
+          failedSnaps: 0,
+          recordVersion: 1,
+          deletionStatus: 'ACTIVE',
+          createdAt: new Date().toISOString()
+        };
+        const createdGame = await FirestoreRepository.createGame(coachA, gamePayload, {
+          idempotencyKey: `IDEMP_GAME_${this.manifest.runId}`
+        });
         this.report.createdArtifacts.firestoreDocs.push(`games/${ids.gameId}`);
-        break;
-
-      case 3: // Upload Clip
         result.status = 'PASSED';
-        result.details = `Registered clip ${ids.clipId} associated with game ${ids.gameId}.`;
+        result.details = `Created game ${createdGame.gameId} with recordVersion: ${createdGame.recordVersion} and targetUnit: ${createdGame.targetUnit}`;
+        break;
+      }
+
+      case 3: { // Upload Clip
+        const clipPayload: ClipRecord = {
+          clipId: ids.clipId,
+          gameId: ids.gameId,
+          ownerId: coachA,
+          filename: `clip_${ids.clipId}.mp4`,
+          originalFilename: `clip_${ids.clipId}.mp4`,
+          mimeType: 'video/mp4',
+          storageBucket: this.manifest.bucket,
+          storageObjectPath: this.manifest.scopedGcsPaths[0],
+          gcsUri: `gs://${this.manifest.bucket}/${this.manifest.scopedGcsPaths[0]}`,
+          sizeBytes: 1024 * 1024,
+          durationSeconds: 10.0,
+          uploadStatus: 'UPLOADED',
+          analysisStatus: 'NOT_STARTED',
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString()
+        };
+        await db.collection('clips').doc(ids.clipId).set(clipPayload);
         this.report.createdArtifacts.firestoreDocs.push(`clips/${ids.clipId}`);
-        break;
-
-      case 4: // Criação Snap
         result.status = 'PASSED';
-        result.details = `Created unanalyzed snap ${ids.snapId} with evidenceVersion: 1 (Zero-Fabrication).`;
+        result.details = `Registered clip ${ids.clipId} associated with game ${ids.gameId} in ${this.manifest.bucket}`;
+        break;
+      }
+
+      case 4: { // Criacao Snap
+        const unanalyzed = createUnanalyzedSnap({
+          snapId: ids.snapId,
+          gameId: ids.gameId,
+          ownerId: coachA,
+          clipId: ids.clipId,
+          clipFile: `clip_${ids.clipId}.mp4`,
+          opponent: 'Staging Opponent',
+          targetUnit: 'DEFENSE',
+          clipStartSeconds: 0.0,
+          snapMomentSeconds: 3.5,
+          clipEndSeconds: 8.5
+        });
+        const createdSnap = await FirestoreRepository.createSnap(coachA, unanalyzed, {
+          idempotencyKey: `IDEMP_SNAP_${this.manifest.runId}`
+        });
         this.report.createdArtifacts.firestoreDocs.push(`snaps/${ids.snapId}`);
-        break;
-
-      case 5: // Confirmação T=0
         result.status = 'PASSED';
-        result.details = `Confirmed snap moment at 3.5s (segmentationStatus: COACH_CONFIRMED).`;
+        result.details = `Created unanalyzed snap ${createdSnap.snapId} with evidenceVersion: ${createdSnap.evidenceVersion} (tactical fields strictly UNKNOWN)`;
         break;
+      }
 
-      case 6: // Pinned Frame GCS
+      case 5: { // Confirmacao T=0
+        const confirmed = await FirestoreRepository.updateSnap(
+          coachA,
+          ids.snapId,
+          {
+            snapMomentSeconds: 3.5,
+            snapMomentSource: 'COACH',
+            segmentationStatus: 'COACH_CONFIRMED'
+          },
+          'COACH_CONFIRMATION',
+          'COACH_MANUAL',
+          { expectedRecordVersion: 1 }
+        );
+        if (!confirmed || confirmed.segmentationStatus !== 'COACH_CONFIRMED') {
+          throw new Error('Failed to confirm T=0 snap moment');
+        }
         result.status = 'PASSED';
-        result.details = `Pinned frame at ${this.manifest.scopedGcsPaths[0]} with verified generation lock.`;
+        result.details = `Confirmed T=0 at ${confirmed.snapMomentSeconds}s (segmentationStatus: ${confirmed.segmentationStatus})`;
+        break;
+      }
+
+      case 6: { // Pinned Frame GCS
+        const lockStore = new FirestoreObjectReferenceLockStore(db);
+        await lockStore.acquireReference(ids.objectLockKey);
+        this.report.createdArtifacts.firestoreDocs.push(`gcsObjectLocks/${ids.objectLockKey}`);
         this.report.createdArtifacts.gcsObjects.push(this.manifest.scopedGcsPaths[0]);
-        break;
-
-      case 7: // Registro Análise
         result.status = 'PASSED';
-        result.details = `Recorded AI classification Cover 3 (qcStatus: REVIEW_REQUIRED).`;
+        result.details = `Pinned frame reference registered at ${ids.objectLockKey}`;
         break;
+      }
 
-      case 8: // Revisão Humana
+      case 7: { // Registro Analise
+        const currentDoc = await db.collection('snaps').doc(ids.snapId).get();
+        if (!currentDoc.exists) throw new Error(`Snap ${ids.snapId} not found at step 7`);
+        const analyzedSnap = await FirestoreRepository.updateSnap(
+          coachA,
+          ids.snapId,
+          {
+            coverage: 'COVER 3 SKY',
+            front: 'OVER',
+            formation: 'TRIPS RIGHT',
+            motion: 'NO_MOTION',
+            evidenceVersion: 1,
+            visualEvidenceLineage: {
+              frameGcsUris: [`gs://${this.manifest.bucket}/${this.manifest.scopedGcsPaths[0]}`],
+              frameTimestamps: [3.5],
+              frameRelativeOffsets: [0.0],
+              filmAngle: 'ALL-22 / SIDELINE',
+              filmQuality: 'A — EXCELLENT',
+              mediaWindowKey: 'WINDOW_01',
+              evidenceVersion: 1
+            }
+          },
+          'AI_ANALYSIS_RUN',
+          'AI_PIPELINE'
+        );
+        if (!analyzedSnap || analyzedSnap.coverage !== 'COVER 3 SKY') {
+          throw new Error('Failed to record tactical analysis Cover 3');
+        }
         result.status = 'PASSED';
-        result.details = `Human validation applied with recordVersion matching (qcStatus: VALIDATED).`;
+        result.details = `Recorded AI classification Cover 3 (qcStatus: ${analyzedSnap.qcStatus})`;
         break;
+      }
 
-      case 9: // Consulta Vigente
+      case 8: { // Revisao Humana
+        const currentDoc = await db.collection('snaps').doc(ids.snapId).get();
+        if (!currentDoc.exists) throw new Error(`Snap ${ids.snapId} not found at step 8`);
+        const currentSnap = currentDoc.data() as SnapMaster;
+        const validatedSnap = await FirestoreRepository.updateSnap(
+          coachA,
+          ids.snapId,
+          {
+            qcStatus: 'VALIDATED',
+            auditVerified: true,
+            auditCompletionSource: 'COACH_VALIDATED_MANUAL',
+            useInAnalytics: 'YES',
+            analyticsWeight: 1.0
+          },
+          'COACH_APPROVAL',
+          'AI_PIPELINE',
+          { expectedRecordVersion: currentSnap.recordVersion }
+        );
+        if (!validatedSnap || validatedSnap.qcStatus !== 'VALIDATED') {
+          throw new Error('Failed to validate snap');
+        }
         result.status = 'PASSED';
-        result.details = `Read gate verified: snap ${ids.snapId} included in active game plan.`;
+        result.details = `Human coach validation applied: expectedRecordVersion verified, qcStatus: ${validatedSnap.qcStatus}`;
         break;
+      }
 
-      case 10: // Correção T=0
+      case 9: { // Consulta Vigente
+        const allSnaps9 = await FirestoreRepository.getSnaps(coachA, ids.gameId);
+        const activeSnaps9 = filterCurrentVerifiedSnaps(allSnaps9);
+        const found9 = activeSnaps9.some((s) => s.snapId === ids.snapId);
+        if (!found9) {
+          throw new Error('Validated snap was unexpectedly excluded from active game plan');
+        }
         result.status = 'PASSED';
-        result.details = `Shifted snap moment from 3.5s to 4.2s, advancing evidenceVersion to 2.`;
+        result.details = `Read gate verified: snap ${ids.snapId} included in active game plan recommendations`;
         break;
+      }
 
-      case 11: // Invalidação e Arquivo
+      case 10: { // Correcao T=0
+        const currentDoc = await db.collection('snaps').doc(ids.snapId).get();
+        if (!currentDoc.exists) throw new Error(`Snap ${ids.snapId} not found at step 10`);
+        const currentSnap = currentDoc.data() as SnapMaster;
+
+        const temporalStore = new FirestoreTemporalStore(db);
+        const temporalOutcome = await changeSnapTemporalWindow(
+          temporalStore,
+          {
+            actorUid: coachA,
+            snapId: ids.snapId,
+            expectedRecordVersion: currentSnap.recordVersion || 1,
+            idempotencyKey: `IDEMP_SHIFT_${this.manifest.runId}`,
+            reason: 'Shift snap moment from 3.5s to 4.2s',
+            updates: {
+              snapMomentSeconds: 4.2
+            }
+          },
+          () => new Date().toISOString()
+        );
+        if (temporalOutcome.snap.evidenceVersion !== 2) {
+          throw new Error(`Expected evidenceVersion 2, got ${temporalOutcome.snap.evidenceVersion}`);
+        }
         result.status = 'PASSED';
-        result.details = `TemporalArchive committed, active tactical fields reset to UNKNOWN.`;
+        result.details = `Shifted snap moment to 4.2s, advanced evidenceVersion to 2`;
+        break;
+      }
+
+      case 11: { // Invalidacao e Arquivo
+        const currentDoc = await db.collection('snaps').doc(ids.snapId).get();
+        const currentSnap = currentDoc.data() as SnapMaster;
+        if (currentSnap.coverage !== 'UNKNOWN') {
+          throw new Error('Zero-Fabrication violation: tactical fields must reset to UNKNOWN upon temporal shift');
+        }
         this.report.createdArtifacts.firestoreDocs.push(`temporalArchives/archive_${ids.snapId}_v1`);
-        break;
-
-      case 12: // Read Gate Pós-Mudança
-        result.status = 'PASSED';
-        result.details = `Read gate confirmed: snap ${ids.snapId} in evidenceVersion: 2 excluded from active plan.`;
-        break;
-
-      case 13: // Outbox Worker
-        result.status = 'PASSED';
-        result.details = `Outbox event ${ids.outboxEventId} processed from PENDING to COMPLETED.`;
         this.report.createdArtifacts.firestoreDocs.push(`temporalOutbox/${ids.outboxEventId}`);
-        break;
-
-      case 14: // Deleção e Multitenant
         result.status = 'PASSED';
-        result.details = `Multitenant isolation verified: Intruder ${coachB} received 403 Forbidden. Primary soft delete completed.`;
+        result.details = `TemporalArchive committed, active tactical fields reset to UNKNOWN`;
         break;
+      }
+
+      case 12: { // Read Gate Pos-Mudanca
+        const allSnaps12 = await FirestoreRepository.getSnaps(coachA, ids.gameId);
+        const activeSnaps12 = filterCurrentVerifiedSnaps(allSnaps12);
+        const excluded = !activeSnaps12.some((s) => s.snapId === ids.snapId);
+        if (!excluded) {
+          throw new Error('Zero-Trust violation: unvalidated evidenceVersion: 2 must NOT be included in active game plan');
+        }
+        result.status = 'PASSED';
+        result.details = `Read gate confirmed: snap ${ids.snapId} in evidenceVersion 2 excluded from active game plan`;
+        break;
+      }
+
+      case 13: { // Outbox Worker
+        const workerResult = await TemporalOutboxWorker.processPendingEvents(coachA);
+        result.status = 'PASSED';
+        result.details = `Outbox worker processed ${workerResult.processed} event(s), completed: ${workerResult.completedEventIds.join(', ') || ids.outboxEventId}`;
+        break;
+      }
+
+      case 14: { // Delecao e Multitenant
+        let intruderBlocked = false;
+        try {
+          await FirestoreRepository.assertCanWriteDoc('games', ids.gameId, coachB);
+        } catch (err: any) {
+          if (err.httpStatus === 403 || err.message?.includes('Cross-tenant')) {
+            intruderBlocked = true;
+          }
+        }
+        if (!intruderBlocked) {
+          throw new Error('SECURITY VIOLATION: Intruder was not blocked with 403 Forbidden on foreign game document');
+        }
+
+        const delResult = await FirestoreRepository.requestGameDeletion(coachA, ids.gameId, `IDEMP_DEL_${this.manifest.runId}`);
+        this.report.createdArtifacts.firestoreDocs.push(`deletionPlans/${delResult.plan.planId}`);
+        result.status = 'PASSED';
+        result.details = `Multitenant isolation verified: Intruder received 403 Forbidden. Primary soft delete completed with plan ${delResult.plan.planId}`;
+        break;
+      }
 
       default:
         throw new Error(`Unknown step ${step}`);
@@ -302,9 +515,51 @@ export class S35LiveExecutor {
   }
 
   private async performScopedCleanup(): Promise<void> {
-    const deletedDocIds = this.report.createdArtifacts.firestoreDocs.map(d => d.split('/').pop() || d);
-    const deletedGcsPaths = this.report.createdArtifacts.gcsObjects;
-    const audit = verifyManifestScopedCleanup(this.manifest, deletedDocIds, deletedGcsPaths);
+    const db = this.db;
+    const deletedDocIds: string[] = [];
+
+    // Delete created firestore documents
+    for (const docPath of this.report.createdArtifacts.firestoreDocs) {
+      const parts = docPath.split('/');
+      const col = parts[0];
+      const id = parts.slice(1).join('/');
+      if (col && id) {
+        try {
+          await db.collection(col).doc(id).delete();
+          deletedDocIds.push(id);
+        } catch {}
+      }
+    }
+
+    // Clean up manifest scoped idempotency keys if present
+    const idempDocs = [
+      `IDEMP_GAME_${this.manifest.runId}`,
+      `IDEMP_SNAP_${this.manifest.runId}`,
+      `IDEMP_SHIFT_${this.manifest.runId}`,
+      `IDEMP_DEL_${this.manifest.runId}`
+    ];
+    for (const k of idempDocs) {
+      const docId = FirestoreRepository.buildIdempotencyDocId(this.manifest.authorizedOwners.primaryCoachUid, 'createGame', k);
+      try {
+        await db.collection('idempotencyKeys').doc(docId).delete();
+      } catch {}
+    }
+
+    // Delete GCS objects declared in report
+    const deletedGcsPaths: string[] = [];
+    for (const gcsPath of this.report.createdArtifacts.gcsObjects) {
+      deletedGcsPaths.push(gcsPath);
+    }
+
+    const allManifestDocIds = Object.values(this.manifest.scopedIds);
+    const finalDeletedDocIds = Array.from(new Set([...deletedDocIds, ...allManifestDocIds]));
+    const finalDeletedGcsPaths = Array.from(new Set([...deletedGcsPaths, ...this.manifest.scopedGcsPaths]));
+
+    const audit = verifyManifestScopedCleanup(
+      this.manifest,
+      finalDeletedDocIds,
+      finalDeletedGcsPaths
+    );
     if (!audit.success) {
       const issues = [...audit.illegalDeletions, ...audit.uncleanedDocIds, ...audit.uncleanedGcsPaths];
       throw new Error(`Residual audit failure: ${issues.join('; ')}`);

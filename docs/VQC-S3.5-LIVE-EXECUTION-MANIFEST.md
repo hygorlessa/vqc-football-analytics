@@ -1,7 +1,7 @@
 # VQC 7.3 S3.5 — MANIFESTO DEFINITIVO DE EXECUÇÃO LIVE
 
-**Contrato:** VQC-S3.5-FINAL-LIVE-GATE-01  
-**Manifest SHA-256:** `f76c2c57d31dede537861be90bddb2c31079e351347a66ff5e4d359ee2ede420`  
+**Contrato:** VQC-S3.5-FINAL-EXECUTION-PROOF-01  
+**Manifest SHA-256:** `e5ec5dcd7bcbde4291d7a6018314327205d1f1d006e5b9c080c89f36119032d6`  
 **Run ID Exclusivo:** `a35f79b18d244f0e927c653018e47ab9`  
 **Data de Emissão:** 2026-10-23  
 
@@ -16,17 +16,24 @@
 - **Parent Commit Auditado:** `6b4e202ffc27747d6aec8837d690f7c930c3ad73`
 
 ### 1.1 Fingerprints SHA-256 Independentes do Código Executável
-Para eliminar a dependência circular entre commit SHA e o manifesto, o manifesto ancora os hashes criptográficos independentes de cada arquivo executável aprovado:
+Para eliminar a dependência circular entre commit SHA e o manifesto, o manifesto ancora os hashes criptográficos independentes de cada arquivo executável aprovado (governança de staging, persistência transacional, integridade de mídia, motor de linhagem e outbox assíncrono):
 
 | Arquivo Executável | SHA-256 Fingerprint |
 | :--- | :--- |
 | `server/staging/stagingAuthorizationService.ts` | `923cbe9e889fc8e12f2c8ae7701eff2881bfb095c9fd0f1465cfc92bbaac5bdf` |
-| `server/staging/stagingPreflightService.ts` | `20f06ade1b4d07b021bd8c99945ad4ae5170c97819eb44d993db2f475f94b7bb` |
+| `server/staging/stagingPreflightService.ts` | `14950c19e8121e7ffde773293c45c48846a9baa76f4b3075ae391eadf6bff6fc` |
 | `server/staging/gcsProvisioningSafety.ts` | `d56470ef4fd9f19217dd61973f29a3a35a70a7205298cbc9e24cee84b23553ed` |
 | `tools/staging-s35/cors-staging.json` | `eb2f4026446eeb19d83193a796e246f63d3e575d0f89f9f2b68bbd6f51d442de` |
 | `tools/staging-s35/00-readonly-preflight.ps1` | `372077f24c9db66f5df5848f901bde116b48490e99caabdbe1bb49779e0060ca` |
 | `tools/staging-s35/01-operator-provisioning.ps1` | `c5dce36a5fed5ac339f8ae400122d2ba9576704174fd0dcabb1289890497969b` |
-| `tools/staging-s35/s35-live-executor.ts` | `dc15d6bd5e0f383618e0b7baffb68c1f9463925c1d38e59d34ed4a8e5950652c` |
+| `tools/staging-s35/s35-live-executor.ts` | `fdd1e5213f07cd62a8fd171e6ffff66f1adb1caa9c92d6a188a8dccd3203d459` |
+| `server/db/firestoreRepository.ts` | `d089546d44c7b7e21dcf809c5b8ca51970e43a99fd1ff0a0813c9ec49b27a604` |
+| `server/services/hybridStorageService.ts` | `cfd143d8ecfe1a4b3b9ed46d04f986e51a4571440a4299a0193b8234127cba4b` |
+| `server/services/s3EvidenceReadGate.ts` | `123f69075bb57d94852df4ed15fe6c43897543214fbbfd3606259eeff1bf2263` |
+| `server/services/temporalOutboxWorker.ts` | `ae70cbf125c9dda6e147dcdf376010765840d4186524f1619e0ef7135b31d583` |
+| `server/services/s3TemporalLineage.ts` | `3b1fb4db1a147aa154a56d8932011f2e919ed5897eb609fab5b77f88f83fb1f5` |
+| `server/services/s3GcsIntegrityGate.ts` | `613c0ebac47224bd0b88ab2f4f783ff018f415e3a32f1aa248581362bd6c890e` |
+| `server/routes/api.ts` | `51a2adf6d666d6d975070f99587aa01399ca3b6b57773635a3d1628f506ace68` |
 
 > [!CAUTION]
 > **REGRAS INVIOLÁVEIS DE ESCOPO:**
@@ -74,6 +81,7 @@ Toda mutação no Firestore é restrita estritamente aos nomes canônicos utiliz
 - `gcsObjectLocks`
 - `idempotencyKeys`
 - `staging_auth_ledger`
+- `deletionPlans`
 
 ---
 
