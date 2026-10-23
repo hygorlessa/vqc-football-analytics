@@ -228,11 +228,45 @@ export class ExcelExportService {
     const flattenedSnaps = data.snaps.map((s) => ExcelExportService.flattenSnapRow(s));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(flattenedSnaps), 'SNAPS_MASTER');
 
-    // 4. RAW_OBSERVATIONS Sheet
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.rawObservations), 'RAW_OBSERVATIONS');
+    const snapById = new Map(data.snaps.map((s) => [s.snapId, s]));
 
-    // 5. TACTICAL_ANALYSIS Sheet
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.tacticalAnalyses), 'TACTICAL_ANALYSIS');
+    // 4. RAW_OBSERVATIONS Sheet (explicitly identify stale/historical evidence vs active)
+    const formattedObs = data.rawObservations.map((o) => {
+      const snap = snapById.get(o.snapId);
+      const isStale =
+        !snap ||
+        (typeof o.evidenceVersion === 'number' &&
+          typeof snap.evidenceVersion === 'number' &&
+          o.evidenceVersion !== snap.evidenceVersion);
+      return {
+        ...o,
+        Evidence_Status: isStale
+          ? 'SUPERSEDED_HISTORICAL'
+          : snap?.auditVerified
+          ? 'ACTIVE_VERIFIED'
+          : 'PENDING_REVIEW'
+      };
+    });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(formattedObs), 'RAW_OBSERVATIONS');
+
+    // 5. TACTICAL_ANALYSIS Sheet (explicitly identify stale/historical evidence vs active)
+    const formattedTac = data.tacticalAnalyses.map((t) => {
+      const snap = snapById.get(t.snapId);
+      const isStale =
+        !snap ||
+        (typeof t.evidenceVersion === 'number' &&
+          typeof snap.evidenceVersion === 'number' &&
+          t.evidenceVersion !== snap.evidenceVersion);
+      return {
+        ...t,
+        Evidence_Status: isStale
+          ? 'SUPERSEDED_HISTORICAL'
+          : snap?.auditVerified
+          ? 'ACTIVE_VERIFIED'
+          : 'PENDING_REVIEW'
+      };
+    });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(formattedTac), 'TACTICAL_ANALYSIS');
 
     // 6. REVISION_LOG Sheet
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.revisionLog), 'REVISION_LOG');
@@ -302,8 +336,44 @@ export class ExcelExportService {
 
     const flattenedSnaps = data.snaps.map((s) => ExcelExportService.flattenSnapRow(s));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(flattenedSnaps), 'SNAPS_MASTER');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.rawObservations), 'RAW_OBSERVATIONS');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.tacticalAnalyses), 'TACTICAL_ANALYSIS');
+
+    const snapById = new Map(data.snaps.map((s) => [s.snapId, s]));
+
+    const formattedObs = data.rawObservations.map((o) => {
+      const snap = snapById.get(o.snapId);
+      const isStale =
+        !snap ||
+        (typeof o.evidenceVersion === 'number' &&
+          typeof snap.evidenceVersion === 'number' &&
+          o.evidenceVersion !== snap.evidenceVersion);
+      return {
+        ...o,
+        Evidence_Status: isStale
+          ? 'SUPERSEDED_HISTORICAL'
+          : snap?.auditVerified
+          ? 'ACTIVE_VERIFIED'
+          : 'PENDING_REVIEW'
+      };
+    });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(formattedObs), 'RAW_OBSERVATIONS');
+
+    const formattedTac = data.tacticalAnalyses.map((t) => {
+      const snap = snapById.get(t.snapId);
+      const isStale =
+        !snap ||
+        (typeof t.evidenceVersion === 'number' &&
+          typeof snap.evidenceVersion === 'number' &&
+          t.evidenceVersion !== snap.evidenceVersion);
+      return {
+        ...t,
+        Evidence_Status: isStale
+          ? 'SUPERSEDED_HISTORICAL'
+          : snap?.auditVerified
+          ? 'ACTIVE_VERIFIED'
+          : 'PENDING_REVIEW'
+      };
+    });
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(formattedTac), 'TACTICAL_ANALYSIS');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.revisionLog), 'REVISION_LOG');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.players), 'PLAYERS');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.tendencies), 'TENDENCIES');

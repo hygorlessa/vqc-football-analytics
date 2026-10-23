@@ -13,7 +13,8 @@ import {
   ClipRecord,
   RawObservation,
   STSnapRecord,
-  createUnanalyzedSnap
+  createUnanalyzedSnap,
+  TrajectoryReferenceRecord
 } from '../types/football';
 import {
   CreateGameCoachInputSchema,
@@ -22,9 +23,16 @@ import {
   UpdateSnapCoachInputSchema,
   CreateCoachObservationInputSchema,
   CreateSTSnapCoachInputSchema,
-  UpdateSTSnapCoachInputSchema
+  UpdateSTSnapCoachInputSchema,
+  CreateTrajectoryReferenceInputSchema,
+  VerifyAndCommitArtifactInputSchema,
+  ChangeSnapTemporalWindowInputSchema
 } from '../schemas/mutationDtoSchemas';
+import { S3_SCHEMA_VERSION, CANONICAL_SCHEMA_VERSION } from '../schemas/s3PersistenceSchemas';
+import { S3TemporalError } from '../services/s3TemporalLineage';
+import { filterCurrentVerifiedSnaps } from '../services/s3EvidenceReadGate';
 import { CloudStorageService } from '../services/cloudStorageService';
+import { HybridStorageService } from '../services/hybridStorageService';
 import { VideoProcessingService } from '../services/videoProcessingService';
 import { AuditVerificationService } from '../services/auditVerificationService';
 import { GCPConfig } from '../config/gcpConfig';
@@ -584,14 +592,15 @@ router.post('/games', async (req: Request, res: Response) => {
     }
 
     const dto = parsed.data;
+    const idempKey = (req.headers['idempotency-key'] as string) || dto.idempotencyKey;
     const game = {
       gameId: dto.gameId || `GAME-${crypto.randomUUID()}`,
       ownerId: uid,
       teamId: dto.teamId,
       opponent: dto.opponent,
       date: dto.date,
-      season: dto.season,
-      location: dto.location,
+      season: dto.season || 'UNKNOWN',
+      location: dto.location || 'UNKNOWN',
       competition: dto.competition,
       targetTeam: dto.targetTeam || dto.opponent,
       targetUnit: dto.targetUnit,
@@ -607,13 +616,16 @@ router.post('/games', async (req: Request, res: Response) => {
       pendingQCSnaps: 0,
       failedSnaps: 0,
       inconsistentSnaps: 0,
+      recordVersion: 1,
+      deletionStatus: 'ACTIVE' as const,
       createdAt: new Date().toISOString()
     };
 
-    const created = await FirestoreRepository.createGame(uid, game);
+    const created = await FirestoreRepository.createGame(uid, game, { idempotencyKey: idempKey });
     res.status(201).json(created);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to create game' });
+    const status = err.httpStatus || (err.code === 'CONCURRENCY_CONFLICT' || err.code === 'IDEMPOTENCY_PAYLOAD_MISMATCH' || err.code === 'GAME_IS_DELETING' ? 409 : 500);
+    res.status(status).json({ error: err.message || 'Failed to create game', code: err.code });
   }
 });
 
@@ -636,11 +648,51 @@ router.patch('/games/:id', async (req: Request, res: Response) => {
         details: parsed.error.issues
       });
     }
-    const updated = await FirestoreRepository.updateGame(req.user!.uid, req.params.id, parsed.data);
+    const idempKey = (req.headers['idempotency-key'] as string) || parsed.data.idempotencyKey;
+    const { expectedRecordVersion, ...updates } = parsed.data;
+    const updated = await FirestoreRepository.updateGame(req.user!.uid, req.params.id, updates, {
+      expectedRecordVersion,
+      idempotencyKey: idempKey
+    });
     if (!updated) return res.status(404).json({ error: 'Game not found' });
     res.json(updated);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to update game' });
+    const status = err.httpStatus || (err.code === 'CONCURRENCY_CONFLICT' || err.code === 'IDEMPOTENCY_PAYLOAD_MISMATCH' || err.code === 'GAME_IS_DELETING' ? 409 : 500);
+    res.status(status).json({ error: err.message || 'Failed to update game', code: err.code });
+  }
+});
+
+router.delete('/games/:id', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const idempKey = (req.headers['idempotency-key'] as string) || (req.body?.idempotencyKey as string);
+    const result = await FirestoreRepository.requestGameDeletion(uid, req.params.id, idempKey);
+    const completedPlan = await FirestoreRepository.executeCascadeDeletionPlan(uid, result.plan.planId);
+    const gcsCleanup = await HybridStorageService.executePhysicalCascadeCleanup(uid, completedPlan.planId);
+    res.json({
+      message: 'Game cascade deletion processed',
+      plan: completedPlan,
+      gcsCleanup
+    });
+  } catch (err: any) {
+    const status = err.httpStatus || (err.code === 'CONCURRENCY_CONFLICT' || err.code === 'IDEMPOTENCY_PAYLOAD_MISMATCH' ? 409 : 500);
+    res.status(status).json({ error: err.message || 'Failed to delete game', code: err.code });
+  }
+});
+
+router.post('/games/:id/resume-deletion', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const completedPlan = await FirestoreRepository.resumeGameDeletion(uid, req.params.id);
+    const gcsCleanup = await HybridStorageService.executePhysicalCascadeCleanup(uid, completedPlan.planId);
+    res.json({
+      message: 'Game cascade deletion resumed',
+      plan: completedPlan,
+      gcsCleanup
+    });
+  } catch (err: any) {
+    const status = err.httpStatus || 500;
+    res.status(status).json({ error: err.message || 'Failed to resume game deletion', code: err.code });
   }
 });
 
@@ -713,13 +765,16 @@ router.post('/snaps', async (req: Request, res: Response) => {
     const gameId = dto.gameId;
 
     const game = await FirestoreRepository.getGameById(uid, gameId);
-    const opponent = dto.opponent || game?.opponent || 'Opponent';
-    const targetUnit = dto.targetUnit || game?.targetUnit || 'DEFENSE';
+    if (!game) {
+      return res.status(404).json({ error: 'Game not found or inaccessible.' });
+    }
+    const opponent = dto.opponent || game.opponent;
+    const targetUnit = dto.targetUnit || game.targetUnit || 'DEFENSE';
     // Explicit manually-created snaps inherit the video metadata from the actual owning clip.
     // Do not accept user-supplied filmIngestContext from a snap mutation DTO.
-    const linkedClip = dto.clipId ? await FirestoreRepository.getClipById(uid,dto.clipId) : null;
+    const linkedClip = dto.clipId ? await FirestoreRepository.getClipById(uid, dto.clipId) : null;
     if (dto.clipId && (!linkedClip || linkedClip.gameId !== gameId)) {
-      return res.status(404).json({error:'Clip does not exist in the selected game or is not accessible.'});
+      return res.status(404).json({ error: 'Clip does not exist in the selected game or is not accessible.' });
     }
 
     // Always construct from createUnanalyzedSnap so no fabricated football values enter the DB
@@ -787,7 +842,8 @@ router.post('/snaps', async (req: Request, res: Response) => {
         : 'UNKNOWN';
 
     // createSnap automatically calls FirestoreRepository.recomputeGameCounts
-    let created = await FirestoreRepository.createSnap(uid, snap);
+    const idempKey = (req.headers['idempotency-key'] as string) || dto.idempotencyKey;
+    let created = await FirestoreRepository.createSnap(uid, snap, { idempotencyKey: idempKey });
 
     // If a clip exists for this snap, extract real sub-clip and 12 frames via ffmpeg
     try {
@@ -801,7 +857,8 @@ router.post('/snaps', async (req: Request, res: Response) => {
 
     res.status(201).json(created);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to create snap' });
+    const status = err.httpStatus || (err.code === 'CONCURRENCY_CONFLICT' || err.code === 'IDEMPOTENCY_PAYLOAD_MISMATCH' || err.code === 'GAME_IS_DELETING' ? 409 : 500);
+    res.status(status).json({ error: err.message || 'Failed to create snap', code: err.code });
   }
 });
 
@@ -867,18 +924,68 @@ router.patch('/snaps/:id', async (req: Request, res: Response) => {
         details: parsed.error.issues
       });
     }
-    const { reasonForChange, reviewer, ...updates } = parsed.data;
+    const idempKey = (req.headers['idempotency-key'] as string) || parsed.data.idempotencyKey;
+    const { reasonForChange, reviewer, expectedRecordVersion, ...updates } = parsed.data;
     const updated = await FirestoreRepository.updateSnap(
       uid,
       req.params.id,
       updates,
       reasonForChange,
-      reviewer || req.user!.email || uid
+      reviewer || req.user!.email || uid,
+      {
+        expectedRecordVersion,
+        idempotencyKey: idempKey
+      }
     );
     if (!updated) return res.status(404).json({ error: 'Snap not found' });
     res.json(updated);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to update snap' });
+    const status = err.httpStatus || (err.code === 'CONCURRENCY_CONFLICT' || err.code === 'IDEMPOTENCY_PAYLOAD_MISMATCH' || err.code === 'GAME_IS_DELETING' ? 409 : 500);
+    res.status(status).json({ error: err.message || 'Failed to update snap', code: err.code });
+  }
+});
+
+// ---------------- S3.4 TEMPORAL WINDOW MUTATION & LINEAGE GATE ----------------
+router.post('/snaps/:id/temporal-window', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snapId = req.params.id;
+    const parsed = ChangeSnapTemporalWindowInputSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'INVALID_ARGUMENT',
+        message: 'Invalid temporal window mutation payload',
+        details: parsed.error.issues
+      });
+    }
+
+    const { expectedRecordVersion, idempotencyKey, reason, updates } = parsed.data;
+    const outcome = await FirestoreRepository.changeSnapTemporalWindow(uid, {
+      actorUid: uid,
+      snapId,
+      expectedRecordVersion,
+      idempotencyKey,
+      reason,
+      updates
+    });
+
+    res.status(200).json(outcome);
+  } catch (err: any) {
+    if (err instanceof S3TemporalError) {
+      const statusMap: Record<string, number> = {
+        INVALID_WINDOW: 400,
+        INVALID_ARGUMENT: 400,
+        UNAUTHORIZED: 403,
+        NOT_FOUND: 404,
+        VERSION_REQUIRED: 409,
+        CONCURRENCY_CONFLICT: 409,
+        IDEMPOTENCY_CONFLICT: 409
+      };
+      const statusCode = statusMap[err.code] || 400;
+      return res.status(statusCode).json({ error: err.code, message: err.message });
+    }
+    const statusCode = err.httpStatus || 500;
+    res.status(statusCode).json({ error: err.code || 'INTERNAL_ERROR', message: err.message });
   }
 });
 
@@ -1018,6 +1125,137 @@ router.post('/snaps/:id/coach-formation-references',async(req:Request,res:Respon
   });
  }
 });
+
+// ---------------- TRAJECTORY REFERENCES (S3.1) ----------------
+router.post('/snaps/:id/trajectories/reference', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) {
+      return res.status(404).json({ error: 'Snap not found or inaccessible.' });
+    }
+
+    const parsed = CreateTrajectoryReferenceInputSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'Invalid trajectory reference payload: server-owned attributes and unknown properties are rejected.',
+        details: parsed.error.issues
+      });
+    }
+
+    const dto = parsed.data;
+
+    // Verify namespace of the GCS object strictly belongs to the user and this snap
+    if (
+      !CloudStorageService.isObjectPathOwnedByUser({
+        storageObjectPath: dto.storageObjectPath,
+        userId: uid,
+        gameId: snap.gameId,
+        snapId: snap.snapId
+      })
+    ) {
+      return res.status(403).json({
+        error: 'Trajectory artifact path is outside the authorized user namespace for this snap.'
+      });
+    }
+
+    const now = new Date().toISOString();
+    const trajectoryRefId = `TRAJ-${crypto.randomUUID()}`;
+    const record: TrajectoryReferenceRecord = {
+      ...dto,
+      trajectoryRefId,
+      snapId: snap.snapId,
+      gameId: snap.gameId,
+      ownerId: uid,
+      teamId: snap.teamId || `team_${uid}`,
+      canUseInTacticalAnalysis: false,
+      schemaVersion: S3_SCHEMA_VERSION,
+      createdAt: now,
+      updatedAt: now
+    };
+
+    const idempKey = (req.headers['idempotency-key'] as string) || dto.idempotencyKey;
+    const created = await FirestoreRepository.createTrajectoryReference(uid, record, { idempotencyKey: idempKey });
+    res.status(201).json(created);
+  } catch (err: any) {
+    const status = err.httpStatus || (err.code === 'CONCURRENCY_CONFLICT' || err.code === 'IDEMPOTENCY_PAYLOAD_MISMATCH' ? 409 : 500);
+    res.status(status).json({ error: err.message || 'Failed to create trajectory reference', code: err.code });
+  }
+});
+
+router.get('/snaps/:id/trajectories/reference', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) {
+      return res.status(404).json({ error: 'Snap not found or inaccessible.' });
+    }
+
+    const references = await FirestoreRepository.getTrajectoryReferences(uid, snap.snapId);
+    res.json(references);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch trajectory references' });
+  }
+});
+
+router.post('/snaps/:id/artifacts/verify-and-commit', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) {
+      return res.status(404).json({ error: 'Snap not found or inaccessible.' });
+    }
+
+    const parsed = VerifyAndCommitArtifactInputSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      return res.status(400).json({
+        error: 'Invalid artifact reference payload: server-owned fields and unknown properties are rejected.',
+        details: parsed.error.issues
+      });
+    }
+
+    const idempKey = (req.headers['idempotency-key'] as string) || parsed.data.idempotencyKey;
+    const committed = await HybridStorageService.verifyAndCommitArtifactReference({
+      ownerId: uid,
+      gameId: snap.gameId,
+      snapId: snap.snapId,
+      clipId: snap.clipId,
+      input: { ...parsed.data, idempotencyKey: idempKey }
+    });
+
+    res.status(201).json(committed);
+  } catch (err: any) {
+    const status =
+      err.httpStatus ||
+      (err.code === 'CONCURRENCY_CONFLICT' ||
+      err.code === 'IDEMPOTENCY_PAYLOAD_MISMATCH' ||
+      err.code === 'GAME_IS_DELETING'
+        ? 409
+        : err.code === 'FORBIDDEN_NAMESPACE'
+        ? 403
+        : err.code === 'GCS_OBJECT_NOT_FOUND'
+        ? 404
+        : err.code === 'SHA256_MISMATCH' || err.code === 'SIZE_MISMATCH'
+        ? 422
+        : 500);
+    res.status(status).json({ error: err.message || 'Failed to verify and commit artifact', code: err.code });
+  }
+});
+
+router.get('/snaps/:id/artifacts', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) {
+      return res.status(404).json({ error: 'Snap not found or inaccessible.' });
+    }
+
+    const artifacts = await FirestoreRepository.getArtifactReferencesBySnap(uid, snap.snapId);
+    res.json(artifacts);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Failed to fetch artifact references' });
+  }
+});
 /**
  * Coach attests that the previously tagged T=0 is correct. Does not re-extract frames or
  * overwrite prior AI evidence. Stale frames are flagged for a separate re-extraction.
@@ -1069,22 +1307,31 @@ router.post('/snaps/:id/extract-frames', async (req: Request, res: Response) => 
     let snap = await FirestoreRepository.getSnapById(uid, req.params.id);
     if (!snap) return res.status(404).json({ error: 'Snap not found' });
 
-    const { clipStartSeconds, snapMomentSeconds, clipEndSeconds } = req.body || {};
+    const { clipStartSeconds, snapMomentSeconds, clipEndSeconds, expectedRecordVersion, reasonForChange } = req.body || {};
     if (
       typeof clipStartSeconds === 'number' ||
       typeof snapMomentSeconds === 'number' ||
       typeof clipEndSeconds === 'number'
     ) {
-      const updatedWindow = await FirestoreRepository.updateSnap(uid, snap.snapId, {
-        clipStartSeconds: typeof clipStartSeconds === 'number' ? clipStartSeconds : snap.clipStartSeconds,
-        snapMomentSeconds: typeof snapMomentSeconds === 'number' ? snapMomentSeconds : snap.snapMomentSeconds,
-        clipEndSeconds: typeof clipEndSeconds === 'number' ? clipEndSeconds : snap.clipEndSeconds,
-        ...(typeof snapMomentSeconds === 'number'
-          ? { segmentationStatus: 'COACH_CONFIRMED' as const, snapMomentSource: 'COACH' as const }
-          : {}),
-        extractedFrames: [], // Clear existing frames so ensureSnapMediaExtracted re-runs ffmpeg
-        mediaProcessingStatus: 'UPLOADED'
-      });
+      const updatedWindow = await FirestoreRepository.updateSnap(
+        uid,
+        snap.snapId,
+        {
+          clipStartSeconds: typeof clipStartSeconds === 'number' ? clipStartSeconds : snap.clipStartSeconds,
+          snapMomentSeconds: typeof snapMomentSeconds === 'number' ? snapMomentSeconds : snap.snapMomentSeconds,
+          clipEndSeconds: typeof clipEndSeconds === 'number' ? clipEndSeconds : snap.clipEndSeconds,
+          ...(typeof snapMomentSeconds === 'number'
+            ? { segmentationStatus: 'COACH_CONFIRMED' as const, snapMomentSource: 'COACH' as const }
+            : {}),
+          extractedFrames: [], // Clear existing frames so ensureSnapMediaExtracted re-runs ffmpeg
+          mediaProcessingStatus: 'UPLOADED'
+        },
+        reasonForChange || 'Frame extraction timeline update',
+        req.user!.email || uid,
+        {
+          expectedRecordVersion: expectedRecordVersion !== undefined ? expectedRecordVersion : snap.recordVersion
+        }
+      );
       if (updatedWindow) snap = updatedWindow;
     } else {
       snap = { ...snap, extractedFrames: [], mediaProcessingStatus: 'UPLOADED' };
@@ -2245,7 +2492,8 @@ router.get('/game-plan', async (req: Request, res: Response) => {
       FirestoreRepository.getVulnerabilities(uid)
     ]);
 
-    const gamePlan = GamePlanEngine.generateGamePlan(allSnaps, tendencies, vulnerabilities, opponent);
+    const verifiedSnaps = filterCurrentVerifiedSnaps(allSnaps);
+    const gamePlan = GamePlanEngine.generateGamePlan(verifiedSnaps, tendencies, vulnerabilities, opponent);
     res.json(gamePlan);
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to generate game plan' });
@@ -2271,8 +2519,9 @@ router.post('/pattern-lab/evaluate', async (req: Request, res: Response) => {
       FirestoreRepository.getEngineConfig(uid)
     ]);
 
+    const verifiedSnaps = filterCurrentVerifiedSnaps(snaps);
     const result = TendencyEngine.evaluateCustomPattern(
-      snaps,
+      verifiedSnaps,
       conditionField,
       conditionValue,
       outcomeField,
@@ -2456,6 +2705,12 @@ router.post('/clips/initiate-resumable-upload', async (req: Request, res: Respon
   if (!game) {
     return res.status(404).json({ error: `Game ${gameId} not found` });
   }
+  if (game.deletionStatus && game.deletionStatus !== 'ACTIVE') {
+    return res.status(409).json({
+      error: `Game ${gameId} is currently undergoing deletion (${game.deletionStatus})`,
+      code: 'GAME_IS_DELETING'
+    });
+  }
 
   const clipId = `CLIP-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
   const cleanFilename = originalFilename.replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -2530,6 +2785,16 @@ router.post('/clips/:id/finalize-upload', async (req: Request, res: Response) =>
   const uid = req.user!.uid;
   const clip = await FirestoreRepository.getClipById(uid, req.params.id);
   if (!clip) return res.status(404).json({ error: 'Clip not found' });
+
+  if (clip.gameId) {
+    const parentGame = await FirestoreRepository.getGameById(uid, clip.gameId);
+    if (parentGame && parentGame.deletionStatus && parentGame.deletionStatus !== 'ACTIVE') {
+      return res.status(409).json({
+        error: `Game ${clip.gameId} is currently undergoing deletion (${parentGame.deletionStatus})`,
+        code: 'GAME_IS_DELETING'
+      });
+    }
+  }
 
   try {
     // 1. Verify object presence in GCS (Fast UPLOAD FINALIZATION boundary)

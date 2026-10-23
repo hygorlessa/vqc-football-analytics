@@ -75,6 +75,7 @@ export class GamePlanEngine {
 
   private static isEligibleAuditedSnap(s: SnapMaster): boolean {
     if (s.useInAnalytics === 'NO') return false;
+    if (s.qcStatus === 'REVIEW_REQUIRED') return false;
     if (
       s.auditVerified === false ||
       s.legacyEvidenceUnverified === true ||
@@ -120,11 +121,13 @@ export class GamePlanEngine {
         vuln.priority === 'STRONG TARGET' ||
         vuln.priority === 'PROVISIONAL VPS'
       ) {
-        const cardId = `GP-ATTACK-${String(cardIdCounter++).padStart(3, '0')}`;
+        const eligibleSnaps = filteredSnaps.filter((s) => GamePlanEngine.isEligibleAuditedSnap(s));
+        const eligibleSnapIdSet = new Set(eligibleSnaps.map((s) => s.snapId));
+        const explicitSupporting = (vuln.supportingSnapIds || []).filter((id) => eligibleSnapIdSet.has(id));
         const snapIds =
-          vuln.supportingSnapIds && vuln.supportingSnapIds.length > 0
-            ? vuln.supportingSnapIds
-            : filteredSnaps
+          explicitSupporting.length > 0
+            ? explicitSupporting
+            : eligibleSnaps
                 .filter(
                   (s) =>
                     s.coverage === vuln.playerOrStructure ||
@@ -134,6 +137,8 @@ export class GamePlanEngine {
                 .map((s) => s.snapId);
 
         if (snapIds.length === 0) continue;
+
+        const cardId = `GP-ATTACK-${String(cardIdCounter++).padStart(3, '0')}`;
 
         const metricLineage: MetricLineage[] = [
           {
@@ -203,10 +208,15 @@ export class GamePlanEngine {
 
     for (const blitz of blitzTendencies) {
       const cardId = `GP-ALERT-${String(cardIdCounter++).padStart(3, '0')}`;
+      const eligibleSnaps = filteredSnaps.filter((s) => GamePlanEngine.isEligibleAuditedSnap(s));
+      const eligibleSnapIdSet = new Set(eligibleSnaps.map((s) => s.snapId));
+      const explicitSupporting = (blitz.supportingSnapIds || []).filter((id) =>
+        eligibleSnapIdSet.has(id)
+      );
       const snapIds =
-        blitz.supportingSnapIds && blitz.supportingSnapIds.length > 0
-          ? blitz.supportingSnapIds
-          : filteredSnaps
+        explicitSupporting.length > 0
+          ? explicitSupporting
+          : eligibleSnaps
               .filter((s) => s.pressureType === blitz.primaryValue)
               .map((s) => s.snapId);
 

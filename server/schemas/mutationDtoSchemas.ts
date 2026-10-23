@@ -47,19 +47,58 @@ const CoachQCStatusActionSchema = z.enum([
   'REVIEW_REQUIRED'
 ]);
 
+export function validateTemporalSequence(
+  start: number | undefined,
+  moment: number | undefined,
+  end: number | undefined,
+  ctx: z.RefinementCtx
+): void {
+  if (start !== undefined && !Number.isFinite(start)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'clipStartSeconds must be finite' });
+  }
+  if (moment !== undefined && !Number.isFinite(moment)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'snapMomentSeconds must be finite' });
+  }
+  if (end !== undefined && !Number.isFinite(end)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'clipEndSeconds must be finite' });
+  }
+  if (start !== undefined && moment !== undefined && start > moment) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['clipStartSeconds'],
+      message: `clipStartSeconds (${start}) cannot exceed snapMomentSeconds (${moment})`
+    });
+  }
+  if (moment !== undefined && end !== undefined && moment > end) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['snapMomentSeconds'],
+      message: `snapMomentSeconds (${moment}) cannot exceed clipEndSeconds (${end})`
+    });
+  }
+  if (start !== undefined && end !== undefined && start > end) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['clipStartSeconds'],
+      message: `clipStartSeconds (${start}) cannot exceed clipEndSeconds (${end})`
+    });
+  }
+}
+
 export const CreateGameCoachInputSchema = z
   .object({
     gameId: z.string().min(1).max(128).optional(),
     teamId: z.string().min(1).max(128).optional(),
     opponent: z.string().min(1).max(200),
-    season: z.string().min(1).max(32).default('2026'),
+    season: z.string().min(1).max(32).optional(),
     date: z.string().min(1).max(32),
-    location: z.string().min(1).max(120).default('Home'),
+    location: z.string().min(1).max(120).optional(),
     competition: z.string().max(128).optional(),
     primaryFilmAngles: z.array(z.string().max(64)).optional(),
     targetTeam: z.string().min(1).max(200).optional(),
-    targetUnit: TargetUnitSchema.default('DEFENSE'),
-    notes: z.string().max(4000).optional()
+    targetUnit: TargetUnitSchema,
+    notes: z.string().max(4000).optional(),
+    idempotencyKey: z.string().min(1).max(128).optional()
   })
   .strict();
 
@@ -76,7 +115,9 @@ export const UpdateGameCoachInputSchema = z
     primaryFilmAngles: z.array(z.string().max(64)).optional(),
     targetTeam: z.string().min(1).max(200).optional(),
     targetUnit: TargetUnitSchema.optional(),
-    notes: z.string().max(4000).optional()
+    notes: z.string().max(4000).optional(),
+    expectedRecordVersion: z.number().int().min(1).optional(),
+    idempotencyKey: z.string().min(1).max(128).optional()
   })
   .strict();
 
@@ -95,9 +136,9 @@ export const CreateSnapCoachInputSchema = z
     videoUrl: z.string().max(2048).optional(),
     opponent: z.string().min(1).max(200).optional(),
     targetUnit: TargetUnitSchema.optional(),
-    clipStartSeconds: z.number().min(0).optional(),
-    snapMomentSeconds: z.number().min(0).optional(),
-    clipEndSeconds: z.number().min(0).optional(),
+    clipStartSeconds: z.number().finite().min(0).optional(),
+    snapMomentSeconds: z.number().finite().min(0).optional(),
+    clipEndSeconds: z.number().finite().min(0).optional(),
     segmentationStatus: SegmentationStatusSchema.optional(),
     snapMomentSource: SnapMomentSourceSchema.optional(),
     quarter: z.number().int().min(1).max(6).nullable().optional(),
@@ -109,9 +150,13 @@ export const CreateSnapCoachInputSchema = z
     yardLine: z.number().int().min(1).max(99).nullable().optional(),
     filmAngle: FilmAngleSchema.optional(),
     filmQuality: FilmQualitySchema.optional(),
-    notes: z.string().max(4000).optional()
+    notes: z.string().max(4000).optional(),
+    idempotencyKey: z.string().min(1).max(128).optional()
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    validateTemporalSequence(data.clipStartSeconds, data.snapMomentSeconds, data.clipEndSeconds, ctx);
+  });
 
 /**
  * Strict DTO for PATCH /api/snaps/:id.
@@ -177,15 +222,80 @@ export const UpdateSnapCoachInputSchema = z
     analyticsWeight: z.number().min(0).max(1).optional(),
     notes: z.string().max(4000).optional(),
     staffConceptAlias: z.string().max(200).optional(),
-    clipStartSeconds: z.number().min(0).optional(),
-    snapMomentSeconds: z.number().min(0).optional(),
-    clipEndSeconds: z.number().min(0).optional(),
+    clipStartSeconds: z.number().finite().min(0).optional(),
+    snapMomentSeconds: z.number().finite().min(0).optional(),
+    clipEndSeconds: z.number().finite().min(0).optional(),
     segmentationStatus: SegmentationStatusSchema.optional(),
     snapMomentSource: SnapMomentSourceSchema.optional(),
     reasonForChange: z.string().max(1000).optional(),
-    reviewer: z.string().max(200).optional()
+    reviewer: z.string().max(200).optional(),
+    expectedRecordVersion: z.number().int().min(1).optional(),
+    idempotencyKey: z.string().min(1).max(128).optional()
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    validateTemporalSequence(data.clipStartSeconds, data.snapMomentSeconds, data.clipEndSeconds, ctx);
+  });
+
+export const CreateTrajectoryReferenceInputSchema = z
+  .object({
+    contractVersion: z.enum([
+      'VQC-7.3.2-PLAYER-DETECTIONS-01',
+      'VQC-7.3.4-TRACKING-CLIP-ANCHOR-01',
+      'VQC-7.3.4-TRACKING-CLIP-ANCHOR-DRAFT-01',
+      'VQC-7.3.4-TRAJECTORY-CALIBRATION-01',
+      'VQC-7.3.4-TRAJECTORY-CALIBRATION-DRAFT-01',
+      'VQC-7.3.4-TRAJECTORY-GOLD-01',
+      'VQC-7.3.4-TRAJECTORY-GOLD-02',
+      'VQC-7.3.4-TRAJECTORY-DRAFT-01',
+      'VQC-7.3.4-TRAJECTORY-DRAFT-02'
+    ]),
+    evidenceVersion: z.number().int().min(1),
+    analysisRunId: z.string().min(1).max(160),
+    storageBucket: z.string().min(1).max(128),
+    storageObjectPath: z.string().min(1).max(1024),
+    gcsUri: z.string().regex(/^gs:\/\/[a-z0-9_.-]+\/.+/, 'Invalid GCS URI'),
+    payloadSha256: z.string().regex(/^[a-f0-9]{64}$/i, 'Invalid SHA-256 hash'),
+    athleteCount: z.number().int().min(0).max(22),
+    frameCount: z.number().int().min(1).max(500),
+    objectGeneration: z.string().min(1).max(64).optional(),
+    sizeBytes: z.number().int().nonnegative().optional(),
+    annotatorSha256: z.string().regex(/^[a-f0-9]{64}$/i, 'Invalid SHA-256 hash').optional(),
+    reviewStatus: z.enum(['DRAFT', 'HUMAN_CONFIRMED', 'REJECTED_MISMATCH']),
+    notes: z.string().max(2000).optional(),
+    idempotencyKey: z.string().min(1).max(128).optional()
   })
   .strict();
+
+export type CreateTrajectoryReferenceInput = z.infer<typeof CreateTrajectoryReferenceInputSchema>;
+
+export const VerifyAndCommitArtifactInputSchema = z
+  .object({
+    artifactType: z.enum([
+      'TRAJECTORY',
+      'DETECTIONS',
+      'EXTRACTED_FRAMES',
+      'CLIP_VIDEO',
+      'CALIBRATION'
+    ]),
+    storageBucket: z.string().min(1).max(128),
+    storageObjectPath: z.string().min(1).max(1024),
+    gcsUri: z.string().regex(/^gs:\/\/[a-z0-9_.-]+\/.+/, 'Invalid GCS URI'),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/i, 'Invalid SHA-256 hash'),
+    sizeBytes: z.number().int().nonnegative().optional(),
+    expectedGeneration: z.string().min(1).max(64).optional(),
+    contentType: z.string().min(1).max(128).optional(),
+    contractVersion: z.string().min(1).max(128),
+    evidenceVersion: z.number().int().min(1),
+    analysisRunId: z.string().min(1).max(160),
+    sourceVideoSha256: z.string().regex(/^[a-f0-9]{64}$/i, 'Invalid SHA-256 hash').optional(),
+    reviewStatus: z.enum(['DRAFT', 'HUMAN_CONFIRMED', 'GOLD', 'HOLDOUT', 'REJECTED_MISMATCH']),
+    metadata: z.record(z.string(), z.any()).optional(),
+    idempotencyKey: z.string().min(1).max(128).optional()
+  })
+  .strict();
+
+export type VerifyAndCommitArtifactInput = z.infer<typeof VerifyAndCommitArtifactInputSchema>;
 
 /**
  * Strict DTO for POST /api/observations (manual coach observation).
@@ -256,3 +366,27 @@ export const CreateSTSnapCoachInputSchema = z
   .strict();
 
 export const UpdateSTSnapCoachInputSchema = CreateSTSnapCoachInputSchema.partial().strict();
+
+export const ChangeSnapTemporalWindowInputSchema = z
+  .object({
+    expectedRecordVersion: z.number().int().min(1),
+    idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/),
+    reason: z.string().min(3).max(1000),
+    updates: z
+      .object({
+        clipStartSeconds: z.number().finite().min(0).optional(),
+        snapMomentSeconds: z.number().finite().min(0).optional(),
+        clipEndSeconds: z.number().finite().min(0).optional()
+      })
+      .refine(
+        (val) =>
+          val.clipStartSeconds !== undefined ||
+          val.snapMomentSeconds !== undefined ||
+          val.clipEndSeconds !== undefined,
+        { message: 'At least one temporal field must be specified' }
+      )
+  })
+  .strict();
+
+export type ChangeSnapTemporalWindowInput = z.infer<typeof ChangeSnapTemporalWindowInputSchema>;
+

@@ -545,12 +545,116 @@ export interface RevisionLogEntry {
   revisionDate: string;
 }
 
+export type SupportedTrajectoryContractVersion =
+  | 'VQC-7.3.2-PLAYER-DETECTIONS-01'
+  | 'VQC-7.3.4-TRACKING-CLIP-ANCHOR-01'
+  | 'VQC-7.3.4-TRACKING-CLIP-ANCHOR-DRAFT-01'
+  | 'VQC-7.3.4-TRAJECTORY-CALIBRATION-01'
+  | 'VQC-7.3.4-TRAJECTORY-CALIBRATION-DRAFT-01'
+  | 'VQC-7.3.4-TRAJECTORY-GOLD-01'
+  | 'VQC-7.3.4-TRAJECTORY-GOLD-02'
+  | 'VQC-7.3.4-TRAJECTORY-DRAFT-01'
+  | 'VQC-7.3.4-TRAJECTORY-DRAFT-02';
+
+export interface TrajectoryReferenceRecord {
+  trajectoryRefId: string;
+  snapId: string;
+  gameId: string;
+  ownerId: string;
+  teamId: string;
+  contractVersion: SupportedTrajectoryContractVersion;
+  evidenceVersion: number;
+  analysisRunId: string;
+  storageBucket: string;
+  storageObjectPath: string;
+  gcsUri: string;
+  payloadSha256: string;
+  athleteCount: number;
+  frameCount: number;
+  objectGeneration?: string;
+  sizeBytes?: number;
+  annotatorSha256?: string;
+  reviewStatus: 'DRAFT' | 'HUMAN_CONFIRMED' | 'REJECTED_MISMATCH';
+  canUseInTacticalAnalysis: false;
+  isArchived?: boolean;
+  archivedAt?: string;
+  archivedGameId?: string;
+  archivedSnapId?: string;
+  notes?: string;
+  schemaVersion: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type HybridArtifactType =
+  | 'TRAJECTORY'
+  | 'DETECTIONS'
+  | 'EXTRACTED_FRAMES'
+  | 'CLIP_VIDEO'
+  | 'CALIBRATION';
+
+export type HybridArtifactReviewStatus =
+  | 'DRAFT'
+  | 'HUMAN_CONFIRMED'
+  | 'GOLD'
+  | 'HOLDOUT'
+  | 'REJECTED_MISMATCH';
+
+export type HybridLifecycleStatus =
+  | 'PENDING_UPLOAD'
+  | 'OBJECT_VERIFIED'
+  | 'REFERENCE_COMMITTED'
+  | 'CLEANUP_PENDING'
+  | 'CLEANUP_COMPLETE'
+  | 'FAILED_RECOVERABLE';
+
+export interface GcsArtifactReferenceRecord {
+  referenceId: string;
+  ownerId: string;
+  gameId: string;
+  clipId?: string;
+  snapId?: string;
+  artifactType: HybridArtifactType;
+  storageBucket: string;
+  storageObjectPath: string;
+  gcsUri: string;
+  objectGeneration: string;
+  sizeBytes: number;
+  sha256: string;
+  contentType: string;
+  schemaVersion: string;
+  contractVersion: string;
+  evidenceVersion: number;
+  analysisRunId: string;
+  sourceVideoSha256?: string;
+  reviewStatus: HybridArtifactReviewStatus;
+  canUseInTacticalAnalysis: false;
+  lifecycleStatus: HybridLifecycleStatus;
+  isArchived?: boolean;
+  archivedAt?: string;
+  archivedGameId?: string;
+  archivedSnapId?: string;
+  metadata?: Record<string, any>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GcsCleanupSummary {
+  totalObjects: number;
+  deletedObjects: number;
+  skippedSharedObjects: number;
+  preservedGoldObjects: number;
+  failedObjects: number;
+  status: 'NOT_STARTED' | 'CLEANUP_PENDING' | 'CLEANUP_COMPLETE' | 'FAILED_RECOVERABLE';
+}
+
 export interface SnapMaster {
   snapId: string;
   gameId: string;
   ownerId?: string;
   teamId?: string;
   clipId?: string;
+  trajectoryReference?: TrajectoryReferenceRecord;
   clipFile: string;
   videoUrl?: string;
   snapClipGcsUri?: string;
@@ -647,6 +751,8 @@ export interface SnapMaster {
   snapMomentSeconds: number;
   clipEndSeconds: number;
   extractedFrameTimestamps: number[];
+  // Concurrency & Versioning (S3.2)
+  recordVersion?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -1452,7 +1558,73 @@ export interface GameRecord {
   inconsistentSnaps?: number;
   fullyVerified?: boolean;
   lastAuditVerifiedAt?: string;
+  // Concurrency & Cascade Deletion (S3.2)
+  recordVersion?: number;
+  deletionStatus?: CascadeDeletionStatus;
   createdAt: string;
+}
+
+export type CascadeDeletionStatus =
+  | 'ACTIVE'
+  | 'DELETE_REQUESTED'
+  | 'DELETING'
+  | 'DELETE_PARTIAL'
+  | 'DELETED';
+
+export interface StorageDeletionCandidate {
+  bucket: string;
+  path: string;
+  isGold: boolean;
+  entityId: string;
+  generation?: string;
+}
+
+export interface DeletionPlanRecord {
+  planId: string;
+  gameId: string;
+  ownerId: string;
+  status: CascadeDeletionStatus;
+  targetEntities: {
+    snapIds: string[];
+    clipIds: string[];
+    observationIds: string[];
+    tacticalAnalysisIds: string[];
+    qcReviewIds: string[];
+    revisionIds: string[];
+    trajectoryRefIds: string[];
+  };
+  deletedCounts: {
+    snaps: number;
+    clips: number;
+    observations: number;
+    tacticalAnalyses: number;
+    qcReviews: number;
+    revisions: number;
+    trajectoryRefs: number;
+  };
+  failedEntities: Array<{
+    entityType: string;
+    entityId: string;
+    error: string;
+  }>;
+  storageCleanupScheduled: boolean;
+  targetStorageObjects?: StorageDeletionCandidate[];
+  gcsCleanupSummary?: GcsCleanupSummary;
+  schemaVersion: string;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+}
+
+export interface IdempotencyRecord {
+  idempotencyKey: string;
+  ownerId: string;
+  operation: string;
+  requestSha256: string;
+  responsePayload: any;
+  statusCode: number;
+  createdAt: string;
+  expiresAt: string;
 }
 
 export interface OpponentRecord {
@@ -1538,3 +1710,35 @@ export interface ClipRecord {
   createdAt: string;
   updatedAt: string;
 }
+
+// ---------------- S3.4 TEMPORAL LINEAGE & READ GATE CONTRACTS ----------------
+export type {
+  TemporalField,
+  EvidenceDomain,
+  TimestampWindow,
+  TemporalSnap,
+  TemporalArchive,
+  TemporalInvalidationEvent,
+  TemporalOutcome,
+  TemporalIdempotencyRecord,
+  TemporalTransaction,
+  TemporalStore,
+  TemporalChangeRequest
+} from '../services/s3TemporalLineage';
+
+export type {
+  VersionedEvidence,
+  EvidenceGateReason,
+  EvidenceGateResult
+} from '../services/s3EvidenceReadGate';
+
+export type {
+  GcsMetadata,
+  PinnedGcsProvider,
+  GcsVerifiedObject,
+  ReferenceLease,
+  ObjectReferenceLockStore,
+  VerifyOptions,
+  SafeDeleteOptions
+} from '../services/s3GcsIntegrityGate';
+
