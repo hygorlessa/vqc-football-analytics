@@ -1,7 +1,7 @@
 # VQC 7.3 S3.5 — MANIFESTO DEFINITIVO DE EXECUÇÃO LIVE
 
 **Contrato:** VQC-S3.5-EXACT-E2E-COVERAGE-01  
-**Manifest SHA-256:** `6c1db87ab3f7abf833e1b7d9d51776f47c3f451473a5f168fe416d64225c0237`  
+**Manifest SHA-256:** `37221de4be781213a740c1d6e48e1647f166d184b5603e4c8fa82ece744400a8`  
 **Run ID Exclusivo:** `a35f79b18d244f0e927c653018e47ab9`  
 **Data de Emissão:** 2026-10-23  
 
@@ -26,7 +26,7 @@ Para eliminar a dependência circular entre commit SHA e o manifesto, o manifest
 | `tools/staging-s35/cors-staging.json` | `eb2f4026446eeb19d83193a796e246f63d3e575d0f89f9f2b68bbd6f51d442de` |
 | `tools/staging-s35/00-readonly-preflight.ps1` | `372077f24c9db66f5df5848f901bde116b48490e99caabdbe1bb49779e0060ca` |
 | `tools/staging-s35/01-operator-provisioning.ps1` | `c5dce36a5fed5ac339f8ae400122d2ba9576704174fd0dcabb1289890497969b` |
-| `tools/staging-s35/s35-live-executor.ts` | `cf30646ed86c0bfe9cfb0aa23e1297565c3d4111391a495e1f647d6456fd0a40` |
+| `tools/staging-s35/s35-live-executor.ts` | `4730f55f26d63963b6f67b992259ebd6b625a96a5eff8504d6eb98ace0a9277b` |
 | `server/db/firestoreRepository.ts` | `d089546d44c7b7e21dcf809c5b8ca51970e43a99fd1ff0a0813c9ec49b27a604` |
 | `server/services/hybridStorageService.ts` | `cfd143d8ecfe1a4b3b9ed46d04f986e51a4571440a4299a0193b8234127cba4b` |
 | `server/services/s3EvidenceReadGate.ts` | `123f69075bb57d94852df4ed15fe6c43897543214fbbfd3606259eeff1bf2263` |

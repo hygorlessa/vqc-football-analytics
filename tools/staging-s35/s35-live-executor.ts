@@ -384,8 +384,13 @@ export class S35LiveExecutor {
         const clipObjectPath = this.manifest.scopedGcsPaths[0];
 
         // Upload synthetic file to GCS
-        if (this.storageInstance) {
-          const file = this.storageInstance.bucket(this.manifest.bucket).file(clipObjectPath);
+        if (storageProvider instanceof MockGcsStorageProvider) {
+          storageProvider.setMockObject(this.manifest.bucket, clipObjectPath, syntheticClipBuffer, {
+            contentType: 'video/mp4',
+            generation: '1'
+          });
+        } else {
+          const file = this.storage.bucket(this.manifest.bucket).file(clipObjectPath);
           await file.save(syntheticClipBuffer, {
             contentType: 'video/mp4',
             metadata: {
@@ -395,11 +400,6 @@ export class S35LiveExecutor {
               runId: this.manifest.runId,
               provenance: 'SYNTHETIC_TEST_FIXTURE'
             }
-          });
-        } else if (storageProvider instanceof MockGcsStorageProvider) {
-          storageProvider.setMockObject(this.manifest.bucket, clipObjectPath, syntheticClipBuffer, {
-            contentType: 'video/mp4',
-            generation: '1'
           });
         }
 
@@ -483,8 +483,13 @@ export class S35LiveExecutor {
         const frameObjectPath = this.manifest.scopedGcsPaths[1];
 
         // Upload synthetic frame
-        if (this.storageInstance) {
-          const file = this.storageInstance.bucket(this.manifest.bucket).file(frameObjectPath);
+        if (storageProvider instanceof MockGcsStorageProvider) {
+          storageProvider.setMockObject(this.manifest.bucket, frameObjectPath, syntheticFrameBuffer, {
+            contentType: 'image/jpeg',
+            generation: '1'
+          });
+        } else {
+          const file = this.storage.bucket(this.manifest.bucket).file(frameObjectPath);
           await file.save(syntheticFrameBuffer, {
             contentType: 'image/jpeg',
             metadata: {
@@ -495,11 +500,6 @@ export class S35LiveExecutor {
               runId: this.manifest.runId,
               provenance: 'SYNTHETIC_TEST_FIXTURE'
             }
-          });
-        } else if (storageProvider instanceof MockGcsStorageProvider) {
-          storageProvider.setMockObject(this.manifest.bucket, frameObjectPath, syntheticFrameBuffer, {
-            contentType: 'image/jpeg',
-            generation: '1'
           });
         }
 
