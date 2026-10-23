@@ -1,7 +1,7 @@
 # VQC 7.3 S3.5 — MANIFESTO DEFINITIVO DE EXECUÇÃO LIVE
 
 **Contrato:** VQC-S3.5-EXACT-E2E-COVERAGE-01  
-**Manifest SHA-256:** `37221de4be781213a740c1d6e48e1647f166d184b5603e4c8fa82ece744400a8`  
+**Manifest SHA-256:** `aee287e415ec2a2e8f2bd5d3dd20ec2a863b801e3808520db632aa9837177da1`  
 **Run ID Exclusivo:** `a35f79b18d244f0e927c653018e47ab9`  
 **Data de Emissão:** 2026-10-23  
 
@@ -28,7 +28,7 @@ Para eliminar a dependência circular entre commit SHA e o manifesto, o manifest
 | `tools/staging-s35/01-operator-provisioning.ps1` | `c5dce36a5fed5ac339f8ae400122d2ba9576704174fd0dcabb1289890497969b` |
 | `tools/staging-s35/s35-live-executor.ts` | `4730f55f26d63963b6f67b992259ebd6b625a96a5eff8504d6eb98ace0a9277b` |
 | `server/db/firestoreRepository.ts` | `d089546d44c7b7e21dcf809c5b8ca51970e43a99fd1ff0a0813c9ec49b27a604` |
-| `server/services/hybridStorageService.ts` | `cfd143d8ecfe1a4b3b9ed46d04f986e51a4571440a4299a0193b8234127cba4b` |
+| `server/services/hybridStorageService.ts` | `b67444cc138383b1c37610e054b41e0ae60b44ffaad00b991e2a8ef5b871499e` |
 | `server/services/s3EvidenceReadGate.ts` | `123f69075bb57d94852df4ed15fe6c43897543214fbbfd3606259eeff1bf2263` |
 | `server/services/temporalOutboxWorker.ts` | `ae70cbf125c9dda6e147dcdf376010765840d4186524f1619e0ef7135b31d583` |
 | `server/services/s3TemporalLineage.ts` | `3b1fb4db1a147aa154a56d8932011f2e919ed5897eb609fab5b77f88f83fb1f5` |
@@ -63,7 +63,7 @@ Para eliminar a dependência circular entre commit SHA e o manifesto, o manifest
 - **Tactical Analysis ID:** `vqc_s35_tac_a35f79b18d244f0e927c653018e47ab9`
 - **GCS Artifact Ref ID:** `vqc_s35_gcsref_a35f79b18d244f0e927c653018e47ab9`
 - **Outbox Event ID:** `vqc_s35_outbox_a35f79b18d244f0e927c653018e47ab9`
-- **Object Lock Key:** `vqc-film-analise-de-videos-vqc-staging__staging/coach_staging_carlos_s35/runs/a35f79b18d244f0e927c653018e47ab9/games/vqc_s35_game_a35f79b18d244f0e927c653018e47ab9/snaps/vqc_s35_snap_a35f79b18d244f0e927c653018e47ab9/frames/frame_00105.jpg`
+- **Object Lock Key:** `vqc-film-analise-de-videos-vqc-staging__staging__coach_staging_carlos_s35__runs__a35f79b18d244f0e927c653018e47ab9__games__vqc_s35_game_a35f79b18d244f0e927c653018e47ab9__snaps__vqc_s35_snap_a35f79b18d244f0e927c653018e47ab9__frames__frame_00105.jpg`
 - **Deletion Plan ID:** `DEL-PLAN-vqc_s35_game_a35f79b18d244f0e927c653018e47ab9`
 
 #### 2.2.1 Documentos Auxiliares Determinísticos Mapeados (`scopedAuxiliaryDocIds`)

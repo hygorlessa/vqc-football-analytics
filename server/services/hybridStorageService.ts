@@ -310,9 +310,14 @@ export class InMemoryObjectReferenceLockStore implements ObjectReferenceLockStor
 export class FirestoreObjectReferenceLockStore implements ObjectReferenceLockStore {
   constructor(private db: any) {}
 
+  private getDocRef(key: string) {
+    const safeKey = key.includes('/') ? key.replace(/\//g, '__') : key;
+    return this.db.collection('gcsObjectLocks').doc(safeKey);
+  }
+
   public async reserveDeletion(key: string): Promise<'RESERVED' | 'REFERENCED' | 'PROTECTED'> {
     return this.db.runTransaction(async (tx: any) => {
-      const lockRef = this.db.collection('gcsObjectLocks').doc(key);
+      const lockRef = this.getDocRef(key);
       const doc = await tx.get(lockRef);
       const currentLease: ReferenceLease = doc.exists
         ? (doc.data() as ReferenceLease)
@@ -338,7 +343,7 @@ export class FirestoreObjectReferenceLockStore implements ObjectReferenceLockSto
   }
 
   public async getReferenceLease(key: string): Promise<ReferenceLease> {
-    const doc = await this.db.collection('gcsObjectLocks').doc(key).get();
+    const doc = await this.getDocRef(key).get();
     if (!doc.exists) {
       return {
         active: 0,
@@ -354,7 +359,7 @@ export class FirestoreObjectReferenceLockStore implements ObjectReferenceLockSto
 
   public async acquireReference(key: string, isGold: boolean = false, isHoldout: boolean = false): Promise<void> {
     return this.db.runTransaction(async (tx: any) => {
-      const lockRef = this.db.collection('gcsObjectLocks').doc(key);
+      const lockRef = this.getDocRef(key);
       const doc = await tx.get(lockRef);
       const currentLease: ReferenceLease = doc.exists
         ? (doc.data() as ReferenceLease)
@@ -387,7 +392,7 @@ export class FirestoreObjectReferenceLockStore implements ObjectReferenceLockSto
 
   public async releaseReference(key: string): Promise<void> {
     return this.db.runTransaction(async (tx: any) => {
-      const lockRef = this.db.collection('gcsObjectLocks').doc(key);
+      const lockRef = this.getDocRef(key);
       const doc = await tx.get(lockRef);
       if (!doc.exists) return;
       const currentLease = doc.data() as ReferenceLease;

@@ -21,7 +21,7 @@
     "tools/staging-s35/01-operator-provisioning.ps1": "c5dce36a5fed5ac339f8ae400122d2ba9576704174fd0dcabb1289890497969b",
     "tools/staging-s35/s35-live-executor.ts": "4730f55f26d63963b6f67b992259ebd6b625a96a5eff8504d6eb98ace0a9277b",
     "server/db/firestoreRepository.ts": "d089546d44c7b7e21dcf809c5b8ca51970e43a99fd1ff0a0813c9ec49b27a604",
-    "server/services/hybridStorageService.ts": "cfd143d8ecfe1a4b3b9ed46d04f986e51a4571440a4299a0193b8234127cba4b",
+    "server/services/hybridStorageService.ts": "b67444cc138383b1c37610e054b41e0ae60b44ffaad00b991e2a8ef5b871499e",
     "server/services/s3EvidenceReadGate.ts": "123f69075bb57d94852df4ed15fe6c43897543214fbbfd3606259eeff1bf2263",
     "server/services/temporalOutboxWorker.ts": "ae70cbf125c9dda6e147dcdf376010765840d4186524f1619e0ef7135b31d583",
     "server/services/s3TemporalLineage.ts": "3b1fb4db1a147aa154a56d8932011f2e919ed5897eb609fab5b77f88f83fb1f5",
@@ -40,7 +40,7 @@
     "tacticalAnalysisId": "vqc_s35_tac_a35f79b18d244f0e927c653018e47ab9",
     "gcsArtifactRefId": "vqc_s35_gcsref_a35f79b18d244f0e927c653018e47ab9",
     "outboxEventId": "vqc_s35_outbox_a35f79b18d244f0e927c653018e47ab9",
-    "objectLockKey": "vqc-film-analise-de-videos-vqc-staging__staging/coach_staging_carlos_s35/runs/a35f79b18d244f0e927c653018e47ab9/games/vqc_s35_game_a35f79b18d244f0e927c653018e47ab9/snaps/vqc_s35_snap_a35f79b18d244f0e927c653018e47ab9/frames/frame_00105.jpg",
+    "objectLockKey": "vqc-film-analise-de-videos-vqc-staging__staging__coach_staging_carlos_s35__runs__a35f79b18d244f0e927c653018e47ab9__games__vqc_s35_game_a35f79b18d244f0e927c653018e47ab9__snaps__vqc_s35_snap_a35f79b18d244f0e927c653018e47ab9__frames__frame_00105.jpg",
     "deletionPlanId": "DEL-PLAN-vqc_s35_game_a35f79b18d244f0e927c653018e47ab9"
   },
   "scopedGcsPaths": [
