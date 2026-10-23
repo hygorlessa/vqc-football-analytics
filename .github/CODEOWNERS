@@ -1,0 +1,17 @@
+# VQC Critical Infrastructure and Governance Code Owners
+# Contract: VQC-S3.5-PROTECTED-EXECUTION-BOUNDARY-01
+# Any changes to these sensitive paths require explicit human review and approval.
+
+# Workflows and CI/CD pipelines
+.github/workflows/ @hygorlessa
+.github/CODEOWNERS @hygorlessa
+
+# Staging authorization, preflight and safety services
+server/staging/ @hygorlessa
+
+# Staging executor and execution manifests
+tools/staging-s35/ @hygorlessa
+
+# Live runner scripts
+scripts/run-s35-live.ts @hygorlessa
+scripts/verify-s35-manifest.ts @hygorlessa

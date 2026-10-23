@@ -1,0 +1,173 @@
+name: VQC S3.5 Protected Live Homologation Pipeline
+# Contract: VQC-S3.5-PROTECTED-EXECUTION-BOUNDARY-01
+# Safety Status: UNCONFIGURED_INACTIVE (Requires Operator WIF setup and Environment approval)
+#
+# INVARIANTS:
+# 1. Triggered strictly via manual workflow_dispatch by the authorized human operator.
+# 2. Requires external Ed25519 digital signature envelope (operator private key is NEVER in GitHub or IDE).
+# 3. Requires GitHub Protected Environment 'staging-homologation' with Required Reviewer approval.
+# 4. Uses Workload Identity Federation (WIF) — Zero persistent service account JSON keys.
+# 5. WIF assertion condition locks execution strictly to:
+#    - repository: hygorlessa/vqc-football-analytics
+#    - ref: refs/heads/main
+#    - workflow: vqc-s35-protected-homologation.yml
+#    - environment: staging-homologation
+# 6. Fails closed on any divergence in manifest hash, code fingerprints, commit, or scope.
+
+on:
+  workflow_dispatch:
+    inputs:
+      operator_authorization_envelope:
+        description: 'Base64-encoded or raw JSON of the signed Ed25519 authorization envelope'
+        required: true
+        type: string
+      confirmation_phrase:
+        description: 'Type exactly: CONFIRM_LIVE_S35_HOMOLOGATION_WITH_OPERATOR_SIGNATURE'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  preflight-governance-gate:
+    name: 1. Preflight Governance & Cryptographic Signature Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Validate Repository and Branch Binding
+        if: github.repository != 'hygorlessa/vqc-football-analytics' || github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::CRITICAL: Execution is strictly restricted to hygorlessa/vqc-football-analytics on refs/heads/main"
+          exit 1
+
+      - name: Validate Operator Confirmation Phrase
+        if: inputs.confirmation_phrase != 'CONFIRM_LIVE_S35_HOMOLOGATION_WITH_OPERATOR_SIGNATURE'
+        run: |
+          echo "::error::CRITICAL: Invalid confirmation phrase. Required: CONFIRM_LIVE_S35_HOMOLOGATION_WITH_OPERATOR_SIGNATURE"
+          exit 1
+
+      - name: Checkout Approved Commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Setup Node.js Runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install Project Dependencies
+        run: npm ci
+
+      - name: Verify Code Integrity Fingerprints
+        run: npm run s35:manifest:verify
+
+      - name: Verify Manifest & Dry-Run Safety Contract
+        run: npm run s35:dry-run
+
+      - name: Verify External Ed25519 Operator Signature Offline
+        shell: bash
+        env:
+          ENVELOPE_INPUT: ${{ inputs.operator_authorization_envelope }}
+          CONFIRM_PHRASE: ${{ inputs.confirmation_phrase }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const { verifyAndConsumeExternalOperatorAuthorization } = require("./server/staging/stagingExternalAuthorizationService");
+            const { validateS35ExecutionManifest } = require("./server/staging/stagingPreflightService");
+
+            let raw = process.env.ENVELOPE_INPUT.trim();
+            if (raw.startsWith("{")) {
+              // Raw JSON
+            } else {
+              // Base64
+              raw = Buffer.from(raw, "base64").toString("utf8");
+            }
+            const envelope = JSON.parse(raw);
+            const manifest = JSON.parse(fs.readFileSync("tools/staging-s35/s35-execution-manifest.json", "utf8"));
+            validateS35ExecutionManifest(manifest);
+
+            // Verify envelope offline (dry verification without mutating ledger in preflight job)
+            const result = verifyAndConsumeExternalOperatorAuthorization({
+              envelope,
+              manifest,
+              skipGitCheck: false,
+              skipCodeCheck: false,
+              requireInteractiveConfirmation: true,
+              interactiveConfirmationToken: process.env.CONFIRM_PHRASE
+            });
+
+            console.log("Preflight signature verified successfully. Authorization digest:", result.authorizationDigest);
+            fs.writeFileSync("/tmp/verified-envelope.json", JSON.stringify(envelope, null, 2));
+          '
+
+      - name: Upload Verified Authorization Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-authorization-envelope
+          path: /tmp/verified-envelope.json
+          retention-days: 1
+
+  protected-live-homologation:
+    name: 2. Protected Live Homologation Execution
+    needs: preflight-governance-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: staging-homologation # Requires human approval via GitHub Protected Environment Required Reviewer
+    permissions:
+      contents: read
+      id-token: write # Required for Workload Identity Federation OIDC token exchange
+    steps:
+      - name: Checkout Approved Commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Setup Node.js Runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install Project Dependencies
+        run: npm ci
+
+      - name: Download Verified Authorization Envelope
+        uses: actions/download-artifact@v4
+        with:
+          name: verified-authorization-envelope
+          path: ${{ runner.temp }}
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation (WIF)
+        id: gcp-auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: 'projects/86434161634/locations/global/workloadIdentityPools/vqc-github-actions-pool/providers/vqc-github-oidc-provider'
+          service_account: 'vqc-s35-storage-worker@analise-de-videos-vqc-staging.iam.gserviceaccount.com'
+          token_format: 'access_token'
+          create_credentials_file: true
+
+      - name: Execute 14-Scenario Live Homologation Matrix
+        env:
+          VQC_S35_OPERATOR_AUTH_FILE: ${{ runner.temp }}/verified-envelope.json
+          VQC_ENVIRONMENT: 'staging'
+          GCP_PROJECT_ID: 'analise-de-videos-vqc-staging'
+          GCP_PROJECT_NUMBER: '86434161634'
+          GCS_BUCKET: 'vqc-film-analise-de-videos-vqc-staging'
+        run: |
+          npx tsx scripts/run-s35-live.ts \
+            --auth-file="${{ runner.temp }}/verified-envelope.json" \
+            --confirm="${{ inputs.confirmation_phrase }}"
+
+      - name: Archive Homologation Audit Evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s35-homologation-live-audit-evidence
+          path: |
+            .staging-auth-ledger.json
+            tools/staging-s35/s35-execution-manifest.json
+          retention-days: 90
