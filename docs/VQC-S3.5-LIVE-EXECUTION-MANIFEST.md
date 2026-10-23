@@ -1,7 +1,7 @@
 # VQC 7.3 S3.5 — MANIFESTO DEFINITIVO DE EXECUÇÃO LIVE
 
-**Contrato:** VQC-S3.5-EXACT-E2E-COVERAGE-01  
-**Manifest SHA-256:** `aee287e415ec2a2e8f2bd5d3dd20ec2a863b801e3808520db632aa9837177da1`  
+**Contrato:** VQC-S3.5-GOVERNANCE-HARDENING-01  
+**Manifest SHA-256:** `e8e68fd6bba899433781cba1f97a43da21194962aef0c92ec64840a0aa2e5e1c`  
 **Run ID Exclusivo:** `a35f79b18d244f0e927c653018e47ab9`  
 **Data de Emissão:** 2026-10-23  
 
@@ -21,12 +21,12 @@ Para eliminar a dependência circular entre commit SHA e o manifesto, o manifest
 | Arquivo Executável | SHA-256 Fingerprint |
 | :--- | :--- |
 | `server/staging/stagingAuthorizationService.ts` | `923cbe9e889fc8e12f2c8ae7701eff2881bfb095c9fd0f1465cfc92bbaac5bdf` |
-| `server/staging/stagingPreflightService.ts` | `28573c19866093a010e2562642d52f22ff02b5894630abf243eaa958fdc18275` |
+| `server/staging/stagingPreflightService.ts` | `d730b04580995caa72050439085f09e9a9991a7356c2da9e90eecaaa028e943a` |
 | `server/staging/gcsProvisioningSafety.ts` | `d56470ef4fd9f19217dd61973f29a3a35a70a7205298cbc9e24cee84b23553ed` |
 | `tools/staging-s35/cors-staging.json` | `eb2f4026446eeb19d83193a796e246f63d3e575d0f89f9f2b68bbd6f51d442de` |
 | `tools/staging-s35/00-readonly-preflight.ps1` | `372077f24c9db66f5df5848f901bde116b48490e99caabdbe1bb49779e0060ca` |
 | `tools/staging-s35/01-operator-provisioning.ps1` | `c5dce36a5fed5ac339f8ae400122d2ba9576704174fd0dcabb1289890497969b` |
-| `tools/staging-s35/s35-live-executor.ts` | `4730f55f26d63963b6f67b992259ebd6b625a96a5eff8504d6eb98ace0a9277b` |
+| `tools/staging-s35/s35-live-executor.ts` | `f2556e860e7ce4d213094f714367088371ff5b4ab39a4bea999ee6bfd8caeeb1` |
 | `server/db/firestoreRepository.ts` | `d089546d44c7b7e21dcf809c5b8ca51970e43a99fd1ff0a0813c9ec49b27a604` |
 | `server/services/hybridStorageService.ts` | `b67444cc138383b1c37610e054b41e0ae60b44ffaad00b991e2a8ef5b871499e` |
 | `server/services/s3EvidenceReadGate.ts` | `123f69075bb57d94852df4ed15fe6c43897543214fbbfd3606259eeff1bf2263` |

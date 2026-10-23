@@ -30,6 +30,7 @@ export {
   redactAuthToken
 };
 export type { S35AuthorizationPayload };
+export * from './stagingExternalAuthorizationService';
 
 export const VQC_CANONICAL_STAGING = {
   projectId: 'analise-de-videos-vqc-staging',
@@ -37,7 +38,11 @@ export const VQC_CANONICAL_STAGING = {
   authDomain: 'analise-de-videos-vqc-staging.firebaseapp.com',
   appId: '1:86434161634:web:229c86037422f9e5f50fbb',
   firestoreDatabase: '(default)',
-  serviceAccount: 'vqc-s2-firestore@analise-de-videos-vqc-staging.iam.gserviceaccount.com',
+  serviceAccount: 'vqc-s35-storage-worker@analise-de-videos-vqc-staging.iam.gserviceaccount.com',
+  s2ServiceAccount: 'vqc-s2-firestore@analise-de-videos-vqc-staging.iam.gserviceaccount.com',
+  forbiddenFallbackAccounts: [
+    'vqc-s2-firestore@analise-de-videos-vqc-staging.iam.gserviceaccount.com'
+  ],
   allowedBucketPatterns: [
     'vqc-film-analise-de-videos-vqc-staging',
     'analise-de-videos-vqc-staging.firebasestorage.app',
@@ -484,6 +489,21 @@ export function validateStagingPreflight(context: StagingPreflightContext): void
       'BUCKET_PROJECT_DIVERGENCE',
       `Bucket '${bucket}' does not belong to staging project '${VQC_CANONICAL_STAGING.projectId}'`
     );
+  }
+
+  // 6b. Service Account Fallback Rejection
+  const saEnvValues = [
+    env.VQC_SERVICE_ACCOUNT,
+    env.GCP_SERVICE_ACCOUNT,
+    env.GOOGLE_SERVICE_ACCOUNT
+  ].filter(Boolean) as string[];
+  for (const sa of saEnvValues) {
+    if ((VQC_CANONICAL_STAGING.forbiddenFallbackAccounts as readonly string[]).includes(sa)) {
+      throw new StagingPreflightError(
+        'CREDENTIALS_REJECTED',
+        `Forbidden identity fallback: Service account '${sa}' is not permitted for S3.5 operations. Fallback from S3.5 to S2 is strictly prohibited.`
+      );
+    }
   }
 
   // 7. ADC Credential Check

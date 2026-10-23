@@ -32,6 +32,11 @@ import {
   S35AuthorizationLedger,
   redactAuthToken
 } from '../../server/staging/stagingAuthorizationService';
+import {
+  verifyAndConsumeExternalOperatorAuthorization,
+  type S35OperatorAuthorizationEnvelope
+} from '../../server/staging/stagingExternalAuthorizationService';
+import { StagingPreflightError } from '../../server/staging/stagingPreflightService';
 import { GCPConfig } from '../../server/config/gcpConfig';
 import {
   FirestoreRepository,
@@ -90,6 +95,7 @@ export class S35LiveExecutor {
   private manifest: VqcS35ExecutionManifest;
   private manifestSha256: string;
   private isDryRun: boolean;
+  private isSafetyVerified = false;
   private ledger: S35AuthorizationLedger;
   private report: ExecutorRunReport;
   private firestoreInstance?: any;
@@ -201,7 +207,15 @@ export class S35LiveExecutor {
   /**
    * Preflight verification before executing any scenario.
    */
-  public verifyEnvironmentSafety(token?: string): void {
+  public verifyEnvironmentSafety(
+    auth?: S35OperatorAuthorizationEnvelope | string,
+    options?: {
+      trustedPublicKeyPem?: string;
+      skipGitCheck?: boolean;
+      skipCodeCheck?: boolean;
+      interactiveConfirmationToken?: string;
+    }
+  ): void {
     // 1. Fail-closed check against production
     if (
       this.manifest.projectId === VQC_FORBIDDEN_PRODUCTION.projectId ||
@@ -211,7 +225,45 @@ export class S35LiveExecutor {
       throw new Error(`CRITICAL: Production target detected in manifest. Aborting immediately.`);
     }
 
-    // 2. Validate environment vars
+    // 2. In Live mode: strictly require external Ed25519 authorization envelope
+    if (!this.isDryRun) {
+      if (!auth || typeof auth === 'string') {
+        throw new StagingPreflightError(
+          'OPERATOR_AUTH_MISSING_OR_RECYCLED',
+          'Live homologation execution requires a signed external Ed25519 authorization envelope. Unilateral symmetric string tokens are strictly forbidden by VQC-S3.5-GOVERNANCE-HARDENING-01.'
+        );
+      }
+
+      verifyAndConsumeExternalOperatorAuthorization({
+        envelope: auth,
+        manifest: this.manifest,
+        ledger: this.ledger,
+        trustedPublicKeyPem: options?.trustedPublicKeyPem,
+        skipGitCheck: options?.skipGitCheck,
+        skipCodeCheck: options?.skipCodeCheck,
+        requireInteractiveConfirmation: true,
+        interactiveConfirmationToken: options?.interactiveConfirmationToken
+      });
+
+      this.isSafetyVerified = true;
+      return;
+    }
+
+    // 3. Dry-run mode: allow envelope or fallback to dry-run preflight
+    if (auth && typeof auth === 'object' && auth.version === '2.0-ed25519') {
+      verifyAndConsumeExternalOperatorAuthorization({
+        envelope: auth,
+        manifest: this.manifest,
+        ledger: this.ledger,
+        trustedPublicKeyPem: options?.trustedPublicKeyPem,
+        skipGitCheck: true,
+        skipCodeCheck: true,
+        requireInteractiveConfirmation: false
+      });
+      this.isSafetyVerified = true;
+      return;
+    }
+
     const env: Record<string, string> = {
       VQC_ENVIRONMENT: 'staging',
       GCP_PROJECT_ID: this.manifest.projectId,
@@ -221,9 +273,8 @@ export class S35LiveExecutor {
       GCS_BUCKET: this.manifest.bucket
     };
 
-    // In dry run, if no operator token was provided via env/CLI, synthesize a valid ephemeral dry-run simulation token
-    let effectiveToken = token;
-    if (this.isDryRun && !effectiveToken) {
+    let effectiveToken = typeof auth === 'string' ? auth : undefined;
+    if (!effectiveToken) {
       const simAuth = generateS35OperatorAuthorization({
         manifest: this.manifest,
         operatorId: 'OPERATOR_HUMAN'
@@ -237,14 +288,23 @@ export class S35LiveExecutor {
       operatorToken: effectiveToken,
       ledger: this.ledger,
       strictManifestBinding: true,
-      allowOfflineMockBucket: this.isDryRun
+      allowOfflineMockBucket: true
     });
+
+    this.isSafetyVerified = true;
   }
 
   /**
    * Runs the complete 14-scenario matrix.
    */
   public async executeMatrix(): Promise<ExecutorRunReport> {
+    if (!this.isDryRun && !this.isSafetyVerified) {
+      throw new StagingPreflightError(
+        'SCOPE_BLOCKED',
+        'Direct call to executeMatrix() blocked: Preflight environment safety and external cryptographic authorization must be verified first.'
+      );
+    }
+
     const scenarios = [
       { step: 1, name: 'Autenticacao Staging', op: 'AUTH' },
       { step: 2, name: 'Criacao Game', op: 'POST /api/games' },

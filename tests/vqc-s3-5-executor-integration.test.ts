@@ -24,9 +24,50 @@ import {
   computeManifestSha256
 } from '../server/staging/stagingAuthorizationService';
 import {
+  generateTestEd25519Keypair,
+  signTestPayload,
+  computeExecutableArtifactHash,
+  REQUIRED_INTERACTIVE_TOKEN,
+  type S35OperatorAuthorizationEnvelope,
+  type S35SignedAuthorizationPayload
+} from '../server/staging/stagingExternalAuthorizationService';
+import {
   validateS35ExecutionManifest,
   type VqcS35ExecutionManifest
 } from '../server/staging/stagingPreflightService';
+
+const testKeypair = generateTestEd25519Keypair();
+
+function createTestEnvelope(manifest: any): S35OperatorAuthorizationEnvelope {
+  const now = Date.now();
+  const payload: S35SignedAuthorizationPayload = {
+    contract: 'VQC-S3.5-LIVE-HOMOLOGATION',
+    version: '2.0-ed25519',
+    manifestSha256: computeManifestSha256(manifest),
+    executableArtifactHash: computeExecutableArtifactHash(),
+    gitCommit: 'test-commit',
+    gitTreeClean: true,
+    projectId: 'analise-de-videos-vqc-staging',
+    projectNumber: '86434161634',
+    bucket: 'vqc-film-analise-de-videos-vqc-staging',
+    region: 'southamerica-east1',
+    runId: manifest.runId,
+    serviceAccountEmail: 'vqc-s35-storage-worker@analise-de-videos-vqc-staging.iam.gserviceaccount.com',
+    scope: 'VQC-S3.5-LIVE-HOMOLOGATION-14-SCENARIOS',
+    operatorId: 'OPERATOR_HUMAN',
+    nonce: '0123456789ABCDEF0123456789ABCDEF',
+    validFrom: new Date(now - 10000).toISOString(),
+    validUntil: new Date(now + 1800000).toISOString(),
+    maxExecutions: 1
+  };
+  const signatureHex = signTestPayload(payload, testKeypair.privateKeyPem);
+  return {
+    version: '2.0-ed25519',
+    payload,
+    signatureHex,
+    operatorPublicKeySpki: testKeypair.publicKeyPem
+  };
+}
 
 function createE2EMockFirestore(): any {
   const store = new Map<string, Map<string, any>>();
@@ -228,11 +269,8 @@ describe('VQC 7.3 S3.5 — Live Homologation Executor Offline Integration Suite'
   };
 
   it('1. Executes all 14 steps calling real VQC services in live execution mode', async () => {
-    // Generate valid single-use token bound to manifest
-    const auth = generateS35OperatorAuthorization({
-      manifest,
-      operatorId: 'OPERATOR_HUMAN'
-    });
+    // Generate valid Ed25519 external authorization envelope bound to manifest
+    const envelope = createTestEnvelope(manifest);
 
     const executor = new S35LiveExecutor({
       manifest,
@@ -245,7 +283,12 @@ describe('VQC 7.3 S3.5 — Live Homologation Executor Offline Integration Suite'
     });
 
     // Verify preflight safety and consume token
-    executor.verifyEnvironmentSafety(auth.token);
+    executor.verifyEnvironmentSafety(envelope, {
+      trustedPublicKeyPem: testKeypair.publicKeyPem,
+      skipGitCheck: true,
+      skipCodeCheck: true,
+      interactiveConfirmationToken: REQUIRED_INTERACTIVE_TOKEN
+    });
 
     // Execute matrix
     const report = await executor.executeMatrix();
@@ -283,10 +326,7 @@ describe('VQC 7.3 S3.5 — Live Homologation Executor Offline Integration Suite'
   });
 
   it('2. Enforces anti-replay on the real execution path (rejects recycled token)', async () => {
-    const auth = generateS35OperatorAuthorization({
-      manifest,
-      operatorId: 'OPERATOR_HUMAN'
-    });
+    const envelope = createTestEnvelope(manifest);
 
     const executor1 = new S35LiveExecutor({
       manifest,
@@ -296,12 +336,17 @@ describe('VQC 7.3 S3.5 — Live Homologation Executor Offline Integration Suite'
     });
 
     // First consumption: succeeds
-    executor1.verifyEnvironmentSafety(auth.token);
+    executor1.verifyEnvironmentSafety(envelope, {
+      trustedPublicKeyPem: testKeypair.publicKeyPem,
+      skipGitCheck: true,
+      skipCodeCheck: true,
+      interactiveConfirmationToken: REQUIRED_INTERACTIVE_TOKEN
+    });
     const crypto = await import('node:crypto');
-    const tokenDigest = crypto.createHash('sha256').update(auth.token).digest('hex');
+    const tokenDigest = crypto.createHash('sha256').update(envelope.signatureHex).digest('hex');
     assert.ok(ledger.isConsumed(tokenDigest));
 
-    // Second execution with the same token: fails closed
+    // Second execution with the same envelope: fails closed
     const executor2 = new S35LiveExecutor({
       manifest,
       isDryRun: false,
@@ -310,7 +355,12 @@ describe('VQC 7.3 S3.5 — Live Homologation Executor Offline Integration Suite'
     });
 
     assert.throws(
-      () => executor2.verifyEnvironmentSafety(auth.token),
+      () => executor2.verifyEnvironmentSafety(envelope, {
+        trustedPublicKeyPem: testKeypair.publicKeyPem,
+        skipGitCheck: true,
+        skipCodeCheck: true,
+        interactiveConfirmationToken: REQUIRED_INTERACTIVE_TOKEN
+      }),
       (err: any) => {
         assert.equal(err.code, 'OPERATOR_AUTH_MISSING_OR_RECYCLED');
         assert.match(err.message, /ALREADY been consumed/);
@@ -320,10 +370,7 @@ describe('VQC 7.3 S3.5 — Live Homologation Executor Offline Integration Suite'
   });
 
   it('3. Confines all mutations and cleanup strictly to manifest-declared IDs', async () => {
-    const auth = generateS35OperatorAuthorization({
-      manifest,
-      operatorId: 'OPERATOR_HUMAN'
-    });
+    const envelope = createTestEnvelope(manifest);
 
     const executor = new S35LiveExecutor({
       manifest,
@@ -335,7 +382,12 @@ describe('VQC 7.3 S3.5 — Live Homologation Executor Offline Integration Suite'
       authMiddleware: createMockAuthMiddleware()
     });
 
-    executor.verifyEnvironmentSafety(auth.token);
+    executor.verifyEnvironmentSafety(envelope, {
+      trustedPublicKeyPem: testKeypair.publicKeyPem,
+      skipGitCheck: true,
+      skipCodeCheck: true,
+      interactiveConfirmationToken: REQUIRED_INTERACTIVE_TOKEN
+    });
     const report = await executor.executeMatrix();
 
     // Verify all created docs are in authorized collections and match scopedIds or scopedAuxiliaryDocIds
