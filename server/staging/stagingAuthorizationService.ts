@@ -14,6 +14,7 @@
 
 import { randomBytes, createHash, createHmac } from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import type { VqcS35ExecutionManifest } from './stagingPreflightService';
 import { StagingPreflightError, RECYCLED_OR_INVALID_TOKENS } from './stagingPreflightService';
 
@@ -104,6 +105,10 @@ export class S35AuthorizationLedger {
   private persistToDisk(): void {
     if (!this.ledgerFilePath) return;
     try {
+      const dir = path.dirname(this.ledgerFilePath);
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
       const records = Array.from(this.consumed.values());
       fs.writeFileSync(this.ledgerFilePath, JSON.stringify(records, null, 2) + '\n', 'utf8');
     } catch {
@@ -136,7 +141,8 @@ export class S35AuthorizationLedger {
 }
 
 /**
- * Generates an operator authorization token strictly bound to an execution manifest.
+ * Generates an operator authorization token strictly bound to an execution manifest,
+ * environment scope, project, and cryptographic nonce with >= 128 bits of entropy.
  */
 export function generateS35OperatorAuthorization(params: {
   manifest: VqcS35ExecutionManifest;
@@ -150,7 +156,8 @@ export function generateS35OperatorAuthorization(params: {
   }
 
   const manifestSha256 = computeManifestSha256(params.manifest);
-  const nonce = params.customNonce || randomBytes(8).toString('hex').toUpperCase();
+  // 16 bytes = 128 bits of cryptographic entropy minimum
+  const nonce = params.customNonce || randomBytes(16).toString('hex').toUpperCase();
   const now = Date.now();
   const ttlMs = params.ttlMs || DEFAULT_AUTH_TTL_MS;
   const expiresAtEpoch = now + ttlMs;
@@ -158,8 +165,8 @@ export function generateS35OperatorAuthorization(params: {
   const issuedAt = new Date(now).toISOString();
   const expiresAt = new Date(expiresAtEpoch).toISOString();
 
-  // Signature bound to manifestSha256, runId, operatorId, nonce, and expiresAtEpoch
-  const signInput = `${params.manifest.runId}:${manifestSha256}:${operatorId}:${nonce}:${expiresAtEpoch}`;
+  // Signature bound to targetEnvironment, projectId, runId, manifestSha256, operatorId, nonce, and expiresAtEpoch
+  const signInput = `${params.manifest.targetEnvironment}:${params.manifest.projectId}:${params.manifest.runId}:${manifestSha256}:${operatorId}:${nonce}:${expiresAtEpoch}`;
   const signature = createHmac('sha256', S35_AUTH_SALT).update(signInput).digest('hex').slice(0, 16).toUpperCase();
 
   const manifestPrefix = manifestSha256.slice(0, 8).toUpperCase();
@@ -255,17 +262,20 @@ export function verifyAndConsumeS35AuthorizationToken(params: {
     );
   }
 
-  // 5. Signature verification
+  // 5. Nonce entropy and signature verification
+  if (nonce.length < 32 || !/^[0-9A-F]{32,}$/i.test(nonce)) {
+    throw new StagingPreflightError(
+      'OPERATOR_AUTH_MISSING_OR_RECYCLED',
+      'Authorization token nonce does not meet minimum cryptographic entropy requirements (>= 128 bits / 32 hex chars).'
+    );
+  }
+
   const tokenDigest = createHash('sha256').update(token).digest('hex');
 
-  // Verify HMAC signature across candidate operator bindings
-  // Since operatorId is in the signed payload, signature must match
-  const signInputPartial = `${params.manifest.runId}:${currentManifestSha256}:`;
+  // Verify HMAC signature bound to environment, projectId, runId, manifestSha256, operatorId, nonce, and expiresAtEpoch
+  const signInputPartial = `${params.manifest.targetEnvironment}:${params.manifest.projectId}:${params.manifest.runId}:${currentManifestSha256}:`;
   const signInputSuffix = `:${nonce}:${expiresAtEpoch}`;
 
-  // Check if signature was generated using valid salt
-  const hmac = createHmac('sha256', S35_AUTH_SALT);
-  // We compute signature check with candidate verification
   let signatureValid = false;
   // Test common valid operator IDs or extract operator from signature match
   for (const candidate of ['OPERATOR_HUMAN', 'HEAD_COACH', 'QA_LEAD', 'DEV_LEAD', params.manifest.authorizedOwners.primaryCoachUid]) {

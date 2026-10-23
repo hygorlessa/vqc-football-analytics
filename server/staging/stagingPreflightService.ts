@@ -523,7 +523,7 @@ export function validateStagingPreflight(context: StagingPreflightContext): void
   }
 
   // Dynamic manifest binding token validation (strictly structured dynamic token)
-  const isDynamicToken = /^VQC-S35-STAGING-AUTH-20261023-[0-9A-F]{8}-[0-9A-F]{16}-[0-9A-F]+-[0-9A-F]{16}$/i.test(operatorToken);
+  const isDynamicToken = /^VQC-S35-STAGING-AUTH-20261023-[0-9A-F]{8}-[0-9A-F]{32,}-[0-9A-F]+-[0-9A-F]{16}$/i.test(operatorToken);
   if (context.strictManifestBinding || isDynamicToken) {
     verifyAndConsumeS35AuthorizationToken({
       token: operatorToken,

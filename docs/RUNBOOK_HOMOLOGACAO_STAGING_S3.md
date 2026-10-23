@@ -208,48 +208,61 @@ Assinatura:           __________________________________________________________
 
 ## 10. Checklist de Ações do Operador para Provisionamento
 
-Caso o operador humano decida autorizar e provisionar o ambiente live de staging, as seguintes ações manuais deverão ser seguidas. O sistema **NÃO executará nenhuma destas ações automaticamente**.
+Caso o operador humano decida autorizar e provisionar o ambiente live de staging com o bucket GCS dedicado em São Paulo, as seguintes ações manuais deverão ser seguidas. O sistema **NÃO executará nenhuma destas ações automaticamente**.
 
 ### Fase A: Consultas Gratuitas (Sem Custo e Sem Modificação)
 - [x] Confirmar projeto: `gcloud projects describe analise-de-videos-vqc-staging` (`projectNumber: 86434161634`).
 - [x] Confirmar billing atual: `gcloud billing projects describe analise-de-videos-vqc-staging` (`billingEnabled: false`).
 - [x] Confirmar ausência de buckets: `gcloud storage buckets list --project=analise-de-videos-vqc-staging` (0 buckets).
 - [x] Confirmar permissões atuais da SA: `gcloud projects get-iam-policy analise-de-videos-vqc-staging` (apenas `roles/datastore.user`).
+- [x] Executar diagnóstico read-only sem efeitos colaterais:
+  ```powershell
+  pwsh tools/staging-s35/00-readonly-preflight.ps1
+  ```
 
-### Fase B: Ativação de Faturamento (Se Escolhido Bucket Dedicado)
-*(Necessário apenas se for criar bucket customizado no GCP. Se for usar o Cloud Storage for Firebase no plano Spark gratuito, pular para Fase C - Opção 2)*
+### Fase B: Ativação de Faturamento para o Bucket Dedicado
+*(O provisionamento de Cloud Storage no GCP/Firebase exige a vinculação de conta de faturamento ativa / plano Blaze)*
 - [ ] Associar a conta de faturamento aberta ao projeto staging:
   ```bash
   gcloud billing projects link analise-de-videos-vqc-staging --billing-account=01FF12-E1AA72-36E6EE
   ```
 
-### Fase C: Criação do Bucket de Staging
-**Opção 1 (Recomendada para Paridade de Arquitetura - Bucket Customizado em São Paulo):**
-- [ ] Criar bucket privado em `southamerica-east1`:
+### Fase C: Criação do Bucket Dedicado em São Paulo
+- [ ] Criar bucket privado com Uniform Bucket-Level Access e Public Access Prevention em `southamerica-east1`:
   ```bash
   gcloud storage buckets create gs://vqc-film-analise-de-videos-vqc-staging \
     --project=analise-de-videos-vqc-staging \
     --location=southamerica-east1 \
+    --default-storage-class=STANDARD \
     --uniform-bucket-level-access \
     --public-access-prevention
   ```
-- [ ] Aplicar política CORS:
+- [ ] Aplicar política CORS verificada (sem wildcards):
   ```bash
-  gcloud storage buckets update gs://vqc-film-analise-de-videos-vqc-staging --cors-file=cors.json
+  gcloud storage buckets update gs://vqc-film-analise-de-videos-vqc-staging --cors-file=tools/staging-s35/cors-staging.json
   ```
-
-**Opção 2 (Alternativa Gratuita no Spark - Cloud Storage for Firebase):**
-- [ ] Acessar [Firebase Console](https://console.firebase.google.com/project/analise-de-videos-vqc-staging/storage).
-- [ ] Clicar em "Começar" (Get Started) no Cloud Storage para provisionar o bucket padrão `analise-de-videos-vqc-staging.firebasestorage.app`.
 
 ### Fase D: Configuração de IAM de Menor Privilégio
-- [ ] Conceder `roles/storage.objectUser` à SA `vqc-s2-firestore` **estritamente no bucket de staging** (nunca no nível do projeto nem em produção):
+- [ ] Criar service account dedicada para o storage da homologação S3.5:
+  ```bash
+  gcloud iam service-accounts create vqc-s35-storage-worker \
+    --project=analise-de-videos-vqc-staging \
+    --display-name="VQC S3.5 Dedicated Staging Storage Worker"
+  ```
+- [ ] Conceder `roles/storage.objectUser` à SA dedicada **estritamente no bucket de staging** (nunca no nível do projeto nem em produção):
   ```bash
   gcloud storage buckets add-iam-policy-binding gs://vqc-film-analise-de-videos-vqc-staging \
-    --member="serviceAccount:vqc-s2-firestore@analise-de-videos-vqc-staging.iam.gserviceaccount.com" \
+    --member="serviceAccount:vqc-s35-storage-worker@analise-de-videos-vqc-staging.iam.gserviceaccount.com" \
     --role="roles/storage.objectUser"
   ```
-- [ ] Conceder leitura ao agente do Vertex AI (para leitura de frames quando multimodal for acionado):
+- [ ] Conceder permissão de assinatura keyless V4 (Token Creator) na própria SA:
+  ```bash
+  gcloud iam service-accounts add-iam-policy-binding vqc-s35-storage-worker@analise-de-videos-vqc-staging.iam.gserviceaccount.com \
+    --project=analise-de-videos-vqc-staging \
+    --member="serviceAccount:vqc-s35-storage-worker@analise-de-videos-vqc-staging.iam.gserviceaccount.com" \
+    --role="roles/iam.serviceAccountTokenCreator"
+  ```
+- [ ] Conceder leitura para o agente do Vertex AI (para leitura de frames quando multimodal for acionado):
   ```bash
   gcloud storage buckets add-iam-policy-binding gs://vqc-film-analise-de-videos-vqc-staging \
     --member="serviceAccount:service-86434161634@gcp-sa-aiplatform.iam.gserviceaccount.com" \
@@ -267,7 +280,10 @@ Caso o operador humano decida autorizar e provisionar o ambiente live de staging
   ```
 
 ### Fase F: Execução da Homologação Live
-- [ ] Gerar manifesto e token efêmero assinado pelo operador humano.
+- [ ] Gerar manifesto e token efêmero assinado pelo operador humano:
+  ```bash
+  npx tsx scripts/generate-s35-staging-token.ts --manifest path/to/run_manifest.json --operator <ID_DO_OPERADOR> --ttl-minutes 30
+  ```
 - [ ] Executar o preflight live (`validateStagingPreflight`).
 - [ ] Executar a matriz controlada de 14 etapas.
 - [ ] Executar cleanup por manifesto e auditoria de resíduo zero.
