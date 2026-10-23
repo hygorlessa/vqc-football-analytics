@@ -159,27 +159,44 @@ npx tsx -e "
 
 ---
 
-## 9. Protocolo de Autorização do Operador (Uso Único)
+## 9. Protocolo de Autorização do Operador (Token Efêmero e Não-Embutido)
 
-Para liberar a execução deste runbook quando os pré-requisitos cloud forem atendidos, o operador humano deve preencher e assinar a autorização com um token fresco e exclusivo:
+> [!IMPORTANT]
+> **O token de autorização NÃO é embutido estaticamente neste runbook.**  
+> Cada homologação requer a geração dinâmica de um token efêmero com nonce criptográfico, vinculado exclusivamente ao SHA-256 do manifesto da execução e com validade de 30 minutos (TTL). Tokens estáticos, reutilizados ou de sessões passadas são sumariamente rejeitados.
+
+### 9.1 Geração do Token Efêmero
+Para gerar o token de autorização para o manifesto gerado:
+
+```bash
+# 1. Gerar manifesto de execução (ou utilizar arquivo gerado)
+# 2. Executar o gerador de autorização efêmera
+npx tsx scripts/generate-s35-staging-token.ts --manifest path/to/run_manifest.json --operator <ID_DO_OPERADOR> --ttl-minutes 30
+```
+
+### 9.2 Cédula de Autorização Assinada pelo Operador
 
 ```text
 ================================================================================
-AUTORIZAÇÃO DE HOMOLOGAÇÃO EM STAGING — VQC S3.5
+AUTORIZAÇÃO DE HOMOLOGAÇÃO EM STAGING — VQC S3.5 (USO ÚNICO DINÂMICO)
 --------------------------------------------------------------------------------
 Operador Responsável: ___________________________________________________________
 Matrícula / ID:       ___________________________________________________________
 Data e Hora:          ___________________________________________________________
-Token de Uso Único:   VQC-S35-STAGING-AUTH-20261023-SINGLE-USE-TOKEN-902
+Token Efêmero Gerado: [GERADO VIA SCRIPT scripts/generate-s35-staging-token.ts]
+Run ID Vinculado:     [32 caracteres hexadecimais do manifesto]
+Manifest SHA-256:     [64 caracteres hexadecimais correspondentes ao manifesto]
+Validade do Token:    30 minutos a partir da emissão (Consumo Atômico / Anti-Replay)
 Projeto Alvo:         analise-de-videos-vqc-staging (NÃO PRODUÇÃO)
 Número Alvo:          86434161634
 Bucket Alvo:          vqc-film-analise-de-videos-vqc-staging (QUANDO PROVISIONADO)
 
 Confirmação dos Requisitos de Segurança:
-[ ] Confirmo que a suíte offline passou com 431+ testes aprovados e 0 falhas.
+[ ] Confirmo que a suíte offline passou com 444+ testes aprovados e 0 falhas.
 [ ] Confirmo que o projeto destino é EXCLUSIVAMENTE analise-de-videos-vqc-staging.
 [ ] Confirmo que analise-de-videos-vqc (produção) está 100% blindado contra acesso.
 [ ] Confirmo que nenhum bucket foi criado automaticamente e que o manifesto foi validado.
+[ ] Confirmo que o token efêmero foi gerado sobre o hash exato deste manifesto.
 [ ] Confirmo que nenhum dataset GOLD ou HOLDOUT será modificado.
 [ ] Autorizo a execução da matriz de 14 etapas sob escopo restrito por manifesto.
 
@@ -189,4 +206,72 @@ Assinatura:           __________________________________________________________
 
 ---
 
-*Fim do Runbook. Status atual mantido: `VQC_S3_5_STAGING_PREFLIGHT_READY` (lógica de isolamento e preflight) e `VQC_S3_5_STAGING_SCOPE_BLOCKED` (escopo live real até provisionamento manual de GCS).*
+## 10. Checklist de Ações do Operador para Provisionamento
+
+Caso o operador humano decida autorizar e provisionar o ambiente live de staging, as seguintes ações manuais deverão ser seguidas. O sistema **NÃO executará nenhuma destas ações automaticamente**.
+
+### Fase A: Consultas Gratuitas (Sem Custo e Sem Modificação)
+- [x] Confirmar projeto: `gcloud projects describe analise-de-videos-vqc-staging` (`projectNumber: 86434161634`).
+- [x] Confirmar billing atual: `gcloud billing projects describe analise-de-videos-vqc-staging` (`billingEnabled: false`).
+- [x] Confirmar ausência de buckets: `gcloud storage buckets list --project=analise-de-videos-vqc-staging` (0 buckets).
+- [x] Confirmar permissões atuais da SA: `gcloud projects get-iam-policy analise-de-videos-vqc-staging` (apenas `roles/datastore.user`).
+
+### Fase B: Ativação de Faturamento (Se Escolhido Bucket Dedicado)
+*(Necessário apenas se for criar bucket customizado no GCP. Se for usar o Cloud Storage for Firebase no plano Spark gratuito, pular para Fase C - Opção 2)*
+- [ ] Associar a conta de faturamento aberta ao projeto staging:
+  ```bash
+  gcloud billing projects link analise-de-videos-vqc-staging --billing-account=01FF12-E1AA72-36E6EE
+  ```
+
+### Fase C: Criação do Bucket de Staging
+**Opção 1 (Recomendada para Paridade de Arquitetura - Bucket Customizado em São Paulo):**
+- [ ] Criar bucket privado em `southamerica-east1`:
+  ```bash
+  gcloud storage buckets create gs://vqc-film-analise-de-videos-vqc-staging \
+    --project=analise-de-videos-vqc-staging \
+    --location=southamerica-east1 \
+    --uniform-bucket-level-access \
+    --public-access-prevention
+  ```
+- [ ] Aplicar política CORS:
+  ```bash
+  gcloud storage buckets update gs://vqc-film-analise-de-videos-vqc-staging --cors-file=cors.json
+  ```
+
+**Opção 2 (Alternativa Gratuita no Spark - Cloud Storage for Firebase):**
+- [ ] Acessar [Firebase Console](https://console.firebase.google.com/project/analise-de-videos-vqc-staging/storage).
+- [ ] Clicar em "Começar" (Get Started) no Cloud Storage para provisionar o bucket padrão `analise-de-videos-vqc-staging.firebasestorage.app`.
+
+### Fase D: Configuração de IAM de Menor Privilégio
+- [ ] Conceder `roles/storage.objectUser` à SA `vqc-s2-firestore` **estritamente no bucket de staging** (nunca no nível do projeto nem em produção):
+  ```bash
+  gcloud storage buckets add-iam-policy-binding gs://vqc-film-analise-de-videos-vqc-staging \
+    --member="serviceAccount:vqc-s2-firestore@analise-de-videos-vqc-staging.iam.gserviceaccount.com" \
+    --role="roles/storage.objectUser"
+  ```
+- [ ] Conceder leitura ao agente do Vertex AI (para leitura de frames quando multimodal for acionado):
+  ```bash
+  gcloud storage buckets add-iam-policy-binding gs://vqc-film-analise-de-videos-vqc-staging \
+    --member="serviceAccount:service-86434161634@gcp-sa-aiplatform.iam.gserviceaccount.com" \
+    --role="roles/storage.objectViewer"
+  ```
+
+### Fase E: Configuração das Variáveis de Staging
+- [ ] Configurar no ambiente local ou Cloud Run de staging:
+  ```bash
+  VQC_ENVIRONMENT=staging
+  GCP_PROJECT_ID=analise-de-videos-vqc-staging
+  GCP_PROJECT_NUMBER=86434161634
+  GCS_BUCKET=vqc-film-analise-de-videos-vqc-staging
+  CLOUDSDK_CONFIG=%LOCALAPPDATA%\VQC\s2-gcloud
+  ```
+
+### Fase F: Execução da Homologação Live
+- [ ] Gerar manifesto e token efêmero assinado pelo operador humano.
+- [ ] Executar o preflight live (`validateStagingPreflight`).
+- [ ] Executar a matriz controlada de 14 etapas.
+- [ ] Executar cleanup por manifesto e auditoria de resíduo zero.
+
+---
+
+*Fim do Runbook. Status atual mantido: `VQC_S3_5_STORAGE_OPERATOR_ACTION_REQUIRED`.*

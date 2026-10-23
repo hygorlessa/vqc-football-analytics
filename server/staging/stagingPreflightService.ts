@@ -13,6 +13,23 @@
  */
 
 import { randomUUID, createHash } from 'node:crypto';
+import {
+  computeManifestSha256,
+  generateS35OperatorAuthorization,
+  verifyAndConsumeS35AuthorizationToken,
+  S35AuthorizationLedger,
+  redactAuthToken,
+  type S35AuthorizationPayload
+} from './stagingAuthorizationService';
+
+export {
+  computeManifestSha256,
+  generateS35OperatorAuthorization,
+  verifyAndConsumeS35AuthorizationToken,
+  S35AuthorizationLedger,
+  redactAuthToken
+};
+export type { S35AuthorizationPayload };
 
 export const VQC_CANONICAL_STAGING = {
   projectId: 'analise-de-videos-vqc-staging',
@@ -113,6 +130,9 @@ export interface StagingPreflightContext {
   adcObject?: unknown;
   discoveredGcsBuckets?: string[];
   allowOfflineMockBucket?: boolean;
+  strictManifestBinding?: boolean;
+  currentTimeMs?: number;
+  ledger?: S35AuthorizationLedger;
 }
 
 export interface StagingPreflightStatusReport {
@@ -316,29 +336,7 @@ export function checkS35ImpersonatedADC(obj: unknown): void {
 export function validateStagingPreflight(context: StagingPreflightContext): void {
   const { env, manifest, operatorToken, clientWebConfig, adcObject, discoveredGcsBuckets, allowOfflineMockBucket } = context;
 
-  // 1. Operator Authorization Token Check
-  if (!operatorToken || typeof operatorToken !== 'string') {
-    throw new StagingPreflightError(
-      'OPERATOR_AUTH_MISSING_OR_RECYCLED',
-      'Explicit operator authorization token is missing'
-    );
-  }
-
-  if (RECYCLED_OR_INVALID_TOKENS.includes(operatorToken as any)) {
-    throw new StagingPreflightError(
-      'OPERATOR_AUTH_MISSING_OR_RECYCLED',
-      `Recycled or deprecated authorization token rejected: '${operatorToken}'. Fresh single-use S3.5 token required.`
-    );
-  }
-
-  if (!S35_OPERATOR_AUTH_TOKEN_PATTERN.test(operatorToken)) {
-    throw new StagingPreflightError(
-      'OPERATOR_AUTH_MISSING_OR_RECYCLED',
-      `Authorization token '${operatorToken}' does not conform to pattern 'VQC-S35-STAGING-AUTH-20261023-*'`
-    );
-  }
-
-  // 2. Production Project & Number Rejection (Absolute Fail-Closed)
+  // 1. Production Project & Number Rejection (Absolute Fail-Closed)
   const envProjectValues = [
     env.GCP_PROJECT_ID,
     env.GOOGLE_CLOUD_PROJECT,
@@ -374,7 +372,7 @@ export function validateStagingPreflight(context: StagingPreflightContext): void
     }
   }
 
-  // 3. Unhomologated Staging Project Rejection
+  // 2. Unhomologated Staging Project Rejection
   for (const proj of envProjectValues) {
     if (proj.trim() === VQC_FORBIDDEN_UNHOMOLOGATED.projectId) {
       throw new StagingPreflightError(
@@ -393,7 +391,7 @@ export function validateStagingPreflight(context: StagingPreflightContext): void
     }
   }
 
-  // 4. Exact Canonical Staging Environment Requirements
+  // 3. Exact Canonical Staging Environment Requirements
   if (env.VQC_ENVIRONMENT?.trim().toLowerCase() !== 'staging') {
     throw new StagingPreflightError(
       'PROJECT_ID_MISMATCH',
@@ -426,7 +424,7 @@ export function validateStagingPreflight(context: StagingPreflightContext): void
     }
   }
 
-  // 5. Firebase Client SDK Alignment
+  // 4. Firebase Client SDK Alignment
   if (clientWebConfig) {
     if (clientWebConfig.projectId && clientWebConfig.projectId !== VQC_CANONICAL_STAGING.projectId) {
       throw new StagingPreflightError(
@@ -448,13 +446,13 @@ export function validateStagingPreflight(context: StagingPreflightContext): void
     }
   }
 
-  // 6. Manifest Validation
+  // 5. Manifest Validation
   if (!manifest) {
     throw new StagingPreflightError('MANIFEST_REQUIRED', 'Execution manifest is mandatory for staging execution');
   }
   validateS35ExecutionManifest(manifest);
 
-  // 7. GCS Bucket Scope & Production Bucket Rejection
+  // 6. GCS Bucket Scope & Production Bucket Rejection
   const bucketCandidates = [
     manifest.bucket,
     env.GCS_BUCKET,
@@ -486,12 +484,12 @@ export function validateStagingPreflight(context: StagingPreflightContext): void
     );
   }
 
-  // 8. ADC Credential Check
+  // 7. ADC Credential Check
   if (adcObject) {
     checkS35ImpersonatedADC(adcObject);
   }
 
-  // 9. Fail-closed on missing GCS cloud bucket (No Auto-Creation)
+  // 8. Fail-closed on missing GCS cloud bucket (No Auto-Creation)
   if (discoveredGcsBuckets !== undefined) {
     const bucketExists = discoveredGcsBuckets.includes(bucket);
     if (!bucketExists && !allowOfflineMockBucket) {
@@ -500,6 +498,39 @@ export function validateStagingPreflight(context: StagingPreflightContext): void
         `Staging GCS bucket '${bucket}' is not provisioned or not accessible in '${VQC_CANONICAL_STAGING.projectId}'. Automatic bucket creation is strictly forbidden.`
       );
     }
+  }
+
+  // 9. Operator Authorization Token Check
+  if (!operatorToken || typeof operatorToken !== 'string') {
+    throw new StagingPreflightError(
+      'OPERATOR_AUTH_MISSING_OR_RECYCLED',
+      'Explicit operator authorization token is missing'
+    );
+  }
+
+  if (RECYCLED_OR_INVALID_TOKENS.includes(operatorToken as any)) {
+    throw new StagingPreflightError(
+      'OPERATOR_AUTH_MISSING_OR_RECYCLED',
+      `Recycled or deprecated authorization token rejected: '${operatorToken}'. Fresh single-use S3.5 token required.`
+    );
+  }
+
+  if (!S35_OPERATOR_AUTH_TOKEN_PATTERN.test(operatorToken)) {
+    throw new StagingPreflightError(
+      'OPERATOR_AUTH_MISSING_OR_RECYCLED',
+      `Authorization token '${operatorToken}' does not conform to pattern 'VQC-S35-STAGING-AUTH-20261023-*'`
+    );
+  }
+
+  // Dynamic manifest binding token validation (strictly structured dynamic token)
+  const isDynamicToken = /^VQC-S35-STAGING-AUTH-20261023-[0-9A-F]{8}-[0-9A-F]{16}-[0-9A-F]+-[0-9A-F]{16}$/i.test(operatorToken);
+  if (context.strictManifestBinding || isDynamicToken) {
+    verifyAndConsumeS35AuthorizationToken({
+      token: operatorToken,
+      manifest,
+      ledger: context.ledger,
+      currentTimeMs: context.currentTimeMs
+    });
   }
 }
 
