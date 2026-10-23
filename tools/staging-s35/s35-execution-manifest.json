@@ -1,0 +1,77 @@
+{
+  "manifestVersion": "1.0",
+  "runId": "a35f79b18d244f0e927c653018e47ab9",
+  "generatedAt": "2026-10-23T14:50:00.000Z",
+  "targetEnvironment": "staging",
+  "projectId": "analise-de-videos-vqc-staging",
+  "projectNumber": "86434161634",
+  "bucket": "vqc-film-analise-de-videos-vqc-staging",
+  "firestoreDatabase": "(default)",
+  "commitSha": "6b4e202ffc27747d6aec8837d690f7c930c3ad73",
+  "authorizedOwners": {
+    "primaryCoachUid": "coach_staging_carlos_s35",
+    "intruderCoachUid": "coach_staging_intruder_s35"
+  },
+  "fileHashes": {
+    "tools/staging-s35/cors-staging.json": "eb2f4026446eeb19d83193a796e246f63d3e575d0f89f9f2b68bbd6f51d442de",
+    "server/staging/stagingPreflightService.ts": "20f06ade1b4d07b021bd8c99945ad4ae5170c97819eb44d993db2f475f94b7bb",
+    "server/staging/gcsProvisioningSafety.ts": "d56470ef4fd9f19217dd61973f29a3a35a70a7205298cbc9e24cee84b23553ed",
+    "synthetic_frame_primary.jpg": "4f82c4d68297a7a3b34b6e56847c211f4d99214ef5e714b43343a4e98f065365",
+    "synthetic_frame_intruder.jpg": "98a12e3476d091fc51c20188ef7792e34a65b8214de336f018723908234eab89"
+  },
+  "scopedIds": {
+    "gameId": "vqc_s35_game_a35f79b18d244f0e927c653018e47ab9",
+    "clipId": "vqc_s35_clip_a35f79b18d244f0e927c653018e47ab9",
+    "snapId": "vqc_s35_snap_a35f79b18d244f0e927c653018e47ab9",
+    "rawObsId": "vqc_s35_rawobs_a35f79b18d244f0e927c653018e47ab9",
+    "tacticalAnalysisId": "vqc_s35_tac_a35f79b18d244f0e927c653018e47ab9",
+    "gcsArtifactRefId": "vqc_s35_gcsref_a35f79b18d244f0e927c653018e47ab9",
+    "outboxEventId": "vqc_s35_outbox_a35f79b18d244f0e927c653018e47ab9",
+    "objectLockKey": "vqc-film-analise-de-videos-vqc-staging__vqc-film/users/coach_staging_carlos_s35/clips/vqc_s35_clip_a35f79b18d244f0e927c653018e47ab9/frame_a35f79b18d244f0e927c653018e47ab9.jpg",
+    "deletionPlanId": "vqc_s35_del_a35f79b18d244f0e927c653018e47ab9"
+  },
+  "scopedGcsPaths": [
+    "vqc-film/users/coach_staging_carlos_s35/clips/vqc_s35_clip_a35f79b18d244f0e927c653018e47ab9/frame_a35f79b18d244f0e927c653018e47ab9.jpg",
+    "vqc-film/users/coach_staging_intruder_s35/clips/vqc_s35_clip_a35f79b18d244f0e927c653018e47ab9/frame_a35f79b18d244f0e927c653018e47ab9.jpg"
+  ],
+  "maxUploadSizeBytes": {
+    "clip": 10485760,
+    "frame": 1048576
+  },
+  "authorizedFirestoreCollections": [
+    "games",
+    "clips",
+    "snaps",
+    "temporal_archives",
+    "staging_auth_ledger"
+  ],
+  "scenarios": [
+    { "step": 1, "name": "Autenticacao Staging", "op": "AUTH", "expected": "Token sintetico emitido para coach_staging_carlos_s35" },
+    { "step": 2, "name": "Criacao Game", "op": "POST /api/games", "expected": "Doc criado com recordVersion: 1 e targetUnit: DEFENSE" },
+    { "step": 3, "name": "Upload Clip", "op": "POST /api/clips", "expected": "Objeto GCS gravado com generation persistida" },
+    { "step": 4, "name": "Criacao Snap", "op": "POST /api/snaps", "expected": "evidenceVersion: 1, campos taticos estritamente UNKNOWN" },
+    { "step": 5, "name": "Confirmacao T=0", "op": "POST /api/snaps/:id/confirm-snap-moment", "expected": "segmentationStatus: COACH_CONFIRMED a 3.5s" },
+    { "step": 6, "name": "Pinned Frame GCS", "op": "POST /api/objects/pin", "expected": "Frame JPEG pinned com generation verificada" },
+    { "step": 7, "name": "Registro Analise", "op": "PUT /api/snaps/:id", "expected": "Cover 3 gravado com qcStatus: REVIEW_REQUIRED" },
+    { "step": 8, "name": "Revisao Humana", "op": "PUT /api/snaps/:id", "expected": "expectedRecordVersion conferida, qcStatus: VALIDATED" },
+    { "step": 9, "name": "Consulta Vigente", "op": "GET /api/game-plan", "expected": "Snap validado incluido nas recomendacoes ativas" },
+    { "step": 10, "name": "Correcao T=0", "op": "POST /api/snaps/:id/temporal-window", "expected": "evidenceVersion avancado para 2" },
+    { "step": 11, "name": "Invalidacao e Arquivo", "op": "Firestore Transaction", "expected": "TemporalArchive gravado, campos resetados para UNKNOWN" },
+    { "step": 12, "name": "Read Gate Pos-Mudanca", "op": "GET /api/game-plan & Export XLSX", "expected": "Snap em v2 excluido do plano; XLSX marca SUPERSEDED_HISTORICAL" },
+    { "step": 13, "name": "Outbox Worker", "op": "TemporalOutboxWorker", "expected": "Evento PENDING processado para COMPLETED" },
+    { "step": 14, "name": "Delecao e Multitenant", "op": "POST /api/games/:id/delete-request", "expected": "Soft delete commitado; Intruso recebe 403 Forbidden" }
+  ],
+  "stopCriteria": [
+    "Deteccao de qualquer referencia ao projeto analise-de-videos-vqc ou numero 706973594445",
+    "Erro 403 ou IAM failure inesperado no bucket de staging",
+    "Violacao de ordem temporal (snapMomentSeconds fora de clipStart e clipEnd)",
+    "Conflito de concorrencia (expectedRecordVersion divergente)",
+    "Tentativa de acesso cross-tenant com sucesso (deve falhar com 403 Forbidden)",
+    "Tentativa de gravacao fora dos scopedIds manifestados"
+  ],
+  "rollbackPlan": {
+    "firestore": "Exclusao transacional estrita dos documentos identificados por runId (game, clip, snap, outbox)",
+    "gcs": "Exclusao via ifGenerationMatch estritamente para scopedGcsPaths",
+    "prohibitions": "Proibido exclusao recursiva por prefixo amplo ou exclusao de bucket"
+  }
+}

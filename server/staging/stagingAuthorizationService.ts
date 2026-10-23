@@ -68,7 +68,8 @@ export function redactAuthToken(token?: string | null): string {
 }
 
 /**
- * Persistent / In-Memory Replay Prevention Ledger.
+ * Persistent / In-Memory Replay Prevention Ledger with Cross-Process File Locking
+ * and Distributed Firestore Transactional Support.
  */
 export class S35AuthorizationLedger {
   private static instance: S35AuthorizationLedger;
@@ -87,6 +88,38 @@ export class S35AuthorizationLedger {
     return S35AuthorizationLedger.instance;
   }
 
+  private acquireLock(lockPath: string, maxWaitMs = 3000, retryIntervalMs = 25): () => void {
+    const start = Date.now();
+    const dir = path.dirname(lockPath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+
+    while (Date.now() - start < maxWaitMs) {
+      try {
+        const fd = fs.openSync(lockPath, 'wx');
+        fs.writeSync(fd, `${process.pid}:${Date.now()}\n`);
+        return () => {
+          try { fs.closeSync(fd); } catch {}
+          try { if (fs.existsSync(lockPath)) fs.unlinkSync(lockPath); } catch {}
+        };
+      } catch (err: any) {
+        if (err && err.code === 'EEXIST') {
+          try {
+            const stat = fs.statSync(lockPath);
+            if (Date.now() - stat.mtimeMs > 10000) {
+              try { fs.unlinkSync(lockPath); } catch {}
+            }
+          } catch {}
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, retryIntervalMs);
+        } else {
+          throw err;
+        }
+      }
+    }
+    throw new Error(`S35_LEDGER_LOCK_TIMEOUT: Failed to acquire exclusive lock on ${lockPath} after ${maxWaitMs}ms`);
+  }
+
   private loadFromDisk(): void {
     if (!this.ledgerFilePath) return;
     try {
@@ -102,40 +135,88 @@ export class S35AuthorizationLedger {
     }
   }
 
-  private persistToDisk(): void {
-    if (!this.ledgerFilePath) return;
+  /**
+   * Atomically records a token consumption across processes using exclusive file locking.
+   * Fails closed if already consumed.
+   */
+  public consume(record: ConsumedTokenRecord): boolean {
+    if (!this.ledgerFilePath) {
+      if (this.consumed.has(record.tokenDigest)) {
+        return false;
+      }
+      this.consumed.set(record.tokenDigest, record);
+      return true;
+    }
+
+    const lockPath = `${this.ledgerFilePath}.lock`;
+    const releaseLock = this.acquireLock(lockPath);
     try {
+      this.loadFromDisk();
+
+      if (this.consumed.has(record.tokenDigest)) {
+        return false;
+      }
+
+      this.consumed.set(record.tokenDigest, record);
+
       const dir = path.dirname(this.ledgerFilePath);
       if (!fs.existsSync(dir)) {
         fs.mkdirSync(dir, { recursive: true });
       }
+
+      const tempFile = `${this.ledgerFilePath}.${process.pid}.${Date.now()}.tmp`;
       const records = Array.from(this.consumed.values());
-      fs.writeFileSync(this.ledgerFilePath, JSON.stringify(records, null, 2) + '\n', 'utf8');
-    } catch {
-      // Memory state remains active
+      fs.writeFileSync(tempFile, JSON.stringify(records, null, 2) + '\n', 'utf8');
+      fs.renameSync(tempFile, this.ledgerFilePath);
+      return true;
+    } finally {
+      releaseLock();
     }
   }
 
   /**
-   * Atomically records a token consumption. Fails if already consumed.
+   * Consumes token transactionally using Firestore (for distributed multi-instance Cloud Run).
    */
-  public consume(record: ConsumedTokenRecord): boolean {
-    if (this.consumed.has(record.tokenDigest)) {
-      return false; // Already consumed
+  public async consumeFirestoreTransactional(firestore: any, record: ConsumedTokenRecord): Promise<boolean> {
+    if (!firestore || typeof firestore.runTransaction !== 'function') {
+      throw new Error('S35_LEDGER_ERROR: Valid Firestore instance required for distributed transactional consumption');
     }
-    this.consumed.set(record.tokenDigest, record);
-    this.persistToDisk();
-    return true;
+
+    const collectionName = 'staging_auth_ledger';
+    const docRef = firestore.collection(collectionName).doc(record.tokenDigest);
+
+    return await firestore.runTransaction(async (transaction: any) => {
+      const snapshot = await transaction.get(docRef);
+      if (snapshot.exists) {
+        return false;
+      }
+      transaction.set(docRef, {
+        ...record,
+        consumedAtIso: new Date().toISOString()
+      });
+      return true;
+    });
   }
 
   public isConsumed(tokenDigest: string): boolean {
-    return this.consumed.has(tokenDigest);
+    if (this.consumed.has(tokenDigest)) return true;
+    if (this.ledgerFilePath && fs.existsSync(this.ledgerFilePath)) {
+      this.loadFromDisk();
+      return this.consumed.has(tokenDigest);
+    }
+    return false;
   }
 
   public clear(): void {
     this.consumed.clear();
-    if (this.ledgerFilePath && fs.existsSync(this.ledgerFilePath)) {
-      try { fs.unlinkSync(this.ledgerFilePath); } catch {}
+    if (this.ledgerFilePath) {
+      if (fs.existsSync(this.ledgerFilePath)) {
+        try { fs.unlinkSync(this.ledgerFilePath); } catch {}
+      }
+      const lockPath = `${this.ledgerFilePath}.lock`;
+      if (fs.existsSync(lockPath)) {
+        try { fs.unlinkSync(lockPath); } catch {}
+      }
     }
   }
 }

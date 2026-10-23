@@ -1,5 +1,6 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import {
   generateS35OperatorAuthorization,
   verifyAndConsumeS35AuthorizationToken,
@@ -218,5 +219,122 @@ describe('VQC 7.3 S3.5 — Dynamic Single-Use Operator Authorization Suite', () 
         return true;
       }
     );
+  });
+
+  it('9. Prevents cross-process replay with file-backed locking and atomic disk persistence', () => {
+    const tempFile = path.resolve(process.cwd(), `scratch/test-ledger-${Date.now()}.json`);
+    const proc1Ledger = new S35AuthorizationLedger(tempFile);
+    const proc2Ledger = new S35AuthorizationLedger(tempFile);
+
+    try {
+      const manifest = createS35ExecutionManifest({ bucket, primaryCoachUid, intruderCoachUid });
+      const auth = generateS35OperatorAuthorization({ manifest, operatorId: 'OPERATOR_HUMAN' });
+
+      // Process 1 consumes token
+      const result1 = verifyAndConsumeS35AuthorizationToken({
+        token: auth.token,
+        manifest,
+        ledger: proc1Ledger
+      });
+      assert.equal(result1.verified, true);
+
+      // Process 2 (simulating independent OS process reading shared file) attempts same token
+      assert.throws(
+        () =>
+          verifyAndConsumeS35AuthorizationToken({
+            token: auth.token,
+            manifest,
+            ledger: proc2Ledger
+          }),
+        (err: unknown) => {
+          assert(err instanceof StagingPreflightError);
+          assert.equal(err.code, 'OPERATOR_AUTH_MISSING_OR_RECYCLED');
+          assert(err.message.includes('ALREADY been consumed'));
+          return true;
+        }
+      );
+    } finally {
+      proc1Ledger.clear();
+      proc2Ledger.clear();
+    }
+  });
+
+  it('10. Preserves consumption records across restart / reload', () => {
+    const tempFile = path.resolve(process.cwd(), `scratch/test-persist-${Date.now()}.json`);
+    const initialLedger = new S35AuthorizationLedger(tempFile);
+
+    try {
+      const manifest = createS35ExecutionManifest({ bucket, primaryCoachUid, intruderCoachUid });
+      const auth = generateS35OperatorAuthorization({ manifest, operatorId: 'DEV_LEAD' });
+
+      // First run consumes token and finishes
+      verifyAndConsumeS35AuthorizationToken({
+        token: auth.token,
+        manifest,
+        ledger: initialLedger
+      });
+
+      // Simulate complete process crash and reboot
+      const rebootedLedger = new S35AuthorizationLedger(tempFile);
+
+      assert.throws(
+        () =>
+          verifyAndConsumeS35AuthorizationToken({
+            token: auth.token,
+            manifest,
+            ledger: rebootedLedger
+          }),
+        (err: unknown) => {
+          assert(err instanceof StagingPreflightError);
+          assert.equal(err.code, 'OPERATOR_AUTH_MISSING_OR_RECYCLED');
+          return true;
+        }
+      );
+    } finally {
+      initialLedger.clear();
+    }
+  });
+
+  it('11. Guarantees distributed transactional consumption with Firestore mock', async () => {
+    const firestoreMockDb = new Map<string, any>();
+    const mockFirestore = {
+      collection: (col: string) => ({
+        doc: (id: string) => ({
+          col,
+          id
+        })
+      }),
+      runTransaction: async (fn: (tx: any) => Promise<any>) => {
+        const tx = {
+          get: async (ref: any) => {
+            const data = firestoreMockDb.get(ref.id);
+            return { exists: !!data, data: () => data };
+          },
+          set: (ref: any, data: any) => {
+            firestoreMockDb.set(ref.id, data);
+          }
+        };
+        return await fn(tx);
+      }
+    };
+
+    const record = {
+      tokenDigest: 'digest_test_1234567890abcdef',
+      runId: 'run_1234567890abcdef',
+      manifestSha256: 'sha256_mock_1234567890abcdef',
+      operatorId: 'OPERATOR_HUMAN',
+      consumedAt: new Date().toISOString(),
+      operatorDigest: 'OPERATOR_ABC'
+    };
+
+    const testLedger = new S35AuthorizationLedger();
+
+    // First transactional attempt succeeds
+    const firstAttempt = await testLedger.consumeFirestoreTransactional(mockFirestore, record);
+    assert.equal(firstAttempt, true);
+
+    // Second concurrent instance attempt fails closed
+    const secondAttempt = await testLedger.consumeFirestoreTransactional(mockFirestore, record);
+    assert.equal(secondAttempt, false);
   });
 });
