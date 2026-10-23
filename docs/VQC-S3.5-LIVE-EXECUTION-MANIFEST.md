@@ -1,7 +1,7 @@
 # VQC 7.3 S3.5 — MANIFESTO DEFINITIVO DE EXECUÇÃO LIVE
 
-**Contrato:** VQC-S3.5-LIVE-EXECUTION-READINESS-01  
-**Manifest SHA-256:** `a91e61c0594c709f4d00b30c25489003e2cc064affafeb6a8d69266c729f0081`  
+**Contrato:** VQC-S3.5-FINAL-LIVE-GATE-01  
+**Manifest SHA-256:** `f76c2c57d31dede537861be90bddb2c31079e351347a66ff5e4d359ee2ede420`  
 **Run ID Exclusivo:** `a35f79b18d244f0e927c653018e47ab9`  
 **Data de Emissão:** 2026-10-23  
 
@@ -13,7 +13,20 @@
 - **Target Project Number:** `86434161634`
 - **Target Bucket:** `vqc-film-analise-de-videos-vqc-staging` (Região: `southamerica-east1` / São Paulo)
 - **Database Firestore:** `(default)` em modo Native
-- **Commit SHA Auditado:** `6b4e202ffc27747d6aec8837d690f7c930c3ad73`
+- **Parent Commit Auditado:** `6b4e202ffc27747d6aec8837d690f7c930c3ad73`
+
+### 1.1 Fingerprints SHA-256 Independentes do Código Executável
+Para eliminar a dependência circular entre commit SHA e o manifesto, o manifesto ancora os hashes criptográficos independentes de cada arquivo executável aprovado:
+
+| Arquivo Executável | SHA-256 Fingerprint |
+| :--- | :--- |
+| `server/staging/stagingAuthorizationService.ts` | `923cbe9e889fc8e12f2c8ae7701eff2881bfb095c9fd0f1465cfc92bbaac5bdf` |
+| `server/staging/stagingPreflightService.ts` | `20f06ade1b4d07b021bd8c99945ad4ae5170c97819eb44d993db2f475f94b7bb` |
+| `server/staging/gcsProvisioningSafety.ts` | `d56470ef4fd9f19217dd61973f29a3a35a70a7205298cbc9e24cee84b23553ed` |
+| `tools/staging-s35/cors-staging.json` | `eb2f4026446eeb19d83193a796e246f63d3e575d0f89f9f2b68bbd6f51d442de` |
+| `tools/staging-s35/00-readonly-preflight.ps1` | `372077f24c9db66f5df5848f901bde116b48490e99caabdbe1bb49779e0060ca` |
+| `tools/staging-s35/01-operator-provisioning.ps1` | `c5dce36a5fed5ac339f8ae400122d2ba9576704174fd0dcabb1289890497969b` |
+| `tools/staging-s35/s35-live-executor.ts` | `dc15d6bd5e0f383618e0b7baffb68c1f9463925c1d38e59d34ed4a8e5950652c` |
 
 > [!CAUTION]
 > **REGRAS INVIOLÁVEIS DE ESCOPO:**
@@ -49,6 +62,18 @@
 - `vqc-film/users/coach_staging_carlos_s35/clips/vqc_s35_clip_a35f79b18d244f0e927c653018e47ab9/frame_a35f79b18d244f0e927c653018e47ab9.jpg` (Máx: 1 MB)
 - `vqc-film/users/coach_staging_intruder_s35/clips/vqc_s35_clip_a35f79b18d244f0e927c653018e47ab9/frame_a35f79b18d244f0e927c653018e47ab9.jpg` (Máx: 1 MB)
 - Upload de clip sintético limitado a no máximo 10 MB.
+
+### 2.4 Coleções Firestore Autorizadas (Caminhos Reais do Repositório)
+Toda mutação no Firestore é restrita estritamente aos nomes canônicos utilizados pela base de código:
+- `games`
+- `clips`
+- `snaps`
+- `temporalArchives`
+- `temporalOutbox`
+- `temporalIdempotency`
+- `gcsObjectLocks`
+- `idempotencyKeys`
+- `staging_auth_ledger`
 
 ---
 
@@ -108,3 +133,21 @@ O processo de cleanup opera **exclusivamente sobre os IDs deste manifesto**:
 - **Firestore:** Exclusão cirúrgica por chave exata de documento (`vqc_s35_game_${runId}`, `vqc_s35_clip_${runId}`, `vqc_s35_snap_${runId}`, `vqc_s35_outbox_${runId}`).
 - **GCS:** Exclusão via `ifGenerationMatch` estritamente para os dois caminhos de frame em `scopedGcsPaths`.
 - **Proibições Absolutas:** Proibida exclusão de coleções inteiras, scans por prefixo ou exclusão de bucket.
+
+---
+
+## 7. Comandos do Executor Controlado
+
+### 7.1 Dry-Run Integral (Execução Local Offline/Simulada)
+Executa a validação completa de invariantes, contratos e scoped IDs sem tocar a nuvem:
+```bash
+npx tsx tools/staging-s35/s35-live-executor.ts
+```
+
+### 7.2 Execução Live em Staging (Requer Autorização Explícita do Operador)
+Exige token de uso único vinculado a este manifesto e frase explícita de confirmação:
+```bash
+$env:VQC_S35_OPERATOR_AUTH_TOKEN = "<TOKEN_S35_DO_OPERADOR>"
+npx tsx tools/staging-s35/s35-live-executor.ts --execute-live --confirm "I_CONFIRM_S35_LIVE_HOMOLOGATION"
+```
+

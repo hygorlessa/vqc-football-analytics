@@ -34,7 +34,10 @@
     "s2:firestore:live": "tsx tools/staging-s2/run.ts --live",
     "s2:firestore:read-only": "tsx tools/staging-s2/probe-readonly.ts",
     "s2:client:dry-run": "tsx tools/staging-s2/client-cross-user.ts --dry-run",
-    "s2:client:live": "tsx tools/staging-s2/client-cross-user.ts --live"
+    "s2:client:live": "tsx tools/staging-s2/client-cross-user.ts --live",
+    "s35:dry-run": "tsx tools/staging-s35/s35-live-executor.ts",
+    "s35:manifest:verify": "tsx scripts/verify-s35-manifest.ts",
+    "s35:live": "tsx tools/staging-s35/s35-live-executor.ts --execute-live"
   },
   "dependencies": {
     "@google-cloud/firestore": "^9.3.1",

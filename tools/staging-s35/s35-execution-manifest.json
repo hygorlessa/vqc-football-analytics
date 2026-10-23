@@ -13,9 +13,13 @@
     "intruderCoachUid": "coach_staging_intruder_s35"
   },
   "fileHashes": {
-    "tools/staging-s35/cors-staging.json": "eb2f4026446eeb19d83193a796e246f63d3e575d0f89f9f2b68bbd6f51d442de",
+    "server/staging/stagingAuthorizationService.ts": "923cbe9e889fc8e12f2c8ae7701eff2881bfb095c9fd0f1465cfc92bbaac5bdf",
     "server/staging/stagingPreflightService.ts": "20f06ade1b4d07b021bd8c99945ad4ae5170c97819eb44d993db2f475f94b7bb",
     "server/staging/gcsProvisioningSafety.ts": "d56470ef4fd9f19217dd61973f29a3a35a70a7205298cbc9e24cee84b23553ed",
+    "tools/staging-s35/cors-staging.json": "eb2f4026446eeb19d83193a796e246f63d3e575d0f89f9f2b68bbd6f51d442de",
+    "tools/staging-s35/00-readonly-preflight.ps1": "372077f24c9db66f5df5848f901bde116b48490e99caabdbe1bb49779e0060ca",
+    "tools/staging-s35/01-operator-provisioning.ps1": "c5dce36a5fed5ac339f8ae400122d2ba9576704174fd0dcabb1289890497969b",
+    "tools/staging-s35/s35-live-executor.ts": "dc15d6bd5e0f383618e0b7baffb68c1f9463925c1d38e59d34ed4a8e5950652c",
     "synthetic_frame_primary.jpg": "4f82c4d68297a7a3b34b6e56847c211f4d99214ef5e714b43343a4e98f065365",
     "synthetic_frame_intruder.jpg": "98a12e3476d091fc51c20188ef7792e34a65b8214de336f018723908234eab89"
   },
@@ -42,24 +46,98 @@
     "games",
     "clips",
     "snaps",
-    "temporal_archives",
+    "temporalArchives",
+    "temporalOutbox",
+    "temporalIdempotency",
+    "gcsObjectLocks",
+    "idempotencyKeys",
     "staging_auth_ledger"
   ],
   "scenarios": [
-    { "step": 1, "name": "Autenticacao Staging", "op": "AUTH", "expected": "Token sintetico emitido para coach_staging_carlos_s35" },
-    { "step": 2, "name": "Criacao Game", "op": "POST /api/games", "expected": "Doc criado com recordVersion: 1 e targetUnit: DEFENSE" },
-    { "step": 3, "name": "Upload Clip", "op": "POST /api/clips", "expected": "Objeto GCS gravado com generation persistida" },
-    { "step": 4, "name": "Criacao Snap", "op": "POST /api/snaps", "expected": "evidenceVersion: 1, campos taticos estritamente UNKNOWN" },
-    { "step": 5, "name": "Confirmacao T=0", "op": "POST /api/snaps/:id/confirm-snap-moment", "expected": "segmentationStatus: COACH_CONFIRMED a 3.5s" },
-    { "step": 6, "name": "Pinned Frame GCS", "op": "POST /api/objects/pin", "expected": "Frame JPEG pinned com generation verificada" },
-    { "step": 7, "name": "Registro Analise", "op": "PUT /api/snaps/:id", "expected": "Cover 3 gravado com qcStatus: REVIEW_REQUIRED" },
-    { "step": 8, "name": "Revisao Humana", "op": "PUT /api/snaps/:id", "expected": "expectedRecordVersion conferida, qcStatus: VALIDATED" },
-    { "step": 9, "name": "Consulta Vigente", "op": "GET /api/game-plan", "expected": "Snap validado incluido nas recomendacoes ativas" },
-    { "step": 10, "name": "Correcao T=0", "op": "POST /api/snaps/:id/temporal-window", "expected": "evidenceVersion avancado para 2" },
-    { "step": 11, "name": "Invalidacao e Arquivo", "op": "Firestore Transaction", "expected": "TemporalArchive gravado, campos resetados para UNKNOWN" },
-    { "step": 12, "name": "Read Gate Pos-Mudanca", "op": "GET /api/game-plan & Export XLSX", "expected": "Snap em v2 excluido do plano; XLSX marca SUPERSEDED_HISTORICAL" },
-    { "step": 13, "name": "Outbox Worker", "op": "TemporalOutboxWorker", "expected": "Evento PENDING processado para COMPLETED" },
-    { "step": 14, "name": "Delecao e Multitenant", "op": "POST /api/games/:id/delete-request", "expected": "Soft delete commitado; Intruso recebe 403 Forbidden" }
+    {
+      "step": 1,
+      "name": "Autenticacao Staging",
+      "op": "AUTH",
+      "expected": "Token sintetico emitido para coach_staging_carlos_s35"
+    },
+    {
+      "step": 2,
+      "name": "Criacao Game",
+      "op": "POST /api/games",
+      "expected": "Doc criado com recordVersion: 1 e targetUnit: DEFENSE"
+    },
+    {
+      "step": 3,
+      "name": "Upload Clip",
+      "op": "POST /api/clips",
+      "expected": "Objeto GCS gravado com generation persistida"
+    },
+    {
+      "step": 4,
+      "name": "Criacao Snap",
+      "op": "POST /api/snaps",
+      "expected": "evidenceVersion: 1, campos taticos estritamente UNKNOWN"
+    },
+    {
+      "step": 5,
+      "name": "Confirmacao T=0",
+      "op": "POST /api/snaps/:id/confirm-snap-moment",
+      "expected": "segmentationStatus: COACH_CONFIRMED a 3.5s"
+    },
+    {
+      "step": 6,
+      "name": "Pinned Frame GCS",
+      "op": "POST /api/objects/pin",
+      "expected": "Frame JPEG pinned com generation verificada"
+    },
+    {
+      "step": 7,
+      "name": "Registro Analise",
+      "op": "PUT /api/snaps/:id",
+      "expected": "Cover 3 gravado com qcStatus: REVIEW_REQUIRED"
+    },
+    {
+      "step": 8,
+      "name": "Revisao Humana",
+      "op": "PUT /api/snaps/:id",
+      "expected": "expectedRecordVersion conferida, qcStatus: VALIDATED"
+    },
+    {
+      "step": 9,
+      "name": "Consulta Vigente",
+      "op": "GET /api/game-plan",
+      "expected": "Snap validado incluido nas recomendacoes ativas"
+    },
+    {
+      "step": 10,
+      "name": "Correcao T=0",
+      "op": "POST /api/snaps/:id/temporal-window",
+      "expected": "evidenceVersion avancado para 2"
+    },
+    {
+      "step": 11,
+      "name": "Invalidacao e Arquivo",
+      "op": "Firestore Transaction",
+      "expected": "TemporalArchive gravado, campos resetados para UNKNOWN"
+    },
+    {
+      "step": 12,
+      "name": "Read Gate Pos-Mudanca",
+      "op": "GET /api/game-plan & Export XLSX",
+      "expected": "Snap em v2 excluido do plano; XLSX marca SUPERSEDED_HISTORICAL"
+    },
+    {
+      "step": 13,
+      "name": "Outbox Worker",
+      "op": "TemporalOutboxWorker",
+      "expected": "Evento PENDING processado para COMPLETED"
+    },
+    {
+      "step": 14,
+      "name": "Delecao e Multitenant",
+      "op": "POST /api/games/:id/delete-request",
+      "expected": "Soft delete commitado; Intruso recebe 403 Forbidden"
+    }
   ],
   "stopCriteria": [
     "Deteccao de qualquer referencia ao projeto analise-de-videos-vqc ou numero 706973594445",
