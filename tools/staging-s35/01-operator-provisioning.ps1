@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  VQC 7.3 S3.5 — Dedicated GCS Staging Provisioning Script (DISABLED BY DEFAULT)
+  VQC 7.3 S3.5 - Dedicated GCS Staging Provisioning Script (DISABLED BY DEFAULT)
   Contract: VQC-S3.5-DEDICATED-GCS-PREP-01
 
 .DESCRIPTION
@@ -24,13 +24,13 @@ param(
     [string]$BillingAccountId = "",
 
     [Parameter(Mandatory = $false)]
-    [switch]$DryRunOnly = $true
+    [bool]$DryRunOnly = $true
 )
 
 $ErrorActionPreference = "Stop"
 
 Write-Host "================================================================================" -ForegroundColor Cyan
-Write-Host "VQC 7.3 S3.5 — DEDICATED GCS STAGING PROVISIONING WORKFLOW" -ForegroundColor Cyan
+Write-Host "VQC 7.3 S3.5 - DEDICATED GCS STAGING PROVISIONING WORKFLOW" -ForegroundColor Cyan
 Write-Host "================================================================================" -ForegroundColor Cyan
 
 # 0. Safety Lock & Disabled-By-Default Guard
@@ -95,7 +95,7 @@ if (-not $billingJson.billingEnabled) {
 
 # 3. Create Dedicated Private GCS Bucket
 Write-Host "`n[3/6] Provisioning Dedicated GCS Bucket gs://$TARGET_GCS_BUCKET..." -ForegroundColor Yellow
-Write-Host "  Target Location:         $TARGET_REGION (São Paulo)"
+Write-Host "  Target Location:         $TARGET_REGION (Sao Paulo)"
 Write-Host "  Storage Class:           STANDARD"
 Write-Host "  Uniform Bucket Access:   ENABLED"
 Write-Host "  Public Access Prevention: ENFORCED"
