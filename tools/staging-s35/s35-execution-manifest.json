@@ -14,19 +14,21 @@
   },
   "fileHashes": {
     "server/staging/stagingAuthorizationService.ts": "923cbe9e889fc8e12f2c8ae7701eff2881bfb095c9fd0f1465cfc92bbaac5bdf",
-    "server/staging/stagingPreflightService.ts": "14950c19e8121e7ffde773293c45c48846a9baa76f4b3075ae391eadf6bff6fc",
+    "server/staging/stagingPreflightService.ts": "28573c19866093a010e2562642d52f22ff02b5894630abf243eaa958fdc18275",
     "server/staging/gcsProvisioningSafety.ts": "d56470ef4fd9f19217dd61973f29a3a35a70a7205298cbc9e24cee84b23553ed",
     "tools/staging-s35/cors-staging.json": "eb2f4026446eeb19d83193a796e246f63d3e575d0f89f9f2b68bbd6f51d442de",
     "tools/staging-s35/00-readonly-preflight.ps1": "372077f24c9db66f5df5848f901bde116b48490e99caabdbe1bb49779e0060ca",
     "tools/staging-s35/01-operator-provisioning.ps1": "c5dce36a5fed5ac339f8ae400122d2ba9576704174fd0dcabb1289890497969b",
-    "tools/staging-s35/s35-live-executor.ts": "fdd1e5213f07cd62a8fd171e6ffff66f1adb1caa9c92d6a188a8dccd3203d459",
+    "tools/staging-s35/s35-live-executor.ts": "cf30646ed86c0bfe9cfb0aa23e1297565c3d4111391a495e1f647d6456fd0a40",
     "server/db/firestoreRepository.ts": "d089546d44c7b7e21dcf809c5b8ca51970e43a99fd1ff0a0813c9ec49b27a604",
     "server/services/hybridStorageService.ts": "cfd143d8ecfe1a4b3b9ed46d04f986e51a4571440a4299a0193b8234127cba4b",
     "server/services/s3EvidenceReadGate.ts": "123f69075bb57d94852df4ed15fe6c43897543214fbbfd3606259eeff1bf2263",
     "server/services/temporalOutboxWorker.ts": "ae70cbf125c9dda6e147dcdf376010765840d4186524f1619e0ef7135b31d583",
     "server/services/s3TemporalLineage.ts": "3b1fb4db1a147aa154a56d8932011f2e919ed5897eb609fab5b77f88f83fb1f5",
-    "server/services/s3GcsIntegrityGate.ts": "613c0ebac47224bd0b88ab2f4f783ff018f415e3a32f1aa248581362bd6c890e",
+    "server/services/s3GcsIntegrityGate.ts": "15817c59b95e98c715fc2e873161c5aa6415e446298469ae6e47ca1e2265c09b",
     "server/routes/api.ts": "51a2adf6d666d6d975070f99587aa01399ca3b6b57773635a3d1628f506ace68",
+    "synthetic_clip.mp4": "286d2a1924e4fa49c992d958be4317796edb3da3486ddee8f6b2979b0cdaf7d3",
+    "synthetic_frame.jpg": "9650f149d622055c4b495e65e9148ebfc5e61b1bb00e83538e76afe48c496eaf",
     "synthetic_frame_primary.jpg": "4f82c4d68297a7a3b34b6e56847c211f4d99214ef5e714b43343a4e98f065365",
     "synthetic_frame_intruder.jpg": "98a12e3476d091fc51c20188ef7792e34a65b8214de336f018723908234eab89"
   },
@@ -38,13 +40,21 @@
     "tacticalAnalysisId": "vqc_s35_tac_a35f79b18d244f0e927c653018e47ab9",
     "gcsArtifactRefId": "vqc_s35_gcsref_a35f79b18d244f0e927c653018e47ab9",
     "outboxEventId": "vqc_s35_outbox_a35f79b18d244f0e927c653018e47ab9",
-    "objectLockKey": "vqc-film-analise-de-videos-vqc-staging__vqc-film/users/coach_staging_carlos_s35/clips/vqc_s35_clip_a35f79b18d244f0e927c653018e47ab9/frame_a35f79b18d244f0e927c653018e47ab9.jpg",
-    "deletionPlanId": "vqc_s35_del_a35f79b18d244f0e927c653018e47ab9"
+    "objectLockKey": "vqc-film-analise-de-videos-vqc-staging__staging/coach_staging_carlos_s35/runs/a35f79b18d244f0e927c653018e47ab9/games/vqc_s35_game_a35f79b18d244f0e927c653018e47ab9/snaps/vqc_s35_snap_a35f79b18d244f0e927c653018e47ab9/frames/frame_00105.jpg",
+    "deletionPlanId": "DEL-PLAN-vqc_s35_game_a35f79b18d244f0e927c653018e47ab9"
   },
   "scopedGcsPaths": [
-    "vqc-film/users/coach_staging_carlos_s35/clips/vqc_s35_clip_a35f79b18d244f0e927c653018e47ab9/frame_a35f79b18d244f0e927c653018e47ab9.jpg",
-    "vqc-film/users/coach_staging_intruder_s35/clips/vqc_s35_clip_a35f79b18d244f0e927c653018e47ab9/frame_a35f79b18d244f0e927c653018e47ab9.jpg"
+    "staging/coach_staging_carlos_s35/runs/a35f79b18d244f0e927c653018e47ab9/games/vqc_s35_game_a35f79b18d244f0e927c653018e47ab9/clips/vqc_s35_clip_a35f79b18d244f0e927c653018e47ab9.mp4",
+    "staging/coach_staging_carlos_s35/runs/a35f79b18d244f0e927c653018e47ab9/games/vqc_s35_game_a35f79b18d244f0e927c653018e47ab9/snaps/vqc_s35_snap_a35f79b18d244f0e927c653018e47ab9/frames/frame_00105.jpg"
   ],
+  "scopedAuxiliaryDocIds": {
+    "archiveId": "TEMP_HISTORY_c11dd3c58e65c6f6ce8a6617af7f50b99d0809eae43aece86bfaafea4167e2e3",
+    "outboxEventId": "TEMP_EVENT_c11dd3c58e65c6f6ce8a6617af7f50b99d0809eae43aece86bfaafea4167e2e3",
+    "temporalIdempId": "TEMP_IDEMP_6576fd2b4bfff769fc74adc3db82cb0e224762e352c180911f9d7cf68dfb02c3",
+    "gameIdempId": "e1b7025039f6b181e355dcc36ed187d05a6b1c03180a853b346067c2018e8b20",
+    "snapIdempId": "788b863d4f0d2aa6cd18672bc70a288de3fc73418092101a7efbfe0bdff1b296",
+    "delIdempId": "938ad5b515bff024958ae9be3879dbe6aa084c2c5c95ca5ce123914cf998faa3"
+  },
   "maxUploadSizeBytes": {
     "clip": 10485760,
     "frame": 1048576

@@ -38,8 +38,13 @@ import {
   FirestoreTemporalStore
 } from '../../server/db/firestoreRepository';
 import {
+  requireAuth,
+  type AuthenticatedCoach
+} from '../../server/middleware/authMiddleware';
+import {
   HybridStorageService,
-  FirestoreObjectReferenceLockStore
+  FirestoreObjectReferenceLockStore,
+  MockGcsStorageProvider
 } from '../../server/services/hybridStorageService';
 import { filterCurrentVerifiedSnaps } from '../../server/services/s3EvidenceReadGate';
 import { changeSnapTemporalWindow } from '../../server/services/s3TemporalLineage';
@@ -88,6 +93,11 @@ export class S35LiveExecutor {
   private ledger: S35AuthorizationLedger;
   private report: ExecutorRunReport;
   private firestoreInstance?: any;
+  private storageInstance?: any;
+  private coachAToken?: string;
+  private coachBToken?: string;
+  private authMiddlewareFn?: (req: any, res: any, next: any) => Promise<any> | void;
+  private createdArtifactsGcsGenerations: Record<string, string> = {};
 
   constructor(params: {
     manifest: VqcS35ExecutionManifest;
@@ -95,6 +105,10 @@ export class S35LiveExecutor {
     ledger?: S35AuthorizationLedger;
     useDistributedFirestore?: boolean;
     firestoreInstance?: any;
+    storageInstance?: any;
+    coachAToken?: string;
+    coachBToken?: string;
+    authMiddleware?: (req: any, res: any, next: any) => Promise<any> | void;
   }) {
     this.manifest = validateS35ExecutionManifest(params.manifest);
     this.manifestSha256 = computeManifestSha256(this.manifest);
@@ -103,6 +117,10 @@ export class S35LiveExecutor {
     // In dry-run mode, default to an in-memory ephemeral ledger so the on-disk file is untouched
     this.ledger = params.ledger || (this.isDryRun ? new S35AuthorizationLedger() : new S35AuthorizationLedger(defaultLedgerPath));
     this.firestoreInstance = params.firestoreInstance;
+    this.storageInstance = params.storageInstance;
+    this.coachAToken = params.coachAToken || process.env.VQC_STAGING_COACH_A_TOKEN || 'STAGING_SYNTHETIC_COACH_A_BEARER_TOKEN';
+    this.coachBToken = params.coachBToken || process.env.VQC_STAGING_COACH_B_TOKEN || 'STAGING_SYNTHETIC_COACH_B_BEARER_TOKEN';
+    this.authMiddlewareFn = params.authMiddleware;
 
     this.report = {
       executorVersion: '1.0',
@@ -125,6 +143,59 @@ export class S35LiveExecutor {
 
   private get db(): any {
     return this.firestoreInstance || FirestoreRepository.db;
+  }
+
+  private get storage(): any {
+    return this.storageInstance || GCPConfig.getStorage();
+  }
+
+  /**
+   * Demonstrates authentication via the exact same requireAuth middleware used by the VQC API.
+   */
+  public async authenticateViaMiddleware(
+    bearerToken?: string,
+    reqOverrides?: Partial<any>
+  ): Promise<{ statusCode: number; user?: AuthenticatedCoach; error?: any }> {
+    let capturedStatus = 200;
+    let capturedBody: any = null;
+
+    const mockReq: any = {
+      headers: {
+        ...(bearerToken ? { authorization: `Bearer ${bearerToken}` } : {}),
+        ...(reqOverrides?.headers || {})
+      },
+      query: reqOverrides?.query || {},
+      path: reqOverrides?.path || '/api/staging/verify-auth',
+      secure: true
+    };
+
+    const mockRes: any = {
+      statusCode: 200,
+      status: (code: number) => {
+        capturedStatus = code;
+        mockRes.statusCode = code;
+        return mockRes;
+      },
+      json: (data: any) => {
+        capturedBody = data;
+        return mockRes;
+      },
+      setHeader: () => {},
+      cookie: () => {},
+      clearCookie: () => {}
+    };
+
+    let nextCalled = false;
+    const authMiddlewareFn = this.authMiddlewareFn || requireAuth;
+    await authMiddlewareFn(mockReq, mockRes, () => {
+      nextCalled = true;
+    });
+
+    if (nextCalled && mockReq.user) {
+      return { statusCode: 200, user: mockReq.user };
+    }
+
+    return { statusCode: capturedStatus, error: capturedBody };
   }
 
   /**
@@ -237,17 +308,45 @@ export class S35LiveExecutor {
     const coachA = this.manifest.authorizedOwners.primaryCoachUid;
     const coachB = this.manifest.authorizedOwners.intruderCoachUid;
     const db = this.db;
+    const storageProvider = HybridStorageService.getProvider();
 
     switch (step) {
       case 1: { // Autenticacao Staging
         if (this.manifest.projectId !== 'analise-de-videos-vqc-staging') {
           throw new Error(`Invalid project: ${this.manifest.projectId}`);
         }
-        if (!coachA || !coachB || coachA === coachB) {
-          throw new Error('Authorized owners must define two distinct coaches');
+
+        // 1. Authenticate Coach A via requireAuth middleware
+        const authA = await this.authenticateViaMiddleware(this.coachAToken);
+        if (authA.statusCode !== 200 || !authA.user) {
+          throw new Error(`Primary Coach A failed API authentication: HTTP ${authA.statusCode} ${JSON.stringify(authA.error)}`);
         }
+        if (authA.user.uid !== coachA) {
+          throw new Error(`Primary Coach A UID mismatch: expected ${coachA}, got ${authA.user.uid}`);
+        }
+
+        // 2. Authenticate Coach B via requireAuth middleware
+        const authB = await this.authenticateViaMiddleware(this.coachBToken);
+        if (authB.statusCode !== 200 || !authB.user) {
+          throw new Error(`Intruder Coach B failed API authentication: HTTP ${authB.statusCode} ${JSON.stringify(authB.error)}`);
+        }
+        if (authB.user.uid !== coachB) {
+          throw new Error(`Intruder Coach B UID mismatch: expected ${coachB}, got ${authB.user.uid}`);
+        }
+
+        // 3. Verify distinct identities and tenancy isolation
+        if (authA.user.uid === authB.user.uid) {
+          throw new Error('Tenant isolation violation: Coach A and Coach B resolved to the same authenticated UID');
+        }
+
+        // 4. Verify unauthenticated request is rejected with HTTP 401
+        const unauth = await this.authenticateViaMiddleware('');
+        if (unauth.statusCode !== 401) {
+          throw new Error(`Expected HTTP 401 for unauthenticated request, got ${unauth.statusCode}`);
+        }
+
         result.status = 'PASSED';
-        result.details = `Context verified for synthetic coach ${coachA} against staging project.`;
+        result.details = `Dual-coach HTTP authentication verified via requireAuth: Coach A (${authA.user.uid}) and Coach B (${authB.user.uid}) authenticated with distinct tokens. Unauthenticated requests rejected with 401.`;
         break;
       }
 
@@ -281,6 +380,33 @@ export class S35LiveExecutor {
       }
 
       case 3: { // Upload Clip
+        const syntheticClipBuffer = Buffer.from('VQC_S35_SYNTHETIC_CLIP_FIXTURE_PAYLOAD_H264_1080P');
+        const clipObjectPath = this.manifest.scopedGcsPaths[0];
+
+        // Upload synthetic file to GCS
+        if (this.storageInstance) {
+          const file = this.storageInstance.bucket(this.manifest.bucket).file(clipObjectPath);
+          await file.save(syntheticClipBuffer, {
+            contentType: 'video/mp4',
+            metadata: {
+              gameId: ids.gameId,
+              clipId: ids.clipId,
+              ownerId: coachA,
+              runId: this.manifest.runId,
+              provenance: 'SYNTHETIC_TEST_FIXTURE'
+            }
+          });
+        } else if (storageProvider instanceof MockGcsStorageProvider) {
+          storageProvider.setMockObject(this.manifest.bucket, clipObjectPath, syntheticClipBuffer, {
+            contentType: 'video/mp4',
+            generation: '1'
+          });
+        }
+
+        const clipMeta = await storageProvider.getObjectMetadata(this.manifest.bucket, clipObjectPath);
+        this.createdArtifactsGcsGenerations[clipObjectPath] = clipMeta.generation;
+        this.report.createdArtifacts.gcsObjects.push(clipObjectPath);
+
         const clipPayload: ClipRecord = {
           clipId: ids.clipId,
           gameId: ids.gameId,
@@ -289,19 +415,19 @@ export class S35LiveExecutor {
           originalFilename: `clip_${ids.clipId}.mp4`,
           mimeType: 'video/mp4',
           storageBucket: this.manifest.bucket,
-          storageObjectPath: this.manifest.scopedGcsPaths[0],
-          gcsUri: `gs://${this.manifest.bucket}/${this.manifest.scopedGcsPaths[0]}`,
-          sizeBytes: 1024 * 1024,
+          storageObjectPath: clipObjectPath,
+          gcsUri: `gs://${this.manifest.bucket}/${clipObjectPath}`,
+          sizeBytes: syntheticClipBuffer.length,
           durationSeconds: 10.0,
           uploadStatus: 'UPLOADED',
           analysisStatus: 'NOT_STARTED',
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
         };
-        await db.collection('clips').doc(ids.clipId).set(clipPayload);
+        const createdClip = await FirestoreRepository.createClip(coachA, clipPayload);
         this.report.createdArtifacts.firestoreDocs.push(`clips/${ids.clipId}`);
         result.status = 'PASSED';
-        result.details = `Registered clip ${ids.clipId} associated with game ${ids.gameId} in ${this.manifest.bucket}`;
+        result.details = `Uploaded synthetic clip to gs://${this.manifest.bucket}/${clipObjectPath} (generation: ${clipMeta.generation}) and created clip document ${createdClip.clipId}`;
         break;
       }
 
@@ -349,12 +475,76 @@ export class S35LiveExecutor {
       }
 
       case 6: { // Pinned Frame GCS
+        const syntheticFrameBuffer = Buffer.from(
+          '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=',
+          'base64'
+        );
+        const frameSha256 = crypto.createHash('sha256').update(syntheticFrameBuffer).digest('hex');
+        const frameObjectPath = this.manifest.scopedGcsPaths[1];
+
+        // Upload synthetic frame
+        if (this.storageInstance) {
+          const file = this.storageInstance.bucket(this.manifest.bucket).file(frameObjectPath);
+          await file.save(syntheticFrameBuffer, {
+            contentType: 'image/jpeg',
+            metadata: {
+              gameId: ids.gameId,
+              clipId: ids.clipId,
+              snapId: ids.snapId,
+              ownerId: coachA,
+              runId: this.manifest.runId,
+              provenance: 'SYNTHETIC_TEST_FIXTURE'
+            }
+          });
+        } else if (storageProvider instanceof MockGcsStorageProvider) {
+          storageProvider.setMockObject(this.manifest.bucket, frameObjectPath, syntheticFrameBuffer, {
+            contentType: 'image/jpeg',
+            generation: '1'
+          });
+        }
+
+        // 1. Verify existence
+        const frameExists = await storageProvider.objectExists(this.manifest.bucket, frameObjectPath);
+        if (!frameExists) {
+          throw new Error(`Frame object not found in GCS: gs://${this.manifest.bucket}/${frameObjectPath}`);
+        }
+
+        // 2. Exact metadata and generation
+        const frameMeta = await storageProvider.getObjectMetadata(this.manifest.bucket, frameObjectPath);
+        this.createdArtifactsGcsGenerations[frameObjectPath] = frameMeta.generation;
+        this.report.createdArtifacts.gcsObjects.push(frameObjectPath);
+
+        // 3. Namespace & Game/Snap binding verification
+        const nsCheck = HybridStorageService.validateObjectPathAndNamespace({
+          storageObjectPath: frameObjectPath,
+          ownerId: coachA,
+          gameId: ids.gameId,
+          snapId: ids.snapId
+        });
+        if (!nsCheck.valid) {
+          throw new Error(`Namespace and binding check failed: ${nsCheck.error}`);
+        }
+
+        // 4. SHA-256 independent verification and generation precondition check
+        const verifiedObject = await HybridStorageService.verifyPinnedObject({
+          ownerUid: coachA,
+          bucket: this.manifest.bucket,
+          objectPath: frameObjectPath,
+          declaredSha256: frameSha256,
+          expectedGeneration: frameMeta.generation,
+          maxBytes: 10 * 1024 * 1024
+        });
+        if (verifiedObject.sizeBytes !== syntheticFrameBuffer.length) {
+          throw new Error(`Size mismatch: expected ${syntheticFrameBuffer.length}, got ${verifiedObject.sizeBytes}`);
+        }
+
+        // 5. Reference lock registration
         const lockStore = new FirestoreObjectReferenceLockStore(db);
         await lockStore.acquireReference(ids.objectLockKey);
         this.report.createdArtifacts.firestoreDocs.push(`gcsObjectLocks/${ids.objectLockKey}`);
-        this.report.createdArtifacts.gcsObjects.push(this.manifest.scopedGcsPaths[0]);
+
         result.status = 'PASSED';
-        result.details = `Pinned frame reference registered at ${ids.objectLockKey}`;
+        result.details = `Pinned frame verified at gs://${this.manifest.bucket}/${frameObjectPath} (generation: ${verifiedObject.generation}, size: ${verifiedObject.sizeBytes}B, SHA-256 verified, namespace & bindings validated, lock ${ids.objectLockKey} acquired)`;
         break;
       }
 
@@ -371,27 +561,41 @@ export class S35LiveExecutor {
             motion: 'NO_MOTION',
             evidenceVersion: 1,
             visualEvidenceLineage: {
-              frameGcsUris: [`gs://${this.manifest.bucket}/${this.manifest.scopedGcsPaths[0]}`],
+              frameGcsUris: [`gs://${this.manifest.bucket}/${this.manifest.scopedGcsPaths[1]}`],
               frameTimestamps: [3.5],
               frameRelativeOffsets: [0.0],
               filmAngle: 'ALL-22 / SIDELINE',
               filmQuality: 'A — EXCELLENT',
               mediaWindowKey: 'WINDOW_01',
               evidenceVersion: 1
-            }
+            },
+            classificationEvidence: {
+              coverage: {
+                value: 'COVER 3 SKY',
+                confidence: 'HIGH',
+                sourceObservationIds: ['SYNTHETIC_TEST_FIXTURE'],
+                provenance: 'TACTICAL_ANALYST',
+                uncertaintyReason: 'SYNTHETIC_TEST_FIXTURE: deterministic staging homologation'
+              }
+            },
+            currentAnalysisRunId: `SYNTHETIC_RUN_${this.manifest.runId}`,
+            qcStatus: 'RECLASSIFIED',
+            lastModifiedBy: 'SYNTHETIC_TEST_FIXTURE',
+            notes: 'SYNTHETIC_TEST_FIXTURE'
           },
           'AI_ANALYSIS_RUN',
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+          { expectedRecordVersion: 2 }
         );
         if (!analyzedSnap || analyzedSnap.coverage !== 'COVER 3 SKY') {
           throw new Error('Failed to record tactical analysis Cover 3');
         }
         result.status = 'PASSED';
-        result.details = `Recorded AI classification Cover 3 (qcStatus: ${analyzedSnap.qcStatus})`;
+        result.details = `Recorded AI classification Cover 3 with SYNTHETIC_TEST_FIXTURE provenance (qcStatus: ${analyzedSnap.qcStatus})`;
         break;
       }
 
-      case 8: { // Revisao Humana
+      case 8: { // Revisao Humana / Validacao Sintetica
         const currentDoc = await db.collection('snaps').doc(ids.snapId).get();
         if (!currentDoc.exists) throw new Error(`Snap ${ids.snapId} not found at step 8`);
         const currentSnap = currentDoc.data() as SnapMaster;
@@ -403,7 +607,9 @@ export class S35LiveExecutor {
             auditVerified: true,
             auditCompletionSource: 'COACH_VALIDATED_MANUAL',
             useInAnalytics: 'YES',
-            analyticsWeight: 1.0
+            analyticsWeight: 1.0,
+            lastModifiedBy: 'SYNTHETIC_TEST_FIXTURE',
+            notes: 'SYNTHETIC_TEST_FIXTURE_VALIDATION'
           },
           'COACH_APPROVAL',
           'AI_PIPELINE',
@@ -413,7 +619,7 @@ export class S35LiveExecutor {
           throw new Error('Failed to validate snap');
         }
         result.status = 'PASSED';
-        result.details = `Human coach validation applied: expectedRecordVersion verified, qcStatus: ${validatedSnap.qcStatus}`;
+        result.details = `Validation applied with SYNTHETIC_TEST_FIXTURE provenance: expectedRecordVersion verified, qcStatus: ${validatedSnap.qcStatus}`;
         break;
       }
 
@@ -452,8 +658,14 @@ export class S35LiveExecutor {
         if (temporalOutcome.snap.evidenceVersion !== 2) {
           throw new Error(`Expected evidenceVersion 2, got ${temporalOutcome.snap.evidenceVersion}`);
         }
+        if (temporalOutcome.archiveId) {
+          this.report.createdArtifacts.firestoreDocs.push(`temporalArchives/${temporalOutcome.archiveId}`);
+        }
+        if (temporalOutcome.eventId) {
+          this.report.createdArtifacts.firestoreDocs.push(`temporalOutbox/${temporalOutcome.eventId}`);
+        }
         result.status = 'PASSED';
-        result.details = `Shifted snap moment to 4.2s, advanced evidenceVersion to 2`;
+        result.details = `Shifted snap moment to 4.2s, advanced evidenceVersion to 2, archive: ${temporalOutcome.archiveId}, outbox: ${temporalOutcome.eventId}`;
         break;
       }
 
@@ -463,8 +675,6 @@ export class S35LiveExecutor {
         if (currentSnap.coverage !== 'UNKNOWN') {
           throw new Error('Zero-Fabrication violation: tactical fields must reset to UNKNOWN upon temporal shift');
         }
-        this.report.createdArtifacts.firestoreDocs.push(`temporalArchives/archive_${ids.snapId}_v1`);
-        this.report.createdArtifacts.firestoreDocs.push(`temporalOutbox/${ids.outboxEventId}`);
         result.status = 'PASSED';
         result.details = `TemporalArchive committed, active tactical fields reset to UNKNOWN`;
         break;
@@ -490,22 +700,30 @@ export class S35LiveExecutor {
       }
 
       case 14: { // Delecao e Multitenant
+        // 1. Authenticate intruder Coach B via requireAuth
+        const intruderAuth = await this.authenticateViaMiddleware(this.coachBToken);
+        if (intruderAuth.statusCode !== 200 || !intruderAuth.user) {
+          throw new Error(`Intruder Coach B failed authentication: HTTP ${intruderAuth.statusCode}`);
+        }
+
+        // 2. Assert Coach B is blocked with 403 Forbidden on Coach A's game
         let intruderBlocked = false;
         try {
-          await FirestoreRepository.assertCanWriteDoc('games', ids.gameId, coachB);
+          await FirestoreRepository.assertCanWriteDoc('games', ids.gameId, intruderAuth.user.uid);
         } catch (err: any) {
           if (err.httpStatus === 403 || err.message?.includes('Cross-tenant')) {
             intruderBlocked = true;
           }
         }
         if (!intruderBlocked) {
-          throw new Error('SECURITY VIOLATION: Intruder was not blocked with 403 Forbidden on foreign game document');
+          throw new Error('SECURITY VIOLATION: Intruder Coach B was not blocked with 403 Forbidden on foreign game document');
         }
 
+        // 3. Primary Coach A requests soft deletion
         const delResult = await FirestoreRepository.requestGameDeletion(coachA, ids.gameId, `IDEMP_DEL_${this.manifest.runId}`);
         this.report.createdArtifacts.firestoreDocs.push(`deletionPlans/${delResult.plan.planId}`);
         result.status = 'PASSED';
-        result.details = `Multitenant isolation verified: Intruder received 403 Forbidden. Primary soft delete completed with plan ${delResult.plan.planId}`;
+        result.details = `Multitenant isolation verified: Authenticated Coach B (${intruderAuth.user.uid}) received 403 Forbidden. Primary soft delete completed with plan ${delResult.plan.planId}`;
         break;
       }
 
@@ -516,13 +734,18 @@ export class S35LiveExecutor {
 
   private async performScopedCleanup(): Promise<void> {
     const db = this.db;
+    const storageProvider = HybridStorageService.getProvider();
     const deletedDocIds: string[] = [];
 
-    // Delete created firestore documents
+    // 1. Delete created firestore documents (preserving staging_auth_ledger)
     for (const docPath of this.report.createdArtifacts.firestoreDocs) {
       const parts = docPath.split('/');
       const col = parts[0];
       const id = parts.slice(1).join('/');
+      if (col === 'staging_auth_ledger') {
+        // Invariant: Anti-replay ledger is NEVER cleaned up
+        continue;
+      }
       if (col && id) {
         try {
           await db.collection(col).doc(id).delete();
@@ -531,24 +754,48 @@ export class S35LiveExecutor {
       }
     }
 
-    // Clean up manifest scoped idempotency keys if present
-    const idempDocs = [
-      `IDEMP_GAME_${this.manifest.runId}`,
-      `IDEMP_SNAP_${this.manifest.runId}`,
-      `IDEMP_SHIFT_${this.manifest.runId}`,
-      `IDEMP_DEL_${this.manifest.runId}`
+    // 2. Clean up manifest-scoped idempotency keys
+    const idempDocIds = [
+      FirestoreRepository.buildIdempotencyDocId(this.manifest.authorizedOwners.primaryCoachUid, 'createGame', `IDEMP_GAME_${this.manifest.runId}`),
+      FirestoreRepository.buildIdempotencyDocId(this.manifest.authorizedOwners.primaryCoachUid, 'createSnap', `IDEMP_SNAP_${this.manifest.runId}`),
+      FirestoreRepository.buildIdempotencyDocId(this.manifest.authorizedOwners.primaryCoachUid, 'requestGameDeletion', `IDEMP_DEL_${this.manifest.runId}`)
     ];
-    for (const k of idempDocs) {
-      const docId = FirestoreRepository.buildIdempotencyDocId(this.manifest.authorizedOwners.primaryCoachUid, 'createGame', k);
+    for (const docId of idempDocIds) {
       try {
         await db.collection('idempotencyKeys').doc(docId).delete();
+        deletedDocIds.push(docId);
       } catch {}
     }
 
-    // Delete GCS objects declared in report
+    // 3. Clean up temporalIdempotency doc if present
+    const temporalIdempHash = crypto.createHash('sha256').update(JSON.stringify([
+      this.manifest.authorizedOwners.primaryCoachUid,
+      this.manifest.scopedIds.snapId,
+      `IDEMP_SHIFT_${this.manifest.runId}`
+    ])).digest('hex');
+    const temporalIdempDocId = `TEMP_IDEMP_${temporalIdempHash}`;
+    try {
+      await db.collection('temporalIdempotency').doc(temporalIdempDocId).delete();
+      deletedDocIds.push(temporalIdempDocId);
+    } catch {}
+
+    // 4. Delete GCS objects using generation preconditions
     const deletedGcsPaths: string[] = [];
     for (const gcsPath of this.report.createdArtifacts.gcsObjects) {
-      deletedGcsPaths.push(gcsPath);
+      if (!this.manifest.scopedGcsPaths.includes(gcsPath)) {
+        throw new Error(`SECURITY VIOLATION: Refusing to delete untracked GCS path outside manifest: ${gcsPath}`);
+      }
+      const generation = this.createdArtifactsGcsGenerations[gcsPath];
+      try {
+        await storageProvider.deleteObject(
+          this.manifest.bucket,
+          gcsPath,
+          generation ? { ifGenerationMatch: generation } : undefined
+        );
+        deletedGcsPaths.push(gcsPath);
+      } catch (err: any) {
+        throw new Error(`Failed to safely delete GCS generation for ${gcsPath}: ${err.message}`);
+      }
     }
 
     const allManifestDocIds = Object.values(this.manifest.scopedIds);

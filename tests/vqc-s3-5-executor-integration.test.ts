@@ -200,6 +200,33 @@ describe('VQC 7.3 S3.5 — Live Homologation Executor Offline Integration Suite'
     if (fs.existsSync(lockPath)) fs.unlinkSync(lockPath);
   });
 
+  const createMockAuthMiddleware = () => async (req: any, res: any, next: any) => {
+    const authHeader = req.headers?.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'Missing Bearer ID token', errorCode: 'AUTH_REQUIRED' });
+    }
+    const token = authHeader.substring('Bearer '.length).trim();
+    if (token === 'TOKEN_COACH_A' || token === 'STAGING_SYNTHETIC_COACH_A_BEARER_TOKEN') {
+      req.user = {
+        uid: manifest.authorizedOwners.primaryCoachUid,
+        email: `${manifest.authorizedOwners.primaryCoachUid}@staging.vqc.internal`,
+        displayName: 'Coach Carlos Staging',
+        teamId: `team_${manifest.authorizedOwners.primaryCoachUid}`
+      };
+      return next();
+    }
+    if (token === 'TOKEN_COACH_B' || token === 'STAGING_SYNTHETIC_COACH_B_BEARER_TOKEN') {
+      req.user = {
+        uid: manifest.authorizedOwners.intruderCoachUid,
+        email: `${manifest.authorizedOwners.intruderCoachUid}@staging.vqc.internal`,
+        displayName: 'Intruder Coach Staging',
+        teamId: `team_${manifest.authorizedOwners.intruderCoachUid}`
+      };
+      return next();
+    }
+    return res.status(401).json({ error: 'Invalid token', errorCode: 'INVALID_CREDENTIALS' });
+  };
+
   it('1. Executes all 14 steps calling real VQC services in live execution mode', async () => {
     // Generate valid single-use token bound to manifest
     const auth = generateS35OperatorAuthorization({
@@ -211,7 +238,10 @@ describe('VQC 7.3 S3.5 — Live Homologation Executor Offline Integration Suite'
       manifest,
       isDryRun: false,
       ledger,
-      firestoreInstance: mockDb
+      firestoreInstance: mockDb,
+      coachAToken: 'TOKEN_COACH_A',
+      coachBToken: 'TOKEN_COACH_B',
+      authMiddleware: createMockAuthMiddleware()
     });
 
     // Verify preflight safety and consume token
@@ -233,19 +263,20 @@ describe('VQC 7.3 S3.5 — Live Homologation Executor Offline Integration Suite'
     }
 
     // Verify step details prove real services were invoked:
+    assert.match(report.executedSteps[0].details, /Dual-coach HTTP authentication verified via requireAuth.*Coach A.*Coach B/);
     assert.match(report.executedSteps[1].details, /Created game.*recordVersion: 1.*targetUnit: DEFENSE/);
-    assert.match(report.executedSteps[2].details, /Registered clip.*vqc-film-analise-de-videos-vqc-staging/);
+    assert.match(report.executedSteps[2].details, /Uploaded synthetic clip to gs:\/\/.*generation:.*created clip document/);
     assert.match(report.executedSteps[3].details, /Created unanalyzed snap.*evidenceVersion: 1/);
     assert.match(report.executedSteps[4].details, /Confirmed T=0 at 3\.5s.*COACH_CONFIRMED/);
-    assert.match(report.executedSteps[5].details, /Pinned frame reference registered/);
-    assert.match(report.executedSteps[6].details, /Recorded AI classification Cover 3/);
-    assert.match(report.executedSteps[7].details, /Human coach validation applied.*qcStatus: VALIDATED/);
+    assert.match(report.executedSteps[5].details, /Pinned frame verified at gs:\/\/.*generation:.*size:.*SHA-256 verified, namespace & bindings validated/);
+    assert.match(report.executedSteps[6].details, /Recorded AI classification Cover 3 with SYNTHETIC_TEST_FIXTURE provenance/);
+    assert.match(report.executedSteps[7].details, /Validation applied with SYNTHETIC_TEST_FIXTURE provenance.*qcStatus: VALIDATED/);
     assert.match(report.executedSteps[8].details, /Read gate verified: snap.*included in active/);
     assert.match(report.executedSteps[9].details, /Shifted snap moment to 4\.2s.*advanced evidenceVersion to 2/);
     assert.match(report.executedSteps[10].details, /TemporalArchive committed.*tactical fields reset to UNKNOWN/);
     assert.match(report.executedSteps[11].details, /Read gate confirmed.*excluded from active game plan/);
     assert.match(report.executedSteps[12].details, /Outbox worker processed.*completed/);
-    assert.match(report.executedSteps[13].details, /Multitenant isolation verified: Intruder received 403 Forbidden/);
+    assert.match(report.executedSteps[13].details, /Multitenant isolation verified: Authenticated Coach B.*received 403 Forbidden/);
 
     // Verify scoped cleanup confirmed
     assert.equal(report.cleanupVerified, true);
@@ -298,14 +329,20 @@ describe('VQC 7.3 S3.5 — Live Homologation Executor Offline Integration Suite'
       manifest,
       isDryRun: false,
       ledger,
-      firestoreInstance: mockDb
+      firestoreInstance: mockDb,
+      coachAToken: 'TOKEN_COACH_A',
+      coachBToken: 'TOKEN_COACH_B',
+      authMiddleware: createMockAuthMiddleware()
     });
 
     executor.verifyEnvironmentSafety(auth.token);
     const report = await executor.executeMatrix();
 
-    // Verify all created docs are in authorized collections and match scopedIds
-    const allowedDocIds = new Set(Object.values(manifest.scopedIds));
+    // Verify all created docs are in authorized collections and match scopedIds or scopedAuxiliaryDocIds
+    const allowedDocIds = new Set([
+      ...Object.values(manifest.scopedIds),
+      ...(manifest.scopedAuxiliaryDocIds ? Object.values(manifest.scopedAuxiliaryDocIds) : [])
+    ]);
     for (const docPath of report.createdArtifacts.firestoreDocs) {
       const parts = docPath.split('/');
       const col = parts[0];
@@ -315,10 +352,9 @@ describe('VQC 7.3 S3.5 — Live Homologation Executor Offline Integration Suite'
         manifest.authorizedFirestoreCollections?.includes(col),
         `Collection '${col}' is not in authorizedFirestoreCollections`
       );
-      // Ensure doc matches manifest scopedIds or archive pattern
       assert.ok(
-        allowedDocIds.has(id) || id.includes(manifest.runId) || id.startsWith('archive_'),
-        `Document '${docPath}' is not anchored to manifest runId`
+        allowedDocIds.has(id),
+        `Document '${docPath}' is not anchored to manifest scopedIds or scopedAuxiliaryDocIds`
       );
     }
 

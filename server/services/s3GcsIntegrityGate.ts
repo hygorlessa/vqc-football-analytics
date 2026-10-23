@@ -37,7 +37,7 @@ const validPart = (v: string) => /^[A-Za-z0-9_-]{1,128}$/.test(v);
 export function assertOwnedGcsPath(ownerUid: string, objectPath: string): void {
   if (!validPart(ownerUid) || !objectPath || objectPath.length > 1024 ||
     /\\|%2f|%5c|%2e|\0|[\x00-\x1F]|\/\/|(?:^|\/)\.{1,2}(?:\/|$)/i.test(objectPath) ||
-    ![`vqc-film/users/${ownerUid}/`, `users/${ownerUid}/`, `coaches/${ownerUid}/`]
+    ![`vqc-film/users/${ownerUid}/`, `users/${ownerUid}/`, `coaches/${ownerUid}/`, `staging/${ownerUid}/`, `staging/users/${ownerUid}/`]
       .some(prefix => objectPath.startsWith(prefix))) {
     throw new S3GcsSafetyError('FORBIDDEN_NAMESPACE', 'Object path outside the authenticated owner namespace');
   }

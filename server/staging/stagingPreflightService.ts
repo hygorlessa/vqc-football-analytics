@@ -115,6 +115,7 @@ export interface VqcS35ExecutionManifest {
   };
   scopedGcsPaths: string[];
   authorizedFirestoreCollections?: string[];
+  scopedAuxiliaryDocIds?: Record<string, string>;
 }
 
 export interface StagingPreflightContext {
@@ -633,6 +634,11 @@ export function verifyManifestScopedCleanup(
   }
   if (manifest.scopedIds.gameId) {
     allowedDocIds.add(`DEL-PLAN-${manifest.scopedIds.gameId}`);
+  }
+  if (manifest.scopedAuxiliaryDocIds) {
+    for (const auxId of Object.values(manifest.scopedAuxiliaryDocIds)) {
+      allowedDocIds.add(auxId);
+    }
   }
   const allowedGcsPaths = new Set(manifest.scopedGcsPaths);
 

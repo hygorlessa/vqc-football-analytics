@@ -1,7 +1,7 @@
 # VQC 7.3 S3.5 — MANIFESTO DEFINITIVO DE EXECUÇÃO LIVE
 
-**Contrato:** VQC-S3.5-FINAL-EXECUTION-PROOF-01  
-**Manifest SHA-256:** `e5ec5dcd7bcbde4291d7a6018314327205d1f1d006e5b9c080c89f36119032d6`  
+**Contrato:** VQC-S3.5-EXACT-E2E-COVERAGE-01  
+**Manifest SHA-256:** `6c1db87ab3f7abf833e1b7d9d51776f47c3f451473a5f168fe416d64225c0237`  
 **Run ID Exclusivo:** `a35f79b18d244f0e927c653018e47ab9`  
 **Data de Emissão:** 2026-10-23  
 
@@ -21,18 +21,18 @@ Para eliminar a dependência circular entre commit SHA e o manifesto, o manifest
 | Arquivo Executável | SHA-256 Fingerprint |
 | :--- | :--- |
 | `server/staging/stagingAuthorizationService.ts` | `923cbe9e889fc8e12f2c8ae7701eff2881bfb095c9fd0f1465cfc92bbaac5bdf` |
-| `server/staging/stagingPreflightService.ts` | `14950c19e8121e7ffde773293c45c48846a9baa76f4b3075ae391eadf6bff6fc` |
+| `server/staging/stagingPreflightService.ts` | `28573c19866093a010e2562642d52f22ff02b5894630abf243eaa958fdc18275` |
 | `server/staging/gcsProvisioningSafety.ts` | `d56470ef4fd9f19217dd61973f29a3a35a70a7205298cbc9e24cee84b23553ed` |
 | `tools/staging-s35/cors-staging.json` | `eb2f4026446eeb19d83193a796e246f63d3e575d0f89f9f2b68bbd6f51d442de` |
 | `tools/staging-s35/00-readonly-preflight.ps1` | `372077f24c9db66f5df5848f901bde116b48490e99caabdbe1bb49779e0060ca` |
 | `tools/staging-s35/01-operator-provisioning.ps1` | `c5dce36a5fed5ac339f8ae400122d2ba9576704174fd0dcabb1289890497969b` |
-| `tools/staging-s35/s35-live-executor.ts` | `fdd1e5213f07cd62a8fd171e6ffff66f1adb1caa9c92d6a188a8dccd3203d459` |
+| `tools/staging-s35/s35-live-executor.ts` | `cf30646ed86c0bfe9cfb0aa23e1297565c3d4111391a495e1f647d6456fd0a40` |
 | `server/db/firestoreRepository.ts` | `d089546d44c7b7e21dcf809c5b8ca51970e43a99fd1ff0a0813c9ec49b27a604` |
 | `server/services/hybridStorageService.ts` | `cfd143d8ecfe1a4b3b9ed46d04f986e51a4571440a4299a0193b8234127cba4b` |
 | `server/services/s3EvidenceReadGate.ts` | `123f69075bb57d94852df4ed15fe6c43897543214fbbfd3606259eeff1bf2263` |
 | `server/services/temporalOutboxWorker.ts` | `ae70cbf125c9dda6e147dcdf376010765840d4186524f1619e0ef7135b31d583` |
 | `server/services/s3TemporalLineage.ts` | `3b1fb4db1a147aa154a56d8932011f2e919ed5897eb609fab5b77f88f83fb1f5` |
-| `server/services/s3GcsIntegrityGate.ts` | `613c0ebac47224bd0b88ab2f4f783ff018f415e3a32f1aa248581362bd6c890e` |
+| `server/services/s3GcsIntegrityGate.ts` | `15817c59b95e98c715fc2e873161c5aa6415e446298469ae6e47ca1e2265c09b` |
 | `server/routes/api.ts` | `51a2adf6d666d6d975070f99587aa01399ca3b6b57773635a3d1628f506ace68` |
 
 > [!CAUTION]
@@ -49,11 +49,11 @@ Para eliminar a dependência circular entre commit SHA e o manifesto, o manifest
 1. **Coach Primário (Carlos):**
    - UID: `coach_staging_carlos_s35`
    - Papel: `HEAD_COACH`
-   - Namespace GCS: `vqc-film/users/coach_staging_carlos_s35/clips/vqc_s35_clip_a35f79b18d244f0e927c653018e47ab9/**`
+   - Namespace GCS: `staging/coach_staging_carlos_s35/runs/a35f79b18d244f0e927c653018e47ab9/**`
 2. **Coach Intruso (Isolamento Multitenant):**
    - UID: `coach_staging_intruder_s35`
    - Papel: `HEAD_COACH`
-   - Namespace GCS: `vqc-film/users/coach_staging_intruder_s35/clips/vqc_s35_clip_a35f79b18d244f0e927c653018e47ab9/**`
+   - Namespace GCS: `staging/coach_staging_intruder_s35/runs/a35f79b18d244f0e927c653018e47ab9/**`
 
 ### 2.2 Identificadores Sintéticos com Ancoragem Criptográfica (`runId`)
 - **Game ID:** `vqc_s35_game_a35f79b18d244f0e927c653018e47ab9`
@@ -63,12 +63,20 @@ Para eliminar a dependência circular entre commit SHA e o manifesto, o manifest
 - **Tactical Analysis ID:** `vqc_s35_tac_a35f79b18d244f0e927c653018e47ab9`
 - **GCS Artifact Ref ID:** `vqc_s35_gcsref_a35f79b18d244f0e927c653018e47ab9`
 - **Outbox Event ID:** `vqc_s35_outbox_a35f79b18d244f0e927c653018e47ab9`
-- **Deletion Plan ID:** `vqc_s35_del_a35f79b18d244f0e927c653018e47ab9`
+- **Object Lock Key:** `vqc-film-analise-de-videos-vqc-staging__staging/coach_staging_carlos_s35/runs/a35f79b18d244f0e927c653018e47ab9/games/vqc_s35_game_a35f79b18d244f0e927c653018e47ab9/snaps/vqc_s35_snap_a35f79b18d244f0e927c653018e47ab9/frames/frame_00105.jpg`
+- **Deletion Plan ID:** `DEL-PLAN-vqc_s35_game_a35f79b18d244f0e927c653018e47ab9`
+
+#### 2.2.1 Documentos Auxiliares Determinísticos Mapeados (`scopedAuxiliaryDocIds`)
+- **Temporal Archive ID:** `TEMP_HISTORY_c11dd3c58e65c6f6ce8a6617af7f50b99d0809eae43aece86bfaafea4167e2e3`
+- **Temporal Outbox Event ID:** `TEMP_EVENT_c11dd3c58e65c6f6ce8a6617af7f50b99d0809eae43aece86bfaafea4167e2e3`
+- **Temporal Idempotency ID:** `TEMP_IDEMP_6576fd2b4bfff769fc74adc3db82cb0e224762e352c180911f9d7cf68dfb02c3`
+- **Game Creation Idempotency ID:** `e1b7025039f6b181e355dcc36ed187d05a6b1c03180a853b346067c2018e8b20`
+- **Snap Creation Idempotency ID:** `788b863d4f0d2aa6cd18672bc70a288de3fc73418092101a7efbfe0bdff1b296`
+- **Deletion Request Idempotency ID:** `938ad5b515bff024958ae9be3879dbe6aa084c2c5c95ca5ce123914cf998faa3`
 
 ### 2.3 Caminhos GCS Delimitados e Tamanhos Máximos
-- `vqc-film/users/coach_staging_carlos_s35/clips/vqc_s35_clip_a35f79b18d244f0e927c653018e47ab9/frame_a35f79b18d244f0e927c653018e47ab9.jpg` (Máx: 1 MB)
-- `vqc-film/users/coach_staging_intruder_s35/clips/vqc_s35_clip_a35f79b18d244f0e927c653018e47ab9/frame_a35f79b18d244f0e927c653018e47ab9.jpg` (Máx: 1 MB)
-- Upload de clip sintético limitado a no máximo 10 MB.
+- `staging/coach_staging_carlos_s35/runs/a35f79b18d244f0e927c653018e47ab9/games/vqc_s35_game_a35f79b18d244f0e927c653018e47ab9/clips/vqc_s35_clip_a35f79b18d244f0e927c653018e47ab9.mp4` (Máx: 10 MB)
+- `staging/coach_staging_carlos_s35/runs/a35f79b18d244f0e927c653018e47ab9/games/vqc_s35_game_a35f79b18d244f0e927c653018e47ab9/snaps/vqc_s35_snap_a35f79b18d244f0e927c653018e47ab9/frames/frame_00105.jpg` (Máx: 1 MB)
 
 ### 2.4 Coleções Firestore Autorizadas (Caminhos Reais do Repositório)
 Toda mutação no Firestore é restrita estritamente aos nomes canônicos utilizados pela base de código:
@@ -138,9 +146,9 @@ A homologação DEVE ser abortada com status fail-closed imediato se:
 ## 6. Plano de Limpeza e Rollback Confinado
 
 O processo de cleanup opera **exclusivamente sobre os IDs deste manifesto**:
-- **Firestore:** Exclusão cirúrgica por chave exata de documento (`vqc_s35_game_${runId}`, `vqc_s35_clip_${runId}`, `vqc_s35_snap_${runId}`, `vqc_s35_outbox_${runId}`).
-- **GCS:** Exclusão via `ifGenerationMatch` estritamente para os dois caminhos de frame em `scopedGcsPaths`.
-- **Proibições Absolutas:** Proibida exclusão de coleções inteiras, scans por prefixo ou exclusão de bucket.
+- **Firestore:** Exclusão cirúrgica por chave exata de documento delimitada em `scopedIds` e `scopedAuxiliaryDocIds`. Preservação imutável de registros anti-replay na coleção `staging_auth_ledger` (proibido reaproveitamento de tokens).
+- **GCS:** Exclusão via `ifGenerationMatch` estritamente para os objetos em `scopedGcsPaths` (clip sintético MP4 e frame JPEG).
+- **Proibições Absolutas:** Proibida exclusão de coleções inteiras, scans por prefixo, exclusão do ledger anti-replay ou exclusão de bucket.
 
 ---
 
