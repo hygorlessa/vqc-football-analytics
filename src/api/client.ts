@@ -546,6 +546,17 @@ export const api = {
   deleteClip: (clipId: string) =>
     fetchJson<{ message: string }>(`/api/clips/${clipId}`, { method: 'DELETE' }),
 
+  // Async Media Jobs
+  getMediaJob: (jobId: string) =>
+    fetchJson<import('../../server/types/mediaJob').MediaJobRecord>(`/api/media-jobs/${jobId}`),
+  getClipMediaJobs: (clipId: string) =>
+    fetchJson<import('../../server/types/mediaJob').MediaJobRecord[]>(`/api/clips/${clipId}/media-jobs`),
+  cancelMediaJob: (jobId: string) =>
+    fetchJson<{ message: string; job: import('../../server/types/mediaJob').MediaJobRecord }>(
+      `/api/media-jobs/${jobId}/cancel`,
+      { method: 'POST' }
+    ),
+
   // DB Controls (Opt-in Demo Seed or Clear)
   resetDemoData: () => fetchJson<{ message: string }>('/api/db/reset-demo', { method: 'POST' }),
   clearData: () => fetchJson<{ message: string }>('/api/db/clear', { method: 'POST' })

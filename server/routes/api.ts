@@ -35,6 +35,7 @@ import { CloudStorageService } from '../services/cloudStorageService';
 import { HybridStorageService } from '../services/hybridStorageService';
 import { VideoProcessingService } from '../services/videoProcessingService';
 import { AuditVerificationService } from '../services/auditVerificationService';
+import { AsyncMediaQueueService } from '../services/asyncMediaQueueService';
 import { GCPConfig } from '../config/gcpConfig';
 import { buildAdvanceScoutBrief, buildSpecialTeamsBrief } from '../curriculum/evidenceAgents';
 import { buildMultimodalReview } from '../analytics/multimodalReview';
@@ -475,6 +476,56 @@ async function executeSnapMediaProcessing(
     return { clip: updatedClip, snap: updatedSnap };
   } catch (err: any) {
     const isAsyncWorkerRequired = err.errorCode === 'PROCESSING_REQUIRES_ASYNC_WORKER';
+
+    if (isAsyncWorkerRequired && AsyncMediaQueueService.isQueueAvailable()) {
+      try {
+        const enqueued = await AsyncMediaQueueService.enqueueJob({
+          ownerId: uid,
+          gameId: clip.gameId,
+          clipId: clip.clipId,
+          snapId: snap.snapId,
+          evidenceVersion: snap.evidenceVersion || 1,
+          jobType: 'SNAP_MEDIA_EXTRACTION',
+          timeWindow: {
+            startSeconds: snap.clipStartSeconds ?? 0,
+            endSeconds: snap.clipEndSeconds ?? 10,
+            snapMomentSeconds: snap.snapMomentSeconds ?? 3
+          },
+          sourceObject: {
+            storageBucket: clip.storageBucket,
+            storageObjectPath: clip.storageObjectPath,
+            gcsUri: clip.gcsUri,
+            sizeBytes: clip.sizeBytes,
+            originalFilename: clip.originalFilename || clip.filename
+          }
+        });
+
+        const updatedClip = (await FirestoreRepository.updateClip(uid, clip.clipId, {
+          videoProcessingStatus: 'PROCESSING_QUEUED',
+          mediaProcessingStatus: 'PROCESSING_QUEUED',
+          analysisStatus: 'PROCESSING_QUEUED',
+          errorMessage: undefined,
+          mediaError: null
+        }))!;
+
+        const updatedSnap = (await FirestoreRepository.updateSnap(
+          uid,
+          snap.snapId,
+          {
+            mediaProcessingStatus: 'PROCESSING_QUEUED',
+            frameExtractionStatus: 'PROCESSING',
+            mediaError: null
+          },
+          undefined,
+          'AI_PIPELINE'
+        ))!;
+
+        return { clip: updatedClip, snap: updatedSnap };
+      } catch (queueErr: any) {
+        console.warn('[executeSnapMediaProcessing] Queue dispatch failed, falling back to synchronous error state:', queueErr?.message);
+      }
+    }
+
     const targetMediaStatus = isAsyncWorkerRequired
       ? 'PROCESSING_REQUIRES_ASYNC_WORKER'
       : 'MEDIA_PROCESSING_FAILED';
@@ -3063,6 +3114,43 @@ router.post('/db/migrate', async (req: Request, res: Response) => {
     res.json(report);
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to run Firestore schema migration' });
+  }
+});
+
+// Media Jobs Queue endpoints
+router.get('/media-jobs/:id', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const job = await AsyncMediaQueueService.getJobById(req.params.id, uid);
+    if (!job) return res.status(404).json({ error: 'Media job not found' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json(job);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to get media job' });
+  }
+});
+
+router.get('/clips/:id/media-jobs', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const jobs = await AsyncMediaQueueService.listJobs({
+      ownerId: uid,
+      clipId: req.params.id
+    });
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json(jobs);
+  } catch (err: any) {
+    return res.status(500).json({ error: err.message || 'Failed to list media jobs' });
+  }
+});
+
+router.post('/media-jobs/:id/cancel', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const cancelled = await AsyncMediaQueueService.cancelJob(req.params.id, uid);
+    return res.json({ message: 'Media job cancelled successfully', job: cancelled });
+  } catch (err: any) {
+    return res.status(400).json({ error: err.message || 'Failed to cancel media job' });
   }
 });
 

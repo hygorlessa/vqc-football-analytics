@@ -61,27 +61,27 @@ export class DeploymentConfig {
 
   /**
    * Maximum file size (in bytes) allowed for synchronous in-instance ffmpeg processing on Cloud Run.
-   * Default: 250 MiB (262,144,000 bytes). Files exceeding this threshold are marked
-   * PROCESSING_REQUIRES_ASYNC_WORKER to prevent local /tmp disk or RAM OOM on 2Gi instances.
+   * Default: 300 MiB (314,572,800 bytes). Files exceeding this threshold are marked
+   * PROCESSING_REQUIRES_ASYNC_WORKER and dispatched to the durable async media queue.
    */
   public static get MAX_SYNC_PROCESSING_BYTES(): number {
     const envVal = Number(process.env.MAX_SYNC_PROCESSING_BYTES);
     if (!Number.isNaN(envVal) && envVal > 0) {
       return envVal;
     }
-    return 250 * 1024 * 1024; // 250 MiB
+    return 300 * 1024 * 1024; // 300 MiB
   }
 
   /**
    * Maximum source clip duration (in seconds) allowed for synchronous processing.
-   * Default: 1200 seconds (20 minutes).
+   * Default: 180 seconds (3 minutes). Clips exceeding this threshold require async worker queueing.
    */
   public static get MAX_SYNC_DURATION_SECONDS(): number {
     const envVal = Number(process.env.MAX_SYNC_DURATION_SECONDS);
     if (!Number.isNaN(envVal) && envVal > 0) {
       return envVal;
     }
-    return 1200;
+    return 180;
   }
 
   /**

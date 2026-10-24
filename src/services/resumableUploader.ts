@@ -487,6 +487,22 @@ export class DirectResumableUploader {
       const mediaError = finalizeRes.snap?.mediaError || finalizeRes.clip.mediaError || null;
 
       if (
+        clipStatus === 'PROCESSING_QUEUED' ||
+        snapMediaStatus === 'PROCESSING_QUEUED'
+      ) {
+        this.updateState({
+          phase: 'READY_FOR_ANALYSIS',
+          statusText: 'Enqueued for background media processing',
+          mediaError: null,
+          canPause: false,
+          canResume: false,
+          canRetry: false
+        });
+        this.callbacks.onSuccess(finalizeRes.clip, finalizeRes.snap);
+        return;
+      }
+
+      if (
         clipStatus === 'PROCESSING_REQUIRES_ASYNC_WORKER' ||
         snapMediaStatus === 'PROCESSING_REQUIRES_ASYNC_WORKER'
       ) {

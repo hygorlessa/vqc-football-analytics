@@ -376,6 +376,10 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
             (selectedSnap?.mediaProcessingStatus || 'MEDIA_READY') === 'MEDIA_READY'
               ? 'bg-emerald-950/70 text-emerald-300 border-emerald-800/80'
+              : selectedSnap?.mediaProcessingStatus === 'PROCESSING_QUEUED'
+              ? 'bg-amber-950 text-amber-300 border-amber-700 animate-pulse'
+              : selectedSnap?.mediaProcessingStatus === 'AWAITING_SEGMENTATION' || selectedSnap?.mediaProcessingStatus === 'MEDIA_READY_AWAITING_SNAPS'
+              ? 'bg-purple-950 text-purple-300 border-purple-700'
               : selectedSnap?.mediaProcessingStatus === 'MEDIA_PROCESSING_FAILED' || selectedSnap?.mediaProcessingStatus === 'PROCESSING_REQUIRES_ASYNC_WORKER'
               ? 'bg-rose-950 text-rose-300 border-rose-700'
               : 'bg-cyan-950 text-cyan-300 border-cyan-800'
@@ -562,6 +566,33 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               <span>Retry Processing</span>
             </button>
           )}
+        </div>
+      )}
+
+      {/* Async Media Queued Banner */}
+      {selectedSnap?.mediaProcessingStatus === 'PROCESSING_QUEUED' && (
+        <div className="bg-amber-950/90 border-b border-amber-700 px-4 py-2.5 text-xs font-mono text-amber-100 flex items-center justify-between shrink-0 animate-pulse">
+          <div className="flex items-center gap-2.5">
+            <RefreshCw className="w-4 h-4 text-amber-400 shrink-0 animate-spin" />
+            <div>
+              <span className="font-bold">Vídeo na Fila de Processamento Assíncrono</span>
+              <span className="text-[11px] text-amber-300/80 ml-2">O arquivo está sendo processado em segundo plano. Você pode navegar ou sair da página sem interromper o processamento.</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Awaiting Segmentation Banner */}
+      {(selectedSnap?.mediaProcessingStatus === 'AWAITING_SEGMENTATION' ||
+        selectedSnap?.mediaProcessingStatus === 'MEDIA_READY_AWAITING_SNAPS') && (
+        <div className="bg-purple-950/90 border-b border-purple-700 px-4 py-2.5 text-xs font-mono text-purple-100 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2.5">
+            <Info className="w-4 h-4 text-purple-400 shrink-0" />
+            <div>
+              <span className="font-bold">Vídeo Mestre Pronto — Aguardando Segmentação de Jogadas</span>
+              <span className="text-[11px] text-purple-300/80 ml-2">O arquivo de vídeo longo foi validado. Defina as janelas de início/fim e o Snap Moment (T=0) para processar os snaps individuais.</span>
+            </div>
+          </div>
         </div>
       )}
 

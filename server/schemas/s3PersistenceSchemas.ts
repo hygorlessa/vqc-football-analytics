@@ -215,8 +215,11 @@ export const ClipRecordPersistedSchema = z
       .enum([
         'PENDING',
         'PROBING',
+        'PROCESSING_QUEUED',
         'PROCESSING_MEDIA',
         'MEDIA_READY',
+        'MEDIA_READY_AWAITING_SNAPS',
+        'AWAITING_SEGMENTATION',
         'MEDIA_PROCESSING_FAILED',
         'PROCESSING_REQUIRES_ASYNC_WORKER',
         'READY',
@@ -226,8 +229,11 @@ export const ClipRecordPersistedSchema = z
     mediaProcessingStatus: z
       .enum([
         'UPLOADED',
+        'PROCESSING_QUEUED',
         'PROCESSING_MEDIA',
         'MEDIA_READY',
+        'MEDIA_READY_AWAITING_SNAPS',
+        'AWAITING_SEGMENTATION',
         'MEDIA_PROCESSING_FAILED',
         'PROCESSING_REQUIRES_ASYNC_WORKER'
       ])
@@ -237,8 +243,11 @@ export const ClipRecordPersistedSchema = z
         'NOT_STARTED',
         'UPLOADED',
         'PROCESSING',
+        'PROCESSING_QUEUED',
         'PROCESSING_MEDIA',
         'MEDIA_READY',
+        'MEDIA_READY_AWAITING_SNAPS',
+        'AWAITING_SEGMENTATION',
         'MEDIA_PROCESSING_FAILED',
         'PROCESSING_REQUIRES_ASYNC_WORKER',
         'AI_PENDING',
@@ -386,8 +395,11 @@ export const SnapMasterPersistedSchema = z
     mediaProcessingStatus: z
       .enum([
         'UPLOADED',
+        'PROCESSING_QUEUED',
         'PROCESSING_MEDIA',
         'MEDIA_READY',
+        'MEDIA_READY_AWAITING_SNAPS',
+        'AWAITING_SEGMENTATION',
         'MEDIA_PROCESSING_FAILED',
         'PROCESSING_REQUIRES_ASYNC_WORKER'
       ])
