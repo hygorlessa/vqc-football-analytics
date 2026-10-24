@@ -31,6 +31,7 @@ interface Props {
   gameId: string;
   opponent?: string;
   onUploadSuccess: (createdSnaps: SnapMaster[]) => void;
+  onClipUploaded?: (snap: SnapMaster) => void;
   title?: string;
   description?: string;
   initialFiles?: File[];
@@ -55,6 +56,7 @@ export const VideoUploadZone: React.FC<Props> = ({
   gameId,
   opponent,
   onUploadSuccess,
+  onClipUploaded,
   title = 'Direct Resumable Cloud Storage Video Upload',
   description = 'Upload American Football film (MP4, MOV, WebM) directly to Google Cloud Storage for AI quality control',
   initialFiles,
@@ -179,93 +181,134 @@ export const VideoUploadZone: React.FC<Props> = ({
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
   };
 
-  const startUploadForTask = async (task: FileUploadTask) => {
-    const ctx=task.preUpload;
+  const startUploadForTask = async (
+    task: FileUploadTask,
+    options?: { triggerIndividualSuccess?: boolean }
+  ): Promise<SnapMaster | undefined> => {
+    const ctx = task.preUpload;
     if (!ctx.cameraAngle || !ctx.offenseJerseyColor || !ctx.defenseJerseyColor) {
       setGlobalError('Antes de enviar, selecione o ângulo e as cores do ataque e da defesa para cada clipe.');
-      return;
+      return undefined;
     }
-    const filmIngestContext:FilmIngestContext={
-      cameraAngle:ctx.cameraAngle,
-      offenseJerseyColor:ctx.offenseJerseyColor,
-      defenseJerseyColor:ctx.defenseJerseyColor,
-      source:'COACH_PREUPLOAD'
+    const filmIngestContext: FilmIngestContext = {
+      cameraAngle: ctx.cameraAngle,
+      offenseJerseyColor: ctx.offenseJerseyColor,
+      defenseJerseyColor: ctx.defenseJerseyColor,
+      source: 'COACH_PREUPLOAD'
     };
-    if(!CameraAngleSchema.safeParse(ctx.cameraAngle).success ||
-       !JerseyColorSchema.safeParse(ctx.offenseJerseyColor).success ||
-       !JerseyColorSchema.safeParse(ctx.defenseJerseyColor).success ||
-       (ctx.offenseJerseyColor===ctx.defenseJerseyColor&&!['OTHER','UNKNOWN'].includes(ctx.offenseJerseyColor))){
+    if (
+      !CameraAngleSchema.safeParse(ctx.cameraAngle).success ||
+      !JerseyColorSchema.safeParse(ctx.offenseJerseyColor).success ||
+      !JerseyColorSchema.safeParse(ctx.defenseJerseyColor).success ||
+      (ctx.offenseJerseyColor === ctx.defenseJerseyColor && !['OTHER', 'UNKNOWN'].includes(ctx.offenseJerseyColor))
+    ) {
       setGlobalError('Informações do clipe inconsistentes. Verifique as cores dos uniformes.');
-      return;
+      return undefined;
     }
     if (!gameId) {
       setGlobalError('No active game selected. Please select or create a game folder first.');
-      return;
+      return undefined;
     }
 
-    const uploader = new DirectResumableUploader(
-      task.file,
-      gameId,
-      {
-        onProgress: (state: UploadProgressState) => {
-          setTasks((prev) =>
-            prev.map((t) => (t.id === task.id ? { ...t, state } : t))
-          );
-        },
-        onSuccess: (clip: ClipRecord, snap?: SnapMaster) => {
-          setTasks((prev) =>
-            prev.map((t) =>
-              t.id === task.id
-                ? {
-                    ...t,
-                    clip,
-                    snap,
-                    state: {
-                      ...t.state,
-                      phase: 'READY_FOR_ANALYSIS',
-                      statusText: 'Ready for analysis'
-                    }
-                  }
-                : t
-            )
-          );
+    return new Promise<SnapMaster | undefined>((resolve) => {
+      let resolved = false;
 
-          if (snap) {
-            onUploadSuccess([snap]);
+      const uploader = new DirectResumableUploader(
+        task.file,
+        gameId,
+        {
+          onProgress: (state: UploadProgressState) => {
+            setTasks((prev) =>
+              prev.map((t) => (t.id === task.id ? { ...t, state } : t))
+            );
+          },
+          onSuccess: (clip: ClipRecord, snap?: SnapMaster) => {
+            setTasks((prev) =>
+              prev.map((t) =>
+                t.id === task.id
+                  ? {
+                      ...t,
+                      clip,
+                      snap,
+                      state: {
+                        ...t.state,
+                        phase: 'READY_FOR_ANALYSIS',
+                        statusText: 'Ready for analysis'
+                      }
+                    }
+                  : t
+              )
+            );
+
+            if (snap) {
+              onClipUploaded?.(snap);
+              if (options?.triggerIndividualSuccess) {
+                onUploadSuccess([snap]);
+              }
+            }
+
+            if (!resolved) {
+              resolved = true;
+              resolve(snap);
+            }
+          },
+          onError: (err: string, state: UploadProgressState) => {
+            console.error(`Task ${task.id} failed:`, err);
+            if (!resolved) {
+              resolved = true;
+              resolve(undefined);
+            }
           }
         },
-        onError: (err: string, state: UploadProgressState) => {
-          console.error(`Task ${task.id} failed:`, err);
+        { opponent, filmIngestContext }
+      );
+
+      setTasks((prev) =>
+        prev.map((t) => (t.id === task.id ? { ...t, uploader } : t))
+      );
+
+      uploader.start().catch((err) => {
+        console.error(`Task ${task.id} start error:`, err);
+        if (!resolved) {
+          resolved = true;
+          resolve(undefined);
         }
-      },
-      { opponent, filmIngestContext }
-    );
-
-    setTasks((prev) =>
-      prev.map((t) => (t.id === task.id ? { ...t, uploader } : t))
-    );
-
-    await uploader.start();
+      });
+    });
   };
 
   const runTasksSequentially = async (targetTasks: FileUploadTask[]) => {
     if (targetTasks.length === 0) return;
-    if(targetTasks.some(t=>!t.preUpload.cameraAngle||!t.preUpload.offenseJerseyColor||!t.preUpload.defenseJerseyColor)){
+    if (
+      targetTasks.some(
+        (t) =>
+          !t.preUpload.cameraAngle ||
+          !t.preUpload.offenseJerseyColor ||
+          !t.preUpload.defenseJerseyColor
+      )
+    ) {
       setGlobalError('Preencha ângulo, uniforme do ataque e uniforme da defesa para todos os clipes antes do envio.');
       return;
     }
     setIsUploadingAll(true);
     setGlobalError(null);
 
+    const newlyCreatedSnaps: SnapMaster[] = [];
     for (const task of targetTasks) {
       try {
-        await startUploadForTask(task);
+        const snap = await startUploadForTask(task, { triggerIndividualSuccess: false });
+        if (snap) {
+          newlyCreatedSnaps.push(snap);
+        }
       } catch (err: any) {
         console.error('Task execution error:', err);
       }
     }
 
     setIsUploadingAll(false);
+    if (newlyCreatedSnaps.length > 0) {
+      onUploadSuccess(newlyCreatedSnaps);
+    }
   };
 
   const handleUploadAll = async () => {
@@ -287,7 +330,7 @@ export const VideoUploadZone: React.FC<Props> = ({
     if (task.uploader) {
       void task.uploader.retry();
     } else {
-      void startUploadForTask(task);
+      void startUploadForTask(task, { triggerIndividualSuccess: true });
     }
   };
 

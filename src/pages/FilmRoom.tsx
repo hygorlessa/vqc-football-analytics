@@ -286,7 +286,13 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
             gameId={selectedGameId || ''}
             opponent={selectedSnap?.opponent}
             onUploadSuccess={(createdSnaps) => {
-              setSnaps(createdSnaps);
+              setSnaps((prev) => {
+                const map = new Map(prev.map((s) => [s.snapId, s]));
+                for (const snap of createdSnaps) {
+                  map.set(snap.snapId, snap);
+                }
+                return Array.from(map.values());
+              });
               if (createdSnaps.length > 0) {
                 setSelectedSnapId(createdSnaps[0].snapId);
               }
@@ -1373,9 +1379,21 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
             <VideoUploadZone
               gameId={selectedSnap?.gameId || selectedGameId || ''}
               opponent={selectedSnap?.opponent}
+              onClipUploaded={(newSnap) => {
+                setSnaps((prev) => {
+                  if (prev.some((s) => s.snapId === newSnap.snapId)) return prev;
+                  return [...prev, newSnap];
+                });
+              }}
               onUploadSuccess={(createdSnaps) => {
                 setShowUploadModal(false);
-                setSnaps((prev) => [...prev, ...createdSnaps]);
+                setSnaps((prev) => {
+                  const map = new Map(prev.map((s) => [s.snapId, s]));
+                  for (const snap of createdSnaps) {
+                    map.set(snap.snapId, snap);
+                  }
+                  return Array.from(map.values());
+                });
                 if (createdSnaps.length > 0) {
                   setSelectedSnapId(createdSnaps[0].snapId);
                 }

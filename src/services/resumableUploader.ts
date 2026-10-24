@@ -99,12 +99,12 @@ export class DirectResumableUploader {
 
   private getStorageBackend(): Storage | null {
     if (typeof window === 'undefined') return null;
-    return window.sessionStorage || window.localStorage || null;
+    return window.sessionStorage || null;
   }
 
   private getSessionStorageKey(): string {
-    const context=this.filmIngestContext;
-    const signature=context?`${context.cameraAngle}_${context.offenseJerseyColor}_${context.defenseJerseyColor}`:'LEGACY';
+    const context = this.filmIngestContext;
+    const signature = context ? `${context.cameraAngle}_${context.offenseJerseyColor}_${context.defenseJerseyColor}` : 'LEGACY';
     return `vqc_resumable_${this.gameId}_${this.file.name}_${this.file.size}_${this.file.lastModified || 0}_${signature}`;
   }
 
@@ -153,11 +153,21 @@ export class DirectResumableUploader {
 
   private clearPersistedSession(): void {
     const store = this.getStorageBackend();
-    if (!store) return;
-    try {
-      store.removeItem(this.getSessionStorageKey());
-    } catch {
-      // Ignore
+    const key = this.getSessionStorageKey();
+    if (store) {
+      try {
+        store.removeItem(key);
+      } catch {
+        // Ignore
+      }
+    }
+    // Clean up any legacy or stale keys in localStorage to prevent leakage
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.removeItem(key);
+      } catch {
+        // Ignore
+      }
     }
   }
 
@@ -244,8 +254,6 @@ export class DirectResumableUploader {
       this.storageObjectPath = session.storageObjectPath;
       this.gcsUri = session.gcsUri;
       this.savePersistedSession();
-
-      await this.uploadNextChunk(0);
     } catch (err: any) {
       let msg = err.message || 'Failed to initialize Cloud Storage upload';
       if (msg.includes('403') || msg.includes('permission')) {
@@ -263,6 +271,13 @@ export class DirectResumableUploader {
         canResume: false
       });
       this.callbacks.onError(msg, this.getCurrentState());
+      return;
+    }
+
+    try {
+      await this.uploadNextChunk(0);
+    } catch {
+      // Handled in uploadNextChunk callbacks
     }
   }
 
@@ -540,17 +555,17 @@ export class DirectResumableUploader {
   }
 
   public pause(): void {
+    this.isPaused = true;
     if (this.xhr && this.xhr.readyState !== XMLHttpRequest.DONE) {
-      this.isPaused = true;
       this.xhr.abort();
-      this.updateState({
-        phase: 'PAUSED',
-        statusText: `Paused at ${this.getCurrentState().percent}%`,
-        canPause: false,
-        canResume: true,
-        canRetry: false
-      });
     }
+    this.updateState({
+      phase: 'PAUSED',
+      statusText: `Paused at ${this.getCurrentState().percent}%`,
+      canPause: false,
+      canResume: true,
+      canRetry: false
+    });
   }
 
   /**

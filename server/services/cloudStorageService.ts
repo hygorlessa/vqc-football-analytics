@@ -272,7 +272,13 @@ export class CloudStorageService {
       };
     }
 
-    if (rawCodec && !compatibleCodecs.has(rawCodec)) {
+    const isCompatible =
+      compatibleCodecs.has(rawCodec) ||
+      rawCodec.startsWith('avc1.') ||
+      rawCodec.startsWith('avc.') ||
+      rawCodec.startsWith('h264.');
+
+    if (rawCodec && !isCompatible) {
       return {
         compatible: false,
         reason: `Unrecognized video codec "${rawCodec}" for direct browser playback.`,

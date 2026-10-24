@@ -2747,7 +2747,6 @@ router.post('/clips/initiate-resumable-upload', async (req: Request, res: Respon
       gcsUri: session.gcsUri,
       uploadStatus: 'PENDING',
       analysisStatus: 'NOT_STARTED',
-      resumableUploadUrl: session.uploadUrl,
       createdAt: now,
       updatedAt: now
     };
