@@ -38,7 +38,7 @@ export interface MediaJobTimeWindow {
 
 export interface JobCommitPreconditions {
   workerId: string;
-  fencingToken: number;
+  fencingToken?: number;
   evidenceVersion?: number;
   sourceGeneration?: string;
   temporalLineageHash?: string;

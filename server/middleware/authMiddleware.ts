@@ -1240,12 +1240,48 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       });
     }
 
-    // Hermetic offline test token handler (strictly disabled in production)
-    if (
-      (process.env.NODE_ENV === 'test' || process.env.VQC_OFFLINE_TEST_AUTH === '1') &&
-      idToken.startsWith('TEST_TOKEN_')
-    ) {
-      const coachId = idToken.replace('TEST_TOKEN_', '');
+    // Hermetic offline test token handler (strictly disabled in production, cloud run, staging, and non-loopback)
+    if (idToken.startsWith('TEST_TOKEN_')) {
+      const isProductionOrCloud =
+        process.env.NODE_ENV === 'production' ||
+        Boolean(process.env.K_SERVICE) ||
+        Boolean(process.env.K_REVISION) ||
+        Boolean(process.env.GAE_ENV) ||
+        process.env.VQC_CLOUD_STAGE === 'production' ||
+        process.env.VQC_CLOUD_STAGE === 'staging';
+
+      const isExplicitTestEnv = process.env.NODE_ENV === 'test';
+      const isExplicitOfflineAuth = process.env.VQC_OFFLINE_TEST_AUTH === '1';
+
+      const remoteIp = req.socket?.remoteAddress || req.ip || '';
+      const isLoopback =
+        remoteIp === '127.0.0.1' ||
+        remoteIp === '::1' ||
+        remoteIp === '::ffff:127.0.0.1' ||
+        remoteIp === 'localhost';
+
+      if (isProductionOrCloud || !isExplicitTestEnv || !isExplicitOfflineAuth || !isLoopback) {
+        clearMediaSessionCookie(res, Boolean(req.secure));
+        const err = new AuthorizationError(
+          'Offline test tokens are strictly prohibited in production, cloud environments, or non-loopback connections.',
+          { errorCode: 'TEST_TOKEN_DISALLOWED_IN_ENVIRONMENT' }
+        );
+        return res.status(err.httpStatus).json({
+          error: err.message,
+          errorCode: 'TEST_TOKEN_DISALLOWED_IN_ENVIRONMENT'
+        });
+      }
+
+      const coachId = idToken.replace('TEST_TOKEN_', '').trim();
+      if (!coachId) {
+        clearMediaSessionCookie(res, Boolean(req.secure));
+        const err = new AuthorizationError('Invalid offline test token format.', { errorCode: 'INVALID_TEST_TOKEN' });
+        return res.status(err.httpStatus).json({
+          error: err.message,
+          errorCode: 'INVALID_TEST_TOKEN'
+        });
+      }
+
       req.user = {
         uid: coachId,
         email: `${coachId}@vqc.local`,

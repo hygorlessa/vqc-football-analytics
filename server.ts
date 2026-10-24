@@ -37,8 +37,8 @@ export async function createApp() {
       appType: 'spa'
     });
     app.use(vite.middlewares);
-  } else if (isProd) {
-    // Production static serving
+  } else if (isProd || process.env.NODE_ENV === 'test') {
+    // Production & Hermetic Test static serving
     const distPath = path.resolve('dist');
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {

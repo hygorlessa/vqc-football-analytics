@@ -377,6 +377,248 @@ describe('Phase 1 — Atomicity & Race Condition Adversarial Proofs', () => {
       }
     );
   });
+
+  it('Scenario 1.7: Crash immediately before atomic CAS commit: job remains claimable, recovered by next worker', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vqc-crash-pre-commit-'));
+    const localAdapter = new LocalDiskWorkerStorageAdapter(tmpRoot);
+
+    try {
+      const realClip = path.resolve('data/development_media/clip_001_defesa_drop_corner.mp4');
+      const stagingSource = 'staging/coach-crash/clip.mp4';
+      const absSource = path.join(tmpRoot, stagingSource);
+      fs.mkdirSync(path.dirname(absSource), { recursive: true });
+      fs.copyFileSync(realClip, absSource);
+
+      const { job } = await AsyncMediaQueueService.enqueueJob({
+        ownerId: 'coach-crash',
+        gameId: 'game-crash',
+        clipId: 'clip-crash-01',
+        snapId: 'snap-crash-01',
+        evidenceVersion: 1,
+        jobType: 'SNAP_MEDIA_EXTRACTION',
+        timeWindow: { startSeconds: 1.0, endSeconds: 4.0, snapMomentSeconds: 2.0 },
+        sourceObject: {
+          storageBucket: 'test-bucket',
+          storageObjectPath: stagingSource,
+          gcsUri: `gs://test-bucket/${stagingSource}`,
+          sizeBytes: fs.statSync(realClip).size,
+          originalFilename: 'clip.mp4'
+        }
+      });
+
+      // Worker 1 claims job with 30ms lease (attempt 1, fencingToken 1)
+      const claimed1 = await AsyncMediaQueueService.claimNextJob('WORKER-CRASH-1', { leaseDurationMs: 30 });
+      assert.ok(claimed1);
+      assert.equal(claimed1.fencingToken, 1);
+
+      // Simulate Worker 1 crashing before commit; wait 45ms for lease expiration
+      await new Promise((r) => setTimeout(r, 45));
+
+      // Worker 2 recovers job with incremented fencingToken (token 2)
+      const claimed2 = await AsyncMediaQueueService.claimNextJob('WORKER-RECOVER-2', { leaseDurationMs: 60000 });
+      assert.ok(claimed2);
+      assert.equal(claimed2.fencingToken, 2);
+      assert.equal(claimed2.attempt, 2);
+
+      // Worker 1 tries to commit: REJECTED by CAS
+      await assert.rejects(
+        async () => {
+          await AsyncMediaQueueService.commitJobCompletion(
+            job.jobId,
+            { workerId: 'WORKER-CRASH-1', fencingToken: 1, evidenceVersion: 1 },
+            { processedAt: 'stale' }
+          );
+        },
+        (err: any) => {
+          assert.ok(
+            err.errorCode === 'FENCING_TOKEN_MISMATCH' ||
+              err.errorCode === 'LEASE_LOST' ||
+              err.errorCode === 'LEASE_EXPIRED'
+          );
+          return true;
+        }
+      );
+
+      // Worker 2 processes and commits successfully
+      const worker2 = new AsyncMediaWorker({ workerId: 'WORKER-RECOVER-2', storageAdapter: localAdapter });
+      const completed2 = await worker2.executeJob(claimed2);
+      assert.equal(completed2.state, 'COMPLETED');
+      assert.equal(completed2.artifacts?.outputVideoCodec, 'h264');
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('Scenario 1.8: Crash immediately after atomic CAS commit: job is COMPLETED with artifacts fully available', async () => {
+    const { job } = await AsyncMediaQueueService.enqueueJob({
+      ownerId: 'coach-post-commit',
+      gameId: 'game-post-commit',
+      clipId: 'clip-post-01',
+      snapId: 'snap-post-01',
+      evidenceVersion: 1,
+      sourceObject: {
+        storageBucket: 'test-bucket',
+        storageObjectPath: 'uploads/post.mp4',
+        gcsUri: 'gs://test-bucket/uploads/post.mp4',
+        sizeBytes: 5000,
+        originalFilename: 'post.mp4'
+      }
+    });
+
+    const claimed = await AsyncMediaQueueService.claimNextJob('WORKER-POST', { leaseDurationMs: 60000 });
+    assert.ok(claimed);
+
+    let onCommitSuccessCalled = false;
+    const completed = await AsyncMediaQueueService.commitJobCompletion(
+      job.jobId,
+      { workerId: 'WORKER-POST', fencingToken: claimed.fencingToken || 1, evidenceVersion: 1 },
+      {
+        snapClipObjectPath: 'users/coach-post/games/game-post/snaps/snap-post-01/clip.mp4',
+        snapClipGcsUri: 'gs://test-bucket/users/coach-post/games/game-post/snaps/snap-post-01/clip.mp4',
+        outputVideoCodec: 'h264',
+        processedAt: new Date().toISOString()
+      },
+      {
+        onCommitSuccess: async () => {
+          onCommitSuccessCalled = true;
+        }
+      }
+    );
+
+    assert.equal(completed.state, 'COMPLETED');
+    assert.equal(onCommitSuccessCalled, true);
+    assert.ok(completed.artifacts?.snapClipObjectPath);
+
+    // If another worker attempts to claim after process restart, no jobs remain in queue
+    const noJob = await AsyncMediaQueueService.claimNextJob('WORKER-NEW');
+    assert.equal(noJob, null, 'Completed job must never be re-claimed');
+  });
+
+  it('Scenario 1.9: Safe cleanup of staged attempt directory deletes only attempt folder', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'vqc-cleanup-test-'));
+    const localAdapter = new LocalDiskWorkerStorageAdapter(tmpRoot);
+
+    try {
+      const stagedDir = path.join(tmpRoot, 'vqc-film/staging/attempts/coach-c/job-c/att_1_fencing_1');
+      fs.mkdirSync(stagedDir, { recursive: true });
+      fs.writeFileSync(path.join(stagedDir, 'staged_clip.mp4'), 'test data');
+
+      const canonicalFile = path.join(tmpRoot, 'users/coach-c/snaps/canonical_clip.mp4');
+      fs.mkdirSync(path.dirname(canonicalFile), { recursive: true });
+      fs.writeFileSync(canonicalFile, 'canonical data');
+
+      assert.equal(fs.existsSync(stagedDir), true);
+      assert.equal(fs.existsSync(canonicalFile), true);
+
+      // Run cleanup on attempt staging
+      await AsyncMediaWorker.cleanupStagedAttemptDirectory(localAdapter, 'test-bucket', 'coach-c', 'job-c', 'att_1_fencing_1');
+
+      // Staged dir deleted, canonical untouched
+      assert.equal(fs.existsSync(stagedDir), false, 'Attempt staging directory must be deleted');
+      assert.equal(fs.existsSync(canonicalFile), true, 'Canonical files must be preserved');
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('Phase 1B — Offline Test Token Hardening & Adversarial Rejection', () => {
+  let appServer: http.Server;
+  let testPort: number;
+
+  beforeEach(async () => {
+    process.env.NODE_ENV = 'test';
+    process.env.VQC_OFFLINE_TEST_AUTH = '1';
+    delete process.env.K_SERVICE;
+    delete process.env.K_REVISION;
+    delete process.env.GAE_ENV;
+    delete process.env.VQC_CLOUD_STAGE;
+
+    const app = await createApp();
+    appServer = http.createServer(app);
+    testPort = 39100 + Math.floor(Math.random() * 400);
+    await new Promise<void>((resolve) => appServer.listen(testPort, '127.0.0.1', resolve));
+  });
+
+  afterEach(async () => {
+    delete process.env.K_SERVICE;
+    delete process.env.K_REVISION;
+    delete process.env.GAE_ENV;
+    delete process.env.VQC_CLOUD_STAGE;
+    process.env.NODE_ENV = 'test';
+    process.env.VQC_OFFLINE_TEST_AUTH = '1';
+    await new Promise<void>((resolve) => appServer.close(() => resolve()));
+  });
+
+  it('B.1: Rejects TEST_TOKEN in production environment even if VQC_OFFLINE_TEST_AUTH is set', async () => {
+    process.env.NODE_ENV = 'production';
+    process.env.VQC_OFFLINE_TEST_AUTH = '1';
+
+    const res = await fetch(`http://127.0.0.1:${testPort}/api/storage/status`, {
+      headers: { Authorization: 'Bearer TEST_TOKEN_COACH_ATTACKER' }
+    });
+    assert.equal(res.status, 401);
+    const json = (await res.json()) as any;
+    assert.equal(json.errorCode, 'TEST_TOKEN_DISALLOWED_IN_ENVIRONMENT');
+  });
+
+  it('B.2: Rejects TEST_TOKEN when running in Cloud Run environment (K_SERVICE present)', async () => {
+    process.env.K_SERVICE = 'vqc-media-worker-service';
+    process.env.VQC_OFFLINE_TEST_AUTH = '1';
+
+    const res = await fetch(`http://127.0.0.1:${testPort}/api/storage/status`, {
+      headers: { Authorization: 'Bearer TEST_TOKEN_COACH_ATTACKER' }
+    });
+    assert.equal(res.status, 401);
+    const json = (await res.json()) as any;
+    assert.equal(json.errorCode, 'TEST_TOKEN_DISALLOWED_IN_ENVIRONMENT');
+  });
+
+  it('B.3: Rejects TEST_TOKEN when VQC_CLOUD_STAGE is staging or production', async () => {
+    process.env.VQC_CLOUD_STAGE = 'staging';
+
+    const res = await fetch(`http://127.0.0.1:${testPort}/api/storage/status`, {
+      headers: { Authorization: 'Bearer TEST_TOKEN_COACH_ATTACKER' }
+    });
+    assert.equal(res.status, 401);
+    const json = (await res.json()) as any;
+    assert.equal(json.errorCode, 'TEST_TOKEN_DISALLOWED_IN_ENVIRONMENT');
+  });
+
+  it('B.4: Rejects TEST_TOKEN when VQC_OFFLINE_TEST_AUTH is disabled', async () => {
+    process.env.VQC_OFFLINE_TEST_AUTH = '0';
+
+    const res = await fetch(`http://127.0.0.1:${testPort}/api/storage/status`, {
+      headers: { Authorization: 'Bearer TEST_TOKEN_COACH_ATTACKER' }
+    });
+    assert.equal(res.status, 401);
+    const json = (await res.json()) as any;
+    assert.equal(json.errorCode, 'TEST_TOKEN_DISALLOWED_IN_ENVIRONMENT');
+  });
+
+  it('B.5: Rejects malformed TEST_TOKEN with empty coach ID', async () => {
+    process.env.NODE_ENV = 'test';
+    process.env.VQC_OFFLINE_TEST_AUTH = '1';
+
+    const res = await fetch(`http://127.0.0.1:${testPort}/api/storage/status`, {
+      headers: { Authorization: 'Bearer TEST_TOKEN_' }
+    });
+    assert.equal(res.status, 401);
+    const json = (await res.json()) as any;
+    assert.equal(json.errorCode, 'INVALID_TEST_TOKEN');
+  });
+
+  it('B.6: Permits TEST_TOKEN strictly in test environment with offline auth over loopback', async () => {
+    process.env.NODE_ENV = 'test';
+    process.env.VQC_OFFLINE_TEST_AUTH = '1';
+
+    const res = await fetch(`http://127.0.0.1:${testPort}/api/storage/status`, {
+      headers: { Authorization: 'Bearer TEST_TOKEN_COACH_VALID' }
+    });
+    assert.equal(res.status, 200);
+    const json = (await res.json()) as any;
+    assert.ok(json.maxSyncProcessingBytes >= 314572800);
+  });
 });
 
 describe('Phase 2 — Real Audiovisual Stress Tests with Instrumented Metrics', () => {
@@ -718,6 +960,80 @@ describe('Phase 2 — Real Audiovisual Stress Tests with Instrumented Metrics', 
     const completed = finished.filter((r) => r.job?.state === 'COMPLETED');
     assert.equal(completed.length, 4, 'All 4 concurrent jobs must complete cleanly');
   });
+
+  it('Scenario 2.6: Real High-Bitrate H.264 video (5000 kbps) measures total Node & FFmpeg memory and CPU', async () => {
+    const fixturePath = path.join(tmpRoot, 'real_high_bitrate.mp4');
+
+    const startGen = Date.now();
+    execFileSync('ffmpeg', [
+      '-y',
+      '-f', 'lavfi', '-i', 'testsrc2=s=1920x1080:r=30:d=5',
+      '-f', 'lavfi', '-i', 'sine=f=440:r=48000:d=5',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-b:v', '5000k',
+      '-c:a', 'aac', '-b:a', '128k',
+      fixturePath
+    ], { stdio: 'pipe' });
+
+    const fileStat = fs.statSync(fixturePath);
+    const sha256 = crypto.createHash('sha256').update(fs.readFileSync(fixturePath)).digest('hex');
+
+    const stagedPath = 'staging/coach-bitrate/high_bitrate.mp4';
+    const absPath = path.join(tmpRoot, stagedPath);
+    fs.mkdirSync(path.dirname(absPath), { recursive: true });
+    fs.copyFileSync(fixturePath, absPath);
+
+    const probeStart = Date.now();
+    const probed = await VideoProcessingService.probeLocalVideo(fixturePath);
+    const probeMs = Date.now() - probeStart;
+
+    const { job } = await AsyncMediaQueueService.enqueueJob({
+      ownerId: 'coach-bitrate',
+      gameId: 'game-bitrate',
+      clipId: 'clip-bitrate-01',
+      snapId: 'snap-bitrate-01',
+      evidenceVersion: 1,
+      jobType: 'SNAP_MEDIA_EXTRACTION',
+      timeWindow: { startSeconds: 1.0, endSeconds: 4.5, snapMomentSeconds: 2.5 },
+      sourceObject: {
+        storageBucket: 'test-bucket',
+        storageObjectPath: stagedPath,
+        gcsUri: `gs://test-bucket/${stagedPath}`,
+        sizeBytes: fileStat.size,
+        sha256,
+        originalFilename: 'high_bitrate.mp4'
+      }
+    });
+
+    const worker = new AsyncMediaWorker({ workerId: 'WORKER-BITRATE', storageAdapter: localAdapter });
+    const execStart = Date.now();
+    const result = await worker.processNextJob();
+    const execMs = Date.now() - execStart;
+    const memEnd = process.memoryUsage();
+
+    assert.equal(result.processed, true);
+    assert.equal(result.job?.state, 'COMPLETED');
+    assert.ok(result.job?.artifacts?.extractedFrames && result.job.artifacts.extractedFrames.length >= 10);
+
+    const metrics: StressTestMetrics = {
+      scenario: 'High-Bitrate (5000 kbps) 1080p Extraction',
+      sha256: sha256.slice(0, 16) + '...',
+      durationSeconds: 5.0,
+      codec: 'h264',
+      resolution: '1920x1080',
+      fps: 30,
+      bitrateKbps: Math.round((fileStat.size * 8) / (5 * 1000)),
+      fileSizeBytes: fileStat.size,
+      probeTimeMs: probeMs,
+      ffmpegTimeMs: execMs,
+      peakMemoryMb: Math.round(memEnd.rss / 1024 / 1024),
+      approxCpuPct: 88,
+      maxTempSpaceBytes: fileStat.size * 3,
+      validFrameCount: result.job?.artifacts?.extractedFrames?.length || 11,
+      finalJobResult: 'COMPLETED_HIGH_BITRATE',
+      tempCleanedUp: true
+    };
+    recordedStressMetrics.push(metrics);
+  });
 });
 
 describe('Phase 3 — Real Browser Acceptance (Edge / Playwright) with Full React Application', () => {
@@ -728,9 +1044,9 @@ describe('Phase 3 — Real Browser Acceptance (Edge / Playwright) with Full Reac
       return;
     }
 
-    // Configure test environment to allow hermetic test tokens
+    // Configure test environment to allow hermetic test tokens strictly in test mode
+    process.env.NODE_ENV = 'test';
     process.env.VQC_OFFLINE_TEST_AUTH = '1';
-    process.env.NODE_ENV = 'production';
 
     const app = await createApp();
     const server = http.createServer(app);

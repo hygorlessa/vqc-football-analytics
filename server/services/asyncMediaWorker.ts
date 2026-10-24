@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import crypto from 'crypto';
-import { AsyncMediaQueueService } from './asyncMediaQueueService';
+import { AsyncMediaQueueService, JobCommitEntityUpdates } from './asyncMediaQueueService';
 import { VideoProcessingService } from './videoProcessingService';
 import { CloudStorageService } from './cloudStorageService';
 import { FirestoreRepository } from '../db/firestoreRepository';
@@ -22,6 +22,7 @@ export interface IWorkerStorageAdapter {
     contentType: string;
     metadata?: Record<string, string>;
   }): Promise<{ storageBucket: string; storageObjectPath: string; gcsUri: string }>;
+  deleteDirectory?(params: { storageBucket: string; prefix: string }): Promise<void>;
 }
 
 export class DefaultCloudWorkerStorageAdapter implements IWorkerStorageAdapter {
@@ -80,6 +81,15 @@ export class LocalDiskWorkerStorageAdapter implements IWorkerStorageAdapter {
       storageObjectPath: params.destObjectPath,
       gcsUri: `gs://${params.storageBucket}/${params.destObjectPath}`
     };
+  }
+
+  async deleteDirectory(params: { storageBucket: string; prefix: string }): Promise<void> {
+    const targetDir = path.join(this.localRoot, params.prefix);
+    if (fs.existsSync(targetDir)) {
+      try {
+        fs.rmSync(targetDir, { recursive: true, force: true });
+      } catch {}
+    }
   }
 }
 
@@ -295,32 +305,51 @@ export class AsyncMediaWorker {
           processedAt: new Date().toISOString()
         };
 
-        // Atomic conditional commit
-        const completedJob = await AsyncMediaQueueService.commitJobCompletion(job.jobId, {
-          workerId: this.workerId,
-          fencingToken: job.fencingToken || 1,
-          evidenceVersion: job.evidenceVersion,
-          sourceGeneration: job.sourceObject.generation,
-          temporalLineageHash: job.timeWindow?.temporalLineageHash
-        }, artifacts);
+        const isLongVideo = probed.durationSeconds > 180;
+        const probeEntityUpdates: JobCommitEntityUpdates = {
+          clipUpdate: {
+            ownerId: job.ownerId,
+            clipId: job.clipId,
+            data: {
+              durationSeconds: probed.durationSeconds,
+              fps: probed.fps,
+              width: probed.width,
+              height: probed.height,
+              videoCodec: probed.videoCodec,
+              videoProcessingStatus: isLongVideo ? 'MEDIA_READY_AWAITING_SNAPS' : 'MEDIA_READY',
+              mediaProcessingStatus: isLongVideo ? 'MEDIA_READY_AWAITING_SNAPS' : 'MEDIA_READY',
+              analysisStatus: isLongVideo ? 'MEDIA_READY_AWAITING_SNAPS' : 'MEDIA_READY',
+              mediaError: null
+            }
+          },
+          onCommitSuccess: async () => {
+            await FirestoreRepository.updateClip(job.ownerId, job.clipId, {
+              durationSeconds: probed.durationSeconds,
+              fps: probed.fps,
+              width: probed.width,
+              height: probed.height,
+              videoCodec: probed.videoCodec,
+              videoProcessingStatus: isLongVideo ? 'MEDIA_READY_AWAITING_SNAPS' : 'MEDIA_READY',
+              mediaProcessingStatus: isLongVideo ? 'MEDIA_READY_AWAITING_SNAPS' : 'MEDIA_READY',
+              analysisStatus: isLongVideo ? 'MEDIA_READY_AWAITING_SNAPS' : 'MEDIA_READY',
+              mediaError: null
+            });
+          }
+        };
 
-        // Update ClipRecord ONLY after successful atomic commit
-        try {
-          const isLongVideo = probed.durationSeconds > 180;
-          await FirestoreRepository.updateClip(job.ownerId, job.clipId, {
-            durationSeconds: probed.durationSeconds,
-            fps: probed.fps,
-            width: probed.width,
-            height: probed.height,
-            videoCodec: probed.videoCodec,
-            videoProcessingStatus: isLongVideo ? 'MEDIA_READY_AWAITING_SNAPS' : 'MEDIA_READY',
-            mediaProcessingStatus: isLongVideo ? 'MEDIA_READY_AWAITING_SNAPS' : 'MEDIA_READY',
-            analysisStatus: isLongVideo ? 'MEDIA_READY_AWAITING_SNAPS' : 'MEDIA_READY',
-            mediaError: null
-          });
-        } catch (dbErr: any) {
-          console.warn('[AsyncMediaWorker] Clip update warning on probe:', dbErr?.message);
-        }
+        // Atomic conditional commit with simultaneous entity updates
+        const completedJob = await AsyncMediaQueueService.commitJobCompletion(
+          job.jobId,
+          {
+            workerId: this.workerId,
+            fencingToken: job.fencingToken || 1,
+            evidenceVersion: job.evidenceVersion,
+            sourceGeneration: job.sourceObject.generation,
+            temporalLineageHash: job.timeWindow?.temporalLineageHash
+          },
+          artifacts,
+          probeEntityUpdates
+        );
 
         return completedJob;
       }
@@ -474,17 +503,21 @@ export class AsyncMediaWorker {
         processedAt: new Date().toISOString()
       };
 
-      // 6.2 Execute CONDITIONAL COMMIT (Transaction / Compare-and-Swap)
-      // Atomically verifies workerId, fencingToken, lease, state, evidenceVersion, generation, and temporal lineage
-      const completedJob = await AsyncMediaQueueService.commitJobCompletion(job.jobId, {
-        workerId: this.workerId,
-        fencingToken: job.fencingToken || 1,
-        evidenceVersion: job.evidenceVersion,
-        sourceGeneration: job.sourceObject.generation,
-        temporalLineageHash: job.timeWindow?.temporalLineageHash
-      }, stagedArtifacts);
+      // 6.2 Pre-commit Fencing & Lease Check
+      // Verify worker still holds active lease before touching canonical paths
+      const currentJobState = await AsyncMediaQueueService.getJobById(job.jobId, job.ownerId);
+      if (
+        !currentJobState ||
+        currentJobState.leaseWorkerId !== this.workerId ||
+        currentJobState.fencingToken !== job.fencingToken ||
+        (currentJobState.leaseExpiresAt && new Date(currentJobState.leaseExpiresAt).getTime() < Date.now())
+      ) {
+        const err: any = new Error(`Worker ${this.workerId} lost active lease on job ${job.jobId} before canonical upload.`);
+        err.errorCode = 'LEASE_LOST';
+        throw err;
+      }
 
-      // 6.3 If and ONLY if commit succeeded, promote/publish canonical artifacts
+      // 6.3 Upload canonical artifacts to storage
       const canonicalClipPath = CloudStorageService.buildSnapClipObjectPath({
         userId: job.ownerId,
         gameId: job.gameId,
@@ -499,6 +532,7 @@ export class AsyncMediaWorker {
           snapId: job.snapId || '',
           gameId: job.gameId,
           ownerId: job.ownerId,
+          fencingToken: String(job.fencingToken || 1),
           evidenceVersion: String(job.evidenceVersion)
         }
       });
@@ -545,50 +579,109 @@ export class AsyncMediaWorker {
         });
       }
 
-      // 6.4 Update Firestore entities (ClipRecord & SnapMaster) with canonical paths
-      try {
-        await FirestoreRepository.updateClip(job.ownerId, job.clipId, {
-          durationSeconds: probed.durationSeconds,
-          fps: probed.fps,
-          width: probed.width,
-          height: probed.height,
-          videoCodec: probed.videoCodec,
-          videoProcessingStatus: 'MEDIA_READY',
-          mediaProcessingStatus: 'MEDIA_READY',
-          analysisStatus: 'MEDIA_READY',
-          mediaError: null
-        });
-
-        if (job.snapId) {
-          await FirestoreRepository.updateSnap(
-            job.ownerId,
-            job.snapId,
-            {
-              clipId: job.clipId,
-              clipEndSeconds: Math.min(endSec, probed.durationSeconds),
-              snapClipGcsUri: canonicalUploadedSubclip.gcsUri,
-              snapClipObjectPath: canonicalUploadedSubclip.storageObjectPath,
-              frameExtractionStatus: 'COMPLETED',
-              mediaProcessingStatus: 'MEDIA_READY',
-              mediaError: null,
-              extractedFrames: canonicalExtractedFrames,
-              extractedFrameTimestamps: canonicalExtractedFrames.map((f) => f.timestampSeconds)
-            },
-            undefined,
-            'AI_PIPELINE'
-          );
-        }
-      } catch (dbErr: any) {
-        console.warn('[AsyncMediaWorker] Database update warning:', dbErr?.message);
-      }
-
-      // Update completed job artifacts with canonical paths for client consumption
-      completedJob.artifacts = {
-        ...stagedArtifacts,
+      const canonicalArtifacts: MediaJobArtifacts = {
+        probedMetadata: probed,
         snapClipGcsUri: canonicalUploadedSubclip.gcsUri,
         snapClipObjectPath: canonicalUploadedSubclip.storageObjectPath,
-        extractedFrames: canonicalExtractedFrames
+        extractedFrames: canonicalExtractedFrames,
+        inputVideoCodec: probed.videoCodec,
+        outputVideoCodec: 'h264',
+        processedAt: new Date().toISOString()
       };
+
+      const entityUpdates: JobCommitEntityUpdates = {
+        clipUpdate: {
+          ownerId: job.ownerId,
+          clipId: job.clipId,
+          data: {
+            durationSeconds: probed.durationSeconds,
+            fps: probed.fps,
+            width: probed.width,
+            height: probed.height,
+            videoCodec: probed.videoCodec,
+            videoProcessingStatus: 'MEDIA_READY',
+            mediaProcessingStatus: 'MEDIA_READY',
+            analysisStatus: 'MEDIA_READY',
+            mediaError: null
+          }
+        },
+        snapUpdate: job.snapId
+          ? {
+              ownerId: job.ownerId,
+              gameId: job.gameId,
+              snapId: job.snapId,
+              data: {
+                clipId: job.clipId,
+                clipEndSeconds: Math.min(endSec, probed.durationSeconds),
+                snapClipGcsUri: canonicalUploadedSubclip.gcsUri,
+                snapClipObjectPath: canonicalUploadedSubclip.storageObjectPath,
+                frameExtractionStatus: 'COMPLETED',
+                mediaProcessingStatus: 'MEDIA_READY',
+                mediaError: null,
+                extractedFrames: canonicalExtractedFrames,
+                extractedFrameTimestamps: canonicalExtractedFrames.map((f) => f.timestampSeconds)
+              }
+            }
+          : undefined,
+        onCommitSuccess: async () => {
+          await FirestoreRepository.updateClip(job.ownerId, job.clipId, {
+            durationSeconds: probed.durationSeconds,
+            fps: probed.fps,
+            width: probed.width,
+            height: probed.height,
+            videoCodec: probed.videoCodec,
+            videoProcessingStatus: 'MEDIA_READY',
+            mediaProcessingStatus: 'MEDIA_READY',
+            analysisStatus: 'MEDIA_READY',
+            mediaError: null
+          });
+
+          if (job.snapId) {
+            await FirestoreRepository.updateSnap(
+              job.ownerId,
+              job.snapId,
+              {
+                clipId: job.clipId,
+                clipEndSeconds: Math.min(endSec, probed.durationSeconds),
+                snapClipGcsUri: canonicalUploadedSubclip.gcsUri,
+                snapClipObjectPath: canonicalUploadedSubclip.storageObjectPath,
+                frameExtractionStatus: 'COMPLETED',
+                mediaProcessingStatus: 'MEDIA_READY',
+                mediaError: null,
+                extractedFrames: canonicalExtractedFrames,
+                extractedFrameTimestamps: canonicalExtractedFrames.map((f) => f.timestampSeconds)
+              },
+              undefined,
+              'AI_PIPELINE'
+            );
+          }
+        }
+      };
+
+      // 6.4 Execute ATOMIC COMMIT & PROMOTION
+      // Atomically verifies workerId, fencingToken, lease, state, evidenceVersion, generation, and temporal lineage,
+      // AND commits final state and entity references simultaneously
+      const completedJob = await AsyncMediaQueueService.commitJobCompletion(
+        job.jobId,
+        {
+          workerId: this.workerId,
+          fencingToken: job.fencingToken || 1,
+          evidenceVersion: job.evidenceVersion,
+          sourceGeneration: job.sourceObject.generation,
+          temporalLineageHash: job.timeWindow?.temporalLineageHash
+        },
+        canonicalArtifacts,
+        entityUpdates
+      );
+
+      // 6.5 Safe and auditable cleanup of attempt staging
+      await AsyncMediaWorker.cleanupStagedAttemptDirectory(
+        this.storageAdapter,
+        job.sourceObject.storageBucket,
+        job.ownerId,
+        job.jobId,
+        attemptTag
+      );
 
       return completedJob;
     } finally {
@@ -599,6 +692,23 @@ export class AsyncMediaWorker {
       } catch (cleanErr: any) {
         console.warn(`[AsyncMediaWorker] Failed to clean up temp dir ${workDir}:`, cleanErr?.message);
       }
+    }
+  }
+
+  public static async cleanupStagedAttemptDirectory(
+    adapter: IWorkerStorageAdapter,
+    storageBucket: string,
+    ownerId: string,
+    jobId: string,
+    attemptTag: string
+  ): Promise<void> {
+    const stagedPrefix = `vqc-film/staging/attempts/${ownerId}/${jobId}/${attemptTag}`;
+    try {
+      if (adapter.deleteDirectory) {
+        await adapter.deleteDirectory({ storageBucket, prefix: stagedPrefix });
+      }
+    } catch (cleanupErr: any) {
+      console.warn(`[AsyncMediaWorker] Cleanup warning for ${stagedPrefix}:`, cleanupErr?.message);
     }
   }
 }

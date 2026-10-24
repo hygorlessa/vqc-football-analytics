@@ -12,6 +12,21 @@ import {
 } from '../types/mediaJob';
 import { FirestoreRepository } from '../db/firestoreRepository';
 
+export interface JobCommitEntityUpdates {
+  clipUpdate?: {
+    ownerId: string;
+    clipId: string;
+    data: Record<string, any>;
+  };
+  snapUpdate?: {
+    ownerId: string;
+    gameId?: string;
+    snapId: string;
+    data: Record<string, any>;
+  };
+  onCommitSuccess?: () => Promise<void>;
+}
+
 export interface IMediaJobStore {
   createJob(job: MediaJobRecord): Promise<MediaJobRecord>;
   getJob(jobId: string): Promise<MediaJobRecord | null>;
@@ -29,6 +44,7 @@ export interface IMediaJobStore {
     jobId: string,
     preconditions: JobCommitPreconditions,
     artifacts: MediaJobArtifacts,
+    entityUpdates?: JobCommitEntityUpdates,
     now?: Date
   ): Promise<MediaJobRecord>;
 }
@@ -134,6 +150,7 @@ export class MemoryMediaJobStore implements IMediaJobStore {
     jobId: string,
     preconditions: JobCommitPreconditions,
     artifacts: MediaJobArtifacts,
+    entityUpdates?: JobCommitEntityUpdates,
     now: Date = new Date()
   ): Promise<MediaJobRecord> {
     const job = this.jobs.get(jobId);
@@ -224,6 +241,11 @@ export class MemoryMediaJobStore implements IMediaJobStore {
       errorMessage: undefined,
       updatedAt: nowIso
     };
+
+    if (entityUpdates?.onCommitSuccess) {
+      await entityUpdates.onCommitSuccess();
+    }
+
     this.jobs.set(jobId, updated);
     return { ...updated };
   }
@@ -249,7 +271,7 @@ export class FileMediaJobStore implements IMediaJobStore {
     this.lockFile = path.join(this.baseDir, '.store.lock');
   }
 
-  private withLock<T>(fn: () => T): T {
+  private async withLock<T>(fn: () => T | Promise<T>): Promise<T> {
     const maxWaitMs = 8000;
     const start = Date.now();
     let fd: number | null = null;
@@ -267,7 +289,7 @@ export class FileMediaJobStore implements IMediaJobStore {
             }
           } catch {}
           const sleepMs = 5 + Math.floor(Math.random() * 15);
-          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, sleepMs);
+          await new Promise((r) => setTimeout(r, sleepMs));
         } else {
           throw err;
         }
@@ -279,7 +301,7 @@ export class FileMediaJobStore implements IMediaJobStore {
     }
 
     try {
-      return fn();
+      return await fn();
     } finally {
       try {
         fs.closeSync(fd);
@@ -439,9 +461,10 @@ export class FileMediaJobStore implements IMediaJobStore {
     jobId: string,
     preconditions: JobCommitPreconditions,
     artifacts: MediaJobArtifacts,
+    entityUpdates?: JobCommitEntityUpdates,
     now: Date = new Date()
   ): Promise<MediaJobRecord> {
-    return this.withLock(() => {
+    return this.withLock(async () => {
       const existing = this.getJobFileSync(jobId);
       if (!existing) {
         const err: any = new Error(`Job ${jobId} not found`);
@@ -530,6 +553,11 @@ export class FileMediaJobStore implements IMediaJobStore {
         errorMessage: undefined,
         updatedAt: nowIso
       };
+
+      if (entityUpdates?.onCommitSuccess) {
+        await entityUpdates.onCommitSuccess();
+      }
+
       this.writeJobSync(updated);
       return updated;
     });
@@ -704,6 +732,7 @@ export class FirestoreMediaJobStore implements IMediaJobStore {
     jobId: string,
     preconditions: JobCommitPreconditions,
     artifacts: MediaJobArtifacts,
+    entityUpdates?: JobCommitEntityUpdates,
     now: Date = new Date()
   ): Promise<MediaJobRecord> {
     const db = FirestoreRepository.db as any;
@@ -800,7 +829,31 @@ export class FirestoreMediaJobStore implements IMediaJobStore {
         updatedAt: nowIso
       };
 
+      if (entityUpdates?.clipUpdate) {
+        const clipRef = db
+          .collection('users')
+          .doc(entityUpdates.clipUpdate.ownerId)
+          .collection('clips')
+          .doc(entityUpdates.clipUpdate.clipId);
+        transaction.update(clipRef, entityUpdates.clipUpdate.data);
+      }
+
+      if (entityUpdates?.snapUpdate) {
+        const gameId = entityUpdates.snapUpdate.gameId || data.gameId;
+        const snapRef = db
+          .collection('users')
+          .doc(entityUpdates.snapUpdate.ownerId)
+          .collection('games')
+          .doc(gameId)
+          .collection('snaps')
+          .doc(entityUpdates.snapUpdate.snapId);
+        transaction.update(snapRef, entityUpdates.snapUpdate.data);
+      }
+
       transaction.update(docRef, updates);
+      if (entityUpdates?.onCommitSuccess) {
+        await entityUpdates.onCommitSuccess();
+      }
       return { ...data, ...updates } as MediaJobRecord;
     });
   }
@@ -977,9 +1030,10 @@ export class AsyncMediaQueueService {
     jobId: string,
     preconditions: JobCommitPreconditions,
     artifacts: MediaJobArtifacts,
+    entityUpdates?: JobCommitEntityUpdates,
     now: Date = new Date()
   ): Promise<MediaJobRecord> {
-    return this.store.commitJobCompletion(jobId, preconditions, artifacts, now);
+    return this.store.commitJobCompletion(jobId, preconditions, artifacts, entityUpdates, now);
   }
 
   /**
