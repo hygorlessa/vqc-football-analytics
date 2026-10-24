@@ -7,7 +7,8 @@ import {
   MediaJobState,
   MediaJobStage,
   EnqueueMediaJobParams,
-  MediaJobArtifacts
+  MediaJobArtifacts,
+  JobCommitPreconditions
 } from '../types/mediaJob';
 import { FirestoreRepository } from '../db/firestoreRepository';
 
@@ -24,6 +25,12 @@ export interface IMediaJobStore {
   }): Promise<MediaJobRecord[]>;
   claimEligibleJob(workerId: string, now: Date, leaseDurationMs: number, ownerId?: string): Promise<MediaJobRecord | null>;
   updateJob(jobId: string, updates: Partial<MediaJobRecord>): Promise<MediaJobRecord | null>;
+  commitJobCompletion(
+    jobId: string,
+    preconditions: JobCommitPreconditions,
+    artifacts: MediaJobArtifacts,
+    now?: Date
+  ): Promise<MediaJobRecord>;
 }
 
 /**
@@ -121,6 +128,104 @@ export class MemoryMediaJobStore implements IMediaJobStore {
     };
     this.jobs.set(jobId, merged);
     return { ...merged };
+  }
+
+  async commitJobCompletion(
+    jobId: string,
+    preconditions: JobCommitPreconditions,
+    artifacts: MediaJobArtifacts,
+    now: Date = new Date()
+  ): Promise<MediaJobRecord> {
+    const job = this.jobs.get(jobId);
+    if (!job) {
+      const err: any = new Error(`Job ${jobId} not found`);
+      err.errorCode = 'JOB_NOT_FOUND';
+      throw err;
+    }
+    if (job.state === 'COMPLETED') {
+      const err: any = new Error(`Job ${jobId} is already completed`);
+      err.errorCode = 'JOB_ALREADY_COMPLETED';
+      throw err;
+    }
+    if (job.state === 'CANCELLED') {
+      const err: any = new Error(`Job ${jobId} was CANCELLED by coach`);
+      err.errorCode = 'JOB_CANCELLED_BY_COACH';
+      throw err;
+    }
+    if (job.state === 'STALE') {
+      const err: any = new Error(`Job ${jobId} is STALE`);
+      err.errorCode = 'JOB_STALE';
+      throw err;
+    }
+    if (job.state !== 'CLAIMED' && job.state !== 'PROCESSING') {
+      const err: any = new Error(`Job ${jobId} is in invalid state: ${job.state}`);
+      err.errorCode = 'INVALID_JOB_STATE';
+      throw err;
+    }
+    if (job.leaseWorkerId !== preconditions.workerId) {
+      const err: any = new Error(
+        `Worker ${preconditions.workerId} does not hold active lease on job ${jobId} (held by ${job.leaseWorkerId || 'none'})`
+      );
+      err.errorCode = 'LEASE_LOST';
+      throw err;
+    }
+    if (preconditions.fencingToken !== undefined && job.fencingToken !== preconditions.fencingToken) {
+      const err: any = new Error(
+        `Fencing token mismatch on job ${jobId}: expected ${preconditions.fencingToken}, current ${job.fencingToken}`
+      );
+      err.errorCode = 'FENCING_TOKEN_MISMATCH';
+      throw err;
+    }
+    if (job.leaseExpiresAt && new Date(job.leaseExpiresAt).getTime() < now.getTime()) {
+      const err: any = new Error(`Lease on job ${jobId} expired at ${job.leaseExpiresAt}`);
+      err.errorCode = 'LEASE_EXPIRED';
+      throw err;
+    }
+    if (preconditions.evidenceVersion !== undefined && job.evidenceVersion !== preconditions.evidenceVersion) {
+      const err: any = new Error(
+        `Evidence version changed from ${preconditions.evidenceVersion} to ${job.evidenceVersion}`
+      );
+      err.errorCode = 'EVIDENCE_VERSION_CHANGED';
+      throw err;
+    }
+    if (
+      preconditions.sourceGeneration !== undefined &&
+      job.sourceObject.generation &&
+      job.sourceObject.generation !== preconditions.sourceGeneration
+    ) {
+      const err: any = new Error(
+        `Source object generation changed from ${preconditions.sourceGeneration} to ${job.sourceObject.generation}`
+      );
+      err.errorCode = 'SOURCE_OBJECT_GENERATION_MISMATCH';
+      throw err;
+    }
+    if (
+      preconditions.temporalLineageHash !== undefined &&
+      job.timeWindow?.temporalLineageHash &&
+      job.timeWindow.temporalLineageHash !== preconditions.temporalLineageHash
+    ) {
+      const err: any = new Error(
+        `Temporal lineage hash changed from ${preconditions.temporalLineageHash} to ${job.timeWindow.temporalLineageHash}`
+      );
+      err.errorCode = 'TEMPORAL_LINEAGE_MISMATCH';
+      throw err;
+    }
+
+    const nowIso = now.toISOString();
+    const updated: MediaJobRecord = {
+      ...job,
+      state: 'COMPLETED',
+      stage: 'COMPLETED',
+      completedAt: nowIso,
+      artifacts,
+      leaseWorkerId: undefined,
+      leaseExpiresAt: undefined,
+      errorCode: undefined,
+      errorMessage: undefined,
+      updatedAt: nowIso
+    };
+    this.jobs.set(jobId, updated);
+    return { ...updated };
   }
 
   clear() {
@@ -330,6 +435,117 @@ export class FileMediaJobStore implements IMediaJobStore {
     });
   }
 
+  async commitJobCompletion(
+    jobId: string,
+    preconditions: JobCommitPreconditions,
+    artifacts: MediaJobArtifacts,
+    now: Date = new Date()
+  ): Promise<MediaJobRecord> {
+    return this.withLock(() => {
+      const existing = this.getJobFileSync(jobId);
+      if (!existing) {
+        const err: any = new Error(`Job ${jobId} not found`);
+        err.errorCode = 'JOB_NOT_FOUND';
+        throw err;
+      }
+      if (existing.state === 'COMPLETED') {
+        const err: any = new Error(`Job ${jobId} is already completed`);
+        err.errorCode = 'JOB_ALREADY_COMPLETED';
+        throw err;
+      }
+      if (existing.state === 'CANCELLED') {
+        const err: any = new Error(`Job ${jobId} was CANCELLED by coach`);
+        err.errorCode = 'JOB_CANCELLED_BY_COACH';
+        throw err;
+      }
+      if (existing.state === 'STALE') {
+        const err: any = new Error(`Job ${jobId} is STALE`);
+        err.errorCode = 'JOB_STALE';
+        throw err;
+      }
+      if (existing.state !== 'CLAIMED' && existing.state !== 'PROCESSING') {
+        const err: any = new Error(`Job ${jobId} is in invalid state: ${existing.state}`);
+        err.errorCode = 'INVALID_JOB_STATE';
+        throw err;
+      }
+      if (existing.leaseWorkerId !== preconditions.workerId) {
+        const err: any = new Error(
+          `Worker ${preconditions.workerId} does not hold active lease on job ${jobId} (held by ${existing.leaseWorkerId || 'none'})`
+        );
+        err.errorCode = 'LEASE_LOST';
+        throw err;
+      }
+      if (preconditions.fencingToken !== undefined && existing.fencingToken !== preconditions.fencingToken) {
+        const err: any = new Error(
+          `Fencing token mismatch on job ${jobId}: expected ${preconditions.fencingToken}, current ${existing.fencingToken}`
+        );
+        err.errorCode = 'FENCING_TOKEN_MISMATCH';
+        throw err;
+      }
+      if (existing.leaseExpiresAt && new Date(existing.leaseExpiresAt).getTime() < now.getTime()) {
+        const err: any = new Error(`Lease on job ${jobId} expired at ${existing.leaseExpiresAt}`);
+        err.errorCode = 'LEASE_EXPIRED';
+        throw err;
+      }
+      if (preconditions.evidenceVersion !== undefined && existing.evidenceVersion !== preconditions.evidenceVersion) {
+        const err: any = new Error(
+          `Evidence version changed from ${preconditions.evidenceVersion} to ${existing.evidenceVersion}`
+        );
+        err.errorCode = 'EVIDENCE_VERSION_CHANGED';
+        throw err;
+      }
+      if (
+        preconditions.sourceGeneration !== undefined &&
+        existing.sourceObject.generation &&
+        existing.sourceObject.generation !== preconditions.sourceGeneration
+      ) {
+        const err: any = new Error(
+          `Source object generation changed from ${preconditions.sourceGeneration} to ${existing.sourceObject.generation}`
+        );
+        err.errorCode = 'SOURCE_OBJECT_GENERATION_MISMATCH';
+        throw err;
+      }
+      if (
+        preconditions.temporalLineageHash !== undefined &&
+        existing.timeWindow?.temporalLineageHash &&
+        existing.timeWindow.temporalLineageHash !== preconditions.temporalLineageHash
+      ) {
+        const err: any = new Error(
+          `Temporal lineage hash changed from ${preconditions.temporalLineageHash} to ${existing.timeWindow.temporalLineageHash}`
+        );
+        err.errorCode = 'TEMPORAL_LINEAGE_MISMATCH';
+        throw err;
+      }
+
+      const nowIso = now.toISOString();
+      const updated: MediaJobRecord = {
+        ...existing,
+        state: 'COMPLETED',
+        stage: 'COMPLETED',
+        completedAt: nowIso,
+        artifacts,
+        leaseWorkerId: undefined,
+        leaseExpiresAt: undefined,
+        errorCode: undefined,
+        errorMessage: undefined,
+        updatedAt: nowIso
+      };
+      this.writeJobSync(updated);
+      return updated;
+    });
+  }
+
+  private getJobFileSync(jobId: string): MediaJobRecord | null {
+    const filePath = this.getJobFilePath(jobId);
+    if (!fs.existsSync(filePath)) return null;
+    try {
+      const raw = fs.readFileSync(filePath, 'utf8');
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+
   clear() {
     if (fs.existsSync(this.baseDir)) {
       const files = fs.readdirSync(this.baseDir);
@@ -482,6 +698,111 @@ export class FirestoreMediaJobStore implements IMediaJobStore {
     await docRef.update({ ...updates, updatedAt: now });
     const fresh = await docRef.get();
     return fresh.exists ? (fresh.data() as MediaJobRecord) : null;
+  }
+
+  async commitJobCompletion(
+    jobId: string,
+    preconditions: JobCommitPreconditions,
+    artifacts: MediaJobArtifacts,
+    now: Date = new Date()
+  ): Promise<MediaJobRecord> {
+    const db = FirestoreRepository.db as any;
+    const docRef = this.getCollection().doc(jobId);
+    const nowIso = now.toISOString();
+
+    return await db.runTransaction(async (transaction: any) => {
+      const freshDoc = await transaction.get(docRef);
+      if (!freshDoc.exists) {
+        const err: any = new Error(`Job ${jobId} not found`);
+        err.errorCode = 'JOB_NOT_FOUND';
+        throw err;
+      }
+      const data = freshDoc.data() as MediaJobRecord;
+
+      if (data.state === 'COMPLETED') {
+        const err: any = new Error(`Job ${jobId} is already completed`);
+        err.errorCode = 'JOB_ALREADY_COMPLETED';
+        throw err;
+      }
+      if (data.state === 'CANCELLED') {
+        const err: any = new Error(`Job ${jobId} was CANCELLED by coach`);
+        err.errorCode = 'JOB_CANCELLED_BY_COACH';
+        throw err;
+      }
+      if (data.state === 'STALE') {
+        const err: any = new Error(`Job ${jobId} is STALE`);
+        err.errorCode = 'JOB_STALE';
+        throw err;
+      }
+      if (data.state !== 'CLAIMED' && data.state !== 'PROCESSING') {
+        const err: any = new Error(`Job ${jobId} is in invalid state: ${data.state}`);
+        err.errorCode = 'INVALID_JOB_STATE';
+        throw err;
+      }
+      if (data.leaseWorkerId !== preconditions.workerId) {
+        const err: any = new Error(
+          `Worker ${preconditions.workerId} does not hold active lease on job ${jobId} (held by ${data.leaseWorkerId || 'none'})`
+        );
+        err.errorCode = 'LEASE_LOST';
+        throw err;
+      }
+      if (preconditions.fencingToken !== undefined && data.fencingToken !== preconditions.fencingToken) {
+        const err: any = new Error(
+          `Fencing token mismatch on job ${jobId}: expected ${preconditions.fencingToken}, current ${data.fencingToken}`
+        );
+        err.errorCode = 'FENCING_TOKEN_MISMATCH';
+        throw err;
+      }
+      if (data.leaseExpiresAt && new Date(data.leaseExpiresAt).getTime() < now.getTime()) {
+        const err: any = new Error(`Lease on job ${jobId} expired at ${data.leaseExpiresAt}`);
+        err.errorCode = 'LEASE_EXPIRED';
+        throw err;
+      }
+      if (preconditions.evidenceVersion !== undefined && data.evidenceVersion !== preconditions.evidenceVersion) {
+        const err: any = new Error(
+          `Evidence version changed from ${preconditions.evidenceVersion} to ${data.evidenceVersion}`
+        );
+        err.errorCode = 'EVIDENCE_VERSION_CHANGED';
+        throw err;
+      }
+      if (
+        preconditions.sourceGeneration !== undefined &&
+        data.sourceObject.generation &&
+        data.sourceObject.generation !== preconditions.sourceGeneration
+      ) {
+        const err: any = new Error(
+          `Source object generation changed from ${preconditions.sourceGeneration} to ${data.sourceObject.generation}`
+        );
+        err.errorCode = 'SOURCE_OBJECT_GENERATION_MISMATCH';
+        throw err;
+      }
+      if (
+        preconditions.temporalLineageHash !== undefined &&
+        data.timeWindow?.temporalLineageHash &&
+        data.timeWindow.temporalLineageHash !== preconditions.temporalLineageHash
+      ) {
+        const err: any = new Error(
+          `Temporal lineage hash changed from ${preconditions.temporalLineageHash} to ${data.timeWindow.temporalLineageHash}`
+        );
+        err.errorCode = 'TEMPORAL_LINEAGE_MISMATCH';
+        throw err;
+      }
+
+      const updates: Partial<MediaJobRecord> = {
+        state: 'COMPLETED',
+        stage: 'COMPLETED',
+        completedAt: nowIso,
+        artifacts,
+        leaseWorkerId: undefined,
+        leaseExpiresAt: undefined,
+        errorCode: undefined,
+        errorMessage: undefined,
+        updatedAt: nowIso
+      };
+
+      transaction.update(docRef, updates);
+      return { ...data, ...updates } as MediaJobRecord;
+    });
   }
 }
 
@@ -650,7 +971,20 @@ export class AsyncMediaQueueService {
   }
 
   /**
+   * Atomically commits completion of a media job protected by strict compare-and-swap preconditions.
+   */
+  public static async commitJobCompletion(
+    jobId: string,
+    preconditions: JobCommitPreconditions,
+    artifacts: MediaJobArtifacts,
+    now: Date = new Date()
+  ): Promise<MediaJobRecord> {
+    return this.store.commitJobCompletion(jobId, preconditions, artifacts, now);
+  }
+
+  /**
    * Completes a job successfully with generated artifacts.
+   * Delegates atomically to commitJobCompletion.
    */
   public static async completeJob(
     jobId: string,
@@ -658,37 +992,14 @@ export class AsyncMediaQueueService {
     artifacts: MediaJobArtifacts,
     expectedFencingToken?: number
   ): Promise<MediaJobRecord> {
-    const job = await this.store.getJob(jobId);
-    if (!job) throw new Error(`Job ${jobId} not found`);
-    if (job.state === 'CANCELLED') {
-      throw new Error(`Cannot complete job ${jobId}: job was CANCELLED`);
-    }
-    if (job.state === 'STALE') {
-      throw new Error(`Cannot complete job ${jobId}: job is STALE`);
-    }
-    if (job.leaseWorkerId !== workerId) {
-      throw new Error(`Worker ${workerId} does not hold active lease on job ${jobId} (held by ${job.leaseWorkerId || 'none'})`);
-    }
-    if (job.leaseExpiresAt && new Date(job.leaseExpiresAt).getTime() < Date.now()) {
-      throw new Error(`Lease on job ${jobId} expired at ${job.leaseExpiresAt}`);
-    }
-    if (expectedFencingToken !== undefined && job.fencingToken !== expectedFencingToken) {
-      throw new Error(`Fencing token mismatch on job ${jobId}: expected ${expectedFencingToken}, current ${job.fencingToken}`);
-    }
-
-    const now = new Date().toISOString();
-    const completed = await this.store.updateJob(jobId, {
-      state: 'COMPLETED',
-      stage: 'COMPLETED',
-      completedAt: now,
-      artifacts,
-      leaseWorkerId: undefined,
-      leaseExpiresAt: undefined,
-      errorCode: undefined,
-      errorMessage: undefined
-    });
-
-    return completed!;
+    return this.commitJobCompletion(
+      jobId,
+      {
+        workerId,
+        fencingToken: expectedFencingToken
+      },
+      artifacts
+    );
   }
 
   /**

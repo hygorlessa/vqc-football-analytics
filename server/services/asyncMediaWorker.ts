@@ -295,10 +295,16 @@ export class AsyncMediaWorker {
           processedAt: new Date().toISOString()
         };
 
-        // Pre-commit fencing validation
-        await this.validatePreCommitState(job);
+        // Atomic conditional commit
+        const completedJob = await AsyncMediaQueueService.commitJobCompletion(job.jobId, {
+          workerId: this.workerId,
+          fencingToken: job.fencingToken || 1,
+          evidenceVersion: job.evidenceVersion,
+          sourceGeneration: job.sourceObject.generation,
+          temporalLineageHash: job.timeWindow?.temporalLineageHash
+        }, artifacts);
 
-        // Update ClipRecord
+        // Update ClipRecord ONLY after successful atomic commit
         try {
           const isLongVideo = probed.durationSeconds > 180;
           await FirestoreRepository.updateClip(job.ownerId, job.clipId, {
@@ -316,7 +322,7 @@ export class AsyncMediaWorker {
           console.warn('[AsyncMediaWorker] Clip update warning on probe:', dbErr?.message);
         }
 
-        return await AsyncMediaQueueService.completeJob(job.jobId, this.workerId, artifacts, job.fencingToken);
+        return completedJob;
       }
 
       // 3. STAGE: APPLY_WINDOW & SLICE
@@ -399,41 +405,34 @@ export class AsyncMediaWorker {
       // 6. STAGE: PERSISTENCE
       await AsyncMediaQueueService.updateJobStage(job.jobId, this.workerId, 'PERSISTENCE');
 
-      // Pre-commit validation: ensure lease, fencingToken, evidenceVersion, and generation are still valid
-      await this.validatePreCommitState(job);
+      // 6.1 Upload to attempt-scoped immutable staging path
+      const attemptTag = `att_${job.attempt || 1}_fencing_${job.fencingToken || 1}`;
+      const stagedSnapClipObjectPath = `vqc-film/staging/attempts/${job.ownerId}/${job.jobId}/${attemptTag}/clip.mp4`;
 
-      const snapClipObjectPath = CloudStorageService.buildSnapClipObjectPath({
-        userId: job.ownerId,
-        gameId: job.gameId,
-        snapId: job.snapId || 'snap-default'
-      });
-
-      const uploadedSubclip = await this.storageAdapter.uploadFile({
+      const uploadedStagedSubclip = await this.storageAdapter.uploadFile({
         localPath: localSubClipPath,
         storageBucket: job.sourceObject.storageBucket,
-        destObjectPath: snapClipObjectPath,
+        destObjectPath: stagedSnapClipObjectPath,
         contentType: 'video/mp4',
         metadata: {
           snapId: job.snapId || '',
           gameId: job.gameId,
           ownerId: job.ownerId,
+          attempt: String(job.attempt),
+          fencingToken: String(job.fencingToken || 1),
           evidenceVersion: String(job.evidenceVersion)
         }
       });
 
-      const extractedFrames: ExtractedFrameRecord[] = [];
+      const stagedExtractedFrames: ExtractedFrameRecord[] = [];
       for (const item of localFramePaths) {
-        const frameObjectPath = CloudStorageService.buildSnapFrameObjectPath({
-          userId: job.ownerId,
-          gameId: job.gameId,
-          snapId: job.snapId || 'snap-default',
-          frameIndex: item.index
-        });
+        const paddedIndex = String(item.index + 1).padStart(2, '0');
+        const stagedFrameObjectPath = `vqc-film/staging/attempts/${job.ownerId}/${job.jobId}/${attemptTag}/frames/frame_${paddedIndex}.jpg`;
 
-        const uploadedFrame = await this.storageAdapter.uploadFile({
+        const uploadedStagedFrame = await this.storageAdapter.uploadFile({
           localPath: item.path,
           storageBucket: job.sourceObject.storageBucket,
-          destObjectPath: frameObjectPath,
+          destObjectPath: stagedFrameObjectPath,
           contentType: 'image/jpeg',
           metadata: {
             snapId: job.snapId || '',
@@ -445,7 +444,7 @@ export class AsyncMediaWorker {
           }
         });
 
-        extractedFrames.push({
+        stagedExtractedFrames.push({
           index: item.index,
           offsetFromSnapSeconds: item.spec.requestedRelativeOffset,
           requestedRelativeOffset: item.spec.requestedRelativeOffset,
@@ -455,9 +454,9 @@ export class AsyncMediaWorker {
           label: item.spec.label,
           phaseLabel: item.spec.phaseLabel,
           phase: item.spec.phase,
-          storageBucket: uploadedFrame.storageBucket,
-          storageObjectPath: uploadedFrame.storageObjectPath,
-          gcsUri: uploadedFrame.gcsUri,
+          storageBucket: uploadedStagedFrame.storageBucket,
+          storageObjectPath: uploadedStagedFrame.storageObjectPath,
+          gcsUri: uploadedStagedFrame.gcsUri,
           url: `/api/snaps/${job.snapId}/frames/${item.index}`,
           width: probed.width,
           height: probed.height,
@@ -465,7 +464,88 @@ export class AsyncMediaWorker {
         });
       }
 
-      // Update Firestore entities (ClipRecord & SnapMaster)
+      const stagedArtifacts: MediaJobArtifacts = {
+        probedMetadata: probed,
+        snapClipGcsUri: uploadedStagedSubclip.gcsUri,
+        snapClipObjectPath: uploadedStagedSubclip.storageObjectPath,
+        extractedFrames: stagedExtractedFrames,
+        inputVideoCodec: probed.videoCodec,
+        outputVideoCodec: 'h264',
+        processedAt: new Date().toISOString()
+      };
+
+      // 6.2 Execute CONDITIONAL COMMIT (Transaction / Compare-and-Swap)
+      // Atomically verifies workerId, fencingToken, lease, state, evidenceVersion, generation, and temporal lineage
+      const completedJob = await AsyncMediaQueueService.commitJobCompletion(job.jobId, {
+        workerId: this.workerId,
+        fencingToken: job.fencingToken || 1,
+        evidenceVersion: job.evidenceVersion,
+        sourceGeneration: job.sourceObject.generation,
+        temporalLineageHash: job.timeWindow?.temporalLineageHash
+      }, stagedArtifacts);
+
+      // 6.3 If and ONLY if commit succeeded, promote/publish canonical artifacts
+      const canonicalClipPath = CloudStorageService.buildSnapClipObjectPath({
+        userId: job.ownerId,
+        gameId: job.gameId,
+        snapId: job.snapId || 'snap-default'
+      });
+      const canonicalUploadedSubclip = await this.storageAdapter.uploadFile({
+        localPath: localSubClipPath,
+        storageBucket: job.sourceObject.storageBucket,
+        destObjectPath: canonicalClipPath,
+        contentType: 'video/mp4',
+        metadata: {
+          snapId: job.snapId || '',
+          gameId: job.gameId,
+          ownerId: job.ownerId,
+          evidenceVersion: String(job.evidenceVersion)
+        }
+      });
+
+      const canonicalExtractedFrames: ExtractedFrameRecord[] = [];
+      for (const item of localFramePaths) {
+        const canonicalFramePath = CloudStorageService.buildSnapFrameObjectPath({
+          userId: job.ownerId,
+          gameId: job.gameId,
+          snapId: job.snapId || 'snap-default',
+          frameIndex: item.index
+        });
+        const canonicalUploadedFrame = await this.storageAdapter.uploadFile({
+          localPath: item.path,
+          storageBucket: job.sourceObject.storageBucket,
+          destObjectPath: canonicalFramePath,
+          contentType: 'image/jpeg',
+          metadata: {
+            snapId: job.snapId || '',
+            gameId: job.gameId,
+            ownerId: job.ownerId,
+            frameIndex: String(item.index),
+            timestampSeconds: String(item.spec.actualTimestamp),
+            evidenceVersion: String(job.evidenceVersion)
+          }
+        });
+        canonicalExtractedFrames.push({
+          index: item.index,
+          offsetFromSnapSeconds: item.spec.requestedRelativeOffset,
+          requestedRelativeOffset: item.spec.requestedRelativeOffset,
+          timestampSeconds: item.spec.actualTimestamp,
+          actualTimestamp: item.spec.actualTimestamp,
+          clamped: item.spec.clamped,
+          label: item.spec.label,
+          phaseLabel: item.spec.phaseLabel,
+          phase: item.spec.phase,
+          storageBucket: canonicalUploadedFrame.storageBucket,
+          storageObjectPath: canonicalUploadedFrame.storageObjectPath,
+          gcsUri: canonicalUploadedFrame.gcsUri,
+          url: `/api/snaps/${job.snapId}/frames/${item.index}`,
+          width: probed.width,
+          height: probed.height,
+          evidenceVersion: job.evidenceVersion
+        });
+      }
+
+      // 6.4 Update Firestore entities (ClipRecord & SnapMaster) with canonical paths
       try {
         await FirestoreRepository.updateClip(job.ownerId, job.clipId, {
           durationSeconds: probed.durationSeconds,
@@ -486,13 +566,13 @@ export class AsyncMediaWorker {
             {
               clipId: job.clipId,
               clipEndSeconds: Math.min(endSec, probed.durationSeconds),
-              snapClipGcsUri: uploadedSubclip.gcsUri,
-              snapClipObjectPath: uploadedSubclip.storageObjectPath,
+              snapClipGcsUri: canonicalUploadedSubclip.gcsUri,
+              snapClipObjectPath: canonicalUploadedSubclip.storageObjectPath,
               frameExtractionStatus: 'COMPLETED',
               mediaProcessingStatus: 'MEDIA_READY',
               mediaError: null,
-              extractedFrames,
-              extractedFrameTimestamps: extractedFrames.map((f) => f.timestampSeconds)
+              extractedFrames: canonicalExtractedFrames,
+              extractedFrameTimestamps: canonicalExtractedFrames.map((f) => f.timestampSeconds)
             },
             undefined,
             'AI_PIPELINE'
@@ -502,18 +582,15 @@ export class AsyncMediaWorker {
         console.warn('[AsyncMediaWorker] Database update warning:', dbErr?.message);
       }
 
-      const artifacts: MediaJobArtifacts = {
-        probedMetadata: probed,
-        snapClipGcsUri: uploadedSubclip.gcsUri,
-        snapClipObjectPath: uploadedSubclip.storageObjectPath,
-        extractedFrames,
-        inputVideoCodec: probed.videoCodec,
-        outputVideoCodec: 'h264',
-        processedAt: new Date().toISOString()
+      // Update completed job artifacts with canonical paths for client consumption
+      completedJob.artifacts = {
+        ...stagedArtifacts,
+        snapClipGcsUri: canonicalUploadedSubclip.gcsUri,
+        snapClipObjectPath: canonicalUploadedSubclip.storageObjectPath,
+        extractedFrames: canonicalExtractedFrames
       };
 
-      // 7. STAGE: COMPLETED
-      return await AsyncMediaQueueService.completeJob(job.jobId, this.workerId, artifacts, job.fencingToken);
+      return completedJob;
     } finally {
       clearInterval(heartbeatTimer);
       // Clean up temporary files

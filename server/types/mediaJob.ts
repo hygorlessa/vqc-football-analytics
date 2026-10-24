@@ -33,6 +33,15 @@ export interface MediaJobTimeWindow {
   startSeconds: number;
   endSeconds: number;
   snapMomentSeconds?: number;
+  temporalLineageHash?: string;
+}
+
+export interface JobCommitPreconditions {
+  workerId: string;
+  fencingToken: number;
+  evidenceVersion?: number;
+  sourceGeneration?: string;
+  temporalLineageHash?: string;
 }
 
 export interface MediaJobSourceObject {
