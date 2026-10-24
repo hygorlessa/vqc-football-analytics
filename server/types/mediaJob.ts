@@ -73,6 +73,7 @@ export interface MediaJobRecord {
   sourceObject: MediaJobSourceObject;
   leaseWorkerId?: string;
   leaseExpiresAt?: string;
+  fencingToken?: number;
   nextAttemptAfter?: string;
   createdAt: string;
   updatedAt: string;

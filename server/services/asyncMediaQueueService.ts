@@ -1,4 +1,7 @@
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import os from 'os';
 import {
   MediaJobRecord,
   MediaJobState,
@@ -96,6 +99,7 @@ export class MemoryMediaJobStore implements IMediaJobStore {
           stage: 'CLAIMED',
           leaseWorkerId: workerId,
           leaseExpiresAt,
+          fencingToken: (job.fencingToken || 0) + 1,
           claimedAt: nowIso,
           attempt: job.attempt + 1,
           updatedAt: nowIso
@@ -121,6 +125,220 @@ export class MemoryMediaJobStore implements IMediaJobStore {
 
   clear() {
     this.jobs.clear();
+  }
+}
+
+/**
+ * File-backed durable store for cross-process concurrency and recovery tests.
+ * Survives full Node.js process restarts and provides atomic file locking.
+ */
+export class FileMediaJobStore implements IMediaJobStore {
+  public readonly baseDir: string;
+  private lockFile: string;
+
+  constructor(baseDir?: string) {
+    this.baseDir = baseDir || path.join(os.tmpdir(), 'vqc-media-job-store');
+    if (!fs.existsSync(this.baseDir)) {
+      fs.mkdirSync(this.baseDir, { recursive: true });
+    }
+    this.lockFile = path.join(this.baseDir, '.store.lock');
+  }
+
+  private withLock<T>(fn: () => T): T {
+    const maxWaitMs = 8000;
+    const start = Date.now();
+    let fd: number | null = null;
+
+    while (Date.now() - start < maxWaitMs) {
+      try {
+        fd = fs.openSync(this.lockFile, 'wx');
+        break;
+      } catch (err: any) {
+        if (err.code === 'EEXIST') {
+          try {
+            const stat = fs.statSync(this.lockFile);
+            if (Date.now() - stat.mtimeMs > 10000) {
+              fs.unlinkSync(this.lockFile);
+            }
+          } catch {}
+          const sleepMs = 5 + Math.floor(Math.random() * 15);
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, sleepMs);
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    if (fd === null) {
+      throw new Error(`Timeout acquiring FileMediaJobStore lock after ${maxWaitMs}ms`);
+    }
+
+    try {
+      return fn();
+    } finally {
+      try {
+        fs.closeSync(fd);
+        fs.unlinkSync(this.lockFile);
+      } catch {}
+    }
+  }
+
+  private getJobFilePath(jobId: string): string {
+    const safeJobId = jobId.replace(/[^a-zA-Z0-9_-]/g, '_');
+    return path.join(this.baseDir, `${safeJobId}.json`);
+  }
+
+  private readAllJobsSync(): MediaJobRecord[] {
+    if (!fs.existsSync(this.baseDir)) return [];
+    const files = fs.readdirSync(this.baseDir);
+    const jobs: MediaJobRecord[] = [];
+    for (const f of files) {
+      if (!f.endsWith('.json') || f.startsWith('.')) continue;
+      try {
+        const fullPath = path.join(this.baseDir, f);
+        const content = fs.readFileSync(fullPath, 'utf8');
+        jobs.push(JSON.parse(content));
+      } catch {}
+    }
+    return jobs;
+  }
+
+  private writeJobSync(job: MediaJobRecord): void {
+    const target = this.getJobFilePath(job.jobId);
+    const tmp = `${target}.${Date.now()}.${Math.random().toString(36).substring(2, 6)}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(job, null, 2), 'utf8');
+    fs.renameSync(tmp, target);
+  }
+
+  async createJob(job: MediaJobRecord): Promise<MediaJobRecord> {
+    return this.withLock(() => {
+      const existing = this.readAllJobsSync().find(
+        (j) =>
+          j.idempotencyKey === job.idempotencyKey &&
+          (j.state === 'QUEUED' || j.state === 'CLAIMED' || j.state === 'PROCESSING')
+      );
+      if (existing) {
+        return existing;
+      }
+      this.writeJobSync(job);
+      return { ...job };
+    });
+  }
+
+  async getJob(jobId: string): Promise<MediaJobRecord | null> {
+    const filePath = this.getJobFilePath(jobId);
+    if (!fs.existsSync(filePath)) return null;
+    try {
+      const raw = fs.readFileSync(filePath, 'utf8');
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+
+  async findActiveJobByIdempotencyKey(key: string): Promise<MediaJobRecord | null> {
+    return this.withLock(() => {
+      const jobs = this.readAllJobsSync();
+      const match = jobs.find(
+        (j) =>
+          j.idempotencyKey === key &&
+          (j.state === 'QUEUED' || j.state === 'CLAIMED' || j.state === 'PROCESSING')
+      );
+      return match || null;
+    });
+  }
+
+  async queryJobs(filter: {
+    ownerId?: string;
+    clipId?: string;
+    snapId?: string;
+    state?: MediaJobState;
+    limit?: number;
+  }): Promise<MediaJobRecord[]> {
+    return this.withLock(() => {
+      let list = this.readAllJobsSync();
+      if (filter.ownerId) list = list.filter((j) => j.ownerId === filter.ownerId);
+      if (filter.clipId) list = list.filter((j) => j.clipId === filter.clipId);
+      if (filter.snapId) list = list.filter((j) => j.snapId === filter.snapId);
+      if (filter.state) list = list.filter((j) => j.state === filter.state);
+      if (filter.limit && filter.limit > 0) list = list.slice(0, filter.limit);
+      return list;
+    });
+  }
+
+  async claimEligibleJob(
+    workerId: string,
+    now: Date,
+    leaseDurationMs: number,
+    ownerId?: string
+  ): Promise<MediaJobRecord | null> {
+    return this.withLock(() => {
+      const nowIso = now.toISOString();
+      const jobs = this.readAllJobsSync();
+
+      for (const job of jobs) {
+        if (ownerId && job.ownerId !== ownerId) continue;
+
+        const isQueued = job.state === 'QUEUED';
+        const isRetryReady =
+          job.state === 'FAILED_RETRYABLE' &&
+          job.nextAttemptAfter &&
+          job.nextAttemptAfter <= nowIso;
+        const isAbandoned =
+          (job.state === 'CLAIMED' || job.state === 'PROCESSING') &&
+          job.leaseExpiresAt &&
+          job.leaseExpiresAt < nowIso;
+
+        if (isQueued || isRetryReady || isAbandoned) {
+          const leaseExpiresAt = new Date(now.getTime() + leaseDurationMs).toISOString();
+          const updated: MediaJobRecord = {
+            ...job,
+            state: 'CLAIMED',
+            stage: 'CLAIMED',
+            leaseWorkerId: workerId,
+            leaseExpiresAt,
+            fencingToken: (job.fencingToken || 0) + 1,
+            claimedAt: nowIso,
+            attempt: job.attempt + 1,
+            updatedAt: nowIso
+          };
+          this.writeJobSync(updated);
+          return updated;
+        }
+      }
+      return null;
+    });
+  }
+
+  async updateJob(jobId: string, updates: Partial<MediaJobRecord>): Promise<MediaJobRecord | null> {
+    return this.withLock(() => {
+      const filePath = this.getJobFilePath(jobId);
+      if (!fs.existsSync(filePath)) return null;
+      let existing: MediaJobRecord;
+      try {
+        existing = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      } catch {
+        return null;
+      }
+      const merged: MediaJobRecord = {
+        ...existing,
+        ...updates,
+        updatedAt: new Date().toISOString()
+      };
+      this.writeJobSync(merged);
+      return merged;
+    });
+  }
+
+  clear() {
+    if (fs.existsSync(this.baseDir)) {
+      const files = fs.readdirSync(this.baseDir);
+      for (const f of files) {
+        try {
+          fs.unlinkSync(path.join(this.baseDir, f));
+        } catch {}
+      }
+    }
   }
 }
 
@@ -239,6 +457,7 @@ export class FirestoreMediaJobStore implements IMediaJobStore {
             stage: 'CLAIMED',
             leaseWorkerId: workerId,
             leaseExpiresAt,
+            fencingToken: ((freshData.fencingToken as number) || 0) + 1,
             claimedAt: nowIso,
             attempt: (freshData.attempt || 0) + 1,
             updatedAt: nowIso
@@ -436,12 +655,25 @@ export class AsyncMediaQueueService {
   public static async completeJob(
     jobId: string,
     workerId: string,
-    artifacts: MediaJobArtifacts
+    artifacts: MediaJobArtifacts,
+    expectedFencingToken?: number
   ): Promise<MediaJobRecord> {
     const job = await this.store.getJob(jobId);
     if (!job) throw new Error(`Job ${jobId} not found`);
+    if (job.state === 'CANCELLED') {
+      throw new Error(`Cannot complete job ${jobId}: job was CANCELLED`);
+    }
+    if (job.state === 'STALE') {
+      throw new Error(`Cannot complete job ${jobId}: job is STALE`);
+    }
     if (job.leaseWorkerId !== workerId) {
-      throw new Error(`Worker ${workerId} does not hold active lease on job ${jobId}`);
+      throw new Error(`Worker ${workerId} does not hold active lease on job ${jobId} (held by ${job.leaseWorkerId || 'none'})`);
+    }
+    if (job.leaseExpiresAt && new Date(job.leaseExpiresAt).getTime() < Date.now()) {
+      throw new Error(`Lease on job ${jobId} expired at ${job.leaseExpiresAt}`);
+    }
+    if (expectedFencingToken !== undefined && job.fencingToken !== expectedFencingToken) {
+      throw new Error(`Fencing token mismatch on job ${jobId}: expected ${expectedFencingToken}, current ${job.fencingToken}`);
     }
 
     const now = new Date().toISOString();

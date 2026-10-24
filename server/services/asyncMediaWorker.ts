@@ -169,6 +169,18 @@ export class AsyncMediaWorker {
       return { processed: true, job: completedJob };
     } catch (err: any) {
       console.error(`[AsyncMediaWorker ${this.workerId}] Job ${job.jobId} failed:`, err?.message);
+      const isLeaseOrFencingLoss =
+        err?.errorCode === 'LEASE_LOST' ||
+        err?.errorCode === 'FENCING_TOKEN_MISMATCH' ||
+        err?.errorCode === 'LEASE_EXPIRED' ||
+        err?.errorCode === 'JOB_CANCELLED_BY_COACH' ||
+        err?.errorCode === 'JOB_STALE';
+
+      if (isLeaseOrFencingLoss) {
+        // Do not attempt to alter the job; lease is held by another worker or job is terminated
+        return { processed: false, job, error: err };
+      }
+
       const isCorruptOrInvalid =
         err?.errorCode === 'FFPROBE_FAILED' ||
         err?.errorCode === 'INVALID_TIME_WINDOW' ||
@@ -181,6 +193,67 @@ export class AsyncMediaWorker {
       });
       return { processed: true, job: failedJob, error: err };
     }
+  }
+
+  /**
+   * Validates that the active worker still holds a valid lease, matching fencingToken,
+   * unexpired lease, and unmutated evidenceVersion/generation before committing artifacts.
+   */
+  public async validatePreCommitState(initialJob: MediaJobRecord): Promise<MediaJobRecord> {
+    const freshJob = await AsyncMediaQueueService.getJobById(initialJob.jobId, initialJob.ownerId);
+    if (!freshJob) {
+      const err: any = new Error(`Pre-commit validation failed: Job ${initialJob.jobId} not found`);
+      err.errorCode = 'JOB_NOT_FOUND';
+      throw err;
+    }
+    if (freshJob.state === 'CANCELLED') {
+      const err: any = new Error(`Pre-commit validation failed: Job ${initialJob.jobId} was CANCELLED by coach`);
+      err.errorCode = 'JOB_CANCELLED_BY_COACH';
+      throw err;
+    }
+    if (freshJob.state === 'STALE') {
+      const err: any = new Error(`Pre-commit validation failed: Job ${initialJob.jobId} is STALE (evidenceVersion superseded)`);
+      err.errorCode = 'JOB_STALE';
+      throw err;
+    }
+    if (freshJob.evidenceVersion !== initialJob.evidenceVersion) {
+      const err: any = new Error(
+        `Pre-commit validation failed: evidenceVersion changed from ${initialJob.evidenceVersion} to ${freshJob.evidenceVersion}`
+      );
+      err.errorCode = 'EVIDENCE_VERSION_CHANGED';
+      throw err;
+    }
+    if (
+      initialJob.sourceObject.generation &&
+      freshJob.sourceObject.generation &&
+      freshJob.sourceObject.generation !== initialJob.sourceObject.generation
+    ) {
+      const err: any = new Error(
+        `Pre-commit validation failed: source object generation changed from ${initialJob.sourceObject.generation} to ${freshJob.sourceObject.generation}`
+      );
+      err.errorCode = 'SOURCE_OBJECT_GENERATION_MISMATCH';
+      throw err;
+    }
+    if (freshJob.leaseWorkerId !== this.workerId) {
+      const err: any = new Error(
+        `Pre-commit validation failed: lease held by ${freshJob.leaseWorkerId || 'none'}, not ${this.workerId}`
+      );
+      err.errorCode = 'LEASE_LOST';
+      throw err;
+    }
+    if (initialJob.fencingToken !== undefined && freshJob.fencingToken !== initialJob.fencingToken) {
+      const err: any = new Error(
+        `Pre-commit validation failed: fencing token changed from ${initialJob.fencingToken} to ${freshJob.fencingToken}`
+      );
+      err.errorCode = 'FENCING_TOKEN_MISMATCH';
+      throw err;
+    }
+    if (freshJob.leaseExpiresAt && new Date(freshJob.leaseExpiresAt).getTime() < Date.now()) {
+      const err: any = new Error(`Pre-commit validation failed: lease expired at ${freshJob.leaseExpiresAt}`);
+      err.errorCode = 'LEASE_EXPIRED';
+      throw err;
+    }
+    return freshJob;
   }
 
   /**
@@ -222,6 +295,9 @@ export class AsyncMediaWorker {
           processedAt: new Date().toISOString()
         };
 
+        // Pre-commit fencing validation
+        await this.validatePreCommitState(job);
+
         // Update ClipRecord
         try {
           const isLongVideo = probed.durationSeconds > 180;
@@ -240,7 +316,7 @@ export class AsyncMediaWorker {
           console.warn('[AsyncMediaWorker] Clip update warning on probe:', dbErr?.message);
         }
 
-        return await AsyncMediaQueueService.completeJob(job.jobId, this.workerId, artifacts);
+        return await AsyncMediaQueueService.completeJob(job.jobId, this.workerId, artifacts, job.fencingToken);
       }
 
       // 3. STAGE: APPLY_WINDOW & SLICE
@@ -322,6 +398,10 @@ export class AsyncMediaWorker {
 
       // 6. STAGE: PERSISTENCE
       await AsyncMediaQueueService.updateJobStage(job.jobId, this.workerId, 'PERSISTENCE');
+
+      // Pre-commit validation: ensure lease, fencingToken, evidenceVersion, and generation are still valid
+      await this.validatePreCommitState(job);
+
       const snapClipObjectPath = CloudStorageService.buildSnapClipObjectPath({
         userId: job.ownerId,
         gameId: job.gameId,
@@ -433,7 +513,7 @@ export class AsyncMediaWorker {
       };
 
       // 7. STAGE: COMPLETED
-      return await AsyncMediaQueueService.completeJob(job.jobId, this.workerId, artifacts);
+      return await AsyncMediaQueueService.completeJob(job.jobId, this.workerId, artifacts, job.fencingToken);
     } finally {
       clearInterval(heartbeatTimer);
       // Clean up temporary files
