@@ -1,5 +1,7 @@
 # VQC Remote Runner — validated status (2026-10-25)
 
+> **2026-10-25 P7-G10.3 media-check remediation — VALIDATION PENDING:** A controlled `verify` workflow now has a version-pinned, SHA-256-checked FFmpeg 9.0.2 ZIP prepared only under RUNNER_TEMP with GITHUB_PATH scoped to the job, followed by cleanup. No machine-wide FFmpeg installation, user-media access, deploy, cloud inference or GOLD/HOLDOUT use. The pinned source to test is `21302006d90eb18d8abeb7d33ba0e7d19bea68f3`. The first verification run [40211503802](https://github.com/hygorlessa/vqc-football-analytics/actions/runs/40211503802) was **queued without a runner assignment** when last checked. Do not claim the five FFmpeg failures resolved until the run finishes with confirmed log evidence. Keep prior failing runs as historical evidence.
+
 ## Scope
 - Runner label: `vqc-windows-local`, repository: `hygorlessa/vqc-football-analytics`.
 - Control branch: `ops/vqc-remote-control`. Verified source revision (immutable): `3a29f8146434c2d31596883b0ed6e54ec5a81a02`.
