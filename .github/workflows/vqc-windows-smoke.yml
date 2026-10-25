@@ -15,8 +15,8 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Verify runner execution without checkout or secrets
-        shell: powershell
+        shell: cmd
         run: |
-          Write-Output 'VQC_REMOTE_RUNNER_OK'
-          Write-Output ('Runner OS: ' + $env:RUNNER_OS)
-          Write-Output ('Runner name: ' + $env:RUNNER_NAME)
+          echo VQC_REMOTE_RUNNER_OK
+          echo Runner OS: %RUNNER_OS%
+          echo Runner name: %RUNNER_NAME%
