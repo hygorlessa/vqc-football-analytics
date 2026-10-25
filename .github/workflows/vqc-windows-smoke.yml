@@ -14,7 +14,7 @@ jobs:
     runs-on: vqc-windows-local
     timeout-minutes: 3
     steps:
-      - name: Check runner service tool availability without accessing credentials
+      - name: Read-only runner environment diagnostic
         shell: cmd
         run: |
           echo VQC_REMOTE_ENV_PROBE
@@ -24,3 +24,5 @@ jobs:
           where npm >nul 2>nul && echo npm=FOUND || echo npm=NOT_FOUND
           where python >nul 2>nul && echo python=FOUND || echo python=NOT_FOUND
           where gcloud >nul 2>nul && echo gcloud=FOUND || echo gcloud=NOT_FOUND
+          echo VQC_ENV_PROBE_COMPLETE
+          exit /b 0
