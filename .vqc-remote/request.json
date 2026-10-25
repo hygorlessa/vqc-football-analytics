@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "request_id": "p7g10-lint-20261025-01",
-  "task": "lint",
-  "source_sha": "6f3b13f1d75842483d88b7ac29c4903ac139af26"
+  "request_id": "p7g10-verify-20261025-02",
+  "task": "verify",
+  "source_sha": "23b8ddf7d004c2bbaf58ef7b2ed5bad4225587b1"
 }
