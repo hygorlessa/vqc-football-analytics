@@ -6,15 +6,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {AddressInfo} from 'node:net';
-import {chromium} from 'playwright-core';
-import {createServer as createViteServer} from 'vite';
-import {initializeApp,deleteApp} from 'firebase/app';
-import {
-  getAuth,connectAuthEmulator,createUserWithEmailAndPassword,signOut
-} from 'firebase/auth';
-import {doc,getDoc,setDoc,getFirestore,connectFirestoreEmulator,terminate} from 'firebase/firestore';
-import {Firestore} from '@google-cloud/firestore';
-import {P7G106_SNAP_ID,syntheticSnap} from '../tools/p7g106/fixture';
 
 const RUN=process.env.VQC_RUN_P7G106_EMULATOR_E2E==='1';
 const PROJECT='demo-vqc-offline-runner';
@@ -40,9 +31,20 @@ function assertEmulatorOnly():void {
 test('P7-G10.6: browser coach review and real isolated Firestore append-only API',
  {skip:!RUN,timeout:120000},async()=>{
   assertEmulatorOnly();
-  // Avoid importing server.ts in ordinary npm test runs: importing it when
-  // NODE_ENV is not 'test' starts an app listener even if this E2E is skipped.
-  const {createApp}=await import('../server');
+  // Fail closed: do not import any live SDK, server, Vite or Playwright
+  // modules unless the explicit emulator-only test guard already passed.
+  // Normal npm test must neither start a server nor retain watcher handles.
+  const [
+    {chromium}, {createServer:createViteServer}, {initializeApp,deleteApp},
+    {getAuth,connectAuthEmulator,createUserWithEmailAndPassword,signOut},
+    {doc,getDoc,setDoc,getFirestore,connectFirestoreEmulator,terminate},
+    {Firestore}, {createApp}, {P7G106_SNAP_ID,syntheticSnap}
+  ]=await Promise.all([
+    import('playwright-core'),import('vite'),import('firebase/app'),
+    import('firebase/auth'),import('firebase/firestore'),
+    import('@google-cloud/firestore'),import('../server'),
+    import('../tools/p7g106/fixture')
+  ]);
   const fsHost=localHost(process.env.FIRESTORE_EMULATOR_HOST!,'FIRESTORE_EMULATOR_HOST');
   const authHost=localHost(process.env.FIREBASE_AUTH_EMULATOR_HOST!,'FIREBASE_AUTH_EMULATOR_HOST');
   const admin=new Firestore({projectId:PROJECT,ignoreUndefinedProperties:true});
