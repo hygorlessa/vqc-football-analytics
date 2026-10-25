@@ -33,6 +33,7 @@ import { buildMultimodalReview } from '../analytics/multimodalReview';
 import { assessRecordedSnapMomentConfirmation } from '../analytics/snapMomentConfirmation';
 import { FilmIngestContextSchema, CAMERA_ANGLE_FILM_MAP, filmIngestHint } from '../analytics/filmIngestContext';
 import { assessCoachFormationReference, type CoachFormationReference } from '../analytics/coachFormationReference';
+import {assessFormationOntologySubmission,type StoredFormationOntologyAnnotation} from '../football/formationOntologySubmissionP7G104';
 import { buildFormationCoachComparison } from '../analytics/formationCoachComparison';
 import { buildFormationBenchmark } from '../analytics/formationBenchmark';
 import {SingleFrameBenchmarkInputSchema,checkSingleFrameEligibility,compareSingleFramePrediction,type SingleFrameBenchmarkRecord} from '../analytics/singleFrameBenchmark';
@@ -991,6 +992,50 @@ router.get('/snaps/:id/coach-formation-comparison',async(req:Request,res:Respons
   }
 });
 
+// P7-G10.4: explicitly quarantined DEVELOPMENT ontology annotations.
+// Does not write existing coachFormationReferences, SnapMaster or analytics.
+router.get('/snaps/:id/formation-ontology-annotations',async(req:Request,res:Response)=>{
+  const uid=req.user!.uid;
+  try{
+    const snap=await FirestoreRepository.getSnapById(uid,req.params.id);
+    if(!snap)return res.status(404).json({error:'Snap não encontrado'});
+    res.setHeader('Cache-Control','private, no-store');
+    return res.json(await FirestoreRepository.getFormationOntologyDevelopmentAnnotations(uid,snap.snapId));
+  }catch(err:any){
+    console.error('[formation ontology list]',err?.name||'error');
+    return res.status(500).json({error:'Falha ao carregar anotações de formação'});
+  }
+});
+router.post('/snaps/:id/formation-ontology-annotations',async(req:Request,res:Response)=>{
+  const uid=req.user!.uid;
+  res.setHeader('Cache-Control','private, no-store');
+  // Fail closed: never turn on a new Firestore writer through a branch merge alone.
+  const project=process.env.GCP_PROJECT_ID||process.env.GOOGLE_CLOUD_PROJECT||'';
+  if(process.env.VQC_P7G104_DEVELOPMENT_WRITES!=='true' ||
+     !['analise-de-videos-vqc-staging','demo-vqc-offline-runner'].includes(project))
+    return res.status(403).json({error:'Gravação experimental de formações desabilitada neste ambiente.',
+      errorCode:'ONTOLOGY_WRITES_DISABLED'});
+  try{
+    const snap=await FirestoreRepository.getSnapById(uid,req.params.id);
+    if(!snap)return res.status(404).json({error:'Snap não encontrado'});
+    const verdict=assessFormationOntologySubmission(snap,req.body);
+    if(!verdict.ok)return res.status(verdict.status).json({error:verdict.message,errorCode:verdict.code});
+    const data:StoredFormationOntologyAnnotation={
+      annotationId:`FOA-${crypto.randomUUID()}`,ownerId:uid,reviewerUid:uid,
+      gameId:snap.gameId,snapId:snap.snapId,
+      evidenceVersion:snap.evidenceVersion??1,
+      snapMomentSeconds:verdict.data.expectedSnapMomentSeconds,
+      data:verdict.data.annotation,createdAt:new Date().toISOString()
+    };
+    const saved=await FirestoreRepository.addFormationOntologyDevelopmentAnnotation(uid,data);
+    return res.status(201).json(saved);
+  }catch(err:any){
+    console.error('[formation ontology append]',err?.name||'error');
+    const status=[400,404,409,422].includes(err?.httpStatus)?err.httpStatus:500;
+    return res.status(status).json({error:'Falha ao registrar formação: revise T=0 e evidência.',
+      errorCode:status===409?'ONTOLOGY_STALE_EVIDENCE':'ONTOLOGY_SAVE_FAILED'});
+  }
+});
 router.get('/snaps/:id/coach-formation-references',async(req:Request,res:Response)=>{
  try{
   const uid=req.user!.uid,snap=await FirestoreRepository.getSnapById(uid,req.params.id);
