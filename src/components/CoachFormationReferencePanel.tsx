@@ -4,6 +4,7 @@ import type { CoachFormationInput,CoachFormationReference } from '../../server/a
 import type { FormationCoachComparison } from '../../server/analytics/formationCoachComparison';
 import {api} from '../api/client';
 import {SingleFrameBenchmarkPanel} from './SingleFrameBenchmarkPanel';
+import {FormationOntologyReviewPanel} from './FormationOntologyReviewPanel';
 export const CoachFormationReferencePanel:React.FC<{snap:SnapMaster}>=({snap})=>{
  const [refs,setRefs]=useState<CoachFormationReference[]>([]);
  const [comparison,setComparison]=useState<FormationCoachComparison|null>(null);
@@ -66,6 +67,7 @@ export const CoachFormationReferencePanel:React.FC<{snap:SnapMaster}>=({snap})=>
     <p className="text-slate-500">Comparação diagnóstica de saídas originais da execução ativa. A referência humana ainda não possui citação individual de frame; não é certificação estatística de precisão, não atualiza a IA e não valida o QC.</p>
   </div>}
   <SingleFrameBenchmarkPanel snap={snap} references={refs}/>
+  <FormationOntologyReviewPanel snap={snap}/>
   {refs.map(r=><div key={r.referenceId} className="border border-slate-800 bg-slate-950 rounded p-2">
    <strong className="text-emerald-300">{r.formation} • {r.atSnapDistribution} • {r.benchmarkPartition||'DEVELOPMENT'}</strong>
    <span className="text-slate-400"> • {r.evidenceVersion===(snap.evidenceVersion??1)?'evidência atual':'evidência histórica — revalidar'}</span>
