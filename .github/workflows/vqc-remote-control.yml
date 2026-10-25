@@ -78,6 +78,12 @@ jobs:
         timeout-minutes: 5
         run: node_modules\.bin\tsx.cmd --test tests\vqc-staging-isolation.test.ts tests\vqc-s2-contract.test.ts tests\vqc-s2-readonly.test.ts
 
+      - name: Provision SHA-256 pinned portable FFmpeg inside runner temp
+        if: steps.request.outputs.task == 'verify'
+        shell: cmd
+        timeout-minutes: 6
+        run: node .vqc-remote\prepare-ffmpeg.cjs
+
       - name: TypeScript offline lint
         if: steps.request.outputs.task == 'lint' || steps.request.outputs.task == 'verify'
         shell: cmd
@@ -98,6 +104,12 @@ jobs:
         working-directory: ${{ runner.temp }}/vqc-source
         timeout-minutes: 5
         run: npm run build
+
+      - name: Remove job-scoped portable FFmpeg
+        if: always() && steps.request.outputs.task == 'verify'
+        shell: cmd
+        timeout-minutes: 2
+        run: node .vqc-remote\cleanup-ffmpeg.cjs
 
       - name: Report approved task completion
         shell: cmd
