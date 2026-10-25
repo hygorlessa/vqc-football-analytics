@@ -100,6 +100,14 @@ describe('P7-G10.4 versioned formation sidecar, synthetic-only',()=>{
   const r=check(v);assert.equal(r.valid,true);
   if(r.valid){assert.equal(r.assessment.naming.status,'SCOPED_CANDIDATE');assert.equal(r.assessment.naming.catalogSenseIds.length,1)}
  });
+ it('does not promote a generic glossary term to a program-specific formation call',()=>{
+  const v:any=valid();
+  v.naming.proposedPlaybookName='Trey';
+  v.naming.playbookScope='SCOUTING_ACADEMY';
+  v.naming.provenance='PLAYBOOK_CANDIDATE';
+  const r=check(v);assert.equal(r.valid,true);
+  if(r.valid)assert.equal(r.assessment.naming.status,'UNRESOLVED');
+ });
  it('never promotes unresolved Double-Tie to a verified term',()=>{
   const v:any=valid();v.naming.proposedPlaybookName='Double-Tie';v.naming.provenance='UNRESOLVED_TERM';
   v.naming.playbookScope='UNRESOLVED_REQUESTED_TERM';
