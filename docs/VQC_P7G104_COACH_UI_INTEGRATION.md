@@ -18,3 +18,10 @@ A coleção nova `formationOntologyDevelopmentAnnotations` é exclusivamente app
 - Preservar a separação entre confirmação humana de frame e acurácia dos classificadores.
 
 A correção portátil do FFmpeg é mantida em `ops/vqc-remote-control`. Enquanto o runner permanecer indisponível, não declarar o projeto homologado nem fazer merge/deploy.
+
+## GitHub-hosted validation / security checkpoint (2026-10-25)
+
+Validation PR: https://github.com/hygorlessa/vqc-football-analytics/pull/2 (DRAFT; no merge/deploy).
+The first GitHub-hosted `VQC Branch Verification` execution stopped at its **non-optional** npm security gate, before runtime tests, with GHSA-27r3-jxmh-p828 (transitive body-parser) and GHSA-mrhx-c7xc-m3w5 (direct Zod), both HIGH. A one-shot, exact-SHA GitHub-hosted repair produced a two-file security-only commit: Zod 4.6.7 and body-parser 1.20.9, preserving `npm ci` lockfile consistency. The repair job logged `found 0 vulnerabilities` for both the complete tree and production dependencies. Its temporary privileged workflow and request were deleted from the control branch immediately afterward.
+
+This audit does NOT prove all P7-G10.4 tests or media/browser CI have passed; the PR head must receive a fresh complete run on the corrected dependency graph. Keep this PR as draft and production writer flag disabled until all applicable gates pass.
