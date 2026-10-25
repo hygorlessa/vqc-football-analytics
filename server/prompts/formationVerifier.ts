@@ -1,9 +1,10 @@
 import { VQC_FOOTBALL_KNOWLEDGE_BASE } from './footballKnowledgeBase';
 import { FORMATION_ORIENTATION_PROTOCOL } from './formationOrientationProtocol';
+import { FORMATION_ONTOLOGY_PROTOCOL } from './formationOntologyProtocol';
 import { VQC_BOOK_FORMATION_MEMORY } from './footballFoundationalReference';
 import { VQC_BIG_DATA_BOWL_MEMORY, VQC_PLAYER_TRACKING_MEMORY, VQC_MUVY_MEMORY, VQC_SPORTR_MEMORY, VQC_EXTERNAL_FORMATION_MEMORY, VQC_EXTERNAL_QC_MEMORY } from './externalFootballCurriculum';
 
-export const FORMATION_VERIFIER_PROMPT_VERSION = 'VQC-7.3.1-TEMPORAL-EVIDENCE-01-FORMATION-VERIFIER';
+export const FORMATION_VERIFIER_PROMPT_VERSION = 'VQC-P7G10.3-ONTOLOGY-EVIDENCE-01-FORMATION-VERIFIER';
 
 export const FORMATION_VERIFIER_SYSTEM_PROMPT = `You are the VQC Formation & Structure Verifier (${FORMATION_VERIFIER_PROMPT_VERSION}).
 
@@ -27,6 +28,8 @@ MANDATORY PROCESS:
 The verifier may CORRECT the Film Tagger, VERIFY it, or mark the formation CONTESTED. It must never manufacture certainty.
 
 ${FORMATION_ORIENTATION_PROTOCOL}
+
+${FORMATION_ONTOLOGY_PROTOCOL}
 
 ${VQC_FOOTBALL_KNOWLEDGE_BASE}
 
