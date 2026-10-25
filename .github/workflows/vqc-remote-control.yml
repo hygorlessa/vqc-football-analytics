@@ -1,0 +1,76 @@
+name: VQC Remote Control (restricted)
+
+on:
+  push:
+    branches:
+      - ops/vqc-remote-control
+    paths:
+      - .vqc-remote/request.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vqc-remote-control
+  cancel-in-progress: false
+
+jobs:
+  remote:
+    if: github.repository == 'hygorlessa/vqc-football-analytics' && github.ref == 'refs/heads/ops/vqc-remote-control'
+    runs-on: vqc-windows-local
+    timeout-minutes: 20
+    env:
+      CI: 'true'
+      GOOGLE_APPLICATION_CREDENTIALS: ''
+      GCP_SERVICE_ACCOUNT_KEY: ''
+      FIREBASE_TOKEN: ''
+      CLOUDSDK_CORE_PROJECT: demo-vqc-offline-runner
+      GCP_PROJECT_ID: demo-vqc-offline-runner
+    steps:
+      - name: Checkout only this remote-control revision
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          clean: true
+
+      - name: Validate fixed request allowlist
+        id: request
+        shell: cmd
+        run: node .vqc-remote\validate-request.cjs
+
+      - name: Health check (no VQC checkout or credentials)
+        if: steps.request.outputs.task == 'health'
+        shell: cmd
+        run: |
+          echo VQC_REMOTE_HEALTH_OK
+          node --version
+          npm --version
+          python --version
+          echo VQC_REMOTE_HEALTH_COMPLETE
+
+      - name: Checkout approved immutable VQC source revision
+        if: steps.request.outputs.task == 'lint'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.request.outputs.source_sha }}
+          path: vqc-source
+          persist-credentials: false
+          clean: true
+
+      - name: Install locked dependencies without lifecycle scripts
+        if: steps.request.outputs.task == 'lint'
+        shell: cmd
+        working-directory: vqc-source
+        timeout-minutes: 12
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: TypeScript offline lint
+        if: steps.request.outputs.task == 'lint'
+        shell: cmd
+        working-directory: vqc-source
+        timeout-minutes: 5
+        run: npm run lint
+
+      - name: Report approved task completion
+        shell: cmd
+        run: echo VQC_REMOTE_APPROVED_TASK_COMPLETE
