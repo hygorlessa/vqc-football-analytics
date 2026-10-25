@@ -124,6 +124,8 @@ export function composeOffensiveFormation(input: FormationCompositionInput): For
   const isPartial=spatial.status!=='SUPPORTED' ||
     input.left.certainty!=='OBSERVED' || input.right.certainty!=='OBSERVED' ||
     input.left.attachedTE === null || input.right.attachedTE === null ||
+    input.left.wingThreats === null || input.right.wingThreats === null ||
+    input.left.detachedThreats === null || input.right.detachedThreats === null ||
     Boolean(candidateName && !resolvedPlaybookTerm);
 
   return {
