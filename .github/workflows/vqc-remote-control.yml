@@ -56,7 +56,7 @@ jobs:
           echo VQC_REMOTE_HEALTH_COMPLETE
 
       - name: Download pinned VQC source without Git (runner temporary directory)
-        if: steps.request.outputs.task == 'lint'
+        if: steps.request.outputs.task == 'lint' || steps.request.outputs.task == 'verify'
         shell: cmd
         timeout-minutes: 5
         env:
@@ -65,18 +65,32 @@ jobs:
         run: node .vqc-remote\fetch-immutable.cjs
 
       - name: Install locked dependencies without lifecycle scripts
-        if: steps.request.outputs.task == 'lint'
+        if: steps.request.outputs.task == 'lint' || steps.request.outputs.task == 'verify'
         shell: cmd
         working-directory: ${{ runner.temp }}/vqc-source
         timeout-minutes: 12
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: TypeScript offline lint
-        if: steps.request.outputs.task == 'lint'
+        if: steps.request.outputs.task == 'lint' || steps.request.outputs.task == 'verify'
         shell: cmd
         working-directory: ${{ runner.temp }}/vqc-source
         timeout-minutes: 5
         run: npm run lint
+
+      - name: Run VQC offline TypeScript tests
+        if: steps.request.outputs.task == 'verify'
+        shell: cmd
+        working-directory: ${{ runner.temp }}/vqc-source
+        timeout-minutes: 8
+        run: npm test
+
+      - name: Build VQC application without deployment
+        if: steps.request.outputs.task == 'verify'
+        shell: cmd
+        working-directory: ${{ runner.temp }}/vqc-source
+        timeout-minutes: 5
+        run: npm run build
 
       - name: Report approved task completion
         shell: cmd
