@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "request_id": "verify-remote-20261025-01",
-  "task": "verify",
+  "request_id": "build-20261025-01",
+  "task": "build",
   "source_sha": "3a29f8146434c2d31596883b0ed6e54ec5a81a02"
 }
