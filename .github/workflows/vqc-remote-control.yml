@@ -56,7 +56,7 @@ jobs:
           echo VQC_REMOTE_HEALTH_COMPLETE
 
       - name: Download pinned VQC source without Git (runner temporary directory)
-        if: steps.request.outputs.task == 'lint' || steps.request.outputs.task == 'verify'
+        if: steps.request.outputs.task == 'lint' || steps.request.outputs.task == 'verify' || steps.request.outputs.task == 'build'
         shell: cmd
         timeout-minutes: 5
         env:
@@ -65,7 +65,7 @@ jobs:
         run: node .vqc-remote\fetch-immutable.cjs
 
       - name: Install locked dependencies without lifecycle scripts
-        if: steps.request.outputs.task == 'lint' || steps.request.outputs.task == 'verify'
+        if: steps.request.outputs.task == 'lint' || steps.request.outputs.task == 'verify' || steps.request.outputs.task == 'build'
         shell: cmd
         working-directory: ${{ runner.temp }}/vqc-source
         timeout-minutes: 12
@@ -86,7 +86,7 @@ jobs:
         run: npm test
 
       - name: Build VQC application without deployment
-        if: steps.request.outputs.task == 'verify'
+        if: steps.request.outputs.task == 'verify' || steps.request.outputs.task == 'build'
         shell: cmd
         working-directory: ${{ runner.temp }}/vqc-source
         timeout-minutes: 5
