@@ -282,6 +282,13 @@ export const api = {
     fetchJson<import('../../server/analytics/coachFormationReference').CoachFormationReference>(
       `/api/snaps/${encodeURIComponent(snapId)}/coach-formation-references`,
       {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),
+  getFormationOntologyAnnotations:(snapId:string)=>
+    fetchJson<import('../../server/football/formationOntologySubmissionP7G104').StoredFormationOntologyAnnotation[]>(
+      `/api/snaps/${encodeURIComponent(snapId)}/formation-ontology-annotations`),
+  createFormationOntologyAnnotation:(snapId:string,data:import('../../server/football/formationOntologySubmissionP7G104').FormationOntologySubmission)=>
+    fetchJson<import('../../server/football/formationOntologySubmissionP7G104').StoredFormationOntologyAnnotation>(
+      `/api/snaps/${encodeURIComponent(snapId)}/formation-ontology-annotations`,
+      {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),
   // Games
   getGames: () => fetchJson<GameRecord[]>('/api/games'),
   getGame: (id: string) => fetchJson<GameRecord>(`/api/games/${id}`),
