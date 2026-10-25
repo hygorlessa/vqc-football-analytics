@@ -32,6 +32,14 @@ if (request.task === 'health') {
            !/^[a-f0-9]{40}$/.test(request.source_sha)) {
   throw new Error('VQC_REMOTE_SOURCE_SHA_REJECTED');
 }
+// Explicit source allowlist for the current reviewed development snapshot.
+// Add future hashes only after code review; the request JSON alone cannot approve code.
+const approvedSourceShas = new Set([
+  '3a29f8146434c2d31596883b0ed6e54ec5a81a02'
+]);
+if (request.task !== 'health' && !approvedSourceShas.has(request.source_sha)) {
+  throw new Error('VQC_REMOTE_SOURCE_NOT_APPROVED');
+}
 if (!process.env.GITHUB_OUTPUT) {
   throw new Error('VQC_REMOTE_GITHUB_OUTPUT_UNAVAILABLE');
 }
