@@ -14,9 +14,13 @@ jobs:
     runs-on: vqc-windows-local
     timeout-minutes: 3
     steps:
-      - name: Verify runner execution without checkout or secrets
+      - name: Check runner service tool availability without accessing credentials
         shell: cmd
         run: |
-          echo VQC_REMOTE_RUNNER_OK
-          echo Runner OS: %RUNNER_OS%
-          echo Runner name: %RUNNER_NAME%
+          echo VQC_REMOTE_ENV_PROBE
+          whoami
+          where git >nul 2>nul && echo git=FOUND || echo git=NOT_FOUND
+          where node >nul 2>nul && echo node=FOUND || echo node=NOT_FOUND
+          where npm >nul 2>nul && echo npm=FOUND || echo npm=NOT_FOUND
+          where python >nul 2>nul && echo python=FOUND || echo python=NOT_FOUND
+          where gcloud >nul 2>nul && echo gcloud=FOUND || echo gcloud=NOT_FOUND
