@@ -79,7 +79,7 @@ export const FormationOntologyReviewPanel:React.FC<{snap:SnapMaster}>=({snap})=>
     const system=scope.trim()||null;
     const provenance:FormationOntologyAnnotation['naming']['provenance']=
       !term?'STRUCTURAL_OBSERVATION':
-      system&&nameSenses.some(t=>t.scope===system&&t.grade!=='UNVERIFIED') ?
+      system&&nameSenses.some(t=>t.scope===system&&t.grade==='PROGRAM_SPECIFIC') ?
         'PLAYBOOK_CANDIDATE':'UNRESOLVED_TERM';
     return {
       contract:FORMATION_ANNOTATION_CONTRACT,partition:'DEVELOPMENT',source:'COACH_MANUAL',
