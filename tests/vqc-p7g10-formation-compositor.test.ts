@@ -59,6 +59,10 @@ describe('P7-G10.2 compositional offensive surfaces: synthetic-only',()=>{
   const x=balanced({left:surface(2,null,0,1,{certainty:'PARTIAL'})});
   assert.equal(x.surfaceProfile,'UNKNOWN');assert.equal(x.status,'PARTIAL');
  });
+ it('keeps missing wing/detached components PARTIAL rather than certifying full structure',()=>{
+  const x=balanced({left:surface(2,1,null,null)});
+  assert.equal(x.status,'PARTIAL');
+ });
  it('requires frame provenance for observed surfaces',()=>{
   const x=balanced({right:surface(2,1,0,1,{evidenceFrameIndices:[]})});
   assert.equal(x.status,'CONTESTED');assert.ok(x.issues.includes('RIGHT_OBSERVED_WITHOUT_FRAMES'));
