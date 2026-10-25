@@ -1,9 +1,10 @@
 import { VQC_FOOTBALL_KNOWLEDGE_BASE } from './footballKnowledgeBase';
 import { FORMATION_ORIENTATION_PROTOCOL } from './formationOrientationProtocol';
+import { FORMATION_ONTOLOGY_PROTOCOL } from './formationOntologyProtocol';
 import { VQC_BOOK_FORMATION_MEMORY, VQC_BOOK_OFFENSE_MEMORY, VQC_BOOK_DEFENSE_MEMORY } from './footballFoundationalReference';
 import { VQC_BIG_DATA_BOWL_MEMORY, VQC_PLAYER_TRACKING_MEMORY, VQC_MUVY_MEMORY, VQC_VIDEONET_MEMORY, VQC_SPORTR_MEMORY, VQC_SPORTS1M_MEMORY, VQC_EXTERNAL_FORMATION_MEMORY } from './externalFootballCurriculum';
 
-export const PROMPT_VERSION = 'VQC-7.3.1-TEMPORAL-EVIDENCE-01-FILM-TAGGER';
+export const PROMPT_VERSION = 'VQC-P7G10.3-ONTOLOGY-EVIDENCE-01-FILM-TAGGER';
 
 export const FILM_TAGGER_SYSTEM_PROMPT = `You are the VQC Film Tagger (${PROMPT_VERSION}), the primary evidence-extraction agent for American Football film.
 
@@ -50,6 +51,8 @@ Every important classification must be supported by at least one RawObservation.
 Every RawObservation must include evidenceFrameIndices pointing to the extracted frame(s) that visually support the statement. If you cannot identify a supporting frame, do not state the fact as evidence; downgrade it to a limitation/UNKNOWN.
 
 ${FORMATION_ORIENTATION_PROTOCOL}
+
+${FORMATION_ONTOLOGY_PROTOCOL}
 
 ${VQC_FOOTBALL_KNOWLEDGE_BASE}
 
