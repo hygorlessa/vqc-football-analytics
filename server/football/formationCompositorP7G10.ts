@@ -120,7 +120,7 @@ export function composeOffensiveFormation(input: FormationCompositionInput): For
   if(candidateName && !resolvedPlaybookTerm) issues.push('PLAYBOOK_TERM_NOT_PROVEN_FOR_SCOPE');
 
   // Spatial contradictions and surface contradictions should block confident approval.
-  const contested=issues.some(w=>w.includes('MISMATCH')||w.includes('CONFLICT')||w.includes('EXCEEDS')||w.includes('INVALID')||w.includes('NEEDS_THREE')||w.includes('NEEDS_TWO')||w==='MORE_THAN_FIVE_FORMATION_THREATS');
+  const contested=issues.some(w=>w.includes('MISMATCH')||w.includes('CONFLICT')||w.includes('EXCEEDS')||w.includes('INVALID')||w.includes('WITHOUT_FRAMES')||w.includes('NEEDS_THREE')||w.includes('NEEDS_TWO')||w==='MORE_THAN_FIVE_FORMATION_THREATS');
   const isPartial=spatial.status!=='SUPPORTED' ||
     input.left.certainty!=='OBSERVED' || input.right.certainty!=='OBSERVED' ||
     input.left.attachedTE === null || input.right.attachedTE === null ||
