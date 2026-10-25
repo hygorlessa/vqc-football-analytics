@@ -33,7 +33,7 @@ jobs:
           node --input-type=module <<'JS'
           import fs from 'node:fs';
           const v=JSON.parse(fs.readFileSync('.vqc-remote/p7g10-security-request.json','utf8'));
-          const allowed={version:1,request_id:'P7G10-20261025-AUDIT-REPAIR-01',task:'repair_two_audited_dependencies',source_sha:'c4c444be47bb5d72dd954a9bbb9a0e6f9efa3e29'};
+          const allowed={version:1,request_id:'P7G10-20261025-AUDIT-REPAIR-02',task:'repair_two_audited_dependencies',source_sha:'c4c444be47bb5d72dd954a9bbb9a0e6f9efa3e29'};
           if(JSON.stringify(v)!==JSON.stringify(allowed))throw Error('VQC_SECURITY_REPAIR_REQUEST_REJECTED');
           console.log('VQC_SECURITY_REPAIR_REQUEST_OK');
           JS
@@ -70,8 +70,9 @@ jobs:
             for(let i=0;i<3;i++){if(a[i]>f[i])return true;if(a[i]<f[i])return false;}
             return true;
           };
+          console.log('VQC_SECURITY_DEPENDENCY_OBSERVED '+JSON.stringify({zod:z,'body-parser':b,requested:p.dependencies.zod}));
           if(!good(z,'4.6.6')||!good(b,'1.20.9')||
-             !String(p.dependencies.zod).startsWith('^4.6.6')||
+             !(String(p.dependencies.zod).startsWith('^') && good(String(p.dependencies.zod).slice(1),'4.6.6'))||
              lock.packages[''].dependencies.zod!==p.dependencies.zod)
             throw Error('VQC_AUDITED_DEPENDENCY_FLOORS_FAILED');
           console.log('VQC_AUDIT_PATCHED_DEPENDENCIES '+JSON.stringify({zod:z,'body-parser':b}));
