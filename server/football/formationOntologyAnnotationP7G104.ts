@@ -118,7 +118,7 @@ export function assessFormationOntologyAnnotation(item:FormationOntologyAnnotati
     : family;
   const term=item.naming.proposedPlaybookName;
   const scopes=term ? lookupTerm(term,'FORMATION')
-    .filter(t=>t.scope===item.naming.playbookScope && t.grade!=='UNVERIFIED') : [];
+    .filter(t=>t.scope===item.naming.playbookScope && t.grade==='PROGRAM_SPECIFIC') : [];
   const status=!term?'STRUCTURAL_ONLY':
     item.naming.provenance==='PLAYBOOK_CANDIDATE'&&scopes.length>0 ? 'SCOPED_CANDIDATE':'UNRESOLVED';
   return {
