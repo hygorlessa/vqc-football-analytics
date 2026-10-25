@@ -25,6 +25,19 @@ If the runner is not needed, stop its Windows service or remove the runner from 
 ## Evidence
 Every request is tied to a unique ID and (for `lint`) a full commit SHA; the workflow produces a GitHub Actions run log. The runner's connectivity and correctness of the local environment are distinct from tactical accuracy or validation on private video.
 
+## Recovering an unassigned VQC Windows runner job (operator only)
+
+If a `vqc-windows-local` job stays **queued with no assigned runner**, GitHub cannot execute any remote recovery script on the unavailable PC. Do not change the queued job to arbitrary shell or use another remote-control channel to bypass this boundary.
+
+The reviewed `.vqc-remote/recover-vqc-runner.ps1` is **NOT** wired into CI. It may be executed *manually* in an elevated PowerShell session on the Windows computer:
+1. Read-only diagnosis: `powershell -NoProfile -File .vqc-remote/recover-vqc-runner.ps1`
+2. If the exact VQC service is **Stopped**, `powershell -NoProfile -File .vqc-remote/recover-vqc-runner.ps1 -RecoverStopped -Confirm`
+3. If it reports **Running** but GitHub has an unassigned queued job, first verify **no VQC job is active** in the Actions UI and inspect the service logs, then `powershell -NoProfile -File .vqc-remote/recover-vqc-runner.ps1 -RestartStale -Confirm`
+
+The script must identify **exactly one** runner service by `VQC-WINDOWS-LOCAL`; otherwise it fails without changes. It does not read project artifacts or change the computer's power settings, firewall, Git, environment variables or credentials. Administrative rights are required to start/restart the Windows service. The operator must confirm changes interactively; nothing here authorizes an unattended service restart.
+
+Follow up with GitHub Settings -> Actions -> Runners and the queued workflow log. Do not claim FFmpeg remediated until its pinned SHA job completes with no media-test failures. The GitHub Actions queue does not guarantee this while the service is unreachable.
+
 ## Portable FFmpeg for offline verify (2026-10-25)
 
 The fixed `verify` job now temporarily provides `ffmpeg.exe` and `ffprobe.exe` to its own PATH.
