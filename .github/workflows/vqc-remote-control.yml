@@ -27,6 +27,21 @@ jobs:
       CLOUDSDK_CORE_PROJECT: demo-vqc-offline-runner
       GCP_PROJECT_ID: demo-vqc-offline-runner
     steps:
+      - name: Find machine-wide Git for service execution
+        shell: cmd
+        run: |
+          if exist "C:\Program Files\Git\cmd\git.exe" (
+            echo C:\Program Files\Git\cmd>>"%GITHUB_PATH%"
+            echo VQC_SYSTEM_GIT_FOUND
+          ) else (
+            if exist "C:\Program Files (x86)\Git\cmd\git.exe" (
+              echo C:\Program Files (x86)\Git\cmd>>"%GITHUB_PATH%"
+              echo VQC_SYSTEM_GIT_X86_FOUND
+            ) else (
+              echo VQC_SYSTEM_GIT_NOT_FOUND
+            )
+          )
+
       - name: Checkout only this remote-control revision
         uses: actions/checkout@v4
         with:
