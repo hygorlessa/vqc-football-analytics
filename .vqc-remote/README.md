@@ -5,11 +5,12 @@ This branch is isolated from `main` and the VQC feature branch. Do not merge it 
 
 ## Remote request contract
 Updating **only** `.vqc-remote/request.json` triggers the workflow.
-Schema: `{"version":1,"request_id":"alphanumeric-id","task":"health|lint|verify","source_sha":null|"40-hex immutable SHA"}`.
+Schema: `{"version":1,"request_id":"alphanumeric-id","task":"health|lint|verify|build","source_sha":null|"40-hex immutable SHA"}`.
 
 - `health`: read tool versions, no checkout of VQC source, no build or deployment, `source_sha: null`.
 - `lint`: download and extract the exact reviewed source commit SHA into the runner temporary directory without needing Git, install locked dependencies with lifecycle scripts disabled, execute `npm run lint`.
 - `verify`: same approved immutable snapshot and locked install, then `npm run lint`, `npm test`, and `npm run build`; no deploys or paid services. These tests do not validate private footage or tactical accuracy.
+- `build`: same reviewed source and locked install, then `npm run build` only, with no deployment.
 
 Permitted source commit hashes are explicitly listed in `.vqc-remote/validate-request.cjs` and require separate code review before addition. No arbitrary user-provided commands; no production environment, Gemini, GCP/GCS operations, Firebase credentials, media, GOLD, HOLDOUT, privileged Windows operations, installations outside the workspace, or writes to the VQC source branch. Never put credentials or private file paths into the request.
 
