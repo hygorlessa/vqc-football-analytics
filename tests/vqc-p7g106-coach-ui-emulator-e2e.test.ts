@@ -1,0 +1,196 @@
+/**
+ * P7-G10.6: REAL browser -> Firebase Auth Emulator -> authenticated Express API
+ * -> Firestore Emulator transaction -> GET/UI round trip. Synthetic data only.
+ * CI-specific, loopback-only, gated; no live project, cloud credentials or media.
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type {AddressInfo} from 'node:net';
+import {chromium} from 'playwright-core';
+import {createServer as createViteServer} from 'vite';
+import {initializeApp,deleteApp} from 'firebase/app';
+import {
+  getAuth,connectAuthEmulator,createUserWithEmailAndPassword,signOut
+} from 'firebase/auth';
+import {doc,getDoc,setDoc,getFirestore,connectFirestoreEmulator,terminate} from 'firebase/firestore';
+import {Firestore} from '@google-cloud/firestore';
+import {createApp} from '../server';
+import {P7G106_SNAP_ID,syntheticSnap} from '../tools/p7g106/fixture';
+
+const RUN=process.env.VQC_RUN_P7G106_EMULATOR_E2E==='1';
+const PROJECT='demo-vqc-offline-runner';
+
+const localHost=(s:string,key:string)=>{
+ const match=/^(127\.0\.0\.1|localhost):(\d{4,5})$/.exec(s);
+ assert.ok(match,key+' must be a loopback host with explicit port');
+ return {host:match![1],port:Number(match![2])};
+};
+function assertEmulatorOnly():void {
+ assert.equal(process.env.CI,'true');
+ assert.equal(process.env.GCP_PROJECT_ID,PROJECT);
+ assert.equal(process.env.GOOGLE_CLOUD_PROJECT,PROJECT);
+ assert.equal(process.env.VQC_ENVIRONMENT,undefined);
+ assert.equal(process.env.VQC_P7G104_DEVELOPMENT_WRITES,'true');
+ assert.ok(!process.env.GOOGLE_APPLICATION_CREDENTIALS);
+ assert.ok(!process.env.GCP_SERVICE_ACCOUNT_KEY);
+ assert.ok(!process.env.FIREBASE_TOKEN);
+ assert.ok(process.env.E2E_BROWSER_EXECUTABLE);
+ localHost(process.env.FIRESTORE_EMULATOR_HOST||'','FIRESTORE_EMULATOR_HOST');
+ localHost(process.env.FIREBASE_AUTH_EMULATOR_HOST||'','FIREBASE_AUTH_EMULATOR_HOST');
+}
+test('P7-G10.6: browser coach review and real isolated Firestore append-only API',
+ {skip:!RUN,timeout:120000},async()=>{
+  assertEmulatorOnly();
+  const fsHost=localHost(process.env.FIRESTORE_EMULATOR_HOST!,'FIRESTORE_EMULATOR_HOST');
+  const authHost=localHost(process.env.FIREBASE_AUTH_EMULATOR_HOST!,'FIREBASE_AUTH_EMULATOR_HOST');
+  const admin=new Firestore({projectId:PROJECT,ignoreUndefinedProperties:true});
+  const authApp=initializeApp({
+   projectId:PROJECT,apiKey:'synthetic-emulator-only',
+   appId:'1:000000000:web:p7g106-node'
+  },'p7g106-node');
+  const nodeAuth=getAuth(authApp);
+  connectAuthEmulator(nodeAuth,'http://'+authHost.host+':'+authHost.port,{disableWarnings:true});
+  let apiServer:import('node:http').Server|undefined;
+  let vite:Awaited<ReturnType<typeof createViteServer>>|undefined;
+  let browser:Awaited<ReturnType<typeof chromium.launch>>|undefined;
+  const originalFlag=process.env.VQC_P7G104_DEVELOPMENT_WRITES;
+  try{
+    const a=await createUserWithEmailAndPassword(
+      nodeAuth,'vqc-p7g106-owner@example.com','SyntheticP7G106!42');
+    const owner=a.user.uid;
+    // Need the real B token; use distinct Firebase app to avoid replacing A's credentials.
+    const bApp=initializeApp({
+      projectId:PROJECT,apiKey:'synthetic-emulator-only',
+      appId:'1:000000000:web:p7g106-foreign'
+    },'p7g106-foreign');
+    const bAuth=getAuth(bApp);
+    connectAuthEmulator(bAuth,'http://'+authHost.host+':'+authHost.port,{disableWarnings:true});
+    try {
+      const b=await createUserWithEmailAndPassword(
+       bAuth,'vqc-p7g106-foreign@example.com','SyntheticP7G106B!42');
+      const foreignToken=await b.user.getIdToken();
+      const snapshot={...syntheticSnap,ownerId:owner};
+      const snapDoc=admin.collection('snaps').doc(P7G106_SNAP_ID);
+      await snapDoc.set(snapshot);
+      const before=(await snapDoc.get()).data();
+      assert.equal(before?.qcStatus,'CONTESTED');
+      assert.equal(before?.analyticsWeight,0);
+      apiServer=(await createApp()).listen(0,'127.0.0.1');
+      await new Promise<void>(resolve=>apiServer!.once('listening',resolve));
+      const port=(apiServer.address() as AddressInfo).port;
+      const apiOrigin='http://127.0.0.1:'+port;
+      vite=await createViteServer({
+       root:process.cwd(),
+       server:{
+        host:'127.0.0.1',port:4186,strictPort:true,
+        proxy:{'/api':{target:apiOrigin,changeOrigin:true}}
+       },
+       clearScreen:false
+      });
+      await vite.listen();
+      browser=await chromium.launch({
+       executablePath:process.env.E2E_BROWSER_EXECUTABLE,headless:true
+      });
+      const page=await browser.newPage();
+      const jsErrors:string[]=[];
+      page.on('pageerror',err=>jsErrors.push(err.message));
+      page.on('request',request=>{
+        const url=new URL(request.url());
+        if(!['127.0.0.1','localhost'].includes(url.hostname))
+          jsErrors.push('Unexpected non-local browser network: '+url.hostname);
+      });
+      const res=await page.goto('http://127.0.0.1:4186/tools/p7g106/index.html');
+      assert.equal(res?.status(),200);
+      const panel=page.getByRole('region',{name:'Ontologia tática detalhada P7-G10.4'});
+      await panel.waitFor({state:'visible',timeout:30000});
+      await page.getByLabel('Direção ofensiva').selectOption('TOP_TO_BOTTOM');
+      await page.getByLabel('Frame da formação').selectOption('1');
+      for(const side of ['Esquerda ofensiva','Direita ofensiva']){
+        await page.getByLabel(side+' — Ameaças na distribuição').selectOption('2');
+        await page.getByLabel(side+' — TE attached').selectOption('1');
+        await page.getByLabel(side+' — Wing / H').selectOption('0');
+        await page.getByLabel(side+' — Detached / WR').selectOption('1');
+        await panel.getByRole('group',{name:side}).getByRole('checkbox').check();
+      }
+      await panel.locator('label:has-text("Elegíveis no backfield") select').selectOption('1');
+      await panel.locator('label:has-text("Backfield") select').selectOption('SHOTGUN');
+      await panel.getByRole('textbox',{name:'Descrição estrutural observada'})
+       .fill('P7-G10.6 estrutura sintética Double Tight 2x2');
+      await panel.locator('input[list="vqc-p7g10-formation-terms"]').fill('Double Tight');
+      await panel.getByRole('checkbox',{name:/Revisei ambos os lados/}).check();
+      await panel.getByRole('button',{name:'Registrar anotação detalhada'}).click();
+      await panel.getByRole('status').getByText(/Anotação detalhada registrada/).waitFor();
+      const docs=await admin.collection('formationOntologyDevelopmentAnnotations')
+       .where('ownerId','==',owner).where('snapId','==',P7G106_SNAP_ID).get();
+      assert.equal(docs.size,1);
+      const record=docs.docs[0].data();
+      assert.equal(record.data.partition,'DEVELOPMENT');
+      assert.equal(record.data.reviewState,'COACH_REVIEWED');
+      assert.equal(record.data.atSnap.eligibleLeft,2);
+      assert.equal(record.data.atSnap.eligibleRight,2);
+      assert.equal(record.data.naming.proposedPlaybookName,'Double Tight');
+      // Real HTTP ID token auth: a separate owner cannot even read this snap.
+      const unauthorized=await fetch(apiOrigin+'/api/snaps/'+P7G106_SNAP_ID+
+       '/formation-ontology-annotations');
+      assert.equal(unauthorized.status,401);
+      const foreignList=await fetch(apiOrigin+'/api/snaps/'+P7G106_SNAP_ID+
+       '/formation-ontology-annotations',{headers:{Authorization:'Bearer '+foreignToken}});
+      assert.equal(foreignList.status,404);
+      const foreignWrite=await fetch(apiOrigin+'/api/snaps/'+P7G106_SNAP_ID+
+       '/formation-ontology-annotations',{
+        method:'POST',
+        headers:{'Content-Type':'application/json',Authorization:'Bearer '+foreignToken},
+        body:JSON.stringify({
+         expectedSnapMomentSeconds:2.5,annotation:record.data
+        })
+      });
+      assert.equal(foreignWrite.status,404);
+      // Actual security rules: direct owner client writes to server-only collection are forbidden.
+      const sdk=getFirestore(bApp);
+      connectFirestoreEmulator(sdk,fsHost.host,fsHost.port);
+      await assert.rejects(getDoc(doc(sdk,'formationOntologyDevelopmentAnnotations',docs.docs[0].id)),
+       (err:unknown)=>(err as {code?:string}).code==='permission-denied');
+      await assert.rejects(setDoc(doc(sdk,'formationOntologyDevelopmentAnnotations','forged'),{
+       ownerId:owner
+      }), (err:unknown)=>(err as {code?:string}).code==='permission-denied');
+
+      await page.reload({waitUntil:'domcontentloaded'});
+      await panel.getByText('P7-G10.6 estrutura sintética Double Tight 2x2').waitFor();
+      // Simulate stale reference without changing local coach UI state.
+      await snapDoc.update({evidenceVersion:2,currentAnalysisRunId:'UPDATED'});
+      await page.getByLabel('Frame da formação').selectOption('1');
+      await panel.getByRole('textbox',{name:'Descrição estrutural observada'})
+       .fill('Stale new record must fail');
+      await panel.getByRole('button',{name:'Registrar anotação detalhada'}).click();
+      await panel.getByRole('alert').getByText(/T=0|versão|evidência|Snap|registrar/i).waitFor();
+      const afterCount=await admin.collection('formationOntologyDevelopmentAnnotations')
+       .where('ownerId','==',owner).get();
+      assert.equal(afterCount.size,1,'stale submission must NOT append');
+      // Feature flag guard can never be bypassed by supplying a valid token.
+      process.env.VQC_P7G104_DEVELOPMENT_WRITES='false';
+      const disabled=await fetch(apiOrigin+'/api/snaps/'+P7G106_SNAP_ID+
+       '/formation-ontology-annotations',{
+         method:'POST',headers:{
+          Authorization:'Bearer '+await a.user.getIdToken(),
+          'Content-Type':'application/json'
+         },body:'{}'
+       });
+      assert.equal(disabled.status,403);
+      assert.equal((await disabled.json()).errorCode,'ONTOLOGY_WRITES_DISABLED');
+      const after=(await snapDoc.get()).data();
+      assert.equal(after?.qcStatus,before?.qcStatus);
+      assert.equal(after?.analyticsWeight,before?.analyticsWeight);
+      assert.equal((await admin.collection('coachFormationReferences').get()).size,0);
+      assert.deepEqual(jsErrors,[]);
+      await terminate(sdk);
+    }finally {
+      await Promise.allSettled([signOut(bAuth),deleteApp(bApp)]);
+    }
+  }finally {
+    process.env.VQC_P7G104_DEVELOPMENT_WRITES=originalFlag;
+    await browser?.close();
+    await vite?.close();
+    if(apiServer)await new Promise<void>(r=>apiServer!.close(()=>r()));
+    await Promise.allSettled([signOut(nodeAuth),deleteApp(authApp),admin.terminate()]);
+  }
+});
