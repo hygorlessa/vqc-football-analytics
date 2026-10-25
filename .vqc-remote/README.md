@@ -25,5 +25,21 @@ If the runner is not needed, stop its Windows service or remove the runner from 
 ## Evidence
 Every request is tied to a unique ID and (for `lint`) a full commit SHA; the workflow produces a GitHub Actions run log. The runner's connectivity and correctness of the local environment are distinct from tactical accuracy or validation on private video.
 
+## Portable FFmpeg for offline verify (2026-10-25)
+
+The fixed `verify` job now temporarily provides `ffmpeg.exe` and `ffprobe.exe` to its own PATH.
+It uses a Windows 64-bit **version-pinned** ZIP from the [gyan.dev builds](https://www.gyan.dev/ffmpeg/builds/) linked by [FFmpeg upstream](https://www.ffmpeg.org/download.html):
+- Archive: `ffmpeg-9.0.2-essentials_build.zip`
+- SHA-256: `60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba`
+- Download allowlist: `www.gyan.dev/ffmpeg/builds/packages/` via HTTPS
+- Limit: 140 MiB, fixed ZIP root and relative paths validated before extraction
+- Destination: a single known subdirectory of `RUNNER_TEMP`, removed after the job
+- Environment: `GITHUB_PATH` for subsequent steps in the **same job only**
+- Scripts: `.vqc-remote/prepare-ffmpeg.cjs` and `.vqc-remote/cleanup-ffmpeg.cjs`
+
+This is **not** a permanent install or a change to system PATH, Windows configuration, or the user's personal FFmpeg installation. It does execute pinned third-party binaries in the self-hosted service account; pinning and checksums reduce accidental version drift but do not provide sandbox isolation. No untrusted PR or arbitrary binary URL is permitted. Fail closed if checksum, path, location, version or tool health disagrees.
+
+The previous five `ffmpeg ENOENT` failures are kept as historical evidence. Only an **exact-source-SHA remote run** can establish whether they are now fixed. If temporary preparation fails, do not downgrade or skip media tests; retain the failure.
+
 ## Windows-specific note
 The runner service currently does not expose Git in its PATH. `actions/checkout@v4` can load the small control branch through the GitHub API; the full VQC development tree is fetched through `.vqc-remote/fetch-immutable.cjs` as an authenticated, bounded source archive and extracted with Windows `tar.exe` under `RUNNER_TEMP`. No changes to the machine-wide Git installation are required. This source checkout is isolated from local development material and is **not** an approval to read GOLD/HOLDOUT files.
