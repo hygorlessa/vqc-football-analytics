@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "request_id": "p7g10-build-20261025-03",
-  "task": "build",
-  "source_sha": "23b8ddf7d004c2bbaf58ef7b2ed5bad4225587b1"
+  "request_id": "p7g103-verify-20261025-01",
+  "task": "verify",
+  "source_sha": "21302006d90eb18d8abeb7d33ba0e7d19bea68f3"
 }
