@@ -8,9 +8,9 @@ Updating **only** `.vqc-remote/request.json` triggers the workflow.
 Schema: `{"version":1,"request_id":"alphanumeric-id","task":"health|lint","source_sha":null|"40-hex immutable SHA"}`.
 
 - `health`: read tool versions, no checkout of VQC source, no build or deployment, `source_sha: null`.
-- `lint`: checkout the exact approved source commit SHA into runner workspace, install locked dependencies with lifecycle scripts disabled, execute `npm run lint`. No cloud or secrets.
+- `lint`: download and extract the exact reviewed source commit SHA into the runner temporary directory without needing Git, install locked dependencies with lifecycle scripts disabled, execute `npm run lint`. No paid cloud or user secrets.
 
-No arbitrary user-provided commands; no production environment, Gemini, GCP/GCS operations, Firebase credentials, media, GOLD, HOLDOUT, privileged Windows operations, installations outside the workspace, or writes to the VQC source branch. Never put credentials or private file paths into the request.
+Permitted source commit hashes are explicitly listed in `.vqc-remote/validate-request.cjs` and require separate code review before addition. No arbitrary user-provided commands; no production environment, Gemini, GCP/GCS operations, Firebase credentials, media, GOLD, HOLDOUT, privileged Windows operations, installations outside the workspace, or writes to the VQC source branch. Never put credentials or private file paths into the request.
 
 For future tasks, review the static workflow and extend its explicit allowlist. Keep `shell: cmd` while PowerShell execution policy blocks script files. Logs are visible to repository collaborators through GitHub Actions.
 
@@ -21,3 +21,6 @@ If the runner is not needed, stop its Windows service or remove the runner from 
 
 ## Evidence
 Every request is tied to a unique ID and (for `lint`) a full commit SHA; the workflow produces a GitHub Actions run log. The runner's connectivity and correctness of the local environment are distinct from tactical accuracy or validation on private video.
+
+## Windows-specific note
+The runner service currently does not expose Git in its PATH. `actions/checkout@v4` can load the small control branch through the GitHub API; the full VQC development tree is fetched through `.vqc-remote/fetch-immutable.cjs` as an authenticated, bounded source archive and extracted with Windows `tar.exe` under `RUNNER_TEMP`. No changes to the machine-wide Git installation are required. This source checkout is isolated from local development material and is **not** an approval to read GOLD/HOLDOUT files.
