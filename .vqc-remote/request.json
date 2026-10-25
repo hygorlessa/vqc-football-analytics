@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "request_id": "lint-remote-20261025-02",
-  "task": "lint",
+  "request_id": "verify-remote-20261025-01",
+  "task": "verify",
   "source_sha": "3a29f8146434c2d31596883b0ed6e54ec5a81a02"
 }
