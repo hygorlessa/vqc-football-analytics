@@ -56,7 +56,7 @@ jobs:
           echo VQC_REMOTE_HEALTH_COMPLETE
 
       - name: Download pinned VQC source without Git (runner temporary directory)
-        if: steps.request.outputs.task == 'lint' || steps.request.outputs.task == 'verify' || steps.request.outputs.task == 'build'
+        if: steps.request.outputs.task == 'lint' || steps.request.outputs.task == 'verify' || steps.request.outputs.task == 'build' || steps.request.outputs.task == 'core'
         shell: cmd
         timeout-minutes: 5
         env:
@@ -65,11 +65,18 @@ jobs:
         run: node .vqc-remote\fetch-immutable.cjs
 
       - name: Install locked dependencies without lifecycle scripts
-        if: steps.request.outputs.task == 'lint' || steps.request.outputs.task == 'verify' || steps.request.outputs.task == 'build'
+        if: steps.request.outputs.task == 'lint' || steps.request.outputs.task == 'verify' || steps.request.outputs.task == 'build' || steps.request.outputs.task == 'core'
         shell: cmd
         working-directory: ${{ runner.temp }}/vqc-source
         timeout-minutes: 12
         run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Verify selected offline S0 and S2 contract tests
+        if: steps.request.outputs.task == 'core'
+        shell: cmd
+        working-directory: ${{ runner.temp }}/vqc-source
+        timeout-minutes: 5
+        run: node_modules\.bin\tsx.cmd --test tests\vqc-staging-isolation.test.ts tests\vqc-s2-contract.test.ts tests\vqc-s2-readonly.test.ts
 
       - name: TypeScript offline lint
         if: steps.request.outputs.task == 'lint' || steps.request.outputs.task == 'verify'
