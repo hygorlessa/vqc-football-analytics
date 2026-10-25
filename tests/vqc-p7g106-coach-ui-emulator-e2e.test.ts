@@ -113,7 +113,7 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
         await panel.getByRole('group',{name:side}).getByRole('checkbox').check();
       }
       await panel.locator('label:has-text("Elegíveis no backfield") select').selectOption('1');
-      await panel.locator('label:has-text("Backfield") select').selectOption('SHOTGUN');
+      await panel.getByRole('combobox',{name:'Backfield',exact:true}).selectOption('SHOTGUN');
       await panel.getByRole('textbox',{name:'Descrição estrutural observada'})
        .fill('P7-G10.6 estrutura sintética Double Tight 2x2');
       await panel.locator('input[list="vqc-p7g10-formation-terms"]').fill('Double Tight');
