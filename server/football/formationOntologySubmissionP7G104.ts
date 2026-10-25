@@ -51,5 +51,15 @@ export function assessFormationOntologySubmission(snap:SnapMaster,raw:unknown):S
     a.atSnap.right.evidenceFrameIndices.some(i=>!allowed.has(i))) {
     return {ok:false,status:409,code:'STALE_OR_NONPRESNAP_FRAME',message:'Os frames citados não estão no conjunto pré-snap/snap atual.'};
   }
+  if(a.reviewState==='COACH_REVIEWED'){
+    const snapFrames=new Set((snap.extractedFrames??[])
+      .filter(f=>f.phase==='SNAP' &&
+        (f.evidenceVersion===undefined||f.evidenceVersion===(snap.evidenceVersion??1)))
+      .map(f=>f.index));
+    if(!a.atSnap.left.evidenceFrameIndices.some(i=>snapFrames.has(i)) ||
+       !a.atSnap.right.evidenceFrameIndices.some(i=>snapFrames.has(i)))
+      return {ok:false,status:422,code:'COACH_REVIEW_NEEDS_SNAP_FRAME',
+        message:'Uma revisão humana confirmada exige evidência SNAP nos dois lados.'};
+  }
   return {ok:true,data:parsed.data};
 }
