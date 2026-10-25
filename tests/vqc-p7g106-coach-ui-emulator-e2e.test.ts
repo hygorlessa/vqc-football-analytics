@@ -14,7 +14,6 @@ import {
 } from 'firebase/auth';
 import {doc,getDoc,setDoc,getFirestore,connectFirestoreEmulator,terminate} from 'firebase/firestore';
 import {Firestore} from '@google-cloud/firestore';
-import {createApp} from '../server';
 import {P7G106_SNAP_ID,syntheticSnap} from '../tools/p7g106/fixture';
 
 const RUN=process.env.VQC_RUN_P7G106_EMULATOR_E2E==='1';
@@ -41,6 +40,9 @@ function assertEmulatorOnly():void {
 test('P7-G10.6: browser coach review and real isolated Firestore append-only API',
  {skip:!RUN,timeout:120000},async()=>{
   assertEmulatorOnly();
+  // Avoid importing server.ts in ordinary npm test runs: importing it when
+  // NODE_ENV is not 'test' starts an app listener even if this E2E is skipped.
+  const {createApp}=await import('../server');
   const fsHost=localHost(process.env.FIRESTORE_EMULATOR_HOST!,'FIRESTORE_EMULATOR_HOST');
   const authHost=localHost(process.env.FIREBASE_AUTH_EMULATOR_HOST!,'FIREBASE_AUTH_EMULATOR_HOST');
   const admin=new Firestore({projectId:PROJECT,ignoreUndefinedProperties:true});
