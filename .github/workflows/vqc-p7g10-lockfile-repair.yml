@@ -1,0 +1,97 @@
+name: VQC P7-G10 Security Lockfile Repair (one-shot, hosted)
+on:
+  push:
+    branches:
+      - ops/vqc-remote-control
+    paths:
+      - .vqc-remote/p7g10-security-request.json
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vqc-p7g10-lockfile-repair
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    if: github.repository == 'hygorlessa/vqc-football-analytics' && github.ref == 'refs/heads/ops/vqc-remote-control'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      EXPECTED_HEAD: c4c444be47bb5d72dd954a9bbb9a0e6f9efa3e29
+      TARGET_BRANCH: feature/p7g10-formation-ontology-v01
+      CI: 'true'
+    steps:
+      - name: Review fixed one-shot authorization
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Enforce fixed request contract
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const v=JSON.parse(fs.readFileSync('.vqc-remote/p7g10-security-request.json','utf8'));
+          const allowed={version:1,request_id:'P7G10-20261025-AUDIT-REPAIR-01',task:'repair_two_audited_dependencies',source_sha:'c4c444be47bb5d72dd954a9bbb9a0e6f9efa3e29'};
+          if(JSON.stringify(v)!==JSON.stringify(allowed))throw Error('VQC_SECURITY_REPAIR_REQUEST_REJECTED');
+          console.log('VQC_SECURITY_REPAIR_REQUEST_OK');
+          JS
+      - uses: actions/checkout@v4
+        with:
+          ref: c4c444be47bb5d72dd954a9bbb9a0e6f9efa3e29
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Restrict source snapshot and destination
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD"
+          actual="$(git ls-remote origin "refs/heads/$TARGET_BRANCH" | cut -f1)"
+          test "$actual" = "$EXPECTED_HEAD"
+          echo 'VQC_SECURITY_REPAIR_SOURCE_LOCK_OK'
+      - name: Repair only audited Zod and body-parser versions
+        shell: bash
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund 'zod@^4.6.6'
+          npm update --package-lock-only --ignore-scripts --no-audit --no-fund body-parser
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const p=JSON.parse(fs.readFileSync('package.json','utf8'));
+          const lock=JSON.parse(fs.readFileSync('package-lock.json','utf8'));
+          const z=lock.packages['node_modules/zod']?.version;
+          const b=lock.packages['node_modules/body-parser']?.version;
+          const good=(version, floor)=>{
+            if(!/^\d+\.\d+\.\d+$/.test(version||''))return false;
+            const a=version.split('.').map(Number),f=floor.split('.').map(Number);
+            for(let i=0;i<3;i++){if(a[i]>f[i])return true;if(a[i]<f[i])return false;}
+            return true;
+          };
+          if(!good(z,'4.6.6')||!good(b,'1.20.9')||
+             !String(p.dependencies.zod).startsWith('^4.6.6')||
+             lock.packages[''].dependencies.zod!==p.dependencies.zod)
+            throw Error('VQC_AUDITED_DEPENDENCY_FLOORS_FAILED');
+          console.log('VQC_AUDIT_PATCHED_DEPENDENCIES '+JSON.stringify({zod:z,'body-parser':b}));
+          JS
+          changed="$(git diff --name-only | sort)"
+          test "$changed" = "$(printf 'package-lock.json\npackage.json')"
+      - name: Enforce zero npm advisories on resulting locked graph
+        shell: bash
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=low
+          npm audit --omit=dev --audit-level=low
+      - name: Publish only lockfile/security patch to feature branch
+        shell: bash
+        run: |
+          actual="$(git ls-remote origin "refs/heads/$TARGET_BRANCH" | cut -f1)"
+          test "$actual" = "$EXPECTED_HEAD"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- package.json package-lock.json
+          git commit -m 'fix(security): patch audited zod and body-parser dependencies'
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
+          echo 'VQC_SECURITY_REPAIR_COMMITTED_TO_FEATURE_BRANCH'
