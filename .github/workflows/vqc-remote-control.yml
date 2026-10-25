@@ -55,26 +55,26 @@ jobs:
           python --version
           echo VQC_REMOTE_HEALTH_COMPLETE
 
-      - name: Checkout approved immutable VQC source revision
+      - name: Download pinned VQC source without Git (runner temporary directory)
         if: steps.request.outputs.task == 'lint'
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ steps.request.outputs.source_sha }}
-          path: vqc-source
-          persist-credentials: false
-          clean: true
+        shell: cmd
+        timeout-minutes: 5
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VQC_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+        run: node .vqc-remote\fetch-immutable.cjs
 
       - name: Install locked dependencies without lifecycle scripts
         if: steps.request.outputs.task == 'lint'
         shell: cmd
-        working-directory: vqc-source
+        working-directory: ${{ runner.temp }}/vqc-source
         timeout-minutes: 12
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: TypeScript offline lint
         if: steps.request.outputs.task == 'lint'
         shell: cmd
-        working-directory: vqc-source
+        working-directory: ${{ runner.temp }}/vqc-source
         timeout-minutes: 5
         run: npm run lint
 
