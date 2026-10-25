@@ -42,6 +42,8 @@ export interface DevelopmentBenchmarkScope {
   snapId:string;
   evidenceVersion:number;
   analysisRunId:string|null;
+  /** Trusted current snap PRE-SNAP/SNAP indices, supplied by the benchmark caller. */
+  validFrameIndices:readonly number[];
 }
 export interface FieldwiseFormationComparison {
   status:'COMPARABLE'|'BLOCKED'|'INSUFFICIENT';
@@ -99,6 +101,12 @@ export function compareFormationDevelopment(
      coach.data.lineage.evidenceVersion!==scope.evidenceVersion ||
      coach.data.lineage.analysisRunId!==scope.analysisRunId)
     return blocked('COACH_LINEAGE_MISMATCH');
+  if(!Array.isArray(scope.validFrameIndices)||scope.validFrameIndices.length===0||
+    scope.validFrameIndices.some(i=>!Number.isInteger(i)||i<0)||
+    coach.data.lineage.frameIndices.some(i=>!scope.validFrameIndices.includes(i))||
+    !coach.data.atSnap.left.evidenceFrameIndices.some(i=>scope.validFrameIndices.includes(i))||
+    !coach.data.atSnap.right.evidenceFrameIndices.some(i=>scope.validFrameIndices.includes(i)))
+    return blocked('COACH_FRAME_PROVENANCE_NOT_VALIDATED');
   if(model.snapId!==scope.snapId||model.evidenceVersion!==scope.evidenceVersion||
      model.analysisRunId!==scope.analysisRunId)
     return blocked('MODEL_RUN_LINEAGE_MISMATCH');
@@ -115,7 +123,7 @@ export function compareFormationDevelopment(
     ml===3&&mr===1?'LEFT':ml===1&&mr===3?'RIGHT':ml===2&&mr===2?'NONE':null;
   const sideContradiction=expectedSide!==null&&!unknown(reportedSide)&&reportedSide!==expectedSide;
   const frameIndices=Array.isArray(mg.evidenceFrameIndices)?mg.evidenceFrameIndices:[];
-  const geometryFrameCited=frameIndices.some(i=>typeof i==='number'&&Number.isInteger(i)&&i>=0);
+  const geometryFrameCited=frameIndices.some(i=>typeof i==='number'&&Number.isInteger(i)&&scope.validFrameIndices.includes(i));
   const orientationKnown=cg.direction!=='UNKNOWN';
 
   const axes:FieldwiseAxisResult[]=[];
@@ -147,7 +155,7 @@ export function compareFormationDevelopment(
     const c=cg[side];
     const m=side==='left'?model.leftSurface:model.rightSurface;
     const frameProven=!!m&&Array.isArray(m.evidenceFrameIndices)&&
-      m.evidenceFrameIndices.some(i=>Number.isInteger(i)&&i>=0);
+      m.evidenceFrameIndices.some(i=>Number.isInteger(i)&&scope.validFrameIndices.includes(i));
     const prove=(axis:FormationAxis,cv:string|null,mv:string|null)=>{
       if(!frameProven)return result(axis,'NOT_COMPARABLE',cv,mv,'No independent frame-cited model surface');
       return match(axis,cv,mv);
