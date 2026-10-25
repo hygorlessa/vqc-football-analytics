@@ -1,6 +1,0 @@
-{
-  "version": 1,
-  "request_id": "P7G10-20261025-AUDIT-REPAIR-02",
-  "task": "repair_two_audited_dependencies",
-  "source_sha": "c4c444be47bb5d72dd954a9bbb9a0e6f9efa3e29"
-}
