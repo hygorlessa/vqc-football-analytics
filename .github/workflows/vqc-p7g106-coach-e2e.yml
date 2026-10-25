@@ -1,0 +1,82 @@
+name: VQC P7-G10.6 Coach UI — Local Emulator E2E
+on:
+  pull_request:
+    paths:
+      - tools/p7g106/**
+      - tests/vqc-p7g106-coach-ui-emulator-e2e.test.ts
+      - src/components/FormationOntologyReviewPanel.tsx
+      - server/football/formationOntologySubmissionP7G104.ts
+      - server/db/firestoreRepository.ts
+      - server/routes/api.ts
+      - .github/workflows/vqc-p7g106-coach-e2e.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-coach-ui:
+    if: github.repository == 'hygorlessa/vqc-football-analytics'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      CI: 'true'
+      NODE_ENV: test
+      GCP_PROJECT_ID: demo-vqc-offline-runner
+      GOOGLE_CLOUD_PROJECT: demo-vqc-offline-runner
+      VQC_P7G104_DEVELOPMENT_WRITES: 'true'
+      VQC_RUN_P7G106_EMULATOR_E2E: '1'
+      VITE_P7G106_BROWSER_TEST: '1'
+      VITE_FIREBASE_PROJECT_ID: demo-vqc-offline-runner
+      VITE_FIREBASE_API_KEY: synthetic-emulator-only
+      VITE_FIREBASE_AUTH_DOMAIN: demo-vqc-offline-runner.firebaseapp.com
+      FIREBASE_CLI_DISABLE_UPDATE_CHECK: 'true'
+      GOOGLE_APPLICATION_CREDENTIALS: ''
+      GCP_SERVICE_ACCOUNT_KEY: ''
+      FIREBASE_TOKEN: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install audited locked dependencies
+        run: npm ci
+      - name: Reject unsafe environment and verify TypeScript before test
+        shell: bash
+        run: |
+          test "$GCP_PROJECT_ID" = 'demo-vqc-offline-runner'
+          test "$GOOGLE_CLOUD_PROJECT" = 'demo-vqc-offline-runner'
+          test -z "${GOOGLE_APPLICATION_CREDENTIALS}" -a -z "${GCP_SERVICE_ACCOUNT_KEY}"
+          npm run lint
+      - name: Install browser on hosted runner (no private media)
+        run: ./node_modules/.bin/playwright-core install --with-deps chromium
+      - name: Resolve verified local browser
+        shell: bash
+        run: |
+          browser_path="$(node --input-type=module --eval 'import {chromium} from "playwright-core";process.stdout.write(chromium.executablePath())')"
+          test -x "$browser_path"
+          printf 'E2E_BROWSER_EXECUTABLE=%s\n' "$browser_path" >> "$GITHUB_ENV"
+      - name: Validate browser ↔ auth ↔ API ↔ Firestore (emulator only)
+        shell: bash
+        run: |
+          node -e '
+            const fs=require("fs"),path=require("path");
+            fs.writeFileSync(process.env.RUNNER_TEMP+"/p7g106-emulator.json",JSON.stringify({
+              firestore:{rules:path.resolve("firestore.rules")},
+              emulators:{
+                firestore:{host:"127.0.0.1",port:8085},
+                auth:{host:"127.0.0.1",port:9099},
+                ui:{enabled:false}
+              }
+            }));
+          '
+          npm exec --yes --package=firebase-tools@15.34.0 -- firebase emulators:exec \
+            --project demo-vqc-offline-runner \
+            --config "$RUNNER_TEMP/p7g106-emulator.json" \
+            --only firestore,auth \
+            './node_modules/.bin/tsx --test --test-concurrency=1 tests/vqc-p7g106-coach-ui-emulator-e2e.test.ts'
