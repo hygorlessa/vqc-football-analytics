@@ -49,7 +49,7 @@ export const FormationOntologyReviewPanel:React.FC<{snap:SnapMaster}>=({snap})=>
   const selected=frames.find(f=>f.index===frameIndex);
   const canWrite=snap.segmentationStatus==='COACH_CONFIRMED' && frameIndex!==null;
   const nameSenses=name.trim()?lookupTerm(name,'FORMATION'):[];
-  const scopes=nameSenses.filter(t=>t.grade!=='UNVERIFIED').map(t=>t.scope);
+  const scopes=nameSenses.filter(t=>t.grade==='PROGRAM_SPECIFIC').map(t=>t.scope);
   const setSide=(side:SurfaceSide,patch:Partial<Surface>)=>
     setAlignment(old=>{
       const updated={...old[side],...patch};
