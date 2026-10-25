@@ -1,0 +1,22 @@
+name: VQC Windows Runner Connectivity Smoke
+on:
+  push:
+    branches:
+      - chore/vqc-runner-smoke-20261025
+    paths:
+      - .github/workflows/vqc-windows-smoke.yml
+
+permissions: {}
+
+jobs:
+  smoke:
+    if: github.repository == 'hygorlessa/vqc-football-analytics'
+    runs-on: vqc-windows-local
+    timeout-minutes: 3
+    steps:
+      - name: Verify runner execution without checkout or secrets
+        shell: powershell
+        run: |
+          Write-Output 'VQC_REMOTE_RUNNER_OK'
+          Write-Output ('Runner OS: ' + $env:RUNNER_OS)
+          Write-Output ('Runner name: ' + $env:RUNNER_NAME)
