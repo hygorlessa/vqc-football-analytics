@@ -37,7 +37,8 @@ if (request.task === 'health') {
 const approvedSourceShas = new Set([
   '3a29f8146434c2d31596883b0ed6e54ec5a81a02',
   '6f3b13f1d75842483d88b7ac29c4903ac139af26',
-  '23b8ddf7d004c2bbaf58ef7b2ed5bad4225587b1'
+  '23b8ddf7d004c2bbaf58ef7b2ed5bad4225587b1',
+  '21302006d90eb18d8abeb7d33ba0e7d19bea68f3'
 ]);
 if (request.task !== 'health' && !approvedSourceShas.has(request.source_sha)) {
   throw new Error('VQC_REMOTE_SOURCE_NOT_APPROVED');
