@@ -7,7 +7,7 @@ const requestPath = path.join(__dirname, 'request.json');
 const raw = fs.readFileSync(requestPath, 'utf8');
 const request = JSON.parse(raw);
 
-const allowedTasks = new Set(['health', 'lint', 'verify']);
+const allowedTasks = new Set(['health', 'lint', 'verify', 'build']);
 const allowedKeys = new Set(['version', 'request_id', 'task', 'source_sha']);
 const keys = Object.keys(request);
 
