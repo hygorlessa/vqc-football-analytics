@@ -60,6 +60,20 @@ const fixture=():{
  };
 };
 const get=(axis:string,x:ReturnType<typeof compareFormationDevelopment>)=>x.axes.find(v=>v.axis===axis);
+const distinctFixture=(snapId:string)=>{
+  const x=fixture();
+  x.coach.snapId=snapId;x.coach.data.lineage.snapId=snapId;x.model.snapId=snapId;
+  x.scope.snapId=snapId;x.scope.trustedSnap.snapId=snapId;
+  (x.scope.trustedDatasetAttestation as {snapId:string}).snapId=snapId;
+  return x;
+};
+const scored=(x:ReturnType<typeof fixture>,comparison:ReturnType<typeof compareFormationDevelopment>)=>({
+  identity:{
+    ownerId:x.coach.ownerId,gameId:x.coach.gameId,snapId:x.coach.snapId,
+    evidenceVersion:x.coach.evidenceVersion,analysisRunId:x.coach.data.lineage.analysisRunId,
+    reviewerUid:x.coach.reviewerUid,coachAnnotationId:x.coach.annotationId,snapFrameIndex:1
+  },comparison
+});
 describe('P7-G10.5 strict development-only fieldwise agreement',()=>{
  it('scores only persisted-run numeric fields',()=>{
   const x=fixture(),r=compareFormationDevelopment(x.coach,x.model,x.scope);
@@ -145,16 +159,16 @@ describe('P7-G10.5 strict development-only fieldwise agreement',()=>{
  });
  it('returns null rather than 100% for axes with zero comparable cases',()=>{
   const x=fixture();delete x.model.leftSurface;delete x.model.rightSurface;
-  const summary=summarizeFormationAxes([compareFormationDevelopment(x.coach,x.model,x.scope)]);
+  const summary=summarizeFormationAxes([scored(x,compareFormationDevelopment(x.coach,x.model,x.scope))]);
   const te=summary.find(s=>s.axis==='ATTACHED_TE_LEFT')!;
   assert.equal(te.agreementRate,null);assert.equal(te.knownDenominator,0);assert.equal(te.nonComparable,1);
  });
  it('counts disagreements without treating contested/unscorable axes as denominator',()=>{
   const x=fixture();x.model.rightSurface!.attachedTE=0;
-  const y=fixture();(y.model.geometry as any).atSnapDistribution='3X1';
+  const y=distinctFixture('SNAP-2');(y.model.geometry as any).atSnapDistribution='3X1';
   const agg=summarizeFormationAxes([
-   compareFormationDevelopment(x.coach,x.model,x.scope),
-   compareFormationDevelopment(y.coach,y.model,y.scope)
+   scored(x,compareFormationDevelopment(x.coach,x.model,x.scope)),
+   scored(y,compareFormationDevelopment(y.coach,y.model,y.scope))
   ]);
   const d=agg.find(a=>a.axis==='NUMERIC_DISTRIBUTION')!;
   assert.equal(d.matches,1);assert.equal(d.contested,1);assert.equal(d.knownDenominator,1);
@@ -182,6 +196,33 @@ describe('P7-G10.5 strict development-only fieldwise agreement',()=>{
   const y=compareFormationDevelopment(x.coach,x.model,x.scope);
   for(const axis of ['NUMERIC_DISTRIBUTION','OFFENSE_RELATIVE_SIDE','BACKFIELD_ELIGIBLES'])
     assert.equal(get(axis,y)?.verdict,'NOT_COMPARABLE');
+ });
+ it('refuses duplicate snap samples including another reviewer or frame',()=>{
+   const x=fixture();
+   const comparison=compareFormationDevelopment(x.coach,x.model,x.scope);
+   const original=scored(x,comparison);
+   const sameSnapDifferentReviewer={
+     ...original,identity:{...original.identity,coachAnnotationId:'REVIEW-2',
+       reviewerUid:'OTHER',snapFrameIndex:0}
+   };
+   assert.throws(()=>summarizeFormationAxes([original,original]),/DUPLICATE_BENCHMARK_SNAP/);
+   assert.throws(()=>summarizeFormationAxes([original,sameSnapDifferentReviewer]),/DUPLICATE_BENCHMARK_SNAP/);
+ });
+ it('requires explicit nonempty evidence identity instead of naked results',()=>{
+   const x=fixture(),original=scored(x,compareFormationDevelopment(x.coach,x.model,x.scope));
+   assert.throws(()=>summarizeFormationAxes([{...original,identity:{...original.identity,
+     snapId:''}}]),/BENCHMARK_SAMPLE_IDENTITY_INVALID/);
+   assert.throws(()=>summarizeFormationAxes([{...original,identity:{...original.identity,
+     evidenceVersion:0}}]),/BENCHMARK_SAMPLE_IDENTITY_INVALID/);
+ });
+ it('gives independent snaps their own denominators',()=>{
+   const x=fixture(),y=distinctFixture('SNAP-OTHER');
+   const agg=summarizeFormationAxes([
+     scored(x,compareFormationDevelopment(x.coach,x.model,x.scope)),
+     scored(y,compareFormationDevelopment(y.coach,y.model,y.scope))
+   ]);
+   const distribution=agg.find(a=>a.axis==='NUMERIC_DISTRIBUTION')!;
+   assert.equal(distribution.matches,2);assert.equal(distribution.knownDenominator,2);
  });
  it('does not mutate frozen input objects or persisted annotations',()=>{
   const x=fixture(),before=JSON.stringify(x);
