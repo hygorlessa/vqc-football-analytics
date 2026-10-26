@@ -17,6 +17,11 @@ on:
       - server/football/signedDevelopmentAdmissionP7G109.ts
       - server/ai/vertexExecutionProfileP7G1013.ts
       - server/ai/geminiClient.ts
+      - src/components/VideoUploadZone.tsx
+      - server/analytics/filmIngestContext.ts
+      - server/types/football.ts
+      - server/schemas/footballSchemas.ts
+      - tests/vqc-p7g1019-optional-camera-intelligence.test.ts
       - tests/vqc-p7g1013-vertex-profiles.test.ts
       - tests/vqc-p7g109-signed-admission.test.ts
       - server/football/formationDevelopmentComparisonP7G105.ts
