@@ -55,13 +55,13 @@ describe('P8 mobile preview real Chromium viewport smoke (offline, opt-in)',()=>
       assert.equal(await page.locator('h1').textContent(),'Command Center');
       const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1);
       assert.equal(overflow,false,'horizontal overflow at '+width+'px');
-      await page.getByRole('button',{name:'Games',exact:true}).click();
+      await page.locator('[data-nav="games"]').click();
       assert.equal(await page.locator('h1').textContent(),'Games & Film');
-      await page.getByRole('button',{name:'Film',exact:true}).click();
+      await page.locator('[data-nav="film"]').click();
       assert.equal(await page.locator('h1').textContent(),'Film Room');
       await page.getByRole('button',{name:'Próximo →'}).click();
       assert.match(await page.locator('#filmEvidence').innerText(),/DOUBLES/);
-      await page.getByRole('button',{name:'Scout'}).click();
+      await page.locator('[data-nav="scout"]').click();
       assert.equal(await page.locator('h1').textContent(),'Advance Scout');
       await page.getByRole('button',{name:'Abrir menu'}).click();
       assert.equal(await page.locator('#drawerBg').getAttribute('class'),'drawer-bg open');
