@@ -10,9 +10,12 @@ import {
   preparePaidVertexAdmissionP7G1026,type PaidVertexContextP7G1026
 } from './paidVertexAdmissionP7G1026';
 import {executeReservedVertexAttemptP7G1027} from './vertexReservedExecutorP7G1027';
+import {verifyExactPaidMediaSelectionP7G1032,type ProposedPaidMediaP7G1032} from '../ai/vertexExactMediaBoundaryP7G1032';
 
 export interface MeterContext extends PaidVertexContextP7G1026 {
   agent:AiCostAgent;
+  /** Actual outgoing fileData parts, not a caller's 'passed' boolean. */
+  media?:ProposedPaidMediaP7G1032;
 }
 /**
  * P7-G10.26: the central billable-model boundary, fail closed.
@@ -29,6 +32,14 @@ export interface MeterContext extends PaidVertexContextP7G1026 {
 export async function meteredVertexCall<T extends {usageMetadata?:unknown}>(
   invoke:()=>Promise<T>,ctx:MeterContext
 ):Promise<T>{
+  // Require exact media inspection for all four billable visual agents.
+  // A missing payload or wrong server-controlled GCS bucket fails closed.
+  if(['FILM_TAGGER','FORMATION_VERIFIER','TACTICAL_ANALYST','QC_VALIDATOR'].includes(ctx.agent)){
+    if(!ctx.media)throw new Error('VQC_EXACT_MEDIA_REVIEW_REQUIRED');
+    verifyExactPaidMediaSelectionP7G1032({
+      proposed:ctx.media,trustedBucket:GCPConfig.getBucketName()
+    });
+  }
   const plan=preparePaidVertexAdmissionP7G1026({
     context:ctx,settings:process.env,
     actualProjectId:GCPConfig.getProjectId(),now:new Date()
