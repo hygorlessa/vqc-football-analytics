@@ -78,8 +78,11 @@ export function signedReviewMessage(
   packetHash:string,inventoryHash:string,
   details:Pick<ReviewApprovalP7G109,'keyId'|'reviewerUid'|'role'|'decision'|'reviewedAt'>
 ):Buffer{
+  // Never sign fields outside the explicitly defined signed envelope.
+  // In particular, signatureBase64 is excluded to avoid self-reference.
+  const {keyId,reviewerUid,role,decision,reviewedAt}=details;
   return Buffer.from('VQC-P7G10.9-REVIEW-ED25519-V1:'+developmentAdmissionSha256({
-    packetHash,inventoryHash,details
+    packetHash,inventoryHash,details:{keyId,reviewerUid,role,decision,reviewedAt}
   }),'utf8');
 }
 
