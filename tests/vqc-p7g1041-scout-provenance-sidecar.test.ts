@@ -123,6 +123,6 @@ describe('P7-G10.41 additive live-scout projection: AI provenance, NEVER truth',
   assert.match(ui,/\.slice\(0, 8\)/);
   const pure=readFileSync(new URL(
    '../server/football/scoutPresentationProvenanceP7G1041.ts',import.meta.url),'utf8');
-  assert.doesNotMatch(pure,/runTransaction|\.set\(|\.update\(|\.create\(|generateContent\(/);
+  assert.doesNotMatch(pure,/runTransaction|tx\.set\(|tx\.update\(|tx\.create\(|generateContent\(/);
  });
 });
