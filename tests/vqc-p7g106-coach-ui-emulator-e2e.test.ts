@@ -190,6 +190,54 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
       await panel.getByText('P7-G10.6 estrutura sintética Double Tight 2x2').waitFor();
       // A valid coach token and payload may never override trusted HOLDOUT.
       const ownerToken=await a.user.getIdToken();
+
+      // P7-G10.16: optional down/distance survives a real Auth/API/Firestore
+      // Emulator round trip without changing AI/QC or requiring any model call.
+      const situationalUrl=apiOrigin+'/api/snaps/'+P7G106_SNAP_ID+'/situation';
+      const situationalWrite=async(
+        down:number|null,distance:number|null,expectedSituationRevision:number,
+        bearer=ownerToken
+      )=>fetch(situationalUrl,{
+        method:'PATCH',
+        headers:{'Content-Type':'application/json',Authorization:'Bearer '+bearer},
+        body:JSON.stringify({down,distance,expectedSituationRevision})
+      });
+      assert.equal((await fetch(situationalUrl,{method:'PATCH',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({down:3,distance:7,expectedSituationRevision:0})
+      })).status,401);
+      assert.equal((await situationalWrite(3,7,0,foreignToken)).status,404);
+      assert.equal((await situationalWrite(3,7,0)).status,200);
+      let updatedSituation=(await snapDoc.get()).data();
+      assert.equal(updatedSituation?.down,3);
+      assert.equal(updatedSituation?.distance,7);
+      assert.equal(updatedSituation?.downBucket,'3RD');
+      assert.equal(updatedSituation?.distanceBucket,'LONG (7-10)');
+      assert.equal(updatedSituation?.situationBucket,'3RD LONG (7-10)');
+      assert.equal(updatedSituation?.situationRevision,1);
+      assert.equal(updatedSituation?.manualSituation?.source,'COACH_MANUAL');
+      assert.equal(updatedSituation?.manualSituation?.editedBy,owner);
+      assert.equal(updatedSituation?.qcStatus,before?.qcStatus);
+      assert.equal(updatedSituation?.aiAnalysisStatus,before?.aiAnalysisStatus);
+      assert.equal(updatedSituation?.evidenceVersion,before?.evidenceVersion);
+      assert.equal((await situationalWrite(4,8,0)).status,409,
+        'a stale coach tab cannot override another editor');
+      assert.equal((await situationalWrite(null,null,1)).status,200);
+      updatedSituation=(await snapDoc.get()).data();
+      assert.equal(updatedSituation?.down,null);
+      assert.equal(updatedSituation?.distance,null);
+      assert.equal(updatedSituation?.downBucket,'UNKNOWN');
+      assert.equal(updatedSituation?.distanceBucket,'UNKNOWN');
+      assert.equal(updatedSituation?.situationBucket,'UNKNOWN');
+      assert.equal(updatedSituation?.situationRevision,2);
+      const invalid=await fetch(situationalUrl,{
+        method:'PATCH',
+        headers:{'Content-Type':'application/json',Authorization:'Bearer '+ownerToken},
+        body:JSON.stringify({down:5,distance:7,expectedSituationRevision:2})
+      });
+      assert.equal(invalid.status,400);
+      assert.equal((await snapDoc.get()).data()?.situationRevision,2);
+
       const appendAsOwner=async()=>fetch(apiOrigin+'/api/snaps/'+P7G106_SNAP_ID+
         '/formation-ontology-annotations',{
           method:'POST',headers:{Authorization:'Bearer '+ownerToken,'Content-Type':'application/json'},
