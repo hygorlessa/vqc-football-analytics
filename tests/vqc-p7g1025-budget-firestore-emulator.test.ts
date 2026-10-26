@@ -152,6 +152,43 @@ test('P7-G10.25: multi-writer reserved cents, nonce replay and charge freeze',
         /UNKNOWN_CHARGE/);
       assert.equal((await ledger.get()).data()?.reservedCents,cost,
         'unknown provider outcome must never refund a reservation');
+      // P7-G10.30: actual Firestore document cursor pagination must
+      // traverse OTHER periods without claiming that one page is complete.
+      // These extra receipts are synthetic inventory distractors only.
+      const oldPeriod='2026-09';
+      for(const id of ['0'.repeat(64),'f'.repeat(64)]){
+        await db.collection('vertexBudgetReservations').doc(id).create({
+          ...receipt,requestSha256:id,
+          requestId:'SYNTHETIC-OLD-PERIOD-'+id.slice(0,14),
+          period:oldPeriod,reservedAt:'2026-09-10T12:00:00.000Z',
+          chargeUnknown:true
+        });
+      }
+      const allPages:Awaited<ReturnType<
+        typeof discoverStaleVertexReservationsP7G1028>>[]=[];
+      let cursor:string|undefined;
+      for(let i=0;i<5;i++){
+        const page=await discoverStaleVertexReservationsP7G1028({
+          db,period,maxScan:1,atUtc:staleClock,
+          afterRequestSha256:cursor
+        });
+        allPages.push(page);
+        if(!page.hasMore)break;
+        assert.ok(page.nextCursor);
+        cursor=page.nextCursor!;
+      }
+      assert.equal(allPages.length,3);
+      assert.equal(allPages[0].hasMore,true);
+      assert.equal(allPages[allPages.length-1].hasMore,false);
+      assert.equal(allPages.reduce((sum,p)=>sum+p.unsettledSeen,0),1);
+      assert.equal(auditVertexLedgerPagesP7G1030({
+        ledger:(await ledger.get()).data(),pages:allPages
+      }).state,'COMPLETE_MATCH_DIAGNOSTIC_ONLY');
+      assert.equal(auditVertexLedgerPagesP7G1030({
+        ledger:(await ledger.get()).data(),pages:allPages.slice(0,1)
+      }).state,'SCAN_INCOMPLETE');
+      assert.equal((await ledger.get()).data()?.reservedCents,cost);
+
     }finally{
       await db.terminate();
     }
