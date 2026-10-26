@@ -131,6 +131,10 @@ describe('P7-G10.17 multi-game and cross-camera offline visual readiness',()=>{
      row.report.recall=Number((3/66).toFixed(5));
      row.report.f1=Number((2*(3/66)/(1+3/66)).toFixed(5));
      row.report.meanMatchedIoU=0.75;
+     // One detection in each adjacent frame provides at most two comparable
+     // athlete transitions; do not report 44 artificially completed tracks.
+     row.report.identity.comparablePairs=2;
+     row.report.identity.unmatchedOpportunities=42;
    }
    // The fake fixture kept prediction counts at 22 (a bad report): fail closed.
    assert.throws(()=>gate(rows),/COHORT_INCONSISTENT_FRAME_COUNTS/);
