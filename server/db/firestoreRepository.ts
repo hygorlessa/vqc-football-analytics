@@ -865,6 +865,11 @@ export class FirestoreRepository {
     // AI worker writes from an older snapshot. AI/QC updates must not overwrite
     // down, distance, the derived tendency buckets or situation edit provenance.
     const persisted:Partial<SnapMaster>={...mergedSnap};
+    // A routine snap edit must NEVER re-persist a lock snapshot read earlier;
+    // doing so could roll back renewal, resurrect an expired lease or erase a
+    // successor's token even when the edit itself is unrelated to audit.
+    delete persisted.processingLock;
+    delete persisted.processingLeaseEpoch;
     if(updates.down===undefined&&updates.distance===undefined){
       for(const key of ['down','distance','downBucket','distanceBucket',
         'situationBucket','situationRevision','manualSituation'] as const)
