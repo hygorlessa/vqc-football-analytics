@@ -66,8 +66,12 @@ jobs:
           test "$GOOGLE_CLOUD_PROJECT" = 'demo-vqc-offline-runner'
           test -z "${GOOGLE_APPLICATION_CREDENTIALS}" -a -z "${GCP_SERVICE_ACCOUNT_KEY}"
           npm run lint
-      - name: Install browser on hosted runner (no private media)
-        run: ./node_modules/.bin/playwright-core install --with-deps chromium
+      - name: Install pinned Playwright Chromium without apt-get (no private media)
+        shell: bash
+        run: |
+          # Chromium is pinned by the root npm lockfile. Do not invoke apt-get
+          # through --with-deps: hosted mirrors have stalled this CI repeatedly.
+          timeout 180s ./node_modules/.bin/playwright-core install chromium
       - name: Resolve verified local browser
         shell: bash
         run: |
