@@ -99,7 +99,7 @@ jobs:
       # This provider and service account do NOT exist just because this
       # workflow references them. Independently provision/review IAM first.
       - name: Exchange scoped GitHub OIDC token with Google WIF
-        uses: google-github-actions/auth@v3
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
         with:
           project_id: analise-de-videos-vqc-staging
           workload_identity_provider: projects/86434161634/locations/global/workloadIdentityPools/vqc-ledger-audit/providers/github-main
