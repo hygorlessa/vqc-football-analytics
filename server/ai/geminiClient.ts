@@ -629,7 +629,7 @@ CRITICAL EVIDENCE-FIRST RULES:
 - NEVER guess or fabricate football alignments, personnel, coverages, or results when obscured.
 
 Extract:
-1. Camera angle (ALL-22 / SIDELINE, SIDELINE, ENDZONE, BROADCAST, CROPPED, UNKNOWN) & film quality (CLEAN, MEDIUM, GRAINY, CUTOFF, OBSCURED, UNKNOWN).
+1. Observed camera angle (ALL-22 / SIDELINE, SIDELINE, ENDZONE, DRONE, BROADCAST, CROPPED, UNKNOWN); coach-declared view is only a hint & film quality (CLEAN, MEDIUM, GRAINY, CUTOFF, OBSCURED, UNKNOWN).
 2. Perform a mandatory formation census AT THE SNAP: locate Center/ball axis, count eligible formation threats offense-left/offense-right, count eligible backs remaining in the backfield, record attached/detached counts, derive atSnapDistribution, then label family/name. A 3x1/1x3 count is TRIPS; a 2x2 count is DOUBLES / 2x2. BUNCH/STACK are presentation modifiers. "Spread" must never replace a visible numeric distribution. Also classify offensive personnel, backfield alignment and motion/shift when visually defensible.
 3. Defensive personnel, front structure, box count (integer or null if not fully visible), DL techniques (e.g. "2i, 3, 5, 9" or "0, 4i, 4i" or "UNKNOWN"), pre-snap safety shell, and safety rotation (e.g. "NONE", "SPIN TO 1-HIGH", "ROLL TO 2-HIGH", "BUZZ", "SKY", "CLOUD", "UNKNOWN").
 4. Play type, run family (if run/RPO, else "UNKNOWN"), pass concept (if pass/RPO, else "UNKNOWN"), protection, pressure type, pressure count (integer or null), result type (e.g. "COMPLETION", "INCOMPLETION", "RUSH", "SACK", "SCRAMBLE", "TOUCHDOWN", "INTERCEPTION", "UNKNOWN"), and yards gained (integer or null).
@@ -639,7 +639,7 @@ Extract:
 
 Return strictly JSON matching this schema. Numeric values and specific formations in this template are NOT predictions; use the video and UNKNOWN/null whenever evidence is missing. Never copy the example orientation:
 {
-  "filmAngle": "ALL-22 / SIDELINE"|"SIDELINE"|"ENDZONE"|"BROADCAST"|"CROPPED"|"SCREENSHOT"|"UNKNOWN",
+  "filmAngle": "ALL-22 / SIDELINE"|"SIDELINE"|"ENDZONE"|"DRONE"|"BROADCAST"|"CROPPED"|"SCREENSHOT"|"UNKNOWN",
   "filmQuality": "A — EXCELLENT"|"B — GOOD"|"C — LIMITED"|"D — POOR"|"F — UNUSABLE"|"CLEAN"|"MEDIUM"|"GRAINY"|"CUTOFF"|"USABLE"|"OBSCURED"|"TOO TIGHT"|"UNKNOWN",
   "offensivePersonnel": "00P"|"10P"|"11P"|"12P"|"13P"|"20P"|"21P"|"22P"|"EMPTY"|"UNKNOWN",
   "formationFamily": "TRIPS"|"DOUBLES / 2x2"|"EMPTY"|"QUADS / 4x1"|"HEAVY"|"2-BACK"|"UNKNOWN",
@@ -1084,7 +1084,7 @@ CRITICAL EVIDENCE-FIRST RULES:
 - Base your primary and alternative coverage/front/concept hypotheses strictly on the visual frames and observations.
 - Treat verified formationGeometry as authoritative pre-snap geometry. 3x1/1x3 = TRIPS; 2x2 = DOUBLES / 2x2. Never convert Trips into generic Spread terminology.
 - If formationVerification is CONTESTED/UNVERIFIED, do not make a formation-dependent tactical claim.
-- If the camera angle (e.g. ENDZONE or CROPPED) does not show the secondary, primaryCoverageHypothesis MUST be "UNKNOWN" or confidence MUST be "LOW" / "UNKNOWN".
+- If the camera angle (e.g. ENDZONE, high DRONE or CROPPED) does not show the secondary, primaryCoverageHypothesis MUST be "UNKNOWN" or confidence MUST be "LOW" / "UNKNOWN".
 - Enforce football semantic consistency:
   * Do not pair a Pass Concept with playType=RUN, or a Run Family with playType=PASS.
   * Do not claim a 2-High / Split-Safety coverage (e.g. COVER 6 / QQH, COVER 4, COVER 2) from a 0-HIGH shell unless post-snap safety rotation is observed.
