@@ -33,6 +33,7 @@ import {
 } from '../../server/types/football';
 import { api } from '../api/client';
 import { FilmPlayer } from '../components/FilmPlayer';
+import {CoachSnapSituationEditor} from '../components/CoachSnapSituationEditor';
 import { CoachFormationReferencePanel } from '../components/CoachFormationReferencePanel';
 import { partitionQCReviews } from '../utils/auditPresentation';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
@@ -639,6 +640,15 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               }}
             />
           </div>
+
+          {/* Optional coach-down/distance metadata. Independent of AI progress. */}
+          <CoachSnapSituationEditor
+            key={selectedSnap.snapId}
+            snap={selectedSnap}
+            onSaved={(updated)=>{
+              setSnaps(prev=>prev.map(s=>s.snapId===updated.snapId?updated:s));
+            }}
+          />
 
           {/* Situational Snap Brief Banner */}
           <div className="p-3 mx-3 mb-3 bg-slate-950/80 border border-slate-800 rounded font-mono text-xs space-y-1.5 text-slate-300">
