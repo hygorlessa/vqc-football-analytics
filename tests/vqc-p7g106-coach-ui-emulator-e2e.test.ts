@@ -85,10 +85,9 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
         source:'TRUSTED_OFFLINE_ASSIGNMENT',
         partition:'DEVELOPMENT',status:'APPROVED',
         ownerId:owner,gameId:snapshot.gameId,snapId:P7G106_SNAP_ID,
-        evidenceVersion:1,analysisRunId:P7G106_SNAP_ID.replace('SNAP','RUN'),
+        evidenceVersion:1,analysisRunId:syntheticSnap.currentAnalysisRunId!,
         approvedCoachUid:owner,approvedAt:'2026-10-25T00:00:00.000Z'
       };
-      trustedDataset.analysisRunId=syntheticSnap.currentAnalysisRunId!;
       await datasetDoc.create(trustedDataset);
       const before=(await snapDoc.get()).data();
       assert.equal(before?.qcStatus,'CONTESTED');
