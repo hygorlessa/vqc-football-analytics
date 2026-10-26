@@ -188,7 +188,8 @@ export function buildDevelopmentVisualCohortScorecard(
     sum(total,count);
     let cam=angles.get(id.cameraAngle);
     if(!cam){cam=EMPTY();angles.set(id.cameraAngle,cam);}
-    sum(cam,count);cam.count++;
+    // For both camera and camera-state strata, count means evaluated frames.
+    sum(cam,count);
     for(const frame of report.frames){
       const state=frame.cameraState;
       let stratum=cameraStates.get(state);
