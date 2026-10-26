@@ -11,7 +11,7 @@ import {
 
 export type ScoutGeometryNameP7G1039=
  'TRIPS'|'DOUBLES_2X2'|'QUADS'|'EMPTY'|'TWO_BY_ONE'|
- 'ONE_BY_ONE'|'OTHER'|'UNKNOWN';
+ 'ONE_BY_ONE'|'THREE_BY_TWO'|'FIVE_BY_ZERO'|'OTHER'|'UNKNOWN';
 export type ScoutStrengthSideP7G1039='OFFENSE_LEFT'|'OFFENSE_RIGHT'|'BALANCED'|'UNKNOWN';
 export type ScoutSurfaceModifierP7G1039=
  'DOUBLE_TIGHT'|'SINGLE_ATTACHED'|'NO_ATTACHED'|
@@ -75,11 +75,16 @@ export function describeScoutFormationP7G1039(
    sum!+b===5?'COMPLETE_FIVE':'INCOMPLETE';
  let family:ScoutGeometryNameP7G1039='UNKNOWN';
  if(sidesKnown){
-  const {family:spatial}=result.spatial;
-  family=spatial==='BALANCED_2X2'?'DOUBLES_2X2':
-    spatial==='TRIPS'||spatial==='QUADS'||spatial==='EMPTY'?
-      spatial:spatial==='TWO_BY_ONE'||spatial==='ONE_BY_ONE'?
-      spatial:'OTHER';
+  // EMPTY describes the backfield, not receiving-side distribution.
+  // A 4x1 EMPTY is simultaneously QUADS, and a 3x2 EMPTY is 3X2.
+  if((l===3&&r===1)||(l===1&&r===3))family='TRIPS';
+  else if(l===2&&r===2)family='DOUBLES_2X2';
+  else if((l===4&&r<=1)||(r===4&&l<=1))family='QUADS';
+  else if((l===3&&r===2)||(l===2&&r===3))family='THREE_BY_TWO';
+  else if((l===5&&r===0)||(l===0&&r===5))family='FIVE_BY_ZERO';
+  else if((l===2&&r===1)||(l===1&&r===2))family='TWO_BY_ONE';
+  else if(l===1&&r===1)family='ONE_BY_ONE';
+  else family='OTHER';
  }
  const issues=[...new Set(result.issues)];
  if(accounting==='INCOMPLETE')issues.push('FIVE_ELIGIBLE_CENSUS_INCOMPLETE');
