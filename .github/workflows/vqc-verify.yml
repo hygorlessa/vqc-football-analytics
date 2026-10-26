@@ -137,6 +137,17 @@ jobs:
           VQC_RUN_LOCAL_BROWSER_TESTS: '1'
           VQC_PYTHON_EXECUTABLE: python
         run: ./node_modules/.bin/tsx --test --test-concurrency=1 tests/vqc-v734-multiclip-dataset.test.ts tests/vqc-v734-trajectory-gold.test.ts
+      - name: Test VQC mobile demo in Chromium (360px to desktop)
+        env:
+          VQC_RUN_MOBILE_BROWSER_TESTS: '1'
+        run: ./node_modules/.bin/tsx --test tests/vqc-p8-mobile-preview.test.ts
+      - name: Package standalone VQC mobile preview (fictional data only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: vqc-mobile-offline-preview-${{ github.sha }}
+          path: preview/mobile/index.html
+          if-no-files-found: error
+          retention-days: 14
       - run: npm run build
       - name: Build standalone read-only S1 staging client
         run: npm run s1:client:build
