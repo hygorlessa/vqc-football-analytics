@@ -144,7 +144,7 @@ describe('P7-G10.36 GitHub-hosted OIDC read-only ledger audit',()=>{
       /environment: vqc-ledger-readonly/,
       /runs-on: ubuntu-latest/,
       /id-token: write/,
-      /google-github-actions\/auth@v3/,
+      /google-github-actions\/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093/,
       /workload_identity_provider: projects\/86434161634/,
       /service_account: vqc-vertex-ledger-auditor@/,
       /npm run audit:vertex:wif/,
