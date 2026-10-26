@@ -41,6 +41,7 @@ import {
 } from './seedData';
 import { INITIAL_RULE_LIBRARY } from './ruleLibrarySeed';
 import { TendencyEngine } from '../analytics/tendencyEngine';
+import {deriveOptionalSnapSituation,type OptionalDownDistanceCoachInput} from '../football/optionalSnapSituationP7G1016';
 import { VulnerabilityEngine } from '../analytics/vulnerabilityEngine';
 import { StorageCleanupService } from '../services/storageCleanupService';
 import type { CoachFormationReference } from '../analytics/coachFormationReference';
@@ -651,6 +652,42 @@ export class FirestoreRepository {
     }
   }
 
+  /**
+   * P7-G10.16: independent, OPTIONAL coach-provided situation metadata.
+   * Firestore transaction prevents cross-tenant edits and stale overwrite of
+   * AI/film/QC fields; never increments evidenceVersion or triggers inference.
+   * Stale coach tabs receive CONFLICT rather than silently discarding edits.
+   */
+  public static async updateOptionalSnapSituation(
+    ownerId:string,snapId:string,
+    input:OptionalDownDistanceCoachInput
+  ):Promise<{status:'UPDATED';snap:SnapMaster}|
+    {status:'NOT_FOUND'|'CONFLICT'}>{
+    const ref=this.db.collection('snaps').doc(snapId);
+    return this.db.runTransaction(async tx=>{
+      const doc=await tx.get(ref);
+      if(!doc.exists)return {status:'NOT_FOUND' as const};
+      const current=doc.data() as SnapMaster;
+      if(!current||current.ownerId!==ownerId)return {status:'NOT_FOUND' as const};
+      const revision=Number.isSafeInteger(current.situationRevision)
+        &&(current.situationRevision??0)>=0?(current.situationRevision??0):0;
+      if(revision!==input.expectedSituationRevision)
+        return {status:'CONFLICT' as const};
+      const now=new Date().toISOString();
+      const situation=deriveOptionalSnapSituation({
+        down:input.down,distance:input.distance
+      });
+      const patch={
+        ...situation,
+        situationRevision:revision+1,
+        manualSituation:{source:'COACH_MANUAL' as const,editedBy:ownerId,editedAt:now},
+        updatedAt:now
+      };
+      tx.update(ref,patch);
+      return {status:'UPDATED' as const,snap:{...current,...patch}};
+    });
+  }
+
   public static async updateSnap(
     ownerId: string,
     snapId: string,
@@ -822,7 +859,21 @@ export class FirestoreRepository {
       mergedSnap.classificationEvidence = nextMap;
     }
 
-    await this.db.collection('snaps').doc(snapId).set(mergedSnap, { merge: true });
+    // Preserve independent coach-supplied situation edits when a long-running
+    // AI worker writes from an older snapshot. AI/QC updates must not overwrite
+    // down, distance, the derived tendency buckets or situation edit provenance.
+    const persisted:Partial<SnapMaster>={...mergedSnap};
+    if(updates.down===undefined&&updates.distance===undefined){
+      for(const key of ['down','distance','downBucket','distanceBucket',
+        'situationBucket','situationRevision','manualSituation'] as const)
+        delete persisted[key];
+    }else{
+      Object.assign(persisted,deriveOptionalSnapSituation({
+        down:updates.down===undefined?oldSnap.down:updates.down,
+        distance:updates.distance===undefined?oldSnap.distance:updates.distance
+      }));
+    }
+    await this.db.collection('snaps').doc(snapId).set(persisted, { merge: true });
     await this.recomputeGameCounts(ownerId, mergedSnap.gameId);
     return mergedSnap;
   }
