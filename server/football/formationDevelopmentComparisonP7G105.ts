@@ -213,8 +213,52 @@ export function compareFormationDevelopment(
     source:'DEVELOPMENT_ORIGINAL_MODEL_VS_COACH',comparisonContract:'VQC-P7G10.5-FIELDWISE-01'};
 }
 
-/** No smoothing, pseudo-counts or denominator inflation from unknown observations. */
-export function summarizeFormationAxes(items:readonly FieldwiseFormationComparison[]):AxisAggregate[] {
+/**
+ * Unit of independence is the snap+run+evidence-version, not the reviewer,
+ * frame, or a re-submitted annotation. A user may re-review the same film,
+ * but doing so cannot generate additional statistical samples.
+ *
+ * The identity MUST be assembled from the same trusted server documents as
+ * compareFormationDevelopment; do not construct it from HTTP or UI fields.
+ */
+export interface FormationBenchmarkSampleIdentity {
+  ownerId:string;
+  gameId:string;
+  snapId:string;
+  evidenceVersion:number;
+  analysisRunId:string|null;
+  coachAnnotationId:string;
+  reviewerUid:string;
+  snapFrameIndex:number;
+}
+export interface FormationBenchmarkObservation {
+  identity:FormationBenchmarkSampleIdentity;
+  comparison:FieldwiseFormationComparison;
+}
+
+/** Refuses all duplicates/collisions rather than selecting a convenient result. */
+export function summarizeFormationAxes(observations:readonly FormationBenchmarkObservation[]):AxisAggregate[] {
+  const sampleKeys=new Set<string>();
+  const items:FieldwiseFormationComparison[]=[];
+  for(const row of observations){
+    const id=row?.identity;
+    if(!id || ![id.ownerId,id.gameId,id.snapId,id.coachAnnotationId,id.reviewerUid]
+      .every(v=>typeof v==='string'&&v.trim().length>0) ||
+      !Number.isInteger(id.evidenceVersion)||id.evidenceVersion<1||
+      (id.analysisRunId!==null&&(typeof id.analysisRunId!=='string'||!id.analysisRunId))||
+      !Number.isInteger(id.snapFrameIndex)||id.snapFrameIndex<0||
+      !row.comparison ||
+      row.comparison.source!=='DEVELOPMENT_ORIGINAL_MODEL_VS_COACH' ||
+      row.comparison.comparisonContract!=='VQC-P7G10.5-FIELDWISE-01' ||
+      !Array.isArray(row.comparison.axes))
+      throw new Error('BENCHMARK_SAMPLE_IDENTITY_INVALID');
+    // JSON tuple prevents ambiguous delimiter collisions; reviewer and frame
+    // are deliberately excluded, so multiple reviews of ONE snap are ONE sample.
+    const key=JSON.stringify([id.ownerId,id.gameId,id.snapId,id.evidenceVersion,id.analysisRunId]);
+    if(sampleKeys.has(key))throw new Error('DUPLICATE_BENCHMARK_SNAP');
+    sampleKeys.add(key);
+    items.push(row.comparison);
+  }
   return AXES.map(axis=>{
     const values=items.filter(x=>x.status!=='BLOCKED').flatMap(x=>x.axes.filter(a=>a.axis===axis));
     const matches=values.filter(x=>x.verdict==='MATCH').length;
