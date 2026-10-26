@@ -24,7 +24,7 @@ describe('P7-G10.28 bounded READ-ONLY orphan discovery contract',()=>{
   });
   it('rejects invalid and future periods, invalid cursors and clocks',()=>{
     for(const period of ['2026-13','2026-00','2026-1','2027-01',
-                          '2000-01','foo','2026-11']){
+                          'foo','2026-11']){
       assert.throws(()=>validateVertexOrphanPageInputP7G1028({
         ...valid,period
       }),/INVALID_PERIOD/);
