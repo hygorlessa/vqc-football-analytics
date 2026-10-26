@@ -89,6 +89,7 @@ export function validateVertexMediaEnvelopeP7G1031(input:{
     if(!integer(frame.index)||seenIndices.has(frame.index)||
        !integer(frame.width)||!integer(frame.height)||
        frame.width<1||frame.height<1||
+       frame.width>3840||frame.height>2160||
        frame.width*frame.height>MAX_FRAME_PIXELS)
       return deny('VQC_MEDIA_FRAME_GEOMETRY_INVALID');
     if(!finite(frame.timestampSeconds)||
