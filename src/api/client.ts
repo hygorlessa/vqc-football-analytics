@@ -330,6 +330,12 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...updates, reasonForChange, reviewer })
     }),
+  updateOptionalSnapSituation: (id:string,payload:{
+    down:number|null;distance:number|null;expectedSituationRevision:number;
+  }) => fetchJson<SnapMaster>(`/api/snaps/${encodeURIComponent(id)}/situation`,{
+    method:'PATCH',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(payload)
+  }),
   deleteSnap: (id: string) =>
     fetchJson<{ message: string }>(`/api/snaps/${id}`, { method: 'DELETE' }),
   confirmRecordedSnapMoment: (snapId: string, expectedSnapMomentSeconds: number) =>
