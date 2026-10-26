@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {describe,it} from 'node:test';
 import type {StoredFormationOntologyAnnotation} from '../server/football/formationOntologySubmissionP7G104';
+import type {SnapMaster} from '../server/types/football';
+import {FORMATION_DATASET_GATE_CONTRACT} from '../server/football/formationDatasetGateP7G106Audit';
 import {
  compareFormationDevelopment,summarizeFormationAxes,
  type ModelFormationEvidence,type DevelopmentBenchmarkScope,type ModelFormationSurface
@@ -29,16 +31,32 @@ const fixture=():{
     playbookScope:null,provenance:'UNRESOLVED_TERM',evidenceNote:'No specific playbook source'}
   }
  } as StoredFormationOntologyAnnotation;
- return {
-  coach,
-  model:{
-   source:'AI_FILM_TAGGER',snapId:'SNAP',evidenceVersion:2,analysisRunId:'RUN-2',
-   geometry:{atSnapDistribution:'2X2',eligibleLeft:2,eligibleRight:2,
+ const model:ModelFormationEvidence={
+   source:'AI_FORMATION_VERIFIER',snapId:'SNAP',evidenceVersion:2,analysisRunId:'RUN-2',
+   geometry:{classificationMoment:'AT_SNAP',atSnapDistribution:'2X2',eligibleLeft:2,eligibleRight:2,
     backfieldEligibleCount:1,tripsSide:'NONE',evidenceFrameIndices:[1]},
    leftSurface:surface(),rightSurface:surface()
-  },
-  scope:{partition:'DEVELOPMENT',snapId:'SNAP',evidenceVersion:2,
-   analysisRunId:'RUN-2',validFrameIndices:[1]}
+ };
+ const trustedSnap={
+   snapId:'SNAP',gameId:'G',ownerId:'O',evidenceVersion:2,
+   currentAnalysisRunId:'RUN-2',snapMomentSeconds:7,
+   extractedFrames:[{index:0,phase:'PRE-SNAP',evidenceVersion:2},
+     {index:1,phase:'SNAP',evidenceVersion:2}],
+   formationVerification:{
+     status:'VERIFIED',analysisRunId:'RUN-2',evidenceVersion:2,
+     geometry:model.geometry
+   }
+ } as unknown as SnapMaster;
+ return {
+   coach,model,
+   scope:{partition:'DEVELOPMENT',snapId:'SNAP',evidenceVersion:2,
+     analysisRunId:'RUN-2',validFrameIndices:[0,1],trustedSnap,
+     trustedDatasetAttestation:{
+       contract:FORMATION_DATASET_GATE_CONTRACT,source:'TRUSTED_OFFLINE_ASSIGNMENT',
+       partition:'DEVELOPMENT',status:'APPROVED',snapId:'SNAP',gameId:'G',
+       ownerId:'O',evidenceVersion:2,analysisRunId:'RUN-2',approvedCoachUid:'O',
+       approvedAt:'2026-10-25T00:00:00.000Z'
+     }}
  };
 };
 const get=(axis:string,x:ReturnType<typeof compareFormationDevelopment>)=>x.axes.find(v=>v.axis===axis);
