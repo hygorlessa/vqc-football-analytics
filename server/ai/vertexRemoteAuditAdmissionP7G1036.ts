@@ -42,6 +42,8 @@ export function validateRemoteLedgerAuditAdmissionP7G1036(input:{
      env.CI!=='true'||env.GITHUB_ACTIONS!=='true')
     return deny('VQC_REMOTE_AUDIT_NOT_GITHUB_HOSTED');
   if(env.GITHUB_REPOSITORY!==VQC_VERTEX_AUDIT_REMOTE_REPO_P7G1036||
+     env.GITHUB_REPOSITORY_ID!=='1410529518'||
+     env.GITHUB_REPOSITORY_OWNER_ID!=='65521714'||
      env.GITHUB_EVENT_NAME!=='workflow_dispatch'||
      env.GITHUB_REF!=='refs/heads/main'||
      env.GITHUB_REF_PROTECTED!=='true'||
