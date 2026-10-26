@@ -11,6 +11,10 @@ export const CoachFormationReferencePanel:React.FC<{snap:SnapMaster}>=({snap})=>
  const [formation,setFormation]=useState<CoachFormationInput['formation']>('TRIPS LEFT');
  const [note,setNote]=useState('Formação conferida visualmente no T=0. Personnel e TE attached não avaliados.');
  const [benchmarkPartition,setBenchmarkPartition]=useState<'DEVELOPMENT'|'HOLDOUT'>('DEVELOPMENT');
+ // A development-only editor must not mount or fetch data in production.
+ // This UI switch does not grant writes: the server remains fail-closed.
+ const showOntologyEditor=import.meta.env.VITE_VQC_ENVIRONMENT==='staging' &&
+   import.meta.env.VITE_P7G104_ENABLE_EDITOR==='true';
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[saving,setSaving]=useState(false);
  useEffect(()=>{let live=true;setRefs([]);setComparison(null);setError('');setNotice('');setFormation('TRIPS LEFT');
   Promise.all([api.getCoachFormationReferences(snap.snapId),api.getCoachFormationComparison(snap.snapId)])
@@ -45,6 +49,7 @@ export const CoachFormationReferencePanel:React.FC<{snap:SnapMaster}>=({snap})=>
       <option value="HOLDOUT">Teste cego / holdout (não usado para ajustar prompts)</option>
     </select>
   </label>
+  <p className="text-amber-300">A seleção DEVELOPMENT/HOLDOUT deste formulário legado é declarativa, não certifica particionamento cego. Um HOLDOUT oficial exige admissão independente e não pode ser usado para ajustar os agentes.</p>
   <label className="block text-slate-400">Observação / Limitação de visibilidade
    <textarea aria-label="Observação de formação" value={note} maxLength={600} rows={2} onChange={e=>setNote(e.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2 text-slate-200"/>
   </label>
@@ -67,7 +72,7 @@ export const CoachFormationReferencePanel:React.FC<{snap:SnapMaster}>=({snap})=>
     <p className="text-slate-500">Comparação diagnóstica de saídas originais da execução ativa. A referência humana ainda não possui citação individual de frame; não é certificação estatística de precisão, não atualiza a IA e não valida o QC.</p>
   </div>}
   <SingleFrameBenchmarkPanel snap={snap} references={refs}/>
-  <FormationOntologyReviewPanel snap={snap}/>
+  {showOntologyEditor&&<FormationOntologyReviewPanel snap={snap}/>} 
   {refs.map(r=><div key={r.referenceId} className="border border-slate-800 bg-slate-950 rounded p-2">
    <strong className="text-emerald-300">{r.formation} • {r.atSnapDistribution} • {r.benchmarkPartition||'DEVELOPMENT'}</strong>
    <span className="text-slate-400"> • {r.evidenceVersion===(snap.evidenceVersion??1)?'evidência atual':'evidência histórica — revalidar'}</span>
