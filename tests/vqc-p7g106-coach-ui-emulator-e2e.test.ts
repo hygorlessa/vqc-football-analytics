@@ -130,6 +130,68 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
       assert.equal(await AuditVerificationService.releaseSnapLock(
         owner,P7G106_SNAP_ID,leaseB!),true);
       assert.equal((await snapDoc.get()).data()?.processingLeaseEpoch,2);
+      // P7-G10.23: true multi-document atomicity, offline emulated.
+      const stageSnap='P7G1023-ATOMIC-DEMO',stageGame='P7G1023-GAME';
+      const stageRun='RUN-P7G1023-STAGE',stageRef=admin.collection('snaps').doc(stageSnap);
+      await stageRef.create({...snapshot,snapId:stageSnap,gameId:stageGame,
+        processingLock:null,processingLeaseEpoch:0,
+        evidenceVersion:1,currentAnalysisRunId:null,
+        aiAnalysisStatus:'AI_PENDING',auditVerified:false});
+      const stageLease=await AuditVerificationService.acquireSnapLock(
+        owner,stageSnap,'FILM_TAGGER','P7G1023-TEST-WORKER');
+      assert.ok(stageLease);
+      const mkRun=(agentName:'FILM_TAGGER'|'FORMATION_VERIFIER')=>({
+        runId:stageRun+'_'+agentName,ownerId:owner,snapId:stageSnap,
+        gameId:stageGame,evidenceVersion:1,analysisRunId:stageRun,
+        agentName,modelName:'SYNTHETIC-NO-VERTEX',
+        promptVersion:'SYNTHETIC',schemaVersion:'SYNTHETIC',
+        executedAt:'2026-10-26T00:00:00Z',latencyMs:0
+      });
+      const obs={
+        observationId:'OBS-P7G1023-INITIAL',ownerId:owner,
+        snapId:stageSnap,gameId:stageGame,evidenceVersion:1,
+        analysisRunId:stageRun,source:'AI_FILM_TAGGER' as const,
+        phase:'PRE-SNAP' as const,unit:'OFFENSE' as const,
+        observationType:'SYNTHETIC',observedFact:'NO REAL PLAYER',
+        confidence:'UNKNOWN' as const,sourceAngle:'UNKNOWN' as const,
+        analyst:'SYNTHETIC',createdAt:'2026-10-26T00:00:00Z'
+      };
+      const bundle={stage:'FILM_TAGGER' as const,analysisRunId:stageRun,
+        observations:[obs],analysisRuns:[mkRun('FILM_TAGGER'),mkRun('FORMATION_VERIFIER')]};
+      await FirestoreRepository.updateSnap(owner,stageSnap,{
+        currentAnalysisRunId:stageRun,aiAnalysisStatus:'AI_PROCESSING'
+      },undefined,'AI_PIPELINE',stageLease!,bundle);
+      assert.equal((await stageRef.get()).data()?.currentAnalysisRunId,stageRun);
+      assert.equal((await admin.collection('observations').doc(obs.observationId).get()).exists,true);
+      assert.equal((await admin.collection('analysisRuns')
+        .doc(stageRun+'_FORMATION_VERIFIER').get()).exists,true);
+      // Already-created analysisRuns ID: reject both the new child and snap change.
+      const duplicateObs='OBS-P7G1023-DUPLICATE-ROLLBACK';
+      await assert.rejects(FirestoreRepository.updateSnap(owner,stageSnap,{
+        auditVerified:true,currentAnalysisRunId:stageRun
+      },undefined,'AI_PIPELINE',stageLease!,{
+        ...bundle,observations:[{...obs,observationId:duplicateObs}]
+      }));
+      assert.equal((await stageRef.get()).data()?.auditVerified,false);
+      assert.equal((await admin.collection('observations').doc(duplicateObs).get()).exists,false);
+      assert.equal(await AuditVerificationService.releaseSnapLock(
+        owner,stageSnap,stageLease!),true);
+      const successor=await AuditVerificationService.acquireSnapLock(
+        owner,stageSnap,'FILM_TAGGER','P7G1023-SUCCESSOR');
+      assert.ok(successor);
+      const staleObs='OBS-P7G1023-STALE-ROLLBACK';
+      await assert.rejects(FirestoreRepository.updateSnap(owner,stageSnap,{
+        auditVerified:true,currentAnalysisRunId:stageRun
+      },undefined,'AI_PIPELINE',stageLease!,{
+        ...bundle,observations:[{...obs,observationId:staleObs}],
+        analysisRuns:[{...mkRun('FILM_TAGGER'),runId:'RUN-P7G1023-STALE-1'},
+          {...mkRun('FORMATION_VERIFIER'),runId:'RUN-P7G1023-STALE-2'}]
+      }),/VQC_SNAP_LEASE_LOST/);
+      assert.equal((await admin.collection('observations').doc(staleObs).get()).exists,false);
+      assert.equal((await stageRef.get()).data()?.auditVerified,false);
+      assert.equal(await AuditVerificationService.releaseSnapLock(
+        owner,stageSnap,successor!),true);
+
       apiServer=(await createApp()).listen(0,'127.0.0.1');
       await new Promise<void>(resolve=>apiServer!.once('listening',resolve));
       const port=(apiServer.address() as AddressInfo).port;
