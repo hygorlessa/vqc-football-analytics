@@ -93,3 +93,8 @@ jobs:
             --config "$RUNNER_TEMP/p7g106-emulator.json" \
             --only firestore,auth \
             './node_modules/.bin/tsx --test --test-concurrency=1 tests/vqc-p7g106-coach-ui-emulator-e2e.test.ts'
+      - name: Production-shaped offline editor visibility gate (no Firebase login)
+        shell: bash
+        env:
+          VQC_RUN_P7G108_UI_GATE: '1'
+        run: ./node_modules/.bin/tsx --test tests/vqc-p7g108-prod-ui-smoke.test.ts
