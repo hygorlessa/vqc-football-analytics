@@ -18,7 +18,7 @@ import {
 import type {VertexMoneyRequestP7G1014} from './vertexMoneyPreflightP7G1014';
 
 const hash=z.string().regex(/^[0-9a-f]{64}$/);
-const positiveSafeInt=z.number().int().safe().min(1).max(10_000_000_000);
+const positiveSafeInt=z.number().int().min(1).max(10_000_000_000);
 const utcPeriod=z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/);
 const STATUS='RESERVED_PENDING_PROVIDER' as const;
 const policyCollection='vertexBudgetPolicies';
