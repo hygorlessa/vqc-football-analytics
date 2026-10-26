@@ -30,6 +30,8 @@ on:
       - firestore.rules
       - server/football/formationOntologySubmissionP7G104.ts
       - server/db/firestoreRepository.ts
+      - server/ai/vertexAtomicReservationP7G1025.ts
+      - tests/vqc-p7g1025-budget-firestore-emulator.test.ts
       - server/routes/api.ts
       - .github/workflows/vqc-verify.yml
       - .github/workflows/vqc-p7g106-coach-e2e.yml
@@ -50,6 +52,7 @@ jobs:
       GOOGLE_CLOUD_PROJECT: demo-vqc-offline-runner
       VQC_P7G104_DEVELOPMENT_WRITES: 'true'
       VQC_RUN_P7G106_EMULATOR_E2E: '1'
+      VQC_RUN_P7G1025_BUDGET_EMULATOR: '1'
       VITE_P7G106_BROWSER_TEST: '1'
       VITE_FIREBASE_PROJECT_ID: demo-vqc-offline-runner
       VITE_FIREBASE_API_KEY: synthetic-emulator-only
@@ -107,7 +110,7 @@ jobs:
             --project demo-vqc-offline-runner \
             --config "$RUNNER_TEMP/p7g106-emulator.json" \
             --only firestore,auth \
-            './node_modules/.bin/tsx --test --test-concurrency=1 tests/vqc-p7g106-coach-ui-emulator-e2e.test.ts'
+            './node_modules/.bin/tsx --test --test-concurrency=1 tests/vqc-p7g106-coach-ui-emulator-e2e.test.ts tests/vqc-p7g1025-budget-firestore-emulator.test.ts'
       - name: Production-shaped offline editor visibility gate (no Firebase login)
         shell: bash
         env:
