@@ -4,6 +4,7 @@ on:
     paths:
       - tools/p7g106/**
       - tools/p7g108/**
+      - tests/vqc-p7g108-prod-ui-smoke.test.ts
       - src/components/CoachFormationReferencePanel.tsx
       - server/football/offlineDevelopmentAdmissionP7G108.ts
       - tests/vqc-p7g108-development-admission.test.ts
@@ -39,9 +40,6 @@ jobs:
       VQC_P7G104_DEVELOPMENT_WRITES: 'true'
       VQC_RUN_P7G106_EMULATOR_E2E: '1'
       VITE_P7G106_BROWSER_TEST: '1'
-      # Adversarial: editor flag true, but production-shaped Vite must hide it.
-      VITE_VQC_ENVIRONMENT: production
-      VITE_P7G104_ENABLE_EDITOR: 'true'
       VITE_FIREBASE_PROJECT_ID: demo-vqc-offline-runner
       VITE_FIREBASE_API_KEY: synthetic-emulator-only
       VITE_FIREBASE_AUTH_DOMAIN: demo-vqc-offline-runner.firebaseapp.com
