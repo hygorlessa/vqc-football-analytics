@@ -1,0 +1,113 @@
+name: VQC DEVELOPMENT - Protected Readiness Inventory
+on:
+  pull_request:
+    paths:
+      - .github/workflows/vqc-development-readiness.yml
+      - server/football/scoutRemoteReadinessAdmissionP7G1046.ts
+      - server/football/scoutDevelopmentReadinessP7G1045.ts
+      - tools/staging-development-readiness/run-wif-readiness.ts
+      - tests/vqc-p7g1046-oidc-readiness.test.ts
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'CHECK_ONLY uses no Google identity; LIVE_READ_ONLY requires separate Cloud IAM + human approval'
+        type: choice
+        options: [CHECK_ONLY, LIVE_READ_ONLY]
+        required: true
+        default: CHECK_ONLY
+
+permissions:
+  contents: read
+
+jobs:
+  offline-contract:
+    if: github.event_name == 'pull_request' || inputs.mode == 'CHECK_ONLY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Verify keyless read-only inventory contract, without cloud credentials
+        env:
+          CI: 'true'
+          GCP_PROJECT_ID: demo-vqc-offline-runner
+          GOOGLE_CLOUD_PROJECT: demo-vqc-offline-runner
+        run: ./node_modules/.bin/tsx --test tests/vqc-p7g1046-oidc-readiness.test.ts
+
+  live-readiness:
+    # A separate, unprovisioned Cloud WIF principal is mandatory.
+    # This job is intentionally unreachable until independently reviewed
+    # main, IAM, protected environment and repo variable are configured.
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'hygorlessa/vqc-football-analytics' &&
+      github.ref == 'refs/heads/main' &&
+      github.ref_protected == true &&
+      inputs.mode == 'LIVE_READ_ONLY' &&
+      vars.VQC_DEV_CENSUS_LIVE_ENABLED == 'APPROVED_DEV_CENSUS_01'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: vqc-development-readonly
+    concurrency:
+      group: vqc-development-readiness-inventory
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CI: 'true'
+      VQC_ENVIRONMENT: staging
+      GCP_PROJECT_ID: analise-de-videos-vqc-staging
+      GOOGLE_CLOUD_PROJECT: analise-de-videos-vqc-staging
+      GCP_PROJECT_NUMBER: '86434161634'
+      VQC_DEV_CENSUS_ENVIRONMENT: vqc-development-readonly
+      VQC_P7G1045_DEVELOPMENT_DISCOVERY: APPROVED_READ_ONLY_01
+      VQC_DEV_CENSUS_LIVE_ENABLED: ${{ vars.VQC_DEV_CENSUS_LIVE_ENABLED }}
+      # Place this in an independent protected GitHub Environment secret,
+      # NOT in workflow_dispatch args, committed config or printed logs.
+      VQC_DEV_CENSUS_OWNER_UID: ${{ secrets.VQC_DEV_CENSUS_OWNER_UID }}
+    steps:
+      - name: Refuse any nonprotected identity before cloud authentication
+        shell: bash
+        run: |
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REPOSITORY" = hygorlessa/vqc-football-analytics
+          test "$GITHUB_REPOSITORY_ID" = 1410529518
+          test "$GITHUB_REPOSITORY_OWNER_ID" = 65521714
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_REF_PROTECTED" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$VQC_DEV_CENSUS_LIVE_ENABLED" = APPROVED_DEV_CENSUS_01
+          test -n "$VQC_DEV_CENSUS_OWNER_UID"
+          test -z "${GCP_SERVICE_ACCOUNT_KEY:-}"
+          test -z "${FIRESTORE_EMULATOR_HOST:-}"
+          test -z "${VQC_VERTEX_PAID_ADMISSION:-}"
+          test -z "${VQC_S2_LIVE_WRITE_CONFIRM:-}"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Exchange protected manual GitHub OIDC for dedicated census reader
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          project_id: analise-de-videos-vqc-staging
+          workload_identity_provider: projects/86434161634/locations/global/workloadIdentityPools/vqc-dev-read/providers/github-main
+          service_account: vqc-development-reader@analise-de-videos-vqc-staging.iam.gserviceaccount.com
+          create_credentials_file: true
+          export_environment_variables: true
+          cleanup_credentials: true
+      - name: Read only bounded owner-scoped DEVELOPMENT readiness aggregates
+        shell: bash
+        run: npm run audit:dev:readiness:wif
