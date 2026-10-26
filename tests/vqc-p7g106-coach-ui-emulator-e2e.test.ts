@@ -275,6 +275,16 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
       });
       assert.equal(invalid.status,400);
       assert.equal((await snapDoc.get()).data()?.situationRevision,2);
+      // P7-G10.22: the ordinary, non-situation SnapMaster patch must not
+      // re-persist outdated down/distance/revision or lease fields.
+      await FirestoreRepository.updateSnap(owner,P7G106_SNAP_ID,{
+        auditVerified:false
+      },undefined,'AI_PIPELINE');
+      const afterIndependentPatch=(await snapDoc.get()).data();
+      assert.equal(afterIndependentPatch?.situationRevision,2);
+      assert.equal(afterIndependentPatch?.down,null);
+      assert.equal(afterIndependentPatch?.distance,null);
+      assert.equal(afterIndependentPatch?.processingLeaseEpoch,2);
 
       const appendAsOwner=async()=>fetch(apiOrigin+'/api/snaps/'+P7G106_SNAP_ID+
         '/formation-ontology-annotations',{
