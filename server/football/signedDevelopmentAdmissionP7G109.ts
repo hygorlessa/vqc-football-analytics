@@ -177,7 +177,6 @@ export function reviewSignedDevelopmentAdmission(
   for(const a of approvals.data){
     const pub=keys.get(a.keyId);
     if(!pub||pub.role!==a.role||pub.reviewerUid!==a.reviewerUid||
-       pub.role==='DATASET_CUSTODIAN'||
        a.keyId===sealed.signerKeyId||
        a.reviewerUid===packet.data.coachReviewerUid||
        a.reviewerUid===packet.data.ownerId||
