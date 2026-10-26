@@ -53,3 +53,16 @@ This is a UI-condition regression only, NOT a full production Firebase configura
 5. Explicit approval for integration; staging writer activation and production deploy require **separate** authorization.
 
 Existing GOLDs and HOLDOUT remain frozen and are never modified or used for prompt tuning.
+
+
+## 6. Hosted GitHub media prerequisite remediation — PINNED CI ONLY
+
+A GitHub Ubuntu runner repeatedly lacked both `ffmpeg` and `ffprobe`; `sudo apt-get update -qq` timed out after 180 seconds (exit 124) before the regression suite. The deterministic remedy eliminates `apt-get` from the **hosted CI verification workflow**, not from deployment infrastructure:
+
+- `tools/vqc-ci-media/package.json` and its dedicated `package-lock.json` pin exactly `@ffmpeg-installer/linux-x64@4.1.0` and `@ffprobe-installer/linux-x64@5.2.0`, registry tarball URLs and cryptographic SHA-512 SRI.
+- `scripts/vqc-verify-ci-media.cjs` rejects unexpected dependency names, version/URL/integrity drift, packages in the application's main dependency tree, incompatible architecture and binaries that cannot run. It invokes no network or video processing.
+- Workflow checks the lock **before** fetching and uses `npm ci --prefix tools/vqc-ci-media --ignore-scripts`; npm verifies the pinned SRI. The workflow then verifies the installed binary packages, grants executable permissions without postinstall scripts and exposes them to subsequent real-media tests through a bounded runner-local `GITHUB_PATH`.
+- These older, GPL-licensed static binaries are **CI-only for synthetic/offline tests**, not production tools, not part of the Docker build or deployed runtime, and not eligible for redistribution in VQC artifacts. A separate future update may raise toolchain versions with media-compatibility tests.
+- Actual deployed `Dockerfile` FFmpeg provisioning still uses a separate apt-controlled image build and is **not** changed or certified by this patch.
+
+**Fail-closed:** if the npm download, SHA-512 check, file check or version command fails, the workflow fails; it cannot skip real-media tests. Full exact-SHA CI reapproval and distinct S1/S2 checks remain release requirements. No deployment, GOLD/HOLDOUT access, media ingestion, paid model invocation or staging writer activation occurred during this change.
