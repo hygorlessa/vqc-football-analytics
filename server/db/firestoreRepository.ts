@@ -47,6 +47,7 @@ import { StorageCleanupService } from '../services/storageCleanupService';
 import type { CoachFormationReference } from '../analytics/coachFormationReference';
 import {assessFormationOntologySubmission,type StoredFormationOntologyAnnotation} from '../football/formationOntologySubmissionP7G104';
 import {assessDevelopmentPartitionAttestation} from '../football/formationDatasetGateP7G106Audit';
+import {loadAndEvaluateDevelopmentCohortP7G1044} from '../football/scoutDevelopmentFirestoreReadP7G1044';
 import type { SingleFrameBenchmarkRecord } from '../analytics/singleFrameBenchmark';
 import {validateLeaseOwner,type SnapLeaseFence} from '../football/snapLeaseFenceP7G1021';
 import {findConflictingSnapFields,pickSnapAtomicPatch} from '../football/snapAtomicPatchP7G1022';
@@ -1156,6 +1157,18 @@ export class FirestoreRepository {
       return reference;
     });
   }
+  /** P7-G10.44: fixed-document read-only owned scout cohort.
+   * Controller must first check staging-only feature admission.
+   * This method never grants permission, writes data or sends video to AI.
+   */
+  public static async evaluateReadOnlyDevelopmentScoutCohortP7G1044(
+    ownerId:string,snapIds:readonly string[]
+  ){
+    return loadAndEvaluateDevelopmentCohortP7G1044({
+      db:this.db,uid:ownerId,snapIds
+    });
+  }
+
   // P7-G10.4: separate append-only developmental annotations, never legacy GOLD/AI.
   public static async getFormationOntologyDevelopmentAnnotations(
     ownerId:string,snapId:string
