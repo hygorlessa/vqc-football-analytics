@@ -88,7 +88,10 @@ export const Navigation:React.FC<Props>=({
         <span className="block font-bold text-slate-300">Status dos serviços não verificado</span>
         Firestore e Vertex exigem sessão, permissões e validação de ambiente.
       </div>
-      <button type="button" onClick={()=>{setMenuOpen(false);onResetDemoData();}}
+      <button type="button" onClick={()=>{
+        setMenuOpen(false);
+        if(window.confirm('Carregar dados de demonstração no workspace? Isso pode modificar registros de referência deste usuário.'))onResetDemoData();
+      }}
         className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200">
         <RotateCcw className="h-4 w-4 text-cyan-300"/> Carregar dados de referência
       </button>
