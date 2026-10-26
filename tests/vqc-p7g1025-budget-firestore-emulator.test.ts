@@ -21,13 +21,15 @@ test('P7-G10.25: multi-writer reserved cents, nonce replay and charge freeze',
       {quarantineStaleVertexReservationP7G1027,
         VQC_VERTEX_MIN_ORPHAN_AGE_MS_P7G1027},
       {discoverStaleVertexReservationsP7G1028},
-      {auditVertexLedgerPagesP7G1030}]=await Promise.all([
+      {auditVertexLedgerPagesP7G1030},
+      {auditVertexReservationsReadOnlyP7G1034}]=await Promise.all([
         import('@google-cloud/firestore'),
         import('../server/ai/vertexAtomicReservationP7G1025'),
         import('../server/ai/vertexMoneyPreflightP7G1014'),
         import('../server/ai/vertexCrashRecoveryP7G1027'),
         import('../server/ai/vertexOrphanDiscoveryP7G1028'),
-        import('../server/ai/vertexLedgerAuditP7G1030')
+        import('../server/ai/vertexLedgerAuditP7G1030'),
+        import('../server/ai/vertexLedgerSnapshotAuditP7G1034')
       ]);
     const db=new Firestore({projectId:'demo-vqc-offline-runner'});
     try{
@@ -188,6 +190,34 @@ test('P7-G10.25: multi-writer reserved cents, nonce replay and charge freeze',
         ledger:(await ledger.get()).data(),pages:allPages.slice(0,1)
       }).state,'SCAN_INCOMPLETE');
       assert.equal((await ledger.get()).data()?.reservedCents,cost);
+      // P7-G10.34 reads the CURRENT emulator ledger at the beginning
+      // AND end and scans exactly the persisted reservations.
+      const readOnly=await auditVertexReservationsReadOnlyP7G1034({
+        db,period,maxDocsPerPage:1,maxPages:5,atUtc:staleClock
+      });
+      assert.equal(readOnly.state,'COMPLETE_MATCH_DIAGNOSTIC_ONLY');
+      assert.equal(readOnly.pagesRead,3);
+      assert.equal(readOnly.matchingReceipts,1);
+      assert.equal(readOnly.quarantinedReceipts,1);
+      assert.equal(readOnly.summedReservedCents,cost);
+      assert.equal(readOnly.canSettle,false);
+      assert.equal(readOnly.verifiedActualCloudBilling,false);
+      const truncated=await auditVertexReservationsReadOnlyP7G1034({
+        db,period,maxDocsPerPage:1,maxPages:1,atUtc:staleClock
+      });
+      assert.equal(truncated.state,'INCOMPLETE_SCAN');
+      assert.equal(truncated.scannedAllReceipts,false);
+      await ledger.update({unresolvedChargeCount:0});
+      try{
+        const wrong=await auditVertexReservationsReadOnlyP7G1034({
+          db,period,atUtc:staleClock
+        });
+        assert.equal(wrong.state,'COMPLETE_LEDGER_MISMATCH');
+      }finally{
+        await ledger.update({unresolvedChargeCount:1});
+      }
+      assert.equal((await ledger.get()).data()?.reservedCents,cost);
+      assert.equal((await ledger.get()).data()?.unresolvedChargeCount,1);
 
     }finally{
       await db.terminate();
