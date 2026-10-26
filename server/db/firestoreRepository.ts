@@ -50,6 +50,7 @@ import {assessDevelopmentPartitionAttestation} from '../football/formationDatase
 import type { SingleFrameBenchmarkRecord } from '../analytics/singleFrameBenchmark';
 import {validateLeaseOwner,type SnapLeaseFence} from '../football/snapLeaseFenceP7G1021';
 import {findConflictingSnapFields,pickSnapAtomicPatch} from '../football/snapAtomicPatchP7G1022';
+import {prepareAtomicAuditStageWrites,type AuditStageArtifactBundle} from '../football/atomicAuditStageP7G1023';
 import { CAMERA_ANGLE_FILM_MAP } from '../analytics/filmIngestContext';
 import { DEFAULT_COST_SETTINGS, VQC_STARTER_FINANCIAL_PROFILE, type AiUsageEvent, type StoredCostSettings, type CostSettingsInput } from '../analytics/costIntelligence';
 
@@ -696,7 +697,8 @@ export class FirestoreRepository {
     updates: Partial<SnapMaster>,
     reasonForChange?: string,
     reviewer: string = 'Coach Staff',
-    leaseFence?: SnapLeaseFence
+    leaseFence?: SnapLeaseFence,
+    artifactBundle?: AuditStageArtifactBundle
   ): Promise<SnapMaster | null> {
     const oldSnap = await this.getSnapById(ownerId, snapId);
     if (!oldSnap) return null;
@@ -875,6 +877,13 @@ export class FirestoreRepository {
       mergedSnap.classificationEvidence,
       effectiveEvidenceVersion,now,context
     ) as Partial<SnapMaster>;
+    // Never permit child artifacts without a verified, unexpired snap lease.
+    // The transaction below checks the lease AGAIN at its commit snapshot.
+    if(artifactBundle&&!leaseFence)
+      throw new Error('VQC_ATOMIC_STAGE_LEASE_REQUIRED');
+    const artifactWrites=artifactBundle?
+      prepareAtomicAuditStageWrites(ownerId,snapId,oldSnap.gameId,
+        oldEvidenceVersion,updates,artifactBundle):[];
     const ref=this.db.collection('snaps').doc(snapId);
     let persistedResult:SnapMaster|null=null;
     await this.db.runTransaction(async tx=>{
@@ -893,6 +902,12 @@ export class FirestoreRepository {
       );
       if(conflicts.length)
         throw new Error('VQC_SNAP_CONCURRENT_FIELD_EDIT');
+      // create() is create-only: any existing artifact ID (even owned by
+      // the same tenant) aborts the WHOLE transaction, never overwrites.
+      // All reads and owner/fence checks above happen before any writes.
+      for(const artifact of artifactWrites)
+        tx.create(this.db.collection(artifact.collection).doc(artifact.id),
+          artifact.data);
       tx.update(ref,persisted);
       persistedResult={...data,...persisted,ownerId,snapId} as SnapMaster;
     });
