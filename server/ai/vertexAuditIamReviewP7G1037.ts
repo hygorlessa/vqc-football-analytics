@@ -37,10 +37,6 @@ const provider=z.object({
  }).strict(),
  attributeCondition:z.literal(expectedCondition)
 }).strict();
-const binding=z.object({
- role:z.string().min(1),
- members:z.array(z.string().min(1)).min(1).max(3)
-}).strict();
 const policy=z.object({
  targetServiceAccount:z.literal(VQC_VERTEX_AUDIT_PRINCIPAL_P7G1035),
  version:z.literal(3),
