@@ -71,9 +71,9 @@ export const AdvanceScout: React.FC = () => {
   const baseFront = oppTendencies.find((t) => t.primaryDimension.includes('Front'))?.primaryValue || 'OVER';
 
   return (
-    <div className="flex-1 p-6 bg-slate-950 text-slate-200 overflow-y-auto font-mono space-y-6">
+    <div className="min-w-0 flex-1 space-y-5 overflow-y-auto bg-slate-950 p-3 font-mono text-slate-200 sm:p-6">
       {/* Header */}
-      <div className="flex justify-between items-center bg-gradient-to-r from-[#0B132B] to-[#1C2541] p-5 rounded-lg border border-slate-800 shadow-xl">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-gradient-to-r from-[#0B132B] to-[#1C2541] p-5 rounded-lg border border-slate-800 shadow-xl">
         <div>
           <div className="text-[10px] text-cyan-400 uppercase tracking-wider font-bold">
             ADVANCE SCOUT INTELLIGENCE DOSSIER (SECTION 97)
@@ -144,7 +144,7 @@ export const AdvanceScout: React.FC = () => {
           <h2 className="text-sm font-bold text-cyan-400 flex items-center gap-2 border-b border-slate-800 pb-2 uppercase tracking-wider">
             <span>1. What They Do (Base Structures)</span>
           </h2>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="p-3 bg-slate-950 rounded border border-slate-800">
               <span className="text-slate-500 text-[10px] block">PRIMARY DEFENSIVE FRONT:</span>
               <strong className="text-white text-sm">{baseFront}</strong>
@@ -255,7 +255,7 @@ export const AdvanceScout: React.FC = () => {
                     VPS: {v.vps}/20 ({v.priority})
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-300 pt-1 border-t border-slate-900">
+                <div className="grid grid-cols-1 gap-2 text-[11px] text-slate-300 sm:grid-cols-3" pt-1 border-t border-slate-900">
                   <div>
                     <span className="text-slate-500 block text-[10px]">1. HOW TO INDUCE:</span>
                     {v.inductionMethod}
