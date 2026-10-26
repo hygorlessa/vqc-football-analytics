@@ -826,14 +826,10 @@ export class AuditVerificationService {
         const tagResult = await GeminiAIService.runFilmTagger(snap, clip, {
           analysisRunId: newRunId
         });
+        // Publication happens atomically with the SnapMaster stage
+        // transition below. Never publish child observations/run records
+        // before the lease-guarded Firestore transaction commits.
         await this.assertSnapLease(ownerId,snapId,fence);
-        await FirestoreRepository.addObservations(ownerId, tagResult.observations);
-        await FirestoreRepository.addAnalysisRun(ownerId, tagResult.analysisRunRecord);
-        await FirestoreRepository.addAnalysisRun(ownerId, tagResult.formationVerifierRunRecord);
-        observations = [
-          ...observations.filter((o) => o.source === 'COACH_OBSERVATION'),
-          ...tagResult.observations
-        ];
 
         const nextAiLineage = {
           ...(snap.aiLineage || {}),
@@ -860,8 +856,18 @@ export class AuditVerificationService {
           },
           undefined,
           'AI_PIPELINE',
-        fence
+          fence,
+          {
+            stage:'FILM_TAGGER',
+            analysisRunId:newRunId,
+            observations:tagResult.observations,
+            analysisRuns:[tagResult.analysisRunRecord,tagResult.formationVerifierRunRecord]
+          }
         ))!;
+        observations = [
+          ...observations.filter((o)=>o.source==='COACH_OBSERVATION'),
+          ...tagResult.observations
+        ];
       }
 
       const activeAiObservations = observations.filter(
@@ -903,9 +909,6 @@ export class AuditVerificationService {
           analysisRunId: activeRunId
         });
         await this.assertSnapLease(ownerId,snapId,fence);
-        await FirestoreRepository.addTacticalAnalysis(ownerId, tacResult.tacticalAnalysis);
-        await FirestoreRepository.addAnalysisRun(ownerId, tacResult.analysisRunRecord);
-        tacticalAnalyses = [...tacticalAnalyses, tacResult.tacticalAnalysis];
 
         const nextAiLineage = {
           ...(snap.aiLineage || {}),
@@ -927,8 +930,15 @@ export class AuditVerificationService {
           },
           undefined,
           'AI_PIPELINE',
-        fence
+          fence,
+          {
+            stage:'TACTICAL_ANALYST',
+            analysisRunId:activeRunId,
+            tacticalAnalysis:tacResult.tacticalAnalysis,
+            analysisRuns:[tacResult.analysisRunRecord]
+          }
         ))!;
+        tacticalAnalyses = [...tacticalAnalyses,tacResult.tacticalAnalysis];
       }
 
       // STAGE 4: QC VALIDATOR
@@ -983,9 +993,6 @@ export class AuditVerificationService {
           { analysisRunId: activeRunId }
         );
         await this.assertSnapLease(ownerId,snapId,fence);
-        await FirestoreRepository.addQCReview(ownerId, qcResult.qcReview);
-        await FirestoreRepository.addAnalysisRun(ownerId, qcResult.analysisRunRecord);
-        qcReviews = [...qcReviews, qcResult.qcReview];
 
         const nextAiLineage = {
           ...(snap.aiLineage || {}),
@@ -1016,8 +1023,15 @@ export class AuditVerificationService {
           },
           undefined,
           'AI_PIPELINE',
-        fence
+          fence,
+          {
+            stage:'QC_VALIDATOR',
+            analysisRunId:activeRunId,
+            qcReview:qcResult.qcReview,
+            analysisRuns:[qcResult.analysisRunRecord]
+          }
         ))!;
+        qcReviews = [...qcReviews,qcResult.qcReview];
       }
 
 
