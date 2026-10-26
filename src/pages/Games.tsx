@@ -233,7 +233,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
 
       if (filesToForward.length > 0) {
         setStatusMessage(
-          `Game created! Configure filming angle and both uniform colors for each of the ${filesToForward.length} clip(s) before starting upload.`
+          `Game created! Optionally select a camera angle and jersey colors for each of the ${filesToForward.length} clip(s), or upload without them.`
         );
       } else {
         setStatusMessage('New game folder created! Ready for direct GCS film upload.');
