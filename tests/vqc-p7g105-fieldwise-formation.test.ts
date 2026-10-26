@@ -162,6 +162,27 @@ describe('P7-G10.5 strict development-only fieldwise agreement',()=>{
   const te=agg.find(a=>a.axis==='ATTACHED_TE_RIGHT')!;
   assert.equal(te.mismatches,0);assert.equal(te.matches,0);assert.equal(te.agreementRate,null);
  });
+ it('blocks if original source cannot be confirmed',()=>{
+  const x=fixture();
+  x.model.geometry={...(x.model.geometry as Record<string,unknown>),eligibleLeft:3};
+  const y=compareFormationDevelopment(x.coach,x.model,x.scope);
+  assert.equal(y.status,'BLOCKED');
+  assert.equal(y.reasons[0],'MODEL_NOT_ORIGINAL_VERIFIED_RUN');
+ });
+ it('blocks when original AI source class does not match',()=>{
+  const x=fixture();x.model.source='AI_FILM_TAGGER';
+  assert.equal(compareFormationDevelopment(x.coach,x.model,x.scope).status,'BLOCKED');
+ });
+ it('blocks when dataset admission is unavailable',()=>{
+  const x=fixture();x.scope.trustedDatasetAttestation=null;
+  assert.equal(compareFormationDevelopment(x.coach,x.model,x.scope).status,'BLOCKED');
+ });
+ it('does not compare the pre-snap frame with a different snap frame',()=>{
+  const x=fixture();(x.model.geometry as {evidenceFrameIndices:number[]}).evidenceFrameIndices=[0];
+  const y=compareFormationDevelopment(x.coach,x.model,x.scope);
+  for(const axis of ['NUMERIC_DISTRIBUTION','OFFENSE_RELATIVE_SIDE','BACKFIELD_ELIGIBLES'])
+    assert.equal(get(axis,y)?.verdict,'NOT_COMPARABLE');
+ });
  it('does not mutate frozen input objects or persisted annotations',()=>{
   const x=fixture(),before=JSON.stringify(x);
   compareFormationDevelopment(x.coach,x.model,x.scope);
