@@ -59,6 +59,6 @@ describe('VQC 7.3 — Create Game API DTO regression', () => {
     const client=readFileSync(new URL('../src/api/client.ts',import.meta.url),'utf8');
     assert.match(games,/api.createGame\(buildCreateGamePayload\(/);
     assert.match(client,/createGame: \(data: import\('\.\.\/\.\.\/server\/schemas\/mutationDtoSchemas'\)\.CreateGameCoachInput\)/);
-    assert.match(games,/Configure filming angle and both uniform colors/);
+    assert.match(games,/Optionally select a camera angle and jersey colors/);
   });
 });
