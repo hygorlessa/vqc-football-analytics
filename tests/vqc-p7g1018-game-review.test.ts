@@ -131,7 +131,7 @@ describe('P7-G10.18 per-game visual diagnostics and coach review queue',()=>{
    const x=r.review.visibleFindings.find(x=>x.reason==='LOW_MATCHED_IOU');
    assert.equal(x?.frameIndex,0);
    assert.equal(x?.count,1);
-   assert.equal(r.cohort.aggregate.falseNegative??r.cohort.aggregate.fn,0);
+   assert.equal(r.cohort.aggregate.fn,0);
  });
  it('treats CUT as a caution, not evidence that the model made a mistake',()=>{
    const rows=cohort();rows[0].report.frames[1].cameraState='CUT';
