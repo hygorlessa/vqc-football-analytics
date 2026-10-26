@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#071225">
+<title>VQC — Preview Mobile (Dados Sintéticos)</title>
+<style>
+:root{color-scheme:dark;--bg:#071225;--panel:#101f36;--panel2:#0b172a;--line:#28405e;--muted:#a6b6cb;--cyan:#63e2e9;--text:#eef7ff}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}button{font:inherit;cursor:pointer}button:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}main{max-width:1100px;margin:auto;padding:18px 18px 110px;min-height:calc(100dvh - 62px)}header{position:sticky;top:0;z-index:6;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#071225ed;border-bottom:1px solid var(--line);padding:10px 18px;min-height:62px}.brand{display:flex;align-items:center;gap:10px}.logo{background:linear-gradient(130deg,#06b6d4,#10b981);color:white;font-weight:1000;border-radius:10px;display:grid;place-items:center;width:39px;height:39px}.brand small{display:block;color:var(--cyan);font-size:10px;letter-spacing:.06em}.brand b{font-size:14px}.tag{display:inline-flex;padding:4px 9px;border:1px solid #936d32;background:#49361655;color:#ffd493;border-radius:20px;font-size:10px;text-transform:uppercase;letter-spacing:.05em}.top-action{border:1px solid var(--line);border-radius:9px;background:var(--panel);color:white;padding:11px 14px}.summary{border:1px solid var(--line);border-radius:16px;background:linear-gradient(135deg,#0e293c,#11203b);padding:21px;margin:14px 0 18px}.summary h1{font-size:clamp(21px,5vw,32px);margin:11px 0}.summary p,.muted{color:var(--muted)}.summary p{max-width:720px;line-height:1.5;font-size:13px}.eyebrow{color:var(--cyan);text-transform:uppercase;font-weight:800;font-size:11px;letter-spacing:.12em}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}.card h3{margin:0 0 10px;font-size:13px}.card .n{font-size:30px;font-weight:900;letter-spacing:-.04em}.card p,.card small{font-size:12px;color:var(--muted);line-height:1.45}.tile{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:11px;width:100%;min-height:68px;padding:14px;text-align:left}.tile span{display:block;color:var(--muted);font-size:11px;margin-top:3px}.tile strong{font-size:14px}.pill{display:inline-block;border:1px solid #2e7481;background:#0d4551;color:#a4f9fd;font-size:10px;border-radius:30px;padding:3px 7px}.amber{color:#ffcf81}.good{color:#86efac}.section-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:22px 0 10px}.section-head h2{margin:0;font-size:16px}.btn{background:#0e6176;color:#fff;border:1px solid #158ca5;border-radius:9px;padding:11px 15px;min-height:44px;font-weight:700;font-size:12px}.btn:disabled{opacity:.5;cursor:not-allowed}.secondary{background:#12233d;border-color:#35516f}.small{font-size:11px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.tabs{display:flex;gap:7px;overflow-x:auto;padding:4px 0 9px}.tabs button{border:1px solid var(--line);background:var(--panel);border-radius:9px;color:var(--muted);padding:11px 13px;white-space:nowrap;min-height:44px}.tabs button.active{border-color:#30cadb;color:white;background:#125165}.clip{aspect-ratio:16/9;display:grid;place-items:center;border:1px solid #355676;border-radius:12px;background:radial-gradient(circle at 50% 38%,#29476f,#091529 70%);position:relative;overflow:hidden}.clip svg{width:min(92%,620px);height:auto}.clip .watermark{position:absolute;left:12px;top:10px;font-size:10px;color:#f7dd9a;background:#192230dd;border-radius:6px;padding:5px 7px}.clip .foot{position:absolute;bottom:8px;right:10px;font-size:9px;color:#aac3d8}.two{display:grid;grid-template-columns:1.1fr .9fr;gap:13px}.evidence{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.evidence div{padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}.evidence strong{display:block;font-size:12px;margin:5px 0}.evidence small{font-size:10px;color:var(--muted)}.alert{background:#42301560;border:1px solid #977039;padding:12px;border-radius:10px;color:#ffdfa4;font-size:12px;line-height:1.45}.bottom{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:#0b172bf5;border-top:1px solid #38516e;z-index:9;padding-bottom:env(safe-area-inset-bottom);height:calc(65px + env(safe-area-inset-bottom))}.bottom button{border:0;background:none;color:#9daec4;font-size:10px;padding:8px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}.bottom button b{font-size:19px}.bottom button.selected{color:#6ae4f2}.drawer-bg{position:fixed;inset:0;z-index:20;background:#000a;display:none}.drawer-bg.open{display:block}.drawer{position:absolute;right:0;top:0;bottom:0;width:min(87vw,340px);background:var(--bg);padding:20px;overflow-y:auto;box-shadow:-15px 0 80px #000c}.drawer button{margin:5px 0}.hidden{display:none!important}select{background:var(--panel);color:white;border:1px solid var(--line);padding:10px;border-radius:9px;max-width:100%;min-height:44px}.track{height:10px;background:#243d55;border-radius:8px;overflow:hidden}.track>span{display:block;height:100%;background:linear-gradient(90deg,#06b6d4,#34d399)}@media(max-width:720px){main{padding:12px 12px 99px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.card{padding:13px}.card .n{font-size:24px}.two{grid-template-columns:1fr}.summary{margin:8px 0 15px;padding:17px}.section-head{margin:17px 0 9px}header{padding:8px 12px}.tag{font-size:9px}}@media(max-width:365px){.grid,.evidence{grid-template-columns:1fr 1fr}.card{padding:10px}.brand b{font-size:12px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand"><div class="logo">VQC</div><div><small>VIRTUAL QUALITY CONTROL</small><b id="headTitle">Command Center</b></div></div>
+ <div class="row"><span class="tag">Demo sintética</span><button class="top-action" id="openMenu" aria-label="Abrir menu">☰</button></div>
+</header>
+<main id="main">
+<div class="summary">
+ <span class="eyebrow">Prévia responsiva • nenhuma conexão com a nuvem</span>
+ <h1 id="pageTitle">Command Center</h1>
+ <p id="subtitle">Explore a experiência do VQC no seu smartphone. Os números, snaps e adversários desta demonstração são fictícios e não representam análises reais.</p>
+</div>
+<section id="dashboard" data-page="dashboard">
+ <div class="grid">
+  <div class="card"><small>SNAPS • DEMO</small><div class="n">40</div><small>Exemplos sintéticos</small></div>
+  <div class="card"><small>REVISÕES QC</small><div class="n amber">7</div><small>Para revisar</small></div>
+  <div class="card"><small>FORMAÇÕES</small><div class="n">6</div><small>Distribuições na prévia</small></div>
+  <div class="card"><small>CONFIRMAÇÕES</small><div class="n good">—</div><small>Nenhuma evidência real</small></div>
+ </div>
+ <div class="section-head"><h2>Área de trabalho</h2><span class="pill">Mobile first</span></div>
+ <div class="grid" id="quicklinks"></div>
+ <div class="section-head"><h2>Estado da plataforma</h2></div>
+ <div class="alert">Esta prévia não realiza uploads, classificação por IA, consultas ao Firestore ou geração de Game Plan. As funcionalidades reais precisam de implantação autenticada em staging.</div>
+</section>
+<section id="games" data-page="games" class="hidden">
+ <div class="section-head"><h2>Jogos e vídeos</h2><span class="pill">2 registros sintéticos</span></div>
+ <div class="grid">
+  <button class="tile" data-target="film"><div><strong>Drone Off × Loco</strong><span>Exemplo visual • câmera Drone</span><span>20 snaps ilustrativos</span></div><b>›</b></button>
+  <button class="tile" data-target="film"><div><strong>Scout de demonstração</strong><span>Exemplo visual • All-22</span><span>20 snaps ilustrativos</span></div><b>›</b></button>
+ </div>
+ <div class="section-head"><h2>Upload e análise</h2></div>
+ <div class="card"><p>A seleção de vídeos e a análise com Vertex AI estarão disponíveis somente na implantação protegida.</p><button class="btn" disabled>Enviar vídeo (desativado na prévia)</button></div>
+</section>
+<section id="film" data-page="film" class="hidden">
+ <div class="section-head"><h2>Film Room</h2><span class="pill">Snap ilustrativo</span></div>
+ <div class="tabs" id="snapTabs"></div>
+ <div class="two">
+  <div class="card"><div class="clip" aria-label="Diagrama abstrato sintético de uma formação ofensiva, sem vídeo real">
+   <span class="watermark">REPRESENTAÇÃO FICTÍCIA</span>
+   <svg viewBox="0 0 630 350" role="img" aria-label="Campo ilustrativo com jogadores representados por pontos">
+   <g stroke="#83a5bf" opacity=".24"><path d="M0 70H630M0 140H630M0 210H630M0 280H630M105 0V350M315 0V350M525 0V350"/></g>
+   <path d="M0 176H630" stroke="#ecf6ff" stroke-width="2" stroke-dasharray="10 6" opacity=".75"/>
+   <g fill="#5ce2ee" stroke="#071a35" stroke-width="3" id="athletes"><circle cx="120" cy="197" r="12"/><circle cx="220" cy="190" r="12"/><circle cx="260" cy="190" r="12"/><circle cx="300" cy="190" r="12"/><circle cx="340" cy="190" r="12"/><circle cx="380" cy="190" r="12"/><circle cx="510" cy="195" r="12"/><circle cx="420" cy="230" r="12"/><circle cx="310" cy="245" r="12"/></g>
+   <g fill="#f9ac76"><circle cx="170" cy="148" r="12"/><circle cx="235" cy="148" r="12"/><circle cx="300" cy="148" r="12"/><circle cx="365" cy="148" r="12"/><circle cx="430" cy="148" r="12"/><circle cx="495" cy="148" r="12"/></g>
+   </svg><span class="foot">Sem vídeo ou atletas reais</span>
+  </div>
+  <div class="row" style="margin-top:13px"><button class="btn secondary" id="prevSnap">← Anterior</button><button class="btn secondary" id="nextSnap">Próximo →</button></div>
+  </div>
+  <div class="card"><h3>Leitura provisória</h3><div class="evidence" id="filmEvidence"></div><p>Motion, cobertura e pessoal ofensivo permanecem não confirmados sem evidência independente.</p><button class="btn" id="goQc">Abrir QC →</button></div>
+ </div>
+</section>
+<section id="scout" data-page="scout" class="hidden">
+ <div class="section-head"><h2>Advance Scout</h2><span class="pill">Hipóteses • exemplos</span></div>
+ <div class="alert">Distribuições numéricas e nomes de playbook não são a mesma coisa. Os dados abaixo são exemplos de interface, não classificações medidas.</div>
+ <div class="section-head"><h2>Vocabulário tático</h2></div>
+ <div class="grid">
+  <div class="card"><h3>Trips</h3><div class="n">3×1</div><p>Três elegíveis de um lado e um do outro; um no backfield.</p></div>
+  <div class="card"><h3>Doubles</h3><div class="n">2×2</div><p>Distribuição equilibrada, independente do nome de playbook.</p></div>
+  <div class="card"><h3>Quads</h3><div class="n">4×1</div><p>Pode coexistir com backfield Empty.</p></div>
+  <div class="card"><h3>Empty</h3><div class="n">3×2</div><p>Backfield vazio; distribuição não deve ser confundida com Trips.</p></div>
+ </div>
+ <div class="section-head"><h2>Estruturas adicionais</h2></div>
+ <div class="tabs"><span class="pill">Bunch</span><span class="pill">Stack</span><span class="pill">Wing</span><span class="pill">Nasty</span><span class="pill">Condensed</span></div>
+</section>
+<section id="qc" data-page="qc" class="hidden">
+ <div class="section-head"><h2>Quality Control</h2><span class="pill">Modo ilustrativo</span></div>
+ <div class="card"><h3>Fila de revisão</h3><p>Marque exemplos como revisados localmente. Nada será salvo no Firestore.</p><div id="qcList"></div></div>
+</section>
+<section id="more" data-page="more" class="hidden">
+ <div class="section-head"><h2>Mais módulos</h2></div>
+ <div class="grid" id="moreGrid"></div>
+ <div class="section-head"><h2>O que não está habilitado</h2></div>
+ <div class="alert">Sem análise de vídeos, login real, relatórios financeiros, retraining, HOLDOUT ou operações de escrita. Esta demonstração é totalmente independente do VQC autenticado.</div>
+</section>
+</main>
+<nav class="bottom" aria-label="Navegação rápida">
+<button data-nav="dashboard" class="selected"><b>⌂</b><span>Home</span></button>
+<button data-nav="games"><b>▣</b><span>Games</span></button>
+<button data-nav="film"><b>▶</b><span>Film</span></button>
+<button data-nav="scout"><b>◎</b><span>Scout</span></button>
+<button data-nav="more"><b>☰</b><span>Mais</span></button>
+</nav>
+<div class="drawer-bg" id="drawerBg"><div class="drawer" role="dialog" aria-modal="true" aria-label="Seções da prévia">
+ <div class="row" style="justify-content:space-between"><h2>Seções VQC</h2><button class="btn secondary" id="closeMenu" aria-label="Fechar menu">✕</button></div><div id="drawerLinks"></div><p class="muted small">Ambiente demonstrativo. Dados inteiramente sintéticos.</p>
+</div></div>
+<script>
+(function(){
+'use strict';
+const titles={dashboard:'Command Center',games:'Games & Film',film:'Film Room',scout:'Advance Scout',qc:'QC Queue',more:'Outros módulos'};
+const text={dashboard:'Explore a experiência do VQC no smartphone. Dados e jogadas fictícios.',
+games:'Organize jogos e câmeras; uploads reais estão desativados neste demonstrador.',
+film:'Avalie a leitura de formações e a revisão de snaps no layout de celular.',
+scout:'Explore taxonomia ofensiva, evidências por campo e classificação conservadora.',
+qc:'Experimente o fluxo de revisão local com dados inventados.',
+more:'Veja a arquitetura de módulos enquanto a implantação autenticada aguarda revisão.'};
+const $=id=>document.getElementById(id);
+let active='dashboard', snap=0;
+const examples=[{id:'001',shape:'TRIPS',distribution:'3×1',backfield:'SHOTGUN'},
+{id:'002',shape:'DOUBLES',distribution:'2×2',backfield:'SHOTGUN'},
+{id:'003',shape:'QUADS',distribution:'4×1',backfield:'EMPTY'},
+{id:'004',shape:'3×2',distribution:'3×2',backfield:'EMPTY'}];
+function navigate(page){
+active=Object.prototype.hasOwnProperty.call(titles,page)?page:'more';
+document.querySelectorAll('[data-page]').forEach(el=>el.classList.toggle('hidden',el.dataset.page!==active));
+document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('selected',el.dataset.nav===active));
+$('headTitle').textContent=titles[active];$('pageTitle').textContent=titles[active];$('subtitle').textContent=text[active];
+$('drawerBg').classList.remove('open');window.scrollTo({top:0,behavior:'instant'});
+}
+document.querySelectorAll('[data-nav],[data-target]').forEach(el=>el.addEventListener('click',()=>navigate(el.dataset.nav||el.dataset.target)));
+$('openMenu').onclick=()=>$('drawerBg').classList.add('open');
+$('closeMenu').onclick=()=>$('drawerBg').classList.remove('open');
+$('drawerBg').addEventListener('click',e=>{if(e.target===$('drawerBg'))$('drawerBg').classList.remove('open')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('drawerBg').classList.remove('open')});
+const links=[['games','Jogos e Film'],['film','Film Room'],['scout','Advance Scout'],['qc','Quality Control'],['more','Demais módulos']];
+$('quicklinks').innerHTML=links.slice(0,4).map(([a,b])=>'<button class="tile" data-goto="'+a+'"><div><strong>'+b+'</strong><span>Explorar exemplo móvel</span></div>›</button>').join('');
+$('drawerLinks').innerHTML=links.map(([a,b])=>'<button class="tile" data-goto="'+a+'"><strong>'+b+'</strong>›</button>').join('');
+$('moreGrid').innerHTML=['Tactical Intelligence','Tendências','Benchmark Center','Game Plan Board','Special Teams','Exports'].map(x=>'<div class="card"><h3>'+x+'</h3><p>Módulo disponível no código; funções reais não habilitadas na prévia.</p></div>').join('');
+document.querySelectorAll('[data-goto]').forEach(el=>el.onclick=()=>navigate(el.dataset.goto));
+function renderSnap(){
+const v=examples[snap];
+$('snapTabs').innerHTML=examples.map((s,i)=>'<button class="'+(i===snap?'active':'')+'" data-snap="'+i+'">Snap '+s.id+'</button>').join('');
+$('filmEvidence').innerHTML=[['Distribuição',v.distribution],['Família',v.shape],['Backfield',v.backfield],['Motion','UNKNOWN'],['Coverage','UNKNOWN'],['Confiança','NÃO VALIDADA']].map(([k,val])=>'<div><small>'+k+'</small><strong>'+val+'</strong><small>Exemplo sintético</small></div>').join('');
+document.querySelectorAll('[data-snap]').forEach(el=>el.onclick=()=>{snap=Number(el.dataset.snap);renderSnap()});
+}
+$('prevSnap').onclick=()=>{snap=(snap+examples.length-1)%examples.length;renderSnap()};
+$('nextSnap').onclick=()=>{snap=(snap+1)%examples.length;renderSnap()};
+$('goQc').onclick=()=>navigate('qc');
+const checks=new Set();
+function renderQC(){
+$('qcList').innerHTML=examples.map((v,i)=>'<button data-qc="'+i+'" class="tile" style="margin:9px 0"><div><strong>Snap '+v.id+' · '+v.shape+'</strong><span>'+(checks.has(i)?'✓ Marcado como revisado neste dispositivo':'Pendente • toque para revisar')+'</span></div><span class="pill">'+(checks.has(i)?'REVISADO':'PENDENTE')+'</span></button>').join('');
+document.querySelectorAll('[data-qc]').forEach(el=>el.onclick=()=>{const i=Number(el.dataset.qc);checks.has(i)?checks.delete(i):checks.add(i);renderQC()});
+}
+renderQC();renderSnap();navigate('dashboard');
+})();
+</script>
+</body>
+</html>
