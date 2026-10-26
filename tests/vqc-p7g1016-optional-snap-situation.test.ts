@@ -128,7 +128,7 @@ describe('P7-G10.16 optional coach-entered down and distance',()=>{
  it('protects coach context from inherited stale writes by AI pipeline',()=>{
    const repo=readFileSync(new URL('../server/db/firestoreRepository.ts',import.meta.url),'utf8');
    assert.match(repo,/updates.down===undefined&&updates.distance===undefined/);
-   assert.match(repo,/pickSnapAtomicPatch\\(/);
+   assert.match(repo,/pickSnapAtomicPatch\(/);
  });
  it('uses a separate PATCH endpoint, never a Vertex inference request',()=>{
    const route=readFileSync(new URL('../server/routes/api.ts',import.meta.url),'utf8');
