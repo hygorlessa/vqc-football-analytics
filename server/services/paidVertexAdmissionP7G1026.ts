@@ -3,6 +3,7 @@
  * Pure configuration validation; never creates credentials or calls Vertex.
  * No caller-provided coach pricing, untrusted boolean admission or fallback.
  */
+import {createHash} from 'node:crypto';
 import type {AiCostAgent} from '../analytics/costIntelligence';
 import type {VertexMoneyRequestP7G1014} from '../ai/vertexMoneyPreflightP7G1014';
 
@@ -20,6 +21,24 @@ type OperatorSettings={
   VQC_VERTEX_PINNED_POLICY_SHA256?:string;
   VQC_VERTEX_MONTHLY_HARD_CAP_CENTS?:string;
 };
+/**
+ * Same (owner, game, snap, evidence, run, agent) => same nonce across
+ * retries of that SAME authorized run. A newly minted analysisRunId is a
+ * distinct operation; upstream job idempotency still needs certification.
+ */
+export function derivePaidVertexStageRequestIdP7G1026(
+  snap:{ownerId?:string;gameId:string;snapId:string},
+  analysisRunId:string|undefined|null,
+  evidenceVersion:number,
+  agent:AiCostAgent
+):string|undefined{
+  if(!snap.ownerId||!snap.gameId||!snap.snapId||!analysisRunId||
+     !Number.isSafeInteger(evidenceVersion)||evidenceVersion<1)
+    return undefined;
+  return 'VQC-'+createHash('sha256').update(JSON.stringify([
+    snap.ownerId,snap.gameId,snap.snapId,evidenceVersion,analysisRunId,agent
+  ]),'utf8').digest('hex');
+}
 export class PaidVertexAdmissionErrorP7G1026 extends Error{
   constructor(public readonly code:string){
     super(code);this.name='PaidVertexAdmissionErrorP7G1026';
