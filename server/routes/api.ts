@@ -35,6 +35,7 @@ import { assessRecordedSnapMomentConfirmation } from '../analytics/snapMomentCon
 import { FilmIngestContextSchema, CAMERA_ANGLE_FILM_MAP, filmIngestHint } from '../analytics/filmIngestContext';
 import { assessCoachFormationReference, type CoachFormationReference } from '../analytics/coachFormationReference';
 import {assessFormationOntologySubmission,type StoredFormationOntologyAnnotation} from '../football/formationOntologySubmissionP7G104';
+import {verifyScoutDevelopmentReadAdmissionP7G1044} from '../football/scoutDevelopmentFirestoreReadP7G1044';
 import { buildFormationCoachComparison } from '../analytics/formationCoachComparison';
 import { buildFormationBenchmark } from '../analytics/formationBenchmark';
 import {SingleFrameBenchmarkInputSchema,checkSingleFrameEligibility,compareSingleFramePrediction,type SingleFrameBenchmarkRecord} from '../analytics/singleFrameBenchmark';
@@ -334,6 +335,38 @@ router.get('/benchmark/formation',async(req:Request,res:Response)=>{
   }catch(err:any){
     console.error('[formation benchmark]',err?.message||'Query failed');
     return res.status(500).json({error:'Could not load the benchmark'});
+  }
+});
+
+// P7-G10.44: explicit, bounded owner-scoped DEVELOPMENT-only cohort,
+// read-only server-side evaluation. NEVER returns raw frame/media/annotation.
+router.post('/benchmark/scout-development-cohort',async(req:Request,res:Response)=>{
+  res.setHeader('Cache-Control','private, no-store');
+  res.setHeader('Vary','Authorization');
+  let admitted:{uid:string;snapIds:string[]};
+  try{
+    admitted=verifyScoutDevelopmentReadAdmissionP7G1044({
+      env:process.env,uid:req.user!.uid,request:req.body
+    });
+  }catch{
+    // Fail closed BEFORE reading any Firestore document.
+    return res.status(403).json({
+      error:'Auditoria DEVELOPMENT indisponível ou escopo inválido.',
+      errorCode:'VQC_COHORT_READ_BLOCKED'
+    });
+  }
+  try{
+    const report=await FirestoreRepository.evaluateReadOnlyDevelopmentScoutCohortP7G1044(
+      admitted.uid,admitted.snapIds
+    );
+    // Only aggregate metrics. No per-snap IDs, coach annotations,
+    // clip URIs, raw model outputs or immutable dataset assignment data.
+    return res.json(report);
+  }catch{
+    return res.status(409).json({
+      error:'Coorte não pôde ser validada com evidências DEVELOPMENT atuais.',
+      errorCode:'VQC_COHORT_READ_INCOMPLETE_OR_REJECTED'
+    });
   }
 });
 
