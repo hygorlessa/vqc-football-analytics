@@ -70,7 +70,7 @@ describe('P7-G10.26 central paid Vertex fail-closed admission',()=>{
   });
   it('derives a deterministic per-stage per-evidence nonce and blocks missing source',()=>{
     const snap={ownerId:context.ownerId,gameId:context.gameId,snapId:context.snapId};
-    const build=(runId:string,version:number,agent:typeof context.agent)=>
+    const build=(runId:string,version:number,agent:typeof context.agent=context.agent)=>
       derivePaidVertexStageRequestIdP7G1026(snap,runId,version,agent);
     const a=build('RUN-1',1);
     assert.equal(a,build('RUN-1',1));
