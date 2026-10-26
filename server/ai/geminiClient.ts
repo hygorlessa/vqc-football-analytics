@@ -51,6 +51,7 @@ import { MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS,verifyFlagshipSmokeOutput,type Flagshi
 import { parseVertexUsage } from '../analytics/costIntelligence';
 import {parseSingleFramePrediction,type SingleFramePrediction} from '../analytics/singleFrameBenchmark';
 import {validateMotionEvidence,cleanUnsupportedMotionObservations,suppressUnsupportedQcMotionNarrative,hasPositiveTemporalClaim,removeUnsupportedTemporalNotes} from '../analytics/temporalMotionEvidence';
+import {describeEvidenceFrameP7G1038} from './vertexSafeFrameLabelP7G1038';
 import { runtimeCurriculumContext } from '../curriculum/knowledgeRetrieval';
 import { ADVANCE_SCOUT_SYSTEM_PROMPT, SPECIAL_TEAMS_SYSTEM_PROMPT } from '../prompts/advanceScout';
 import { validateSpecialistResponse } from '../curriculum/specialistResponse';
@@ -267,12 +268,17 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
     const parts: Part[] = [];
 
     if (params.includeVideo) {
-      const videoGcsUri = params.snap.snapClipGcsUri || params.clip?.gcsUri;
-      if (videoGcsUri && videoGcsUri.startsWith('gs://')) {
+      // Never substitute the uploaded full-game clip for a missing snap
+      // subclip: a fallback bypasses the physical play window contract.
+      const videoGcsUri = params.snap.snapClipGcsUri;
+      if (!videoGcsUri || !videoGcsUri.startsWith('gs://')) {
+        throw new VertexAIError('VQC_P7G1038_VERIFIED_SNAP_SUBCLIP_REQUIRED',false);
+      }
+      if (videoGcsUri.startsWith('gs://')) {
         parts.push({
           fileData: {
             fileUri: videoGcsUri,
-            mimeType: params.clip?.mimeType || 'video/mp4'
+            mimeType: 'video/mp4'
           }
         });
       }
@@ -288,7 +294,7 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
             }
           });
           parts.push({
-            text: `[Frame #${frame.index + 1} | Phase: ${frame.phase} | Offset from snap: ${frame.offsetFromSnapSeconds >= 0 ? '+' : ''}${frame.offsetFromSnapSeconds}s | Timestamp: ${frame.timestampSeconds}s | Label: ${frame.label}]`
+            text: describeEvidenceFrameP7G1038({frame,context:'PLAY'})
           });
         }
       }
@@ -314,7 +320,7 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
       if (!frame.gcsUri || !frame.gcsUri.startsWith('gs://')) continue;
       parts.push({ fileData: { fileUri: frame.gcsUri, mimeType: 'image/jpeg' } });
       parts.push({
-        text: `[FORMATION FRAME #${frame.index + 1} | Offset ${frame.offsetFromSnapSeconds >= 0 ? '+' : ''}${frame.offsetFromSnapSeconds}s | Timestamp ${frame.timestampSeconds}s | ${frame.label}]`
+        text: describeEvidenceFrameP7G1038({frame,context:'FORMATION'})
       });
     }
     return parts;
