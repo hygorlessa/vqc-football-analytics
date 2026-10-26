@@ -48,6 +48,7 @@ import type { CoachFormationReference } from '../analytics/coachFormationReferen
 import {assessFormationOntologySubmission,type StoredFormationOntologyAnnotation} from '../football/formationOntologySubmissionP7G104';
 import {assessDevelopmentPartitionAttestation} from '../football/formationDatasetGateP7G106Audit';
 import {loadAndEvaluateDevelopmentCohortP7G1044} from '../football/scoutDevelopmentFirestoreReadP7G1044';
+import {inspectScoutDevelopmentReadinessP7G1045} from '../football/scoutDevelopmentReadinessP7G1045';
 import type { SingleFrameBenchmarkRecord } from '../analytics/singleFrameBenchmark';
 import {validateLeaseOwner,type SnapLeaseFence} from '../football/snapLeaseFenceP7G1021';
 import {findConflictingSnapFields,pickSnapAtomicPatch} from '../football/snapAtomicPatchP7G1022';
@@ -1157,6 +1158,15 @@ export class FirestoreRepository {
       return reference;
     });
   }
+  /** P7-G10.45: capped, owner-only read-only discovery.
+   * Feature admission and authenticated UID are enforced by the API.
+   */
+  public static async inspectScoutDevelopmentReadinessP7G1045(ownerId:string){
+    return inspectScoutDevelopmentReadinessP7G1045({
+      db:this.db,uid:ownerId
+    });
+  }
+
   /** P7-G10.44: fixed-document read-only owned scout cohort.
    * Controller must first check staging-only feature admission.
    * This method never grants permission, writes data or sends video to AI.
