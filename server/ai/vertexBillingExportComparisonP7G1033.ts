@@ -100,6 +100,10 @@ export function compareClaimedGcpBillingExportP7G1033(input:{
     if(row.usageMonth!==envelope.targetUsageMonth||
        row.claimedBillingAccountSha256!==envelope.claimedBillingAccountSha256)
       return deny('VQC_BILLING_EXPORT_CROSS_SCOPE_ROW');
+    // A claimed exported line cannot already be in a future invoice month.
+    // Usage month and invoice month may legitimately differ across months.
+    if(row.invoiceMonth>now.toISOString().slice(0,7).replace('-',''))
+      return deny('VQC_BILLING_EXPORT_FUTURE_INVOICE_MONTH');
     cost+=BigInt(row.costMicros);
     credits+=BigInt(row.creditsMicros);
     invoiceMonths.add(row.invoiceMonth);
