@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { SnapMaster, ClipRecord, FilmIngestContext } from '../../server/types/football';
-import { CameraAngleSchema, JerseyColorSchema } from '../../server/analytics/filmIngestContext';
+import { buildOptionalCoachFilmIngestContext, JerseyColorSchema } from '../../server/analytics/filmIngestContext';
 import { StorageConfigStatus } from '../../server/services/cloudStorageService';
 import {
   DirectResumableUploader,
@@ -82,7 +82,7 @@ export const VideoUploadZone: React.FC<Props> = ({
     ) {
       initialFilesProcessedRef.current = true;
       const createdTasks = addFiles(initialFiles);
-      // Intentionally do NOT auto-upload staged files: coach must identify angle and jerseys first.
+      // Allow the coach to review optional metadata before starting uploads.
     }
   }, [initialFiles, autoStart, gameId]);
 
@@ -181,21 +181,13 @@ export const VideoUploadZone: React.FC<Props> = ({
 
   const startUploadForTask = async (task: FileUploadTask) => {
     const ctx=task.preUpload;
-    if (!ctx.cameraAngle || !ctx.offenseJerseyColor || !ctx.defenseJerseyColor) {
-      setGlobalError('Antes de enviar, selecione o ângulo e as cores do ataque e da defesa para cada clipe.');
-      return;
-    }
-    const filmIngestContext:FilmIngestContext={
-      cameraAngle:ctx.cameraAngle,
-      offenseJerseyColor:ctx.offenseJerseyColor,
-      defenseJerseyColor:ctx.defenseJerseyColor,
-      source:'COACH_PREUPLOAD'
-    };
-    if(!CameraAngleSchema.safeParse(ctx.cameraAngle).success ||
-       !JerseyColorSchema.safeParse(ctx.offenseJerseyColor).success ||
-       !JerseyColorSchema.safeParse(ctx.defenseJerseyColor).success ||
-       (ctx.offenseJerseyColor===ctx.defenseJerseyColor&&!['OTHER','UNKNOWN'].includes(ctx.offenseJerseyColor))){
-      setGlobalError('Informações do clipe inconsistentes. Verifique as cores dos uniformes.');
+    // Camera angle and jersey colors are independent, OPTIONAL coach hints.
+    // Empty means no filmIngestContext at all, never an upload/AI hold.
+    let filmIngestContext: FilmIngestContext | undefined;
+    try {
+      filmIngestContext = buildOptionalCoachFilmIngestContext(ctx);
+    } catch {
+      setGlobalError('Contexto de filmagem inválido. Verifique o ângulo e as cores escolhidas.');
       return;
     }
     if (!gameId) {
@@ -250,10 +242,6 @@ export const VideoUploadZone: React.FC<Props> = ({
 
   const runTasksSequentially = async (targetTasks: FileUploadTask[]) => {
     if (targetTasks.length === 0) return;
-    if(targetTasks.some(t=>!t.preUpload.cameraAngle||!t.preUpload.offenseJerseyColor||!t.preUpload.defenseJerseyColor)){
-      setGlobalError('Preencha ângulo, uniforme do ataque e uniforme da defesa para todos os clipes antes do envio.');
-      return;
-    }
     setIsUploadingAll(true);
     setGlobalError(null);
 
@@ -573,15 +561,20 @@ export const VideoUploadZone: React.FC<Props> = ({
 
                   {(['READY','FAILED'].includes(state.phase)) && (
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 border border-cyan-950 rounded bg-slate-950 p-2 text-[11px]">
-                      <label className="text-slate-300">Ângulo da filmagem
+                      <label className="text-slate-300">Ângulo da filmagem (opcional)
                         <select aria-label={`Ângulo para ${task.file.name}`} value={task.preUpload.cameraAngle}
                           onChange={e=>setTasks(list=>list.map(t=>t.id===task.id?{...t,preUpload:{...t.preUpload,cameraAngle:e.target.value as FilmIngestContext['cameraAngle']}}:t))}
                           disabled={isUploadingAll || Boolean(task.uploader)} className="block w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-white">
-                          <option value="">Selecione...</option>
-                          <option value="WIDE">Wide (lateral aberta)</option>
-                          <option value="ENDZONE">Endzone (atrás do ataque)</option>
-                          <option value="ALL-22">All-22 (campo completo)</option>
-                          <option value="TV">TV / Broadcast</option>
+                          <option value="">Não informar (análise normal)</option>
+                          <option value="ALL-22">All-22 / Coaches film (22 jogadores, se visíveis)</option>
+                          <option value="ENDZONE">Endzone (atrás de uma das endzones)</option>
+                          <option value="DRONE">Drone (visão aérea)</option>
+                          <option value="TV">Transmissão / Broadcast</option>
+                          <option value="WIDE">Wide / lateral aberta</option>
+                          <option value="SIDELINE">Sideline / press box</option>
+                          <option value="HANDHELD">Câmera móvel / arquibancada</option>
+                          <option value="OTHER">Outro / ângulos mistos</option>
+                          <option value="UNKNOWN">Desconhecido</option>
                         </select>
                       </label>
                       {(['offenseJerseyColor','defenseJerseyColor'] as const).map(field=>(
@@ -590,13 +583,13 @@ export const VideoUploadZone: React.FC<Props> = ({
                             value={task.preUpload[field]} disabled={isUploadingAll || Boolean(task.uploader)}
                             onChange={e=>setTasks(list=>list.map(t=>t.id===task.id?{...t,preUpload:{...t.preUpload,[field]:e.target.value}}:t))}
                             className="block w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-white">
-                            <option value="">Selecione...</option>
+                            <option value="">Não informado</option>
                             {JerseyColorSchema.options.map(color=><option key={color} value={color}>{color}</option>)}
                           </select>
                         </label>
                       ))}
                       <p className="col-span-full text-[10px] text-slate-500">
-                        Informações por clipe, fornecidas pelo treinador. Não substituem a conferência visual da IA.
+                        Metadados opcionais por clipe. Ajuda a IA a avaliar o que a câmera pode mostrar; ela deve conferir os jogadores nos frames. Sem preencher, o upload e a análise continuam.
                       </p>
                     </div>
                   )}
@@ -687,7 +680,7 @@ export const VideoUploadZone: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={handleUploadAll}
-                disabled={isUploadingAll || tasks.length === 0 || tasks.filter(t=>t.state.phase==='READY'||t.state.phase==='FAILED').some(t=>!t.preUpload.cameraAngle||!t.preUpload.offenseJerseyColor||!t.preUpload.defenseJerseyColor)}
+                disabled={isUploadingAll || tasks.length === 0}
                 className="px-4 py-2 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white rounded font-bold text-xs flex items-center gap-1.5 shadow transition disabled:opacity-50"
               >
                 {isUploadingAll ? (
