@@ -20,12 +20,14 @@ test('P7-G10.25: multi-writer reserved cents, nonce replay and charge freeze',
       {conservativeVertexLiabilityCentsP7G1014},
       {quarantineStaleVertexReservationP7G1027,
         VQC_VERTEX_MIN_ORPHAN_AGE_MS_P7G1027},
-      {discoverStaleVertexReservationsP7G1028}]=await Promise.all([
+      {discoverStaleVertexReservationsP7G1028},
+      {auditVertexLedgerPagesP7G1030}]=await Promise.all([
         import('@google-cloud/firestore'),
         import('../server/ai/vertexAtomicReservationP7G1025'),
         import('../server/ai/vertexMoneyPreflightP7G1014'),
         import('../server/ai/vertexCrashRecoveryP7G1027'),
-        import('../server/ai/vertexOrphanDiscoveryP7G1028')
+        import('../server/ai/vertexOrphanDiscoveryP7G1028'),
+        import('../server/ai/vertexLedgerAuditP7G1030')
       ]);
     const db=new Firestore({projectId:'demo-vqc-offline-runner'});
     try{
@@ -108,6 +110,12 @@ test('P7-G10.25: multi-writer reserved cents, nonce replay and charge freeze',
       assert.equal(scanStale.staleCandidates.length,1);
       assert.equal(scanStale.staleCandidates[0].requestSha256,
         receipt.requestSha256);
+      assert.equal(scanStale.fromCursor,null);
+      const reviewed=auditVertexLedgerPagesP7G1030({
+        ledger:(await ledger.get()).data(),pages:[scanStale]
+      });
+      assert.equal(reviewed.state,'COMPLETE_MATCH_DIAGNOSTIC_ONLY');
+      assert.equal(reviewed.canSettle,false);
       assert.equal((await ledger.get()).data()?.reservedCents,cost);
       const recovery=await Promise.all([
         quarantineStaleVertexReservationP7G1027({
@@ -130,6 +138,9 @@ test('P7-G10.25: multi-writer reserved cents, nonce replay and charge freeze',
       });
       assert.equal(afterScan.staleCandidates.length,0);
       assert.equal(afterScan.quarantinedSeen,1);
+      assert.equal(auditVertexLedgerPagesP7G1030({
+        ledger:(await ledger.get()).data(),pages:[afterScan]
+      }).state,'COMPLETE_MATCH_DIAGNOSTIC_ONLY');
       assert.equal((await ledger.get()).data()?.reservedCents,cost);
       // A late original worker's freeze is also idempotent.
       await assert.rejects(reserve(receipt.requestId),/VQC_VERTEX_/);
