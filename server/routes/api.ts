@@ -36,6 +36,7 @@ import { FilmIngestContextSchema, CAMERA_ANGLE_FILM_MAP, filmIngestHint } from '
 import { assessCoachFormationReference, type CoachFormationReference } from '../analytics/coachFormationReference';
 import {assessFormationOntologySubmission,type StoredFormationOntologyAnnotation} from '../football/formationOntologySubmissionP7G104';
 import {verifyScoutDevelopmentReadAdmissionP7G1044} from '../football/scoutDevelopmentFirestoreReadP7G1044';
+import {verifyScoutReadinessAdmissionP7G1045} from '../football/scoutDevelopmentReadinessP7G1045';
 import { buildFormationCoachComparison } from '../analytics/formationCoachComparison';
 import { buildFormationBenchmark } from '../analytics/formationBenchmark';
 import {SingleFrameBenchmarkInputSchema,checkSingleFrameEligibility,compareSingleFramePrediction,type SingleFrameBenchmarkRecord} from '../analytics/singleFrameBenchmark';
@@ -335,6 +336,33 @@ router.get('/benchmark/formation',async(req:Request,res:Response)=>{
   }catch(err:any){
     console.error('[formation benchmark]',err?.message||'Query failed');
     return res.status(500).json({error:'Could not load the benchmark'});
+  }
+});
+
+// P7-G10.45: OFF-by-default, bounded owner-only staging discovery.
+// Request body must be empty; no caller-controlled project, UID or query.
+// The only result is an aggregate readiness *diagnostic*, not accuracy.
+router.post('/benchmark/scout-development-readiness',async(req:Request,res:Response)=>{
+  res.setHeader('Cache-Control','private, no-store');
+  res.setHeader('Vary','Authorization');
+  try{
+    verifyScoutReadinessAdmissionP7G1045({
+      env:process.env,uid:req.user!.uid,request:req.body??{}
+    });
+  }catch{
+    return res.status(403).json({
+      error:'Diagnóstico DEVELOPMENT indisponível neste ambiente.',
+      errorCode:'VQC_READINESS_DISABLED'
+    });
+  }
+  try{
+    return res.json(await FirestoreRepository.inspectScoutDevelopmentReadinessP7G1045(req.user!.uid));
+  }catch{
+    // Never disclose private snap/holdout identifiers or which tenant failed.
+    return res.status(409).json({
+      error:'Diagnóstico não pôde ser concluído com evidências estáveis.',
+      errorCode:'VQC_READINESS_INCOMPLETE_OR_CHANGED'
+    });
   }
 });
 
