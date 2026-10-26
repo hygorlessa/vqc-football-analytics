@@ -11,9 +11,8 @@
  */
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
-import type {AiCostAgent} from '../analytics/costIntelligence';
 
-const cents=z.number().int().safe().min(0).max(10_000_000_000);
+const cents=z.number().int().min(0).max(10_000_000_000);
 const positiveCents=cents.min(1);
 const contract=z.literal('VQC-P7G10.14-CONSERVATIVE-RESERVATION-01');
 const sha=z.string().regex(/^[a-f0-9]{64}$/);
