@@ -175,21 +175,21 @@ export function buildDevelopmentVisualGameReview(
     };
     for(const frame of r.frames){
       const min=frame.matchedIoUs.length?Math.min(...frame.matchedIoUs):null;
-      const common=[frame.frameIndex,frame.truePositive,frame.falsePositive,
+      const detail=[frame.truePositive,frame.falsePositive,
         frame.falseNegative,min] as const;
       add('CLEAR_PLAYER_MISSED',frame.visibilityMisses.CLEAR,
-        common[0],1000+frame.visibilityMisses.CLEAR*10,...common.slice(1));
+        frame.frameIndex,1000+frame.visibilityMisses.CLEAR*10,...detail);
       add('PARTIAL_PLAYER_MISSED',frame.visibilityMisses.PARTIAL,
-        common[0],700+frame.visibilityMisses.PARTIAL*10,...common.slice(1));
+        frame.frameIndex,700+frame.visibilityMisses.PARTIAL*10,...detail);
       add('OCCLUDED_PLAYER_MISSED',frame.visibilityMisses.HEAVILY_OCCLUDED,
-        common[0],600+frame.visibilityMisses.HEAVILY_OCCLUDED*10,...common.slice(1));
+        frame.frameIndex,600+frame.visibilityMisses.HEAVILY_OCCLUDED*10,...detail);
       add('EXTRA_PLAYER_CANDIDATE',frame.falsePositive,
-        common[0],750+frame.falsePositive*10,...common.slice(1));
+        frame.frameIndex,750+frame.falsePositive*10,...detail);
       if(min!==null&&min<0.60)add('LOW_MATCHED_IOU',
         frame.matchedIoUs.filter(x=>x<0.60).length,
-        common[0],450,...common.slice(1));
+        frame.frameIndex,450,...detail);
       if(frame.cameraState==='CUT')add('CAMERA_CUT_CONTEXT',
-        1,common[0],150,...common.slice(1));
+        1,frame.frameIndex,150,...detail);
     }
     const absent=r.identity.unmatchedOpportunities;
     add('ID_COVERAGE_GAP_LOCATION_UNKNOWN',absent,null,
