@@ -377,7 +377,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'FORMATION_VERIFIER',modelName,
         evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
-          snap,analysisRunId,evidenceVersion,'FORMATION_VERIFIER')});
+          snap,analysisRunId,evidenceVersion,'FORMATION_VERIFIER'),media:{snap,parts:mediaParts}});
     } catch (apiErr: any) {
       throw asVertexInvocationError(apiErr,'FORMATION_VERIFIER',modelName,snap.snapId);
     }
@@ -747,7 +747,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'FILM_TAGGER',modelName,
         evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
-          snap,analysisRunId,evidenceVersion,'FILM_TAGGER')});
+          snap,analysisRunId,evidenceVersion,'FILM_TAGGER'),media:{snap,parts:mediaParts}});
     } catch (apiErr: any) {
       throw asVertexInvocationError(apiErr,'FILM_TAGGER',modelName,snap.snapId);
     }
@@ -1157,7 +1157,7 @@ Return strictly JSON matching these exact enum options:
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'TACTICAL_ANALYST',modelName,
         evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
-          snap,analysisRunId,evidenceVersion,'TACTICAL_ANALYST')});
+          snap,analysisRunId,evidenceVersion,'TACTICAL_ANALYST'),media:{snap,parts:mediaParts}});
     } catch (apiErr: any) {
       throw asVertexInvocationError(apiErr,'TACTICAL_ANALYST',modelName,snap.snapId);
     }
@@ -1580,7 +1580,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'QC_VALIDATOR',modelName,
         evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
-          snap,analysisRunId,evidenceVersion,'QC_VALIDATOR')});
+          snap,analysisRunId,evidenceVersion,'QC_VALIDATOR'),media:{snap,parts:mediaParts}});
     } catch (apiErr: any) {
       throw asVertexInvocationError(apiErr,'QC_VALIDATOR',modelName,snap.snapId);
     }
