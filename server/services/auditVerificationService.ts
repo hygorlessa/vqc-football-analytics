@@ -763,7 +763,8 @@ export class AuditVerificationService {
             mediaError: null
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+        fence
         );
 
         const mediaResult = await VideoProcessingService.processSnapMedia({
@@ -799,7 +800,8 @@ export class AuditVerificationService {
             )
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+        fence
         ))!;
       }
 
@@ -817,12 +819,14 @@ export class AuditVerificationService {
             aiAnalysisStatus: 'AI_PROCESSING'
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+        fence
         );
         const newRunId = `RUN-${crypto.randomUUID()}`;
         const tagResult = await GeminiAIService.runFilmTagger(snap, clip, {
           analysisRunId: newRunId
         });
+        await this.assertSnapLease(ownerId,snapId,fence);
         await FirestoreRepository.addObservations(ownerId, tagResult.observations);
         await FirestoreRepository.addAnalysisRun(ownerId, tagResult.analysisRunRecord);
         await FirestoreRepository.addAnalysisRun(ownerId, tagResult.formationVerifierRunRecord);
@@ -855,7 +859,8 @@ export class AuditVerificationService {
             aiLineageHistory: nextHistory
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+        fence
         ))!;
       }
 
@@ -882,7 +887,8 @@ export class AuditVerificationService {
             aiAnalysisStatus: 'AI_PROCESSING'
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+        fence
         );
         if (activeAiObservations.length === 0) {
           throw new Error(
@@ -896,6 +902,7 @@ export class AuditVerificationService {
         const tacResult = await GeminiAIService.runTacticalAnalyst(snap, activeAiObservations, {
           analysisRunId: activeRunId
         });
+        await this.assertSnapLease(ownerId,snapId,fence);
         await FirestoreRepository.addTacticalAnalysis(ownerId, tacResult.tacticalAnalysis);
         await FirestoreRepository.addAnalysisRun(ownerId, tacResult.analysisRunRecord);
         tacticalAnalyses = [...tacticalAnalyses, tacResult.tacticalAnalysis];
@@ -919,7 +926,8 @@ export class AuditVerificationService {
             aiLineageHistory: nextHistory
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+        fence
         ))!;
       }
 
@@ -940,7 +948,8 @@ export class AuditVerificationService {
             aiAnalysisStatus: 'AI_PROCESSING'
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+        fence
         );
 
         const validTacticalCandidates = tacticalAnalyses.filter(
@@ -973,6 +982,7 @@ export class AuditVerificationService {
           clip,
           { analysisRunId: activeRunId }
         );
+        await this.assertSnapLease(ownerId,snapId,fence);
         await FirestoreRepository.addQCReview(ownerId, qcResult.qcReview);
         await FirestoreRepository.addAnalysisRun(ownerId, qcResult.analysisRunRecord);
         qcReviews = [...qcReviews, qcResult.qcReview];
@@ -1005,13 +1015,11 @@ export class AuditVerificationService {
             }
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+        fence
         ))!;
       }
 
-      if(!await this.releaseSnapLock(ownerId, snapId, fence))
-        throw new Error('VQC_SNAP_LEASE_LOST');
-      await FirestoreRepository.recomputeGameCounts(ownerId, snap.gameId);
 
       let finalVerification = this.evaluateSnapAuditState({
         snap,
@@ -1035,11 +1043,15 @@ export class AuditVerificationService {
             inconsistencyReason: undefined
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+        fence
         ))!;
         finalVerification = this.evaluateSnapAuditState({ snap, clip, observations, tacticalAnalyses, qcReviews });
       }
 
+      if(!await this.releaseSnapLock(ownerId,snapId,fence))
+        throw new Error('VQC_SNAP_LEASE_LOST');
+      await FirestoreRepository.recomputeGameCounts(ownerId,snap.gameId);
       return {
         snap,
         resumedFromStage,
