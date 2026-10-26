@@ -55,14 +55,26 @@ jobs:
             }
           }
           JS
-      - name: Verify FFmpeg and FFprobe for real-media validation tests
+      - name: Provide SHA-512 pinned FFmpeg and FFprobe without apt-get
         shell: bash
         run: |
-          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
-            echo "FFmpeg/FFprobe absent — bounded installation required"
-            timeout 180s sudo apt-get update -qq
-            timeout 180s sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ffmpeg
-          fi
+          set -euo pipefail
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          # Before fetching tarballs, reject any dependency/provenance drift.
+          node scripts/vqc-verify-ci-media.cjs --lock-only
+          # npm ci checks the exact SHA-512 SRI of each registry tarball.
+          # Third-party postinstall is deliberately forbidden.
+          timeout 240s npm ci --prefix tools/vqc-ci-media --ignore-scripts --no-audit --no-fund --prefer-offline
+          node scripts/vqc-verify-ci-media.cjs --verify-binaries
+          bin_dir="$RUNNER_TEMP/vqc-media-bin"
+          mkdir -p "$bin_dir"
+          ln -s "$GITHUB_WORKSPACE/tools/vqc-ci-media/node_modules/@ffmpeg-installer/linux-x64/ffmpeg" "$bin_dir/ffmpeg"
+          ln -s "$GITHUB_WORKSPACE/tools/vqc-ci-media/node_modules/@ffprobe-installer/linux-x64/ffprobe" "$bin_dir/ffprobe"
+          test -x "$bin_dir/ffmpeg"
+          test -x "$bin_dir/ffprobe"
+          echo "$bin_dir" >> "$GITHUB_PATH"
+          export PATH="$bin_dir:$PATH"
           command -v ffmpeg
           command -v ffprobe
           ffmpeg -hide_banner -version | head -n 1
