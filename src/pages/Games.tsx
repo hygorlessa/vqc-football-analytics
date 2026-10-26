@@ -247,9 +247,9 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
   };
 
   return (
-    <div className="flex-1 p-6 bg-slate-950 text-slate-200 overflow-y-auto font-mono space-y-6">
+    <div className="min-w-0 flex-1 space-y-5 overflow-y-auto bg-slate-950 p-3 font-mono text-slate-200 sm:p-6">
       {/* Header */}
-      <div className="flex justify-between items-center bg-slate-900 border border-slate-800 p-4 rounded-lg">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-slate-900 border border-slate-800 p-4 rounded-lg">
         <div>
           <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
             <Film className="w-5 h-5 text-cyan-400" />
@@ -277,7 +277,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
       </div>
 
       {/* Games List */}
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {games.map((g) => {
           const auditedSnaps = g.auditedSnaps ?? g.validatedSnaps;
           const auditRate =
@@ -559,7 +559,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-slate-400 mb-1">Season:</label>
                   <input
