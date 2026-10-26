@@ -14,6 +14,8 @@ import {VQC_VERTEX_AUDIT_PRINCIPAL_P7G1035}
 const now=new Date('2026-10-26T18:00:00.000Z');
 const env:Record<string,string>={
   GITHUB_REPOSITORY:'hygorlessa/vqc-football-analytics',
+  GITHUB_REPOSITORY_ID:'1410529518',
+  GITHUB_REPOSITORY_OWNER_ID:'65521714',
   GITHUB_EVENT_NAME:'workflow_dispatch',
   GITHUB_REF:'refs/heads/main',
   GITHUB_REF_PROTECTED:'true',
@@ -58,6 +60,8 @@ describe('P7-G10.36 GitHub-hosted OIDC read-only ledger audit',()=>{
   it('denies PR, tag, fork, runner, unprotected main and other workflow refs',()=>{
     for(const [key,value] of Object.entries({
       GITHUB_REPOSITORY:'fork/vqc-football-analytics',
+      GITHUB_REPOSITORY_ID:'1234',
+      GITHUB_REPOSITORY_OWNER_ID:'4321',
       GITHUB_EVENT_NAME:'pull_request',
       GITHUB_REF:'refs/heads/feature/audit',
       GITHUB_REF_PROTECTED:'false',
