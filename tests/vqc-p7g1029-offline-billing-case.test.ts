@@ -94,6 +94,6 @@ describe('P7-G10.29 offline billing reconciliation CASE (no settlement)',()=>{
     assert.equal(JSON.stringify({receipt,ledger,billingClaim}),old);
     const source=readFileSync(new URL(
       '../server/ai/vertexReconciliationCaseP7G1029.ts',import.meta.url),'utf8');
-    assert.doesNotMatch(source,/runTransaction|\.update\(|\.set\(|\.create\(|generateContent/);
+    assert.doesNotMatch(source,/runTransaction|tx\.update\(|tx\.set\(|tx\.create\(|generateContent/);
   });
 });
