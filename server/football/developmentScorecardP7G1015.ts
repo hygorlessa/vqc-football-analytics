@@ -124,7 +124,7 @@ export function buildDevelopmentFormationScorecard(
      unique.add(a.axis);
    }
    if(unique.size!==expected.size)throw Error('INCOMPLETE_SCORECARD_AXES');
-   const hasScored=c.axes.some(a=>a.verdict==='MATCH'||a.verdict==='MISMATCH');
+   const hasScored=c.axes.some((a:{verdict:AxisVerdict})=>a.verdict==='MATCH'||a.verdict==='MISMATCH');
    if(c.status==='COMPARABLE'&&!hasScored ||
       c.status==='INSUFFICIENT'&&hasScored)throw Error('SCORECARD_STATUS_VECTOR_CONTRADICTION');
    if(c.status==='COMPARABLE')scored++;
