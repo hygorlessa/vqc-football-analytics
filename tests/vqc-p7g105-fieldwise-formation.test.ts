@@ -61,24 +61,25 @@ const fixture=():{
 };
 const get=(axis:string,x:ReturnType<typeof compareFormationDevelopment>)=>x.axes.find(v=>v.axis===axis);
 describe('P7-G10.5 strict development-only fieldwise agreement',()=>{
- it('scores numeric, backfield and surfaces separately',()=>{
+ it('scores only persisted-run numeric fields',()=>{
   const x=fixture(),r=compareFormationDevelopment(x.coach,x.model,x.scope);
   assert.equal(r.status,'COMPARABLE');
-  for(const axis of ['NUMERIC_DISTRIBUTION','OFFENSE_RELATIVE_SIDE','BACKFIELD_ELIGIBLES',
-   'ATTACHED_TE_LEFT','ATTACHED_TE_RIGHT','WING_H_LEFT','WING_H_RIGHT',
-   'GROUPING_LEFT','GROUPING_RIGHT','SPACING_LEFT','SPACING_RIGHT'])
+  for(const axis of ['NUMERIC_DISTRIBUTION','OFFENSE_RELATIVE_SIDE','BACKFIELD_ELIGIBLES'])
    assert.equal(get(axis,r)?.verdict,'MATCH',axis);
+  for(const axis of ['ATTACHED_TE_LEFT','ATTACHED_TE_RIGHT','WING_H_LEFT','WING_H_RIGHT',
+    'GROUPING_LEFT','GROUPING_RIGHT','SPACING_LEFT','SPACING_RIGHT'])
+   assert.equal(get(axis,r)?.verdict,'NOT_COMPARABLE',axis);
  });
  it('never scores proposed nomenclature as factual truth',()=>{
   const x=fixture(),r=compareFormationDevelopment(x.coach,x.model,x.scope);
   assert.equal(get('SPECIFIC_PLAYBOOK_NAME',r)?.verdict,'NOT_COMPARABLE');
   assert.equal(get('SPECIFIC_PLAYBOOK_NAME',r)?.coachValue,'Double Tight');
  });
- it('scores attached tight end mismatch without changing matching 2x2 distribution',()=>{
+ it('does not score unverified attached TE evidence',()=>{
   const x=fixture();x.model.rightSurface!.attachedTE=0;
   const r=compareFormationDevelopment(x.coach,x.model,x.scope);
   assert.equal(get('NUMERIC_DISTRIBUTION',r)?.verdict,'MATCH');
-  assert.equal(get('ATTACHED_TE_RIGHT',r)?.verdict,'MISMATCH');
+  assert.equal(get('ATTACHED_TE_RIGHT',r)?.verdict,'NOT_COMPARABLE');
  });
  it('keeps all surfaces noncomparable when model provided only legacy geometry',()=>{
   const x=fixture();delete x.model.leftSurface;delete x.model.rightSurface;
@@ -124,7 +125,7 @@ describe('P7-G10.5 strict development-only fieldwise agreement',()=>{
   const x=fixture();x.model.leftSurface!.evidenceFrameIndices=[99];
   const r=compareFormationDevelopment(x.coach,x.model,x.scope);
   assert.equal(get('ATTACHED_TE_LEFT',r)?.verdict,'NOT_COMPARABLE');
-  assert.equal(get('ATTACHED_TE_RIGHT',r)?.verdict,'MATCH');
+  assert.equal(get('ATTACHED_TE_RIGHT',r)?.verdict,'NOT_COMPARABLE');
  });
  it('flags internal model 3x1 vs 2x2 contradiction as contested',()=>{
   const x=fixture();(x.model.geometry as any).atSnapDistribution='3X1';
@@ -159,7 +160,7 @@ describe('P7-G10.5 strict development-only fieldwise agreement',()=>{
   assert.equal(d.matches,1);assert.equal(d.contested,1);assert.equal(d.knownDenominator,1);
   assert.equal(d.agreementRate,1);
   const te=agg.find(a=>a.axis==='ATTACHED_TE_RIGHT')!;
-  assert.equal(te.mismatches,1);assert.equal(te.matches,1);assert.equal(te.agreementRate,0.5);
+  assert.equal(te.mismatches,0);assert.equal(te.matches,0);assert.equal(te.agreementRate,null);
  });
  it('does not mutate frozen input objects or persisted annotations',()=>{
   const x=fixture(),before=JSON.stringify(x);
