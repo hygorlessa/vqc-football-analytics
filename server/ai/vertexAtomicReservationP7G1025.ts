@@ -48,7 +48,7 @@ export const VertexBudgetReservationRecordSchemaP7G1025=z.object({
   evidenceVersion:z.number().int().min(1),
   reservationCents:positiveSafeInt,
   policySha256:hash,
-  status:z.literal(STATUS),
+  status:z.literal(STATUS),chargeUnknown:z.boolean(),
   reservedAt:z.string().datetime()
 }).strict();
 export type VertexBudgetReservationP7G1025=z.infer<
@@ -138,7 +138,7 @@ export async function reserveVertexBudgetAtomicP7G1025(input:{
       agent:r.agent,period:r.period,projectId:r.projectId,
       modelName:r.modelName,evidenceVersion:r.evidenceVersion,
       reservationCents,policySha256:operator.expectedPolicySha256,
-      status:STATUS,reservedAt:(input.atUtc??new Date()).toISOString()
+      status:STATUS,chargeUnknown:false,reservedAt:(input.atUtc??new Date()).toISOString()
     });
     tx.create(reservationRef,record);
     tx.update(ledgerRef,{
@@ -165,9 +165,10 @@ export async function freezeUnresolvedVertexChargeP7G1025(input:{
     const data=VertexBudgetReservationRecordSchemaP7G1025.safeParse(stored.data());
     const ledger=VertexMoneyLedgerSchemaP7G1014.safeParse(ledgerDoc.data());
     if(!data.success||!ledger.success||
-       stableStringify(data.data)!==stableStringify(r))
+       stableStringify({...data.data,chargeUnknown:false})!==
+         stableStringify({...r,chargeUnknown:false}))
       return deny('VQC_VERTEX_RESERVATION_RECONCILIATION_MISMATCH');
-    if((stored.data() as Record<string,unknown>).chargeUnknown===true)
+    if(data.data.chargeUnknown===true)
       return; // retry idempotency: never increment the freeze counter twice
     tx.update(reserveRef,{chargeUnknown:true});
     tx.update(ledgerRef,{
