@@ -16,6 +16,12 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // Partition admission is server-administered and never client readable/writable.
+    // No route in this release is allowed to create or update such attestation.
+    match /formationDatasetAttestations/{snapId} {
+      allow read, write: if false;
+    }
+
     // All domain, AI pipeline, audit, and analytics collections are server-owned and
     // mutated exclusively via authenticated Cloud Run API routes using the Admin SDK (P0-02).
     match /games/{gameId} {
