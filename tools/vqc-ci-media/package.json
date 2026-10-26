@@ -1,0 +1,10 @@
+{
+  "name": "vqc-ci-media-tools",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Linux x64 synthetic CI media binaries only. Not part of VQC app or production dependencies.",
+  "devDependencies": {
+    "@ffmpeg-installer/linux-x64": "4.1.0",
+    "@ffprobe-installer/linux-x64": "5.2.0"
+  }
+}
