@@ -73,7 +73,7 @@ function AuthenticatedWorkspace() {
   };
 
   return (
-    <div className="flex h-screen w-screen bg-[#060D1F] text-slate-100 overflow-hidden font-sans select-none">
+    <div className="flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden bg-[#060D1F] font-sans text-slate-100 lg:flex-row">
       {/* Sidebar Navigation */}
       <Navigation
         activeTab={filmRoomGameId ? 'games' : activeTab}
@@ -86,7 +86,7 @@ function AuthenticatedWorkspace() {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col h-full overflow-hidden bg-slate-950">
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-slate-950 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:h-full lg:overflow-hidden lg:pb-0">
         {bannerMessage && (
           <div className="bg-emerald-950 border-b border-emerald-700/80 px-4 py-2 text-xs font-mono text-emerald-300 flex items-center justify-between animate-fadeIn shrink-0">
             <span>✓ {bannerMessage}</span>
