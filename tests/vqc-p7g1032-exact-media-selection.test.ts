@@ -51,7 +51,7 @@ describe('P7-G10.32 exact outgoing paid media gate — offline synthetic only',(
     assert.throws(()=>run([frame(1),frame(0)]),/FRAME_SEQUENCE_INVALID/);
   });
   it('refuses untrusted bucket, oversized declared video and missing frame geometry',()=>{
-    assert.throws(()=>run([frame(0)],mkSnap(),undefined),/TRUSTED_BUCKET_REQUIRED/);
+    assert.throws(()=>run([frame(0)],mkSnap(),''),/TRUSTED_BUCKET_REQUIRED/);
     assert.throws(()=>run([video],{...mkSnap(),clipEndSeconds:45}),
       /UNBOUNDED_VIDEO_WINDOW/);
     assert.throws(()=>run([frame(0)],{...mkSnap(),
