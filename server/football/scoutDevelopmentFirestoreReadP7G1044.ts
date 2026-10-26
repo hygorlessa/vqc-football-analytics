@@ -57,11 +57,11 @@ export function verifyScoutDevelopmentReadAdmissionP7G1044(input:{
 }
 type ReadDB=Pick<Firestore,'collection'>;
 const version=(d:{exists?:boolean;updateTime?:{seconds?:number;nanoseconds?:number}}):string=>{
- if(!d.exists||!d.updateTime||
-    !Number.isSafeInteger(d.updateTime.seconds)||
-    !Number.isSafeInteger(d.updateTime.nanoseconds))
+ const sec=d.updateTime?.seconds,nsec=d.updateTime?.nanoseconds;
+ if(!d.exists||typeof sec!=='number'||typeof nsec!=='number'||
+    !Number.isSafeInteger(sec)||!Number.isSafeInteger(nsec))
   return deny('VQC_COHORT_READ_VERSION_UNAVAILABLE');
- return d.updateTime.seconds+':'+d.updateTime.nanoseconds;
+ return sec+':'+nsec;
 };
 type Row={
  coach:StoredFormationOntologyAnnotation;
