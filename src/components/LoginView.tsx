@@ -48,8 +48,8 @@ export const LoginView: React.FC = () => {
   };
 
   return (
-    <div className="h-screen w-screen bg-[#060D1F] text-slate-100 flex items-center justify-center p-4 font-mono select-none">
-      <div className="max-w-md w-full bg-[#0B132B] border border-slate-800 rounded-xl p-6 space-y-6 shadow-2xl">
+    <div className="min-h-[100dvh] w-full overflow-y-auto bg-[#060D1F] p-3 pb-[env(safe-area-inset-bottom)] font-mono text-slate-100 flex items-center justify-center sm:p-4">
+      <div className="max-w-md w-full bg-[#0B132B] border border-slate-800 rounded-xl p-4 sm:p-6 space-y-6 shadow-2xl">
         {/* Brand Header */}
         <div className="flex items-center gap-3 border-b border-slate-800 pb-4">
           <div className="w-10 h-10 rounded bg-gradient-to-br from-cyan-500 to-emerald-600 flex items-center justify-center shadow-lg shadow-cyan-900/30">
