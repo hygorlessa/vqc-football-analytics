@@ -71,8 +71,9 @@ export function scoreScoutFormationDiagnosticP7G1040(
    return deny('VQC_SCOUT_BENCHMARK_SOURCE_MISMATCH');
   }
   const truthKnown=row.annotatedVisibility==='KNOWN';
-  if(truthKnown=== (row.annotatedFamily==='UNKNOWN'||
-      row.annotatedDistribution==='UNKNOWN'))
+  if(truthKnown?
+     row.annotatedFamily==='UNKNOWN'||row.annotatedDistribution==='UNKNOWN':
+     row.annotatedFamily!=='UNKNOWN'||row.annotatedDistribution!=='UNKNOWN')
    return deny('VQC_SCOUT_BENCHMARK_VISIBILITY_CONTRADICTION');
   const predicts=row.candidateStatus==='SUPPORTED_GEOMETRY_ONLY'||
    row.candidateStatus==='PARTIAL';
