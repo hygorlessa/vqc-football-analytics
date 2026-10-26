@@ -141,10 +141,22 @@ function requireOriginalEvaluatedReport(report:VisualBenchmarkReport):Internal{
     !approx(r.f1,report.f1)||
     !approx(r.meanMatchedIoU,report.meanMatchedIoU))
     throw Error('COHORT_INCONSISTENT_REPORT_SUMMARY');
+  // Cross-check the claimed identity-pair coverage against available TP
+  // detections in each adjacent original frame. This is a conservative upper
+  // bound; the benchmark itself carries the authoritative matching details.
+  const ordered=[...report.frames].sort((a,b)=>a.frameIndex-b.frameIndex);
+  let possiblePairs=0,possibleGoldPairs=0;
+  for(let i=1;i<ordered.length;i++){
+    if(ordered[i].frameIndex!==ordered[i-1].frameIndex+1)continue;
+    possiblePairs+=Math.min(ordered[i-1].truePositive,ordered[i].truePositive);
+    possibleGoldPairs+=Math.min(ordered[i-1].goldCount,ordered[i].goldCount);
+  }
   const id=report.identity;
   if(!id||![id.goldConsecutiveOpportunities,id.comparablePairs,
       id.switches,id.unmatchedOpportunities].every(safeCount)||
     id.comparablePairs>id.goldConsecutiveOpportunities||
+    id.comparablePairs>possiblePairs||
+    id.goldConsecutiveOpportunities>possibleGoldPairs||
     id.switches>id.comparablePairs||
     id.unmatchedOpportunities!==id.goldConsecutiveOpportunities-id.comparablePairs||
     !approx(id.switchRate,safeRate(id.switches,id.comparablePairs)))
