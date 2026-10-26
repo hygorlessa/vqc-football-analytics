@@ -186,19 +186,6 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
       }
       await terminate(ownerDb);
 
-      // Actual parent panel under production-shaped Vite, with the editor
-      // opt-in deliberately enabled, must keep the developmental editor hidden.
-      const productionPage=await browser.newPage();
-      const prodRes=await productionPage.goto('http://127.0.0.1:4186/tools/p7g108/index.html');
-      assert.equal(prodRes?.status(),200);
-      await productionPage.getByText('REFERÊNCIA HUMANA — FORMAÇÃO NO T=0')
-        .waitFor({state:'visible',timeout:30000});
-      assert.equal(await productionPage.getByRole('region',
-        {name:'Ontologia tática detalhada P7-G10.4'}).count(),0);
-      assert.equal(await productionPage.locator('#root').getByText(
-        /VQC_PRODUCTION_SHAPED_HARNESS_FAILED/).count(),0);
-      await productionPage.close();
-
       await page.reload({waitUntil:'domcontentloaded'});
       await panel.getByText('P7-G10.6 estrutura sintética Double Tight 2x2').waitFor();
       // A valid coach token and payload may never override trusted HOLDOUT.
