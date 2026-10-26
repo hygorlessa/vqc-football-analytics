@@ -164,7 +164,8 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
         {text:prompt}
       ]}],
       config:{responseMimeType:'application/json',temperature:params.modelName.startsWith('gemini-3')?1:0,
-        ...buildVertexExecutionProfileP7G1013(params.modelName,'SINGLE_FRAME_BENCHMARK')}
+        ...buildVertexExecutionProfileP7G1013(params.modelName,'SINGLE_FRAME_BENCHMARK'),
+        maxOutputTokens:1536}
     }),{ownerId:params.ownerId,gameId:params.gameId,snapId:params.snapId,
         analysisRunId:params.analysisRunId,agent:'SINGLE_FRAME_BENCHMARK',modelName:params.modelName});
     return parseSingleFramePrediction(response.text);
