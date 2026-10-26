@@ -99,7 +99,8 @@ function safeGeometry(g:FormationGeometry):boolean{
  */
 export function projectScoutPresentationP7G1041(snap:SnapMaster):ScoutPresentationP7G1041{
  const snapId=typeof snap?.snapId==='string'?snap.snapId:'UNKNOWN';
- if(!snap||snap.segmentationStatus!=='COACH_CONFIRMED')
+ if(!snap||snap.segmentationStatus!=='COACH_CONFIRMED'||
+    !Number.isFinite(snap.snapMomentSeconds))
   return withheld(snapId,'SNAP_NOT_COACH_CONFIRMED');
  const verifier=snap.formationVerification,geometry=snap.formationGeometry;
  const version=snap.evidenceVersion??1;
@@ -109,21 +110,23 @@ export function projectScoutPresentationP7G1041(snap:SnapMaster):ScoutPresentati
     (verifier.status!=='VERIFIED'&&verifier.status!=='CORRECTED')||
     verifier.analysisRunId!==run||
     verifier.evidenceVersion!==version||
-    verifier.geometry?.atSnapDistribution!==geometry.atSnapDistribution)
+    JSON.stringify(verifier.geometry)!==JSON.stringify(geometry))
   return withheld(snapId,'CURRENT_VERIFIER_LINEAGE_NOT_ESTABLISHED');
  if(!safeGeometry(geometry))
   return withheld(snapId,'GEOMETRY_CENSUS_INVALID_OR_UNSUPPORTED');
  const valid=new Map<number,{phase:string;version:number;time:number}>();
+ const duplicates=new Set<number>();
  for(const f of snap.extractedFrames??[]){
   if(f.evidenceVersion!==undefined&&f.evidenceVersion!==version)continue;
   if(f.phase!=='SNAP'&&f.phase!=='PRE-SNAP')continue;
   if(!Number.isFinite(f.timestampSeconds)||f.timestampSeconds>snap.snapMomentSeconds+0.125)continue;
-  if(!valid.has(f.index))valid.set(f.index,{
+  if(valid.has(f.index))duplicates.add(f.index);
+  else valid.set(f.index,{
    phase:f.phase,version,time:f.timestampSeconds
   });
  }
  const indices=geometry.evidenceFrameIndices;
- if(indices.some(i=>!valid.has(i))||
+ if(indices.some(i=>!valid.has(i)||duplicates.has(i))||
     !indices.some(i=>valid.get(i)?.phase==='SNAP'))
   return withheld(snapId,'PRE_SNAP_SNAP_FRAME_EVIDENCE_MISSING');
  const input:FormationCompositionInput={
