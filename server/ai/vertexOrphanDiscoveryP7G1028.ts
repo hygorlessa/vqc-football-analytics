@@ -27,6 +27,7 @@ export type VertexOrphanCandidateP7G1028={
 export type VertexOrphanDiscoveryPageP7G1028={
   contract:'VQC-P7G10.28-READ-ONLY-ORPHAN-PAGE-01';
   period:string;
+  fromCursor:string|null;
   scannedCount:number;
   hasMore:boolean;
   nextCursor:string|null;
@@ -118,7 +119,8 @@ export async function discoverStaleVertexReservationsP7G1028(input:{
   }
   return {
     contract:'VQC-P7G10.28-READ-ONLY-ORPHAN-PAGE-01',
-    period:params.period,scannedCount:docs.length,
+    period:params.period,fromCursor:params.afterRequestSha256,
+    scannedCount:docs.length,
     hasMore:snapshot.docs.length>params.maxScan,
     nextCursor:snapshot.docs.length>params.maxScan&&docs.length>0?
       docs[docs.length-1].id:null,
