@@ -10,12 +10,12 @@ fail() { printf '%s\n' "VQC_IAM_AUDIT_BLOCKED $1" >&2; exit 2; }
 [[ $# -eq 0 ]] || fail NO_ARGS_ALLOWED
 command -v gcloud >/dev/null 2>&1 || fail GCLOUD_MISSING
 command -v python3 >/dev/null 2>&1 || fail PYTHON_MISSING
-[[ -z "$GOOGLE_APPLICATION_CREDENTIALS" ]] || fail EXTERNAL_CREDENTIAL_FILES_DENIED
-[[ -z "$GCP_SERVICE_ACCOUNT_KEY" ]] || fail STATIC_CREDENTIAL_DENIED
-[[ -z "$VQC_VERTEX_PAID_ADMISSION" ]] || fail PAID_ADMISSION_DENIED
-[[ -z "$VQC_S2_LIVE_WRITE_CONFIRM" ]] || fail LIVE_WRITE_DENIED
-[[ -z "$FIRESTORE_EMULATOR_HOST" ]] || fail EMULATOR_DENIED
-[[ -z "$CLOUDSDK_CORE_PROJECT" || "$CLOUDSDK_CORE_PROJECT" == "$PROJECT" ]] || fail CROSS_PROJECT
+[[ -z "${GOOGLE_APPLICATION_CREDENTIALS:-}" ]] || fail EXTERNAL_CREDENTIAL_FILES_DENIED
+[[ -z "${GCP_SERVICE_ACCOUNT_KEY:-}" ]] || fail STATIC_CREDENTIAL_DENIED
+[[ -z "${VQC_VERTEX_PAID_ADMISSION:-}" ]] || fail PAID_ADMISSION_DENIED
+[[ -z "${VQC_S2_LIVE_WRITE_CONFIRM:-}" ]] || fail LIVE_WRITE_DENIED
+[[ -z "${FIRESTORE_EMULATOR_HOST:-}" ]] || fail EMULATOR_DENIED
+[[ -z "${CLOUDSDK_CORE_PROJECT:-}" || "${CLOUDSDK_CORE_PROJECT:-}" == "$PROJECT" ]] || fail CROSS_PROJECT
 id="$(gcloud projects describe "$PROJECT" --format='value(projectId)')" || fail PROJECT_UNREADABLE
 number="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')" || fail NUMBER_UNREADABLE
 [[ "$id" == "$PROJECT" && "$number" == "$NUMBER" ]] || fail WRONG_STAGING_PROJECT
@@ -48,8 +48,10 @@ printf '%s' "$policy_json" | python3 -c '
 import json,sys
 d=json.load(sys.stdin)
 member="serviceAccount:vqc-development-reader@analise-de-videos-vqc-staging.iam.gserviceaccount.com"
-roles=[b.get("role") for b in d.get("bindings",[]) if member in b.get("members",[])]
-assert roles==["projects/analise-de-videos-vqc-staging/roles/vqcDevelopmentReadOnly"]
+found=[b for b in d.get("bindings",[]) if member in b.get("members",[])]
+assert len(found)==1
+assert found[0].get("role")=="projects/analise-de-videos-vqc-staging/roles/vqcDevelopmentReadOnly"
+assert not found[0].get("condition")
 print("VQC_IAM_DIRECT_PROJECT_ROLES_EXACT=true")
 ' || fail DIRECT_PROJECT_IAM_NOT_EXACT
 
