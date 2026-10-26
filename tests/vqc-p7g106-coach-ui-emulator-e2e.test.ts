@@ -39,12 +39,15 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
     {chromium}, {createServer:createViteServer}, {initializeApp,deleteApp},
     {getAuth,connectAuthEmulator,createUserWithEmailAndPassword,signOut},
     {doc,getDoc,setDoc,getFirestore,connectFirestoreEmulator,terminate},
-    {Firestore}, {createApp}, {P7G106_SNAP_ID,syntheticSnap}
+    {Firestore}, {createApp}, {P7G106_SNAP_ID,syntheticSnap},
+    {AuditVerificationService},{FirestoreRepository}
   ]=await Promise.all([
     import('playwright-core'),import('vite'),import('firebase/app'),
     import('firebase/auth'),import('firebase/firestore'),
     import('@google-cloud/firestore'),import('../server'),
-    import('../tools/p7g106/fixture')
+    import('../tools/p7g106/fixture'),
+    import('../server/services/auditVerificationService'),
+    import('../server/db/firestoreRepository')
   ]);
   const fsHost=localHost(process.env.FIRESTORE_EMULATOR_HOST!,'FIRESTORE_EMULATOR_HOST');
   const authHost=localHost(process.env.FIREBASE_AUTH_EMULATOR_HOST!,'FIREBASE_AUTH_EMULATOR_HOST');
@@ -92,6 +95,41 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
       const before=(await snapDoc.get()).data();
       assert.equal(before?.qcStatus,'CONTESTED');
       assert.equal(before?.analyticsWeight,0);
+      // P7-G10.21: real emulator transactions, two competing workers and
+      // a stale worker that tries to release/commit after lease succession.
+      const leaseA=await AuditVerificationService.acquireSnapLock(
+        owner,P7G106_SNAP_ID,'MEDIA','SYNTHETIC-WORKER-A');
+      assert.ok(leaseA);
+      assert.equal(await AuditVerificationService.acquireSnapLock(
+        owner,P7G106_SNAP_ID,'MEDIA','SYNTHETIC-WORKER-B'),null);
+      assert.equal(await AuditVerificationService.acquireSnapLock(
+        owner,P7G106_SNAP_ID,'MEDIA','SYNTHETIC-WORKER-A'),null,
+        'same worker display name cannot renew without its token');
+      const renewed=await AuditVerificationService.acquireSnapLock(
+        owner,P7G106_SNAP_ID,'FILM_TAGGER','SYNTHETIC-WORKER-A',leaseA!);
+      assert.deepEqual(renewed,leaseA);
+      assert.equal(await AuditVerificationService.releaseSnapLock(
+        'SYNTHETIC-OTHER-OWNER',P7G106_SNAP_ID,leaseA!),false);
+      assert.equal(await AuditVerificationService.releaseSnapLock(
+        owner,P7G106_SNAP_ID,{...leaseA!,leaseToken:'f'.repeat(32)}),false);
+      assert.equal(await AuditVerificationService.releaseSnapLock(
+        owner,P7G106_SNAP_ID,leaseA!),true);
+      const leaseB=await AuditVerificationService.acquireSnapLock(
+        owner,P7G106_SNAP_ID,'MEDIA','SYNTHETIC-WORKER-B');
+      assert.ok(leaseB);
+      assert.equal(leaseB!.fenceEpoch,leaseA!.fenceEpoch+1);
+      assert.notEqual(leaseB!.leaseToken,leaseA!.leaseToken);
+      assert.equal(await AuditVerificationService.releaseSnapLock(
+        owner,P7G106_SNAP_ID,leaseA!),false);
+      await assert.rejects(
+        FirestoreRepository.updateSnap(owner,P7G106_SNAP_ID,
+          {auditVerified:false},undefined,'AI_PIPELINE',leaseA!),
+        /VQC_SNAP_LEASE_LOST/);
+      assert.equal((await snapDoc.get()).data()?.processingLock?.leaseToken,
+        leaseB!.leaseToken);
+      assert.equal(await AuditVerificationService.releaseSnapLock(
+        owner,P7G106_SNAP_ID,leaseB!),true);
+      assert.equal((await snapDoc.get()).data()?.processingLeaseEpoch,2);
       apiServer=(await createApp()).listen(0,'127.0.0.1');
       await new Promise<void>(resolve=>apiServer!.once('listening',resolve));
       const port=(apiServer.address() as AddressInfo).port;
