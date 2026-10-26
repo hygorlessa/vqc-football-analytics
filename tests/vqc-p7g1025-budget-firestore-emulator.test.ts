@@ -19,11 +19,13 @@ test('P7-G10.25: multi-writer reserved cents, nonce replay and charge freeze',
       freezeUnresolvedVertexChargeP7G1025,pinnedVertexPolicyDigestP7G1025},
       {conservativeVertexLiabilityCentsP7G1014},
       {quarantineStaleVertexReservationP7G1027,
-        VQC_VERTEX_MIN_ORPHAN_AGE_MS_P7G1027}]=await Promise.all([
+        VQC_VERTEX_MIN_ORPHAN_AGE_MS_P7G1027},
+      {discoverStaleVertexReservationsP7G1028}]=await Promise.all([
         import('@google-cloud/firestore'),
         import('../server/ai/vertexAtomicReservationP7G1025'),
         import('../server/ai/vertexMoneyPreflightP7G1014'),
-        import('../server/ai/vertexCrashRecoveryP7G1027')
+        import('../server/ai/vertexCrashRecoveryP7G1027'),
+        import('../server/ai/vertexOrphanDiscoveryP7G1028')
       ]);
     const db=new Firestore({projectId:'demo-vqc-offline-runner'});
     try{
@@ -87,9 +89,26 @@ test('P7-G10.25: multi-writer reserved cents, nonce replay and charge freeze',
         atUtc:new Date(receiptTime+VQC_VERTEX_MIN_ORPHAN_AGE_MS_P7G1027-1000)
       });
       assert.equal(beforeStale.status,'NOT_YET_STALE');
+      // P7-G10.28: a read-only scan must never quarantine a fresh hold.
+      const scanBefore=await discoverStaleVertexReservationsP7G1028({
+        db,period,atUtc:new Date(receiptTime+
+          VQC_VERTEX_MIN_ORPHAN_AGE_MS_P7G1027-1000),maxScan:1
+      });
+      assert.equal(scanBefore.scannedCount,1);
+      assert.equal(scanBefore.staleCandidates.length,0);
+      assert.equal(scanBefore.unsettledSeen,1);
+      assert.equal(scanBefore.pageUnreconciledCents,cost);
       assert.equal((await ledger.get()).data()?.unresolvedChargeCount,0);
       const staleClock=new Date(receiptTime+
         VQC_VERTEX_MIN_ORPHAN_AGE_MS_P7G1027+1000);
+      const scanStale=await discoverStaleVertexReservationsP7G1028({
+        db,period,maxScan:1,atUtc:staleClock
+      });
+      assert.equal(scanStale.hasMore,false);
+      assert.equal(scanStale.staleCandidates.length,1);
+      assert.equal(scanStale.staleCandidates[0].requestSha256,
+        receipt.requestSha256);
+      assert.equal((await ledger.get()).data()?.reservedCents,cost);
       const recovery=await Promise.all([
         quarantineStaleVertexReservationP7G1027({
           db,requestSha256:receipt.requestSha256,atUtc:staleClock
@@ -106,6 +125,12 @@ test('P7-G10.25: multi-writer reserved cents, nonce replay and charge freeze',
       const recoveredReceipt=await db.collection('vertexBudgetReservations')
         .doc(receipt.requestSha256).get();
       assert.equal(recoveredReceipt.data()?.chargeUnknown,true);
+      const afterScan=await discoverStaleVertexReservationsP7G1028({
+        db,period,maxScan:1,atUtc:staleClock
+      });
+      assert.equal(afterScan.staleCandidates.length,0);
+      assert.equal(afterScan.quarantinedSeen,1);
+      assert.equal((await ledger.get()).data()?.reservedCents,cost);
       // A late original worker's freeze is also idempotent.
       await assert.rejects(reserve(receipt.requestId),/VQC_VERTEX_/);
       await freezeUnresolvedVertexChargeP7G1025({db,reservation:receipt});
