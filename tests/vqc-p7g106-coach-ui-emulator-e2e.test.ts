@@ -192,6 +192,50 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
       assert.equal(await AuditVerificationService.releaseSnapLock(
         owner,stageSnap,successor!),true);
 
+      // P7-G10.24: same-transaction coach history. Every fixture is
+      // synthetic and scoped to the isolated Auth/Firestore emulator.
+      const revisionSnap='P7G1024-COACH-ATOMIC';
+      const revisionRef=admin.collection('snaps').doc(revisionSnap);
+      await revisionRef.create({...snapshot,snapId:revisionSnap,
+        gameId:'P7G1024-GAME',processingLock:null,processingLeaseEpoch:0});
+      const nextCoverage=snapshot.coverage==='COVER 1'?'COVER 2':'COVER 1';
+      const nextFront=snapshot.front==='ODD'?'EVEN':'ODD';
+      const revisionsForSnap=()=>admin.collection('revisions')
+        .where('snapId','==',revisionSnap).get();
+      await FirestoreRepository.updateSnap(owner,revisionSnap,{
+        coverage:nextCoverage,front:nextFront
+      },'Synthetic coach correction','Coach Staff');
+      const revisionRows=await revisionsForSnap();
+      assert.equal(revisionRows.size,2);
+      assert.deepEqual(revisionRows.docs.map(d=>d.data().fieldName).sort(),
+        ['coverage','front']);
+      assert.equal((await revisionRef.get()).data()?.coverage,nextCoverage);
+      assert.equal((await revisionRef.get()).data()?.front,nextFront);
+      for(const row of revisionRows.docs){
+        assert.equal(row.data().reason,'Synthetic coach correction');
+        assert.equal(row.data().ownerId,owner);
+        assert.equal(row.data().gameId,'P7G1024-GAME');
+        assert.equal(row.data().snapId,revisionSnap);
+      }
+      // A no-op correction cannot produce a misleading extra history row.
+      await FirestoreRepository.updateSnap(owner,revisionSnap,{
+        coverage:nextCoverage
+      },'No-op correction','Coach Staff');
+      assert.equal((await revisionsForSnap()).size,2);
+      // Lost-lease CAS rollback: the old implementation had already written
+      // the correction history by the time it noticed this stale fence.
+      await assert.rejects(FirestoreRepository.updateSnap(owner,revisionSnap,{
+        coverage:snapshot.coverage
+      },'Attempt after lost lease','Coach Staff',stageLease!),
+      /VQC_SNAP_LEASE_LOST/);
+      assert.equal((await revisionsForSnap()).size,2);
+      assert.equal((await revisionRef.get()).data()?.coverage,nextCoverage);
+      // Reject writes under a different tenant, with no history publication.
+      assert.equal(await FirestoreRepository.updateSnap(
+        'P7G1024-FOREIGN-OWNER',revisionSnap,
+        {front:snapshot.front},'Foreign synthetic revision','Coach Staff'),null);
+      assert.equal((await revisionsForSnap()).size,2);
+
       apiServer=(await createApp()).listen(0,'127.0.0.1');
       await new Promise<void>(resolve=>apiServer!.once('listening',resolve));
       const port=(apiServer.address() as AddressInfo).port;
