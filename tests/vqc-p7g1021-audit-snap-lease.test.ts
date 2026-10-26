@@ -85,11 +85,11 @@ describe('P7-G10.21 Firestore audit per-snap fencing decisions',()=>{
    assert.ok(start>0&&end>start);
    const body=source.slice(start,end);
    assert.match(body,/runTransaction/);
-   assert.match(body,/tx\.get\(docRef\)/);
-   assert.match(body,/!fresh\.exists/);
+   assert.match(body,/tx\.get\(ref\)/);
+   assert.match(body,/!latest\.exists/);
    assert.match(body,/data\.ownerId!==ownerId/);
    assert.match(body,/validateLeaseOwner\(data,ownerId,leaseFence,Date\.now\(\)\)/);
-   assert.match(body,/tx\.update\(docRef,persisted\)/);
+   assert.match(body,/tx\.update\(ref,persisted\)/);
    assert.doesNotMatch(body,/\.set\(persisted/);
  });
  it('source checks lease on renewals, after models return and before final release',()=>{
