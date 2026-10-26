@@ -868,10 +868,12 @@ export class FirestoreRepository {
         'situationBucket','situationRevision','manualSituation'] as const)
         delete persisted[key];
     }else{
-      Object.assign(persisted,deriveOptionalSnapSituation({
+      const currentSituation=deriveOptionalSnapSituation({
         down:updates.down===undefined?oldSnap.down:updates.down,
         distance:updates.distance===undefined?oldSnap.distance:updates.distance
-      }));
+      });
+      Object.assign(persisted,currentSituation);
+      Object.assign(mergedSnap,currentSituation);
     }
     await this.db.collection('snaps').doc(snapId).set(persisted, { merge: true });
     await this.recomputeGameCounts(ownerId, mergedSnap.gameId);
