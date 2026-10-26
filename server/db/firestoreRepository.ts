@@ -45,6 +45,7 @@ import { VulnerabilityEngine } from '../analytics/vulnerabilityEngine';
 import { StorageCleanupService } from '../services/storageCleanupService';
 import type { CoachFormationReference } from '../analytics/coachFormationReference';
 import {assessFormationOntologySubmission,type StoredFormationOntologyAnnotation} from '../football/formationOntologySubmissionP7G104';
+import {assessDevelopmentPartitionAttestation} from '../football/formationDatasetGateP7G106Audit';
 import type { SingleFrameBenchmarkRecord } from '../analytics/singleFrameBenchmark';
 import { CAMERA_ANGLE_FILM_MAP } from '../analytics/filmIngestContext';
 import { DEFAULT_COST_SETTINGS, VQC_STARTER_FINANCIAL_PROFILE, type AiUsageEvent, type StoredCostSettings, type CostSettingsInput } from '../analytics/costIntelligence';
@@ -1097,12 +1098,19 @@ export class FirestoreRepository {
     if(!ownerId||record.ownerId!==ownerId||record.reviewerUid!==ownerId)
       throw new Error('ONTOLOGY_OWNER_MISMATCH');
     const snapDoc=this.db.collection('snaps').doc(record.snapId);
+    // Server-administered registry; no user-writable endpoint and no fallback.
+    const partitionDoc=this.db.collection('formationDatasetAttestations').doc(record.snapId);
     const annotationDoc=this.db.collection('formationOntologyDevelopmentAnnotations').doc(record.annotationId);
     return this.db.runTransaction(async tx=>{
       const snapshot=await tx.get(snapDoc);
+      const datasetSnapshot=await tx.get(partitionDoc);
       const snap=snapshot.data() as SnapMaster|undefined;
       if(!snap||snap.ownerId!==ownerId||snap.gameId!==record.gameId){
         const err:any=new Error('ONTOLOGY_SNAP_NOT_FOUND');err.httpStatus=404;throw err;
+      }
+      const datasetGate=assessDevelopmentPartitionAttestation(snap,ownerId,record.reviewerUid,datasetSnapshot.data());
+      if(!datasetGate.ok){
+        const err:any=new Error(datasetGate.code);err.httpStatus=422;throw err;
       }
       if((snap.evidenceVersion??1)!==record.evidenceVersion){
         const err:any=new Error('ONTOLOGY_STALE_EVIDENCE');err.httpStatus=409;throw err;
