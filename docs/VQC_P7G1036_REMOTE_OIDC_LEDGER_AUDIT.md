@@ -19,7 +19,7 @@
   It is intentionally **absent by default**.
 - Only the live job has `id-token: write`. No persistent JSON key or
   GitHub Actions service account secret is used. The GitHub OIDC
-  token is exchanged by `google-github-actions/auth@v3` for
+  token is exchanged by `google-github-actions/auth` pinned to\n  commit `7c6bc770dae815cd3e89ee6cdf493a5fab2cc093` for
   short-lived credentials, impersonating a dedicated audit service
   account. The temporary credential file is checked for expected
   WIF audience/impersonation and must live directly in the job workspace.
