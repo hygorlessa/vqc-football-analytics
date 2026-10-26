@@ -5,12 +5,14 @@ import {FilmIngestContextSchema,CAMERA_ANGLE_FILM_MAP,filmIngestHint} from '../s
 import {createUnanalyzedSnap} from '../server/types/football';
 const valid={cameraAngle:'WIDE',offenseJerseyColor:'WHITE',defenseJerseyColor:'BLACK',source:'COACH_PREUPLOAD'};
 describe('VQC 7.3 pre-upload visual context',()=>{
- it('accepts four explicit angles and maps to existing football film types',()=>{
-  assert.deepEqual(Object.keys(CAMERA_ANGLE_FILM_MAP).sort(),['ALL-22','ENDZONE','TV','WIDE'].sort());
+ it('accepts conventional and modern optional camera angles, with backward compatibility',()=>{
+  assert.deepEqual(Object.keys(CAMERA_ANGLE_FILM_MAP).sort(),['ALL-22','ENDZONE','DRONE','HANDHELD','OTHER','SIDELINE','TV','UNKNOWN','WIDE'].sort());
   assert.equal(CAMERA_ANGLE_FILM_MAP.WIDE,'SIDELINE');
   assert.equal(CAMERA_ANGLE_FILM_MAP.ENDZONE,'ENDZONE');
   assert.equal(CAMERA_ANGLE_FILM_MAP['ALL-22'],'ALL-22 / SIDELINE');
   assert.equal(CAMERA_ANGLE_FILM_MAP.TV,'BROADCAST');
+  assert.equal(CAMERA_ANGLE_FILM_MAP.DRONE,'DRONE');
+  assert.equal(CAMERA_ANGLE_FILM_MAP.HANDHELD,'UNKNOWN');
  });
  it('validates user-declared jerseys and refuses forged instruction fields',()=>{
   assert.equal(FilmIngestContextSchema.safeParse(valid).success,true);
