@@ -6,7 +6,7 @@ import {compareClaimedGcpBillingExportP7G1033}
 
 const ledger={
   contract:'VQC-P7G10.14-CONSERVATIVE-RESERVATION-01' as const,
-  period:'2026-10',projectId:'analise-de-videos-vqc-staging' as const,
+  period:'2026-09',projectId:'analise-de-videos-vqc-staging' as const,
   operatorBudgetCapCents:10000,settledCents:500,
   reservedCents:3000,unresolvedChargeCount:1,usedRequestSha256:[]
 };
@@ -15,8 +15,8 @@ const row=(i:number)=>({
   claimedBillingAccountSha256:'a'.repeat(64),
   projectId:'analise-de-videos-vqc-staging' as const,
   currency:'BRL' as const,
-  invoiceMonth:i===1?'202610':'202611',
-  usageMonth:'2026-10',
+  invoiceMonth:i===1?'202609':'202610',
+  usageMonth:'2026-09',
   serviceDescription:'Vertex AI',
   skuDescription:'Synthetic token usage',
   costMicros:i===1?'1000001':'3000002',
@@ -27,7 +27,7 @@ const envelope={
   claimedSource:'BIGQUERY_STANDARD_USAGE_COST' as const,
   exportSha256:'b'.repeat(64),
   claimedBillingAccountSha256:'a'.repeat(64),
-  targetUsageMonth:'2026-10',
+  targetUsageMonth:'2026-09',
   exportedAt:'2026-10-26T10:00:00.000Z',
   rows:[row(1),row(2)]
 };
@@ -37,10 +37,10 @@ const report=(data:unknown=envelope,led:unknown=ledger)=>
     ledger:led,exportData:data,atUtc:now
   });
 describe('P7-G10.33 claimed GCP Billing export comparison: NO settlement',()=>{
-  it('separates October usage from October/November invoices and credits',()=>{
+  it('separates September usage from September/October invoices and credits',()=>{
     const x=report();
-    assert.deepEqual(x.invoiceMonths,['202610','202611']);
-    assert.equal(x.usageMonth,'2026-10');
+    assert.deepEqual(x.invoiceMonths,['202609','202610']);
+    assert.equal(x.usageMonth,'2026-09');
     assert.equal(x.costMicros,'4000003');
     assert.equal(x.creditsMicros,'-100001');
     assert.equal(x.netMicros,'3900002');
@@ -72,10 +72,10 @@ describe('P7-G10.33 claimed GCP Billing export comparison: NO settlement',()=>{
       claimedBillingAccountSha256:'c'.repeat(64)}]}),
       /CROSS_SCOPE_ROW/);
     assert.throws(()=>report({...envelope,rows:[{...row(1),
-      usageMonth:'2026-09'}]}),/CROSS_SCOPE_ROW/);
+      usageMonth:'2026-08'}]}),/CROSS_SCOPE_ROW/);
   });
   it('rejects invalid scopes, untrusted currency and floating-point amounts',()=>{
-    assert.throws(()=>report({...envelope,targetUsageMonth:'2026-09'}),
+    assert.throws(()=>report({...envelope,targetUsageMonth:'2026-08'}),
       /LEDGER_SCOPE_MISMATCH/);
     for(const item of [
       {...row(1),currency:'USD'},
@@ -85,6 +85,10 @@ describe('P7-G10.33 claimed GCP Billing export comparison: NO settlement',()=>{
       {...row(1),rowFingerprintSha256:'invalid'},
       {...row(1),creditsMicros:'-00'}
     ])assert.throws(()=>report({...envelope,rows:[item]}),/INPUT_INVALID/);
+  });
+  it('rejects future invoice months even if usage month and totals are valid',()=>{
+    assert.throws(()=>report({...envelope,rows:[{...row(1),
+      invoiceMonth:'202611'}]}),/FUTURE_INVOICE_MONTH/);
   });
   it('refuses future export timestamps and report clocks',()=>{
     assert.throws(()=>report({...envelope,
