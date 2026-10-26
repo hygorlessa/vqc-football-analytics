@@ -118,6 +118,12 @@ export async function reserveVertexBudgetAtomicP7G1025(input:{
       return deny('VQC_VERTEX_POLICY_PIN_MISMATCH');
     if(ledger.operatorBudgetCapCents>operator.maxMonthlyCapCents)
       return deny('VQC_VERTEX_CAP_NOT_OPERATOR_PINNED');
+    // Until independently reconciled, an in-flight reservation is an
+    // unknown liability. No second provider call may start, even when the
+    // remaining cap could otherwise fund it. This protects crash windows
+    // between provider response and the durable unknown-charge freeze.
+    if(ledger.reservedCents>0)
+      return deny('VQC_VERTEX_PENDING_CHARGE_REQUIRES_RECONCILIATION');
     const proposal=planVertexMoneyReservationP7G1014({
       policy,ledger,request:r
     });
