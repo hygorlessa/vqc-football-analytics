@@ -662,7 +662,7 @@ export class FirestoreRepository {
     ownerId:string,snapId:string,
     input:OptionalDownDistanceCoachInput
   ):Promise<{status:'UPDATED';snap:SnapMaster}|
-    {status:'NOT_FOUND'|'CONFLICT'}>{
+    {status:'NOT_FOUND'}|{status:'CONFLICT'}>{
     const ref=this.db.collection('snaps').doc(snapId);
     return this.db.runTransaction(async tx=>{
       const doc=await tx.get(ref);
