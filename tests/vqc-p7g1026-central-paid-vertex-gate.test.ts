@@ -85,11 +85,17 @@ describe('P7-G10.26 central paid Vertex fail-closed admission',()=>{
     assert.equal((ai.match(/models\.generateContent\(/g)||[]).length,7);
     assert.equal((ai.match(/meteredVertexCall\(/g)||[]).length,7);
     assert.match(meter,/preparePaidVertexAdmissionP7G1026/);
-    assert.match(meter,/await reserveVertexBudgetAtomicP7G1025/);
-    assert.match(meter,/result=await invoke\(\)/);
+    const executor=readFileSync(new URL('../server/services/vertexReservedExecutorP7G1027.ts',import.meta.url),'utf8');
+    assert.match(meter,/reserve:\(\)=>reserveVertexBudgetAtomicP7G1025/);
+    assert.match(meter,/executeReservedVertexAttemptP7G1027/);
     assert.match(meter,/freezeUnresolvedVertexChargeP7G1025/);
-    assert.ok(meter.indexOf('await reserveVertexBudgetAtomicP7G1025')<
-      meter.indexOf('result=await invoke()'));
+    assert.match(executor,/const receipt=await input.reserve\(\)/);
+    assert.match(executor,/result=await input.invoke\(\)/);
+    assert.match(executor,/await input.quarantine\(receipt\)/);
+    assert.ok(executor.indexOf('const receipt=await input.reserve()')<
+      executor.indexOf('result=await input.invoke()'));
+    assert.ok(executor.indexOf('result=await input.invoke()')<
+      executor.indexOf('await input.quarantine(receipt)'));
     for(const role of ['FILM_TAGGER','FORMATION_VERIFIER','TACTICAL_ANALYST','QC_VALIDATOR']){
       assert.match(ai,new RegExp(`derivePaidVertexStageRequestIdP7G1026\\(\\s*snap,analysisRunId,evidenceVersion,'${role}'\\)`));
     }
