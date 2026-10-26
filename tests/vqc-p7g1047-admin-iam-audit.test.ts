@@ -49,7 +49,7 @@ describe('P7-G10.47 no-mutation Cloud Shell IAM review contract',()=>{
    'workflow_dispatch','vqc-development-readonly',
    '.github/workflows/vqc-development-readiness.yml@refs/heads/main',
    'roles/iam.workloadIdentityUser',
-   'attribute.repository_id','iam.service-accounts get-iam-policy',
+   'attribute.repository_id','iam service-accounts get-iam-policy',
    'LONG_LIVED_KEYS_PRESENT','SERVICE_ACCOUNT_IMPERSONATION'
   ])assert.ok(script.includes(item),item);
  });
