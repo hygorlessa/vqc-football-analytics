@@ -636,6 +636,8 @@ export interface SnapMaster {
   aiLineage?: Partial<Record<'FILM_TAGGER' | 'FORMATION_VERIFIER' | 'TACTICAL_ANALYST' | 'QC_VALIDATOR', AIExecutionLineage>>;
   aiLineageHistory?: AIExecutionLineage[];
   processingLock?: SnapProcessingLock | null;
+  /** Monotonic fence retained even when lock has been released. */
+  processingLeaseEpoch?: number;
   retryDiagnostics?: SnapRetryDiagnostics;
   auditVerified?: boolean;
   legacyEvidenceUnverified?: boolean;
@@ -1332,6 +1334,8 @@ export function classifySnapAuditBucket(
 
 export interface SnapProcessingLock {
   lockedBy: string;
+  leaseToken?:string;
+  fenceEpoch?:number;
   lockedAt: string;
   expiresAt: string;
   stage: AuditPipelineStage;
