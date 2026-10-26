@@ -78,6 +78,13 @@ describe('P7-G10.23 atomic AI stage bundle lineage and transaction publishing',(
    const b=film();b.analysisRuns[0].agentName='QC_VALIDATOR';
    assert.throws(()=>prepareAtomicAuditStageWrites(OWNER,SNAP,GAME,3,updates(),b),/RUN_AGENTS_INVALID/);
  });
+ it('cannot bypass provenance by injecting a matching agentName into a coach observation',()=>{
+   const item=film();
+   item.observations![0].source='COACH_OBSERVATION';
+   (item.observations![0] as any).agentName='AI_FILM_TAGGER';
+   assert.throws(()=>prepareAtomicAuditStageWrites(
+     OWNER,SNAP,GAME,3,updates(),item),/LINEAGE_MISMATCH/);
+ });
  it('refuses relative path / overlong identifiers and oversize batches',()=>{
    const a=film();a.analysisRuns[0].runId='FOREIGN/OVERWRITE';
    assert.throws(()=>prepareAtomicAuditStageWrites(OWNER,SNAP,GAME,3,updates(),a),/LINEAGE_MISMATCH/);
