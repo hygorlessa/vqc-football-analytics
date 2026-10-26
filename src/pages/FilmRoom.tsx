@@ -340,9 +340,9 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const isCoachValidatedManual = !allFourStagesVerified && isTerminalAudited;
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-950 overflow-hidden">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-slate-950 lg:h-full lg:overflow-hidden">
       {/* Top Film Room Bar */}
-      <div className="h-12 border-b border-slate-800 px-4 bg-[#0B132B] flex items-center justify-between shrink-0">
+      <div className="min-h-12 border-b border-slate-800 px-3 py-2 bg-[#0B132B] flex flex-wrap items-center justify-between gap-2 shrink-0 sm:px-4">
         <div className="flex items-center gap-3">
           <button
             onClick={onBackToGames}
@@ -595,9 +595,9 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       )}
 
       {/* Main Split Layout: Left Film Player & Snaps Strip, Right Analysis Panel */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         {/* Left Side: Snaps Selector & Video Player */}
-        <div className="w-[52%] border-r border-slate-800 flex flex-col bg-slate-900/50 overflow-y-auto">
+        <div className="w-full min-w-0 shrink-0 border-b border-slate-800 bg-slate-900/50 lg:w-[52%] lg:shrink lg:overflow-y-auto lg:border-b-0 lg:border-r flex flex-col">
           {/* Snap Selector Strip */}
           <div className="p-2 border-b border-slate-800 bg-slate-950/80 flex items-center gap-1.5 overflow-x-auto shrink-0 scrollbar-thin">
             {snaps.map((s, idx) => {
@@ -668,9 +668,9 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
         </div>
 
         {/* Right Side: Tabbed Tactical Analysis Workspace */}
-        <div className="flex-1 flex flex-col bg-slate-950 overflow-hidden">
+        <div className="flex min-h-[28rem] min-w-0 flex-1 flex-col bg-slate-950 lg:min-h-0 lg:overflow-hidden">
           {/* Analysis Tabs */}
-          <div className="h-10 border-b border-slate-800 bg-slate-900/60 flex items-center px-2 shrink-0 font-mono text-xs">
+          <div className="min-h-11 overflow-x-auto border-b border-slate-800 bg-slate-900/60 flex items-center px-2 shrink-0 font-mono text-xs">
             <button
               onClick={() => setActiveTab('breakdown')}
               className={`px-3 py-1.5 rounded transition ${
@@ -739,7 +739,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           </div>
 
           {/* Tab Content Body */}
-          <div className="flex-1 p-4 overflow-y-auto space-y-4">
+          <div className="min-w-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-4">
             {/* TAB 1: 4-PHASE AUDIT (Section 23-26, 76) */}
             {activeTab === 'breakdown' && (
               <div className="space-y-4 font-mono text-xs">
