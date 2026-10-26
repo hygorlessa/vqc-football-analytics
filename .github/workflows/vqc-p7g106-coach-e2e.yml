@@ -5,6 +5,13 @@ on:
       - tools/p7g106/**
       - tests/vqc-p7g106-coach-ui-emulator-e2e.test.ts
       - src/components/FormationOntologyReviewPanel.tsx
+      - src/api/client.ts
+      - server/middleware/authMiddleware.ts
+      - server/football/formationDatasetGateP7G106Audit.ts
+      - server/football/formationDevelopmentComparisonP7G105.ts
+      - tests/vqc-p7g106-audit-dataset-gate.test.ts
+      - tests/vqc-p7g105-fieldwise-formation.test.ts
+      - firestore.rules
       - server/football/formationOntologySubmissionP7G104.ts
       - server/db/firestoreRepository.ts
       - server/routes/api.ts
