@@ -82,9 +82,10 @@ if(entered===fileURLToPath(import.meta.url)){
   runVertexLedgerReadOnlyAuditP7G1035().catch((error:unknown)=>{
     // Never forward SDK/Google raw errors: they can include project IDs,
     // arbitrary remote payloads, credential paths or token fragments.
-    const code=(error&&typeof error==='object'&&
-      'code' in error&&(typeof error.code==='string'))?
-      String(error.code):'PRECONDITION_OR_CLOUD_READ_FAILED';
+    const candidate=(error&&typeof error==='object'&&'code' in error&&
+      typeof error.code==='string')?error.code:'';
+    const code=/^VQC_AUDIT_[A-Z0-9_]{1,80}$/.test(candidate)?
+      candidate:'PRECONDITION_OR_CLOUD_READ_FAILED';
     console.error('VQC_VERTEX_LEDGER_AUDIT_REJECTED '+code);
     process.exitCode=1;
   });
