@@ -51,6 +51,7 @@ import type { SingleFrameBenchmarkRecord } from '../analytics/singleFrameBenchma
 import {validateLeaseOwner,type SnapLeaseFence} from '../football/snapLeaseFenceP7G1021';
 import {findConflictingSnapFields,pickSnapAtomicPatch} from '../football/snapAtomicPatchP7G1022';
 import {prepareAtomicAuditStageWrites,type AuditStageArtifactBundle} from '../football/atomicAuditStageP7G1023';
+import {planCoachRevisionRecords} from '../football/coachRevisionAtomicP7G1024';
 import { CAMERA_ANGLE_FILM_MAP } from '../analytics/filmIngestContext';
 import { DEFAULT_COST_SETTINGS, VQC_STARTER_FINANCIAL_PROFILE, type AiUsageEvent, type StoredCostSettings, type CostSettingsInput } from '../analytics/costIntelligence';
 
@@ -705,43 +706,17 @@ export class FirestoreRepository {
 
     const now = new Date().toISOString();
 
-    if (reasonForChange && updates.coverage && updates.coverage !== oldSnap.coverage) {
-      const rev: RevisionLogEntry = {
-        revisionId: `REV-${crypto.randomUUID()}`,
-        snapId,
-        gameId: oldSnap.gameId,
-        ownerId,
-        fieldName: 'coverage',
-        oldValue: oldSnap.coverage,
-        newValue: updates.coverage,
-        oldConfidence: oldSnap.tacticalConfidence,
-        newConfidence: updates.tacticalConfidence || 'CONFIRMED',
-        reason: reasonForChange,
-        reviewer,
-        revisionDate: now
-      };
-      await this.addRevision(ownerId, rev);
-      if (!updates.qcStatus) updates.qcStatus = 'RECLASSIFIED';
-    }
-
-    if (reasonForChange && updates.front && updates.front !== oldSnap.front) {
-      const rev: RevisionLogEntry = {
-        revisionId: `REV-${crypto.randomUUID()}`,
-        snapId,
-        gameId: oldSnap.gameId,
-        ownerId,
-        fieldName: 'front',
-        oldValue: oldSnap.front,
-        newValue: updates.front,
-        oldConfidence: oldSnap.tacticalConfidence,
-        newConfidence: updates.tacticalConfidence || 'CONFIRMED',
-        reason: reasonForChange,
-        reviewer,
-        revisionDate: now
-      };
-      await this.addRevision(ownerId, rev);
-      if (!updates.qcStatus) updates.qcStatus = 'RECLASSIFIED';
-    }
+    // Generate immutable IDs once, but never publish coach history until
+    // the corresponding guarded SnapMaster transaction commits.
+    const revisionFields=(reasonForChange?.trim()
+      ? (['coverage','front'] as const):[])
+      .filter(field => typeof updates[field]==='string' &&
+        updates[field]!==oldSnap[field]);
+    if(revisionFields.length>0&&!updates.qcStatus)
+      updates.qcStatus='RECLASSIFIED';
+    const revisionIds:Partial<Record<'coverage'|'front',string>>={};
+    for(const field of revisionFields)
+      revisionIds[field]=`REV-${crypto.randomUUID()}`;
 
     const oldEvidenceVersion =
       typeof oldSnap.evidenceVersion === 'number' && oldSnap.evidenceVersion >= 1
@@ -902,6 +877,14 @@ export class FirestoreRepository {
       );
       if(conflicts.length)
         throw new Error('VQC_SNAP_CONCURRENT_FIELD_EDIT');
+      // The same Firestore transaction creates review history, optional AI
+      // child documents and the updated snap; a failed CAS rolls them all back.
+      const coachRevisionPlan=planCoachRevisionRecords({
+        ownerId,snapId,before:data,updates,reasonForChange,reviewer,at:now,
+        revisionIds
+      });
+      for(const revision of coachRevisionPlan.records)
+        tx.create(this.db.collection('revisions').doc(revision.revisionId),revision);
       // create() is create-only: any existing artifact ID (even owned by
       // the same tenant) aborts the WHOLE transaction, never overwrites.
       // All reads and owner/fence checks above happen before any writes.
