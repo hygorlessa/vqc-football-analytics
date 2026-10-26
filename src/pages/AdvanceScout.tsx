@@ -255,7 +255,7 @@ export const AdvanceScout: React.FC = () => {
                     VPS: {v.vps}/20 ({v.priority})
                   </span>
                 </div>
-                <div className="grid grid-cols-1 gap-2 text-[11px] text-slate-300 sm:grid-cols-3" pt-1 border-t border-slate-900">
+                <div className="grid grid-cols-1 gap-2 border-t border-slate-900 pt-1 text-[11px] text-slate-300 sm:grid-cols-3">
                   <div>
                     <span className="text-slate-500 block text-[10px]">1. HOW TO INDUCE:</span>
                     {v.inductionMethod}
