@@ -214,7 +214,7 @@ export function compareFormationDevelopment(
 }
 
 /**
- * Unit of independence is the snap+run+evidence-version, not the reviewer,
+ * Unit of independence is the original snap, not its run, revision, reviewer,
  * frame, or a re-submitted annotation. A user may re-review the same film,
  * but doing so cannot generate additional statistical samples.
  *
@@ -252,9 +252,10 @@ export function summarizeFormationAxes(observations:readonly FormationBenchmarkO
       row.comparison.comparisonContract!=='VQC-P7G10.5-FIELDWISE-01' ||
       !Array.isArray(row.comparison.axes))
       throw new Error('BENCHMARK_SAMPLE_IDENTITY_INVALID');
-    // JSON tuple prevents ambiguous delimiter collisions; reviewer and frame
-    // are deliberately excluded, so multiple reviews of ONE snap are ONE sample.
-    const key=JSON.stringify([id.ownerId,id.gameId,id.snapId,id.evidenceVersion,id.analysisRunId]);
+    // JSON tuple prevents delimiter collisions. Different runs, versions, frames
+    // and reviewers of the same snap are NEVER independent film examples.
+    // Longitudinal model comparisons must use separate cohorts/reports.
+    const key=JSON.stringify([id.ownerId,id.gameId,id.snapId]);
     if(sampleKeys.has(key))throw new Error('DUPLICATE_BENCHMARK_SNAP');
     sampleKeys.add(key);
     items.push(row.comparison);
