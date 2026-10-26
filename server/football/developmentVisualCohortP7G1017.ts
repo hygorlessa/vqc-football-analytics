@@ -27,7 +27,7 @@ export const VISUAL_COHORT_DEFAULT_POLICY:Readonly<VisualCohortPolicy>=Object.fr
   minDetectionRecall:0.80,
   maxIdentitySwitchRate:0.05
 });
-export type VisualCohortCameraAngle='SIDELINE'|'ENDZONE'|'BROADCAST'|'OTHER';
+export type VisualCohortCameraAngle='SIDELINE'|'WIDE'|'ALL-22'|'ENDZONE'|'DRONE'|'BROADCAST'|'HANDHELD'|'OTHER'|'UNKNOWN';
 export type VisualCohortInput={
   identity:{
     ownerId:string;gameId:string;canonicalSnapId:string;
@@ -194,7 +194,7 @@ export function buildDevelopmentVisualCohortScorecard(
     if(!id||!report||![id.ownerId,id.gameId,id.canonicalSnapId].every(v=>
       typeof v==='string'&&v.length>0&&v.length<=160)||
       !/^[a-f0-9]{64}$/i.test(id.sourceVideoSha256)||
-      !['SIDELINE','ENDZONE','BROADCAST','OTHER'].includes(id.cameraAngle)||
+      !['SIDELINE','WIDE','ALL-22','ENDZONE','DRONE','BROADCAST','HANDHELD','OTHER','UNKNOWN'].includes(id.cameraAngle)||
       report.snapId!==id.canonicalSnapId)
       throw Error('COHORT_INVALID_OR_UNBOUND_SNAP_IDENTITY');
     const key=JSON.stringify([id.ownerId,id.gameId,id.canonicalSnapId]);
