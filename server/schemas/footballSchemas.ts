@@ -13,6 +13,7 @@ export const FilmAngleSchema = z
     'ALL-22 / SIDELINE',
     'SIDELINE',
     'ENDZONE',
+    'DRONE',
     'BROADCAST',
     'CROPPED',
     'SCREENSHOT',
