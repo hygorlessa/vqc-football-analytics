@@ -6,6 +6,7 @@ import { FirestoreRepository } from '../db/firestoreRepository';
 import { GeminiAIService } from '../ai/geminiClient';
 import { sendAIError,asVertexInvocationError } from '../errors/vertexQuotaHandling';
 import { TendencyEngine } from '../analytics/tendencyEngine';
+import {OptionalDownDistanceCoachSchema,deriveOptionalSnapSituation} from '../football/optionalSnapSituationP7G1016';
 import { GamePlanEngine } from '../analytics/gamePlanEngine';
 import { ExcelExportService } from '../exports/excelService';
 import {
@@ -758,34 +759,10 @@ router.post('/snaps', async (req: Request, res: Response) => {
       firstMissingStage: 'MEDIA'
     };
 
-    // Recalculate down/distance buckets safely when down/distance are provided
-    snap.downBucket =
-      snap.down === 1
-        ? '1ST'
-        : snap.down === 2
-        ? '2ND'
-        : snap.down === 3
-        ? '3RD'
-        : snap.down === 4
-        ? '4TH'
-        : 'UNKNOWN';
-
-    if (snap.distance === null || snap.distance === undefined) {
-      snap.distanceBucket = 'UNKNOWN';
-    } else if (snap.distance <= 2) {
-      snap.distanceBucket = 'SHORT (1-2)';
-    } else if (snap.distance <= 6) {
-      snap.distanceBucket = 'MEDIUM (3-6)';
-    } else if (snap.distance <= 10) {
-      snap.distanceBucket = 'LONG (7-10)';
-    } else {
-      snap.distanceBucket = 'VERY LONG (11+)';
-    }
-
-    snap.situationBucket =
-      snap.downBucket !== 'UNKNOWN' && snap.distanceBucket !== 'UNKNOWN'
-        ? `${snap.downBucket} ${snap.distanceBucket}`
-        : 'UNKNOWN';
+    // Missing down/distance never blocks upload, media processing or AI.
+    Object.assign(snap,deriveOptionalSnapSituation({
+      down:snap.down??null,distance:snap.distance??null
+    }));
 
     // createSnap automatically calls FirestoreRepository.recomputeGameCounts
     let created = await FirestoreRepository.createSnap(uid, snap);
@@ -855,6 +832,35 @@ router.get('/snaps/:id/bundle', async (req: Request, res: Response) => {
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Failed to fetch snap bundle' });
+  }
+});
+
+/**
+ * Coach situation context is optional and separate from media/tactical evidence.
+ * A bad value is rejected, but an absent value does NOT block inference.
+ * Atomic update checks the authenticated owner and context revision.
+ */
+router.patch('/snaps/:id/situation', async (req: Request, res: Response) => {
+  try {
+    const parsed=OptionalDownDistanceCoachSchema.safeParse(req.body||{});
+    if(!parsed.success)return res.status(400).json({
+      error:'Down e distance devem ser opcionais (nulos) ou valores válidos.',
+      errorCode:'SNAP_SITUATION_INVALID'
+    });
+    const result=await FirestoreRepository.updateOptionalSnapSituation(
+      req.user!.uid,req.params.id,parsed.data
+    );
+    if(result.status==='NOT_FOUND')
+      return res.status(404).json({error:'Snap não encontrado.'});
+    if(result.status==='CONFLICT')
+      return res.status(409).json({
+        error:'Este snap teve sua situação alterada por outro coach. Recarregue os dados.',
+        errorCode:'STALE_SITUATION_REVISION'
+      });
+    return res.json(result.snap);
+  }catch(err:any){
+    console.error('[OptionalSnapSituation] save error:',err?.message||'unknown');
+    return res.status(500).json({error:'Não foi possível salvar o contexto do snap.'});
   }
 });
 
