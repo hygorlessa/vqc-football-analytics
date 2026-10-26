@@ -74,7 +74,7 @@ describe('P7-G10.19 optional camera selection and evidence-first football intell
     assert.match(endzone,/coverage/i);
     const all22=filmIngestHint(buildOptionalCoachFilmIngestContext({cameraAngle:'ALL-22'}));
     assert.match(all22,/all 22/i);
-    assert.match(all22,/not proof all 22/i);
+    assert.match(all22,/Never assume all 22 are visible/i);
     const broadcast=filmIngestHint(buildOptionalCoachFilmIngestContext({cameraAngle:'TV'}));
     assert.match(broadcast,/replays/i);
     assert.match(broadcast,/crop/i);
