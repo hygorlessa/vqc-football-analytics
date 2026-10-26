@@ -1071,7 +1071,7 @@ export class AuditVerificationService {
             mediaProcessingStatus:currentStage==='MEDIA'?'MEDIA_PROCESSING_FAILED':
               snap.mediaProcessingStatus,
             auditVerified:false,auditCompletionSource:'INCOMPLETE',
-            firstMissingStage:currentStage,
+            firstMissingStage: currentStage,
             retryDiagnostics:{
               retryCount:prevRetries+1,lastAttemptStage:currentStage,
               lastAttemptAt:new Date().toISOString(),
