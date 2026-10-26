@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type {AddressInfo} from 'node:net';
+import {FORMATION_DATASET_GATE_CONTRACT} from '../server/football/formationDatasetGateP7G106Audit';
 
 const RUN=process.env.VQC_RUN_P7G106_EMULATOR_E2E==='1';
 const PROJECT='demo-vqc-offline-runner';
@@ -76,6 +77,19 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
       const snapshot={...syntheticSnap,ownerId:owner};
       const snapDoc=admin.collection('snaps').doc(P7G106_SNAP_ID);
       await snapDoc.set(snapshot);
+      // Independently admitted by the emulator's privileged Admin SDK;
+      // never seeded by UI, owner token or a production endpoint.
+      const datasetDoc=admin.collection('formationDatasetAttestations').doc(P7G106_SNAP_ID);
+      const trustedDataset={
+        contract:FORMATION_DATASET_GATE_CONTRACT,
+        source:'TRUSTED_OFFLINE_ASSIGNMENT',
+        partition:'DEVELOPMENT',status:'APPROVED',
+        ownerId:owner,gameId:snapshot.gameId,snapId:P7G106_SNAP_ID,
+        evidenceVersion:1,analysisRunId:P7G106_SNAP_ID.replace('SNAP','RUN'),
+        approvedCoachUid:owner,approvedAt:'2026-10-25T00:00:00.000Z'
+      };
+      trustedDataset.analysisRunId=syntheticSnap.currentAnalysisRunId!;
+      await datasetDoc.create(trustedDataset);
       const before=(await snapDoc.get()).data();
       assert.equal(before?.qcStatus,'CONTESTED');
       assert.equal(before?.analyticsWeight,0);
@@ -160,6 +174,24 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
 
       await page.reload({waitUntil:'domcontentloaded'});
       await panel.getByText('P7-G10.6 estrutura sintética Double Tight 2x2').waitFor();
+      // A valid coach token and payload may never override trusted HOLDOUT.
+      const ownerToken=await a.user.getIdToken();
+      const appendAsOwner=async()=>fetch(apiOrigin+'/api/snaps/'+P7G106_SNAP_ID+
+        '/formation-ontology-annotations',{
+          method:'POST',headers:{Authorization:'Bearer '+ownerToken,'Content-Type':'application/json'},
+          body:JSON.stringify({expectedSnapMomentSeconds:2.5,annotation:record.data})
+        });
+      await datasetDoc.update({partition:'HOLDOUT'});
+      assert.equal((await appendAsOwner()).status,422);
+      await datasetDoc.update({partition:'DEVELOPMENT',approvedCoachUid:b.user.uid});
+      assert.equal((await appendAsOwner()).status,422,'unapproved reviewer must be rejected');
+      await datasetDoc.update({approvedCoachUid:owner,status:'REVOKED'});
+      assert.equal((await appendAsOwner()).status,422,'revoked admission must be rejected');
+      await datasetDoc.delete();
+      assert.equal((await appendAsOwner()).status,422,'missing attestation must fail closed');
+      await datasetDoc.create(trustedDataset);
+      assert.equal((await admin.collection('formationOntologyDevelopmentAnnotations')
+        .where('ownerId','==',owner).get()).size,1);
       // Simulate stale reference without changing local coach UI state.
       await snapDoc.update({evidenceVersion:2,currentAnalysisRunId:'UPDATED'});
       await page.getByLabel('Frame da formação').selectOption('1');
