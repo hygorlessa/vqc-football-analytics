@@ -44,6 +44,7 @@ import {
 import { StructuredOutputError, VertexAIError } from '../errors/vqcErrors';
 import { asVertexInvocationError } from '../errors/vertexQuotaHandling';
 import { meteredVertexCall } from '../services/aiUsageMeter';
+import { buildVertexExecutionProfileP7G1013 } from './vertexExecutionProfileP7G1013';
 import { probeVertexModelMetadata,type ModelMetadataReadiness } from './modelReadiness';
 import { MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS,verifyFlagshipSmokeOutput,type FlagshipInferenceSmokeResult } from './flagshipInferenceSmoke';
 import { parseVertexUsage } from '../analytics/costIntelligence';
@@ -111,6 +112,7 @@ export class GeminiAIService {
         config:{
           responseMimeType:'application/json',
           temperature:model.startsWith('gemini-3')?1:0,
+          ...buildVertexExecutionProfileP7G1013(model,'MODEL_SMOKE_TEST'),
           maxOutputTokens:MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS
         }
       }),
@@ -161,7 +163,8 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
         {fileData:{fileUri:params.frameUri,mimeType:'image/jpeg'}},
         {text:prompt}
       ]}],
-      config:{responseMimeType:'application/json',temperature:params.modelName.startsWith('gemini-3')?1:0,maxOutputTokens:1536}
+      config:{responseMimeType:'application/json',temperature:params.modelName.startsWith('gemini-3')?1:0,
+        ...buildVertexExecutionProfileP7G1013(params.modelName,'SINGLE_FRAME_BENCHMARK')}
     }),{ownerId:params.ownerId,gameId:params.gameId,snapId:params.snapId,
         analysisRunId:params.analysisRunId,agent:'SINGLE_FRAME_BENCHMARK',modelName:params.modelName});
     return parseSingleFramePrediction(response.text);
@@ -208,7 +211,8 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
         '"evidenceIds":["existing-id"], "confidence":"HIGH|MEDIUM|LOW"}]}.\n' +
         'Only include cited record identifiers from the input; no new IDs. ' +
         'A tendency requires at least five distinct evidence IDs. Empty claims is valid.' }] }],
-      config: { responseMimeType: 'application/json', temperature: model.startsWith('gemini-3') ? 1 : 0 }
+      config: { responseMimeType: 'application/json', temperature: model.startsWith('gemini-3') ? 1 : 0,
+        ...buildVertexExecutionProfileP7G1013(model,agent) }
     }), {ownerId,gameId:null,snapId:null,analysisRunId:null,agent,modelName:model});
     const text = response.text || '';
     if (!text) throw new StructuredOutputError('Specialist returned no JSON output', { agent });
@@ -365,7 +369,8 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
         config: {
           responseMimeType: 'application/json',
           responseSchema: FormationVerifierVertexResponseSchema,
-          temperature: modelName.startsWith('gemini-3') ? 1 : 0
+          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...buildVertexExecutionProfileP7G1013(modelName,'FORMATION_VERIFIER')
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'FORMATION_VERIFIER',modelName});
@@ -732,7 +737,8 @@ Return strictly JSON matching this schema. Numeric values and specific formation
         config: {
           responseMimeType: 'application/json',
           responseSchema: FilmTaggerVertexResponseSchema,
-          temperature: modelName.startsWith('gemini-3') ? 1 : 0
+          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...buildVertexExecutionProfileP7G1013(modelName,'FILM_TAGGER')
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'FILM_TAGGER',modelName});
@@ -1139,7 +1145,8 @@ Return strictly JSON matching these exact enum options:
         config: {
           responseMimeType: 'application/json',
           responseSchema: TacticalAnalystVertexResponseSchema,
-          temperature: modelName.startsWith('gemini-3') ? 1 : 0
+          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...buildVertexExecutionProfileP7G1013(modelName,'TACTICAL_ANALYST')
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'TACTICAL_ANALYST',modelName});
@@ -1559,7 +1566,8 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
         config: {
           responseMimeType: 'application/json',
           responseSchema: QCValidatorVertexResponseSchema,
-          temperature: modelName.startsWith('gemini-3') ? 1 : 0
+          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...buildVertexExecutionProfileP7G1013(modelName,'QC_VALIDATOR')
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'QC_VALIDATOR',modelName});
