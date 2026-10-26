@@ -13,6 +13,9 @@ on:
       - src/api/client.ts
       - server/middleware/authMiddleware.ts
       - server/football/formationDatasetGateP7G106Audit.ts
+      - server/football/offlineDevelopmentAdmissionP7G108.ts
+      - server/football/signedDevelopmentAdmissionP7G109.ts
+      - tests/vqc-p7g109-signed-admission.test.ts
       - server/football/formationDevelopmentComparisonP7G105.ts
       - tests/vqc-p7g106-audit-dataset-gate.test.ts
       - tests/vqc-p7g105-fieldwise-formation.test.ts
