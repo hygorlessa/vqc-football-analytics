@@ -39,7 +39,10 @@ test('P7-G10.8 production-shaped parent hides detailed editor even if flagged',
       if(!['127.0.0.1','localhost'].includes(new URL(r.url()).hostname))
         failures.push('non-local network: '+new URL(r.url()).hostname);
     });
-    await page.route('**/api/**',r=>r.abort());
+    // Only the HTTP API namespace is blocked. A broad **/api/** pattern
+    // would also block the Vite module /src/api/client.ts and prevent React
+    // from ever mounting, yielding a misleading timeout.
+    await page.route('http://127.0.0.1:4188/api/**',r=>r.abort());
     const response=await page.goto('http://127.0.0.1:4188/tools/p7g108/index.html');
     assert.equal(response?.status(),200);
     // If the parent cannot render, fail with an actionable synthetic UI
