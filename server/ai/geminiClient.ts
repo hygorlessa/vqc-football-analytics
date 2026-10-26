@@ -44,6 +44,7 @@ import {
 import { StructuredOutputError, VertexAIError } from '../errors/vqcErrors';
 import { asVertexInvocationError } from '../errors/vertexQuotaHandling';
 import { meteredVertexCall } from '../services/aiUsageMeter';
+import {derivePaidVertexStageRequestIdP7G1026} from '../services/paidVertexAdmissionP7G1026';
 import { buildVertexExecutionProfileP7G1013 } from './vertexExecutionProfileP7G1013';
 import { probeVertexModelMetadata,type ModelMetadataReadiness } from './modelReadiness';
 import { MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS,verifyFlagshipSmokeOutput,type FlagshipInferenceSmokeResult } from './flagshipInferenceSmoke';
@@ -374,7 +375,9 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
           ...buildVertexExecutionProfileP7G1013(modelName,'FORMATION_VERIFIER')
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
-        analysisRunId:analysisRunId??null,agent:'FORMATION_VERIFIER',modelName});
+        analysisRunId:analysisRunId??null,agent:'FORMATION_VERIFIER',modelName,
+        evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
+          snap,analysisRunId,evidenceVersion,'FORMATION_VERIFIER')});
     } catch (apiErr: any) {
       throw asVertexInvocationError(apiErr,'FORMATION_VERIFIER',modelName,snap.snapId);
     }
@@ -742,7 +745,9 @@ Return strictly JSON matching this schema. Numeric values and specific formation
           ...buildVertexExecutionProfileP7G1013(modelName,'FILM_TAGGER')
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
-        analysisRunId:analysisRunId??null,agent:'FILM_TAGGER',modelName});
+        analysisRunId:analysisRunId??null,agent:'FILM_TAGGER',modelName,
+        evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
+          snap,analysisRunId,evidenceVersion,'FILM_TAGGER')});
     } catch (apiErr: any) {
       throw asVertexInvocationError(apiErr,'FILM_TAGGER',modelName,snap.snapId);
     }
@@ -1150,7 +1155,9 @@ Return strictly JSON matching these exact enum options:
           ...buildVertexExecutionProfileP7G1013(modelName,'TACTICAL_ANALYST')
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
-        analysisRunId:analysisRunId??null,agent:'TACTICAL_ANALYST',modelName});
+        analysisRunId:analysisRunId??null,agent:'TACTICAL_ANALYST',modelName,
+        evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
+          snap,analysisRunId,evidenceVersion,'TACTICAL_ANALYST')});
     } catch (apiErr: any) {
       throw asVertexInvocationError(apiErr,'TACTICAL_ANALYST',modelName,snap.snapId);
     }
@@ -1571,7 +1578,9 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
           ...buildVertexExecutionProfileP7G1013(modelName,'QC_VALIDATOR')
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
-        analysisRunId:analysisRunId??null,agent:'QC_VALIDATOR',modelName});
+        analysisRunId:analysisRunId??null,agent:'QC_VALIDATOR',modelName,
+        evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
+          snap,analysisRunId,evidenceVersion,'QC_VALIDATOR')});
     } catch (apiErr: any) {
       throw asVertexInvocationError(apiErr,'QC_VALIDATOR',modelName,snap.snapId);
     }
