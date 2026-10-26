@@ -12,12 +12,13 @@ export type FilmAngle =
   | 'ALL-22 / SIDELINE'
   | 'SIDELINE'
   | 'ENDZONE'
+  | 'DRONE'
   | 'BROADCAST'
   | 'CROPPED'
   | 'SCREENSHOT'
   | 'UNKNOWN';
 export interface FilmIngestContext {
-  cameraAngle: 'WIDE' | 'ENDZONE' | 'ALL-22' | 'TV';
+  cameraAngle: 'WIDE' | 'SIDELINE' | 'ENDZONE' | 'ALL-22' | 'DRONE' | 'TV' | 'HANDHELD' | 'OTHER' | 'UNKNOWN';
   offenseJerseyColor: 'WHITE' | 'BLACK' | 'RED' | 'BLUE' | 'NAVY' | 'GREEN' | 'YELLOW' | 'ORANGE' | 'PURPLE' | 'GRAY' | 'MAROON' | 'OTHER' | 'UNKNOWN';
   defenseJerseyColor: 'WHITE' | 'BLACK' | 'RED' | 'BLUE' | 'NAVY' | 'GREEN' | 'YELLOW' | 'ORANGE' | 'PURPLE' | 'GRAY' | 'MAROON' | 'OTHER' | 'UNKNOWN';
   source: 'COACH_PREUPLOAD';
