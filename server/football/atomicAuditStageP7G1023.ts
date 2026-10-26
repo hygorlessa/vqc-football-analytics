@@ -59,7 +59,8 @@ export function prepareAtomicAuditStageWrites(
        record.evidenceVersion!==evidenceVersion||
        record.analysisRunId!==bundle.analysisRunId||
        (sourceOrAgent!==undefined&&
-        record.source!==sourceOrAgent&&record.agentName!==sourceOrAgent))
+        (collection==='analysisRuns'?record.agentName!==sourceOrAgent:
+         record.source!==sourceOrAgent)))
       throw Error('VQC_ATOMIC_STAGE_ARTIFACT_LINEAGE_MISMATCH');
     const key=collection+'/'+docId;
     if(seen.has(key))throw Error('VQC_ATOMIC_STAGE_DUPLICATE_ARTIFACT');
