@@ -17,10 +17,13 @@ test('P7-G10.25: multi-writer reserved cents, nonce replay and charge freeze',
     assert.ok(!process.env.GCP_SERVICE_ACCOUNT_KEY);
     const [{Firestore},{reserveVertexBudgetAtomicP7G1025,
       freezeUnresolvedVertexChargeP7G1025,pinnedVertexPolicyDigestP7G1025},
-      {conservativeVertexLiabilityCentsP7G1014}]=await Promise.all([
+      {conservativeVertexLiabilityCentsP7G1014},
+      {quarantineStaleVertexReservationP7G1027,
+        VQC_VERTEX_MIN_ORPHAN_AGE_MS_P7G1027}]=await Promise.all([
         import('@google-cloud/firestore'),
         import('../server/ai/vertexAtomicReservationP7G1025'),
-        import('../server/ai/vertexMoneyPreflightP7G1014')
+        import('../server/ai/vertexMoneyPreflightP7G1014'),
+        import('../server/ai/vertexCrashRecoveryP7G1027')
       ]);
     const db=new Firestore({projectId:'demo-vqc-offline-runner'});
     try{
@@ -72,6 +75,38 @@ test('P7-G10.25: multi-writer reserved cents, nonce replay and charge freeze',
       const receipt=accepted[0].status==='fulfilled'?accepted[0].value:
         (()=>{throw Error('no receipt')})();
       assert.equal((await db.collection('vertexBudgetReservations').get()).size,1);
+      // Simulate a worker disappearing immediately AFTER reservation:
+      // no paid provider was called and no freeze has been executed.
+      // A second worker must not release or duplicate the held amount.
+      await assert.rejects(quarantineStaleVertexReservationP7G1027({
+        db,requestSha256:'NOT-A-SHA'
+      }),/ORPHAN_INVALID_RECEIPT_SHA/);
+      const receiptTime=Date.parse(receipt.reservedAt);
+      const beforeStale=await quarantineStaleVertexReservationP7G1027({
+        db,requestSha256:receipt.requestSha256,
+        atUtc:new Date(receiptTime+VQC_VERTEX_MIN_ORPHAN_AGE_MS_P7G1027-1000)
+      });
+      assert.equal(beforeStale.status,'NOT_YET_STALE');
+      assert.equal((await ledger.get()).data()?.unresolvedChargeCount,0);
+      const staleClock=new Date(receiptTime+
+        VQC_VERTEX_MIN_ORPHAN_AGE_MS_P7G1027+1000);
+      const recovery=await Promise.all([
+        quarantineStaleVertexReservationP7G1027({
+          db,requestSha256:receipt.requestSha256,atUtc:staleClock
+        }),
+        quarantineStaleVertexReservationP7G1027({
+          db,requestSha256:receipt.requestSha256,atUtc:staleClock
+        })
+      ]);
+      assert.deepEqual(recovery.map(x=>x.status).sort(),
+        ['ALREADY_QUARANTINED','QUARANTINED']);
+      assert.equal((await ledger.get()).data()?.unresolvedChargeCount,1);
+      assert.equal((await ledger.get()).data()?.reservedCents,cost,
+        'recovering a crashed worker must never auto-refund the held charge');
+      const recoveredReceipt=await db.collection('vertexBudgetReservations')
+        .doc(receipt.requestSha256).get();
+      assert.equal(recoveredReceipt.data()?.chargeUnknown,true);
+      // A late original worker's freeze is also idempotent.
       await assert.rejects(reserve(receipt.requestId),/VQC_VERTEX_/);
       await freezeUnresolvedVertexChargeP7G1025({db,reservation:receipt});
       await freezeUnresolvedVertexChargeP7G1025({db,reservation:receipt});
