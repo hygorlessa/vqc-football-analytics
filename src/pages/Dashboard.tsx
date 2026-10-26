@@ -87,9 +87,9 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
   const primaryTargets = vulnerabilities.filter((v) => v.priority === 'PRIMARY GAME PLAN TARGET');
 
   return (
-    <div className="flex-1 p-6 bg-slate-950 text-slate-200 overflow-y-auto font-mono space-y-6">
+    <div className="min-w-0 flex-1 space-y-5 overflow-y-auto bg-slate-950 p-3 font-mono text-slate-200 sm:p-6">
       {/* Header Banner */}
-      <div className="flex justify-between items-center bg-gradient-to-r from-[#0B132B] to-[#1C2541] p-5 rounded-lg border border-slate-800 shadow-xl">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-gradient-to-r from-[#0B132B] to-[#1C2541] p-5 rounded-lg border border-slate-800 shadow-xl">
         <div>
           <h1 className="text-xl font-black tracking-wider text-white uppercase flex items-center gap-2.5">
             <span>VQC Command Center</span>
@@ -114,7 +114,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
       </div>
 
       {/* Top Level Metric Cards */}
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {/* Total Snaps, Terminal Audited & Full-Weight Validated (P1-4) */}
         <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-2">
           <div className="flex justify-between items-center text-slate-400 text-xs">
@@ -194,7 +194,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
           </span>
         </div>
 
-        <div className="grid grid-cols-4 gap-4 text-xs">
+        <div className="grid grid-cols-2 gap-3 text-xs xl:grid-cols-4">
           <div className="p-3 bg-slate-950 rounded border border-slate-800 space-y-1">
             <span className="text-slate-500 block text-[10px]">COVERAGE IDENTIFIABLE:</span>
             <div className="text-base font-bold text-white">
