@@ -5,6 +5,8 @@
  * program-specific formation nomenclature.
  */
 import type {StoredFormationOntologyAnnotation} from './formationOntologySubmissionP7G104';
+import type {SnapMaster} from '../types/football';
+import {assessDevelopmentPartitionAttestation} from './formationDatasetGateP7G106Audit';
 
 export type FormationAxis =
   'NUMERIC_DISTRIBUTION'|'OFFENSE_RELATIVE_SIDE'|'BACKFIELD_ELIGIBLES'|
@@ -42,7 +44,11 @@ export interface DevelopmentBenchmarkScope {
   snapId:string;
   evidenceVersion:number;
   analysisRunId:string|null;
-  /** Trusted current snap PRE-SNAP/SNAP indices, supplied by the benchmark caller. */
+  /** Exact snap loaded by a trusted server repository, never client-provided. */
+  trustedSnap:SnapMaster;
+  /** Server-administered dataset admission loaded independently of coach/model input. */
+  trustedDatasetAttestation:unknown;
+  /** Current PRE-SNAP/SNAP frame set: must agree with trustedSnap. */
   validFrameIndices:readonly number[];
 }
 export interface FieldwiseFormationComparison {
@@ -93,6 +99,27 @@ export function compareFormationDevelopment(
   });
   if(scope.partition!=='DEVELOPMENT'||coach.data.partition!=='DEVELOPMENT')
     return blocked('HOLDOUT_OR_UNSUPPORTED_PARTITION');
+  const snap=scope.trustedSnap;
+  if(!snap||snap.snapId!==scope.snapId||snap.ownerId!==coach.ownerId||
+     snap.gameId!==coach.gameId||(snap.evidenceVersion??1)!==scope.evidenceVersion||
+     (snap.currentAnalysisRunId??null)!==scope.analysisRunId ||
+     !Number.isFinite(snap.snapMomentSeconds) ||
+     Math.abs(snap.snapMomentSeconds-coach.snapMomentSeconds)>0.01)
+    return blocked('TRUSTED_SNAP_LINEAGE_MISMATCH');
+  const admission=assessDevelopmentPartitionAttestation(
+    snap,coach.ownerId,coach.reviewerUid,scope.trustedDatasetAttestation
+  );
+  if(!admission.ok)return blocked(admission.code);
+  // Independently persisted AT_SNAP source is authoritative; a caller-supplied
+  // model object alone is never scoreable (even when its label looks correct).
+  const verified=snap.formationVerification;
+  if(model.source!=='AI_FORMATION_VERIFIER'||!verified||
+     !['VERIFIED','CORRECTED'].includes(verified.status)||
+     verified.analysisRunId!==scope.analysisRunId ||
+     verified.evidenceVersion!==scope.evidenceVersion ||
+     verified.geometry?.classificationMoment!=='AT_SNAP' ||
+     JSON.stringify(model.geometry)!==JSON.stringify(verified.geometry))
+    return blocked('MODEL_NOT_ORIGINAL_VERIFIED_RUN');
   if(coach.data.source!=='COACH_MANUAL'||coach.data.reviewState!=='COACH_REVIEWED')
     return blocked('COACH_ANNOTATION_NOT_REVIEWED');
   if(coach.ownerId!==coach.reviewerUid||coach.snapId!==scope.snapId||
@@ -101,11 +128,16 @@ export function compareFormationDevelopment(
      coach.data.lineage.evidenceVersion!==scope.evidenceVersion ||
      coach.data.lineage.analysisRunId!==scope.analysisRunId)
     return blocked('COACH_LINEAGE_MISMATCH');
-  if(!Array.isArray(scope.validFrameIndices)||scope.validFrameIndices.length===0||
-    scope.validFrameIndices.some(i=>!Number.isInteger(i)||i<0)||
+  const trustedFrames=(snap.extractedFrames??[]).filter(f=>
+    (f.phase==='PRE-SNAP'||f.phase==='SNAP') &&
+    (f.evidenceVersion===undefined||f.evidenceVersion===scope.evidenceVersion));
+  const trustedIndices=new Set(trustedFrames.map(f=>f.index));
+  const snapIndices=new Set(trustedFrames.filter(f=>f.phase==='SNAP').map(f=>f.index));
+  if(snapIndices.size===0 ||!Array.isArray(scope.validFrameIndices)||scope.validFrameIndices.length===0||
+    scope.validFrameIndices.some(i=>!Number.isInteger(i)||i<0||!trustedIndices.has(i))||
     coach.data.lineage.frameIndices.some(i=>!scope.validFrameIndices.includes(i))||
-    !coach.data.atSnap.left.evidenceFrameIndices.some(i=>scope.validFrameIndices.includes(i))||
-    !coach.data.atSnap.right.evidenceFrameIndices.some(i=>scope.validFrameIndices.includes(i)))
+    !coach.data.atSnap.left.evidenceFrameIndices.some(i=>snapIndices.has(i))||
+    !coach.data.atSnap.right.evidenceFrameIndices.some(i=>snapIndices.has(i)))
     return blocked('COACH_FRAME_PROVENANCE_NOT_VALIDATED');
   if(model.snapId!==scope.snapId||model.evidenceVersion!==scope.evidenceVersion||
      model.analysisRunId!==scope.analysisRunId)
@@ -123,7 +155,13 @@ export function compareFormationDevelopment(
     ml===3&&mr===1?'LEFT':ml===1&&mr===3?'RIGHT':ml===2&&mr===2?'NONE':null;
   const sideContradiction=expectedSide!==null&&!unknown(reportedSide)&&reportedSide!==expectedSide;
   const frameIndices=Array.isArray(mg.evidenceFrameIndices)?mg.evidenceFrameIndices:[];
-  const geometryFrameCited=frameIndices.some(i=>typeof i==='number'&&Number.isInteger(i)&&scope.validFrameIndices.includes(i));
+  // Exact AT_SNAP intersection prevents scoring observations from different
+  // pre-snap instants while players can shift/motion into a new alignment.
+  const sharedSnapFrame=frameIndices.some(i=>Number.isInteger(i) &&
+    snapIndices.has(i) && coach.data.lineage.frameIndices.includes(i) &&
+    coach.data.atSnap.left.evidenceFrameIndices.includes(i) &&
+    coach.data.atSnap.right.evidenceFrameIndices.includes(i));
+  const geometryFrameCited=sharedSnapFrame;
   const orientationKnown=cg.direction!=='UNKNOWN';
 
   const axes:FieldwiseAxisResult[]=[];
@@ -154,12 +192,13 @@ export function compareFormationDevelopment(
   for(const [side,upper] of [['left','LEFT'],['right','RIGHT']] as const){
     const c=cg[side];
     const m=side==='left'?model.leftSurface:model.rightSurface;
-    const frameProven=!!m&&Array.isArray(m.evidenceFrameIndices)&&
-      m.evidenceFrameIndices.some(i=>Number.isInteger(i)&&scope.validFrameIndices.includes(i));
-    const prove=(axis:FormationAxis,cv:string|null,mv:string|null)=>{
-      if(!frameProven)return result(axis,'NOT_COMPARABLE',cv,mv,'No independent frame-cited model surface');
-      return match(axis,cv,mv);
-    };
+    // Surface fields are not present in the persisted original verifier
+    // geometry. Optional caller-created structured surfaces are UNTRUSTED:
+    // NEVER award matches or mismatches until a separate original-run,
+    // server-attested source is stored and integrated.
+    const prove=(axis:FormationAxis,cv:string|null,mv:string|null)=>
+      result(axis,'NOT_COMPARABLE',cv,mv,
+        'Independent original-run model surface provenance not persisted');
     axes.push(prove(('ATTACHED_TE_'+upper) as FormationAxis,numeric(c.attachedTE),numeric(count(m?.attachedTE))));
     axes.push(prove(('WING_H_'+upper) as FormationAxis,numeric(c.wingOrH),numeric(count(m?.wingOrH))));
     axes.push(prove(('GROUPING_'+upper) as FormationAxis,c.grouping,m?.grouping??null));
