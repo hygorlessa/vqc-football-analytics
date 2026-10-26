@@ -42,8 +42,17 @@ test('P7-G10.8 production-shaped parent hides detailed editor even if flagged',
     await page.route('**/api/**',r=>r.abort());
     const response=await page.goto('http://127.0.0.1:4188/tools/p7g108/index.html');
     assert.equal(response?.status(),200);
-    await page.getByText('REFERÊNCIA HUMANA — FORMAÇÃO NO T=0')
-      .waitFor({state:'visible',timeout:20000});
+    // If the parent cannot render, fail with an actionable synthetic UI
+    // diagnostic instead of a bare Playwright locator timeout.
+    try{
+      await page.getByText('REFERÊNCIA HUMANA — FORMAÇÃO NO T=0')
+        .waitFor({state:'visible',timeout:10000});
+    }catch(err){
+      const rootText=(await page.locator('#root').innerText().catch(()=>'ROOT_UNAVAILABLE')).slice(0,350);
+      throw new Error('PROD_UI_PARENT_NOT_RENDERED: '+JSON.stringify({
+        rootText,errors:failures.slice(0,5)
+      }),{cause:err});
+    }
     assert.equal(await page.getByRole('region',{
       name:'Ontologia tática detalhada P7-G10.4'
     }).count(),0);
