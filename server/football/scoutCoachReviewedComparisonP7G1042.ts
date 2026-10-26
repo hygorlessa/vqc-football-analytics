@@ -10,6 +10,7 @@
 import {createHash} from 'node:crypto';
 import type {StoredFormationOntologyAnnotation}
  from './formationOntologySubmissionP7G104';
+import {FormationOntologyAnnotationSchema} from './formationOntologyAnnotationP7G104';
 import {
  compareFormationDevelopment,
  type ModelFormationEvidence,
@@ -75,6 +76,8 @@ export function reviewScoutDevelopmentCaseP7G1042(input:{
  scope:DevelopmentBenchmarkScope;
 }):ScoutCoachReviewP7G1042{
  const {coach,model,scope}=input;
+ if(!coach||!FormationOntologyAnnotationSchema.safeParse(coach.data).success)
+  return no('BLOCKED','COACH_ANNOTATION_SCHEMA_INVALID');
  const verified=compareFormationDevelopment(coach,model,scope);
  if(verified.status==='BLOCKED')
   return no('BLOCKED',verified.reasons.join('|')||'DEVELOPMENT_ADMISSION_BLOCKED');
