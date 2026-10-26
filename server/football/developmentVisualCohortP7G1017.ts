@@ -10,7 +10,13 @@
 import type {VisualBenchmarkReport,VisualFrameMetrics} from '../analytics/visualBenchmark';
 
 export const VQC_P7G1017_CONTRACT='VQC-P7G10.17-VISUAL-COHORT-01' as const;
-export const VISUAL_COHORT_DEFAULT_POLICY=Object.freeze({
+export type VisualCohortPolicy={
+  minSnaps:number;minGames:number;minCameraAngles:number;
+  minAnnotatedObjects:number;minIdentityOpportunities:number;
+  minIdentityComparableCoverage:number;minDetectionPrecision:number;
+  minDetectionRecall:number;maxIdentitySwitchRate:number;
+};
+export const VISUAL_COHORT_DEFAULT_POLICY:Readonly<VisualCohortPolicy>=Object.freeze({
   minSnaps:50,
   minGames:5,
   minCameraAngles:2,
@@ -21,7 +27,6 @@ export const VISUAL_COHORT_DEFAULT_POLICY=Object.freeze({
   minDetectionRecall:0.80,
   maxIdentitySwitchRate:0.05
 });
-export type VisualCohortPolicy=typeof VISUAL_COHORT_DEFAULT_POLICY;
 export type VisualCohortCameraAngle='SIDELINE'|'ENDZONE'|'BROADCAST'|'OTHER';
 export type VisualCohortInput={
   identity:{
