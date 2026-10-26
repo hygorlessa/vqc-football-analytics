@@ -1,0 +1,113 @@
+name: VQC Vertex Ledger - OIDC Read-Only Audit
+on:
+  pull_request:
+    paths:
+      - .github/workflows/vqc-vertex-ledger-audit.yml
+      - server/ai/vertexRemoteAuditAdmissionP7G1036.ts
+      - tools/staging-vertex-audit/run-vertex-ledger-wif.ts
+      - tests/vqc-p7g1036-remote-audit-oidc.test.ts
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'CHECK_ONLY never contacts Google Cloud; LIVE_READ_ONLY requires protected environment and external WIF approval'
+        type: choice
+        options: [CHECK_ONLY, LIVE_READ_ONLY]
+        required: true
+        default: CHECK_ONLY
+      period:
+        description: 'UTC usage month YYYY-MM (current or two previous)'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  offline-contract:
+    if: github.event_name == 'pull_request' || inputs.mode == 'CHECK_ONLY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Verify no-cloud GitHub WIF contract
+        env:
+          GCP_PROJECT_ID: demo-vqc-offline-runner
+          GOOGLE_CLOUD_PROJECT: demo-vqc-offline-runner
+          CI: 'true'
+        run: |
+          ./node_modules/.bin/tsx --test tests/vqc-p7g1036-remote-audit-oidc.test.ts
+
+  live-audit:
+    # A manual dispatch from the protected DEFAULT BRANCH is mandatory.
+    # NO PR, fork, scheduled job or pull_request_target receives OIDC.
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'hygorlessa/vqc-football-analytics' &&
+      github.ref == 'refs/heads/main' &&
+      github.ref_protected == true &&
+      inputs.mode == 'LIVE_READ_ONLY' &&
+      vars.VQC_VERTEX_AUDIT_LIVE_ENABLED == 'APPROVED_READONLY_V1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: vqc-ledger-readonly
+    concurrency:
+      group: vqc-vertex-ledger-readonly
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CI: 'true'
+      VQC_ENVIRONMENT: staging
+      GCP_PROJECT_ID: analise-de-videos-vqc-staging
+      GOOGLE_CLOUD_PROJECT: analise-de-videos-vqc-staging
+      GCP_PROJECT_NUMBER: '86434161634'
+      VQC_VERTEX_AUDIT_ENVIRONMENT: vqc-ledger-readonly
+      VQC_VERTEX_AUDIT_LIVE_ENABLED: ${{ vars.VQC_VERTEX_AUDIT_LIVE_ENABLED }}
+      VQC_AUDIT_PERIOD: ${{ inputs.period }}
+    steps:
+      - name: Reject unsafe scope before any cloud authentication
+        shell: bash
+        run: |
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_REPOSITORY" = hygorlessa/vqc-football-analytics
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_REF_PROTECTED" = true
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$VQC_VERTEX_AUDIT_LIVE_ENABLED" = APPROVED_READONLY_V1
+          [[ "$VQC_AUDIT_PERIOD" =~ ^20[0-9]{2}-(0[1-9]|1[0-2])$ ]]
+          test -z "${GCP_SERVICE_ACCOUNT_KEY:-}"
+          test -z "${FIRESTORE_EMULATOR_HOST:-}"
+          test -z "${VQC_VERTEX_PAID_ADMISSION:-}"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      # This provider and service account do NOT exist just because this
+      # workflow references them. Independently provision/review IAM first.
+      - name: Exchange scoped GitHub OIDC token with Google WIF
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: analise-de-videos-vqc-staging
+          workload_identity_provider: projects/86434161634/locations/global/workloadIdentityPools/vqc-ledger-audit/providers/github-main
+          service_account: vqc-vertex-ledger-auditor@analise-de-videos-vqc-staging.iam.gserviceaccount.com
+          create_credentials_file: true
+          export_environment_variables: true
+          cleanup_credentials: true
+      - name: Read-only bounded ledger audit; only aggregate JSON in logs
+        shell: bash
+        run: |
+          npm run audit:vertex:wif -- --period "$VQC_AUDIT_PERIOD"
