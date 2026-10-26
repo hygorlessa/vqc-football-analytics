@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { SnapMaster, TendencyRecord, VulnerabilityRecord, PlayerProfile } from '../../server/types/football';
 import { api } from '../api/client';
+import {projectScoutPresentationP7G1041} from '../../server/football/scoutPresentationProvenanceP7G1041';
 
 export const AdvanceScout: React.FC = () => {
   const [snaps, setSnaps] = useState<SnapMaster[]>([]);
@@ -55,6 +56,12 @@ export const AdvanceScout: React.FC = () => {
   }
 
   const oppSnaps = snaps.filter((s) => s.opponent === selectedOpponent && s.useInAnalytics === 'YES');
+  // Pure read-only metadata presentation, deliberately EXCLUDED from the
+  // official tendency denominator and any formation verification workflow.
+  const scoutPreview = snaps
+    .filter((s) => s.opponent === selectedOpponent)
+    .slice(0, 8)
+    .map((s) => projectScoutPresentationP7G1041(s));
   const oppTendencies = tendencies.filter((t) => t.actionable === 'YES');
   const oppVulnerabilities = vulnerabilities.filter((v) => v.priority === 'PRIMARY GAME PLAN TARGET' || v.priority === 'STRONG TARGET');
   const oppPlayers = players.filter((p) => p.team === selectedOpponent);
@@ -90,6 +97,45 @@ export const AdvanceScout: React.FC = () => {
           <option value="Ohio State">Ohio State</option>
         </select>
       </div>
+
+      {/* P7-G10.41: Provisional field-level provenance preview.
+          Does not alter tendencies, classification, saved snaps or coaching
+          references; never conflates AI hypotheses and verified ground truth. */}
+      <section className="rounded-lg border border-slate-700 bg-slate-900 p-4 space-y-3" aria-label="Provisional scout formation provenance">
+        <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+          Formation evidence preview — AI hypotheses only
+        </div>
+        <p className="text-[11px] text-slate-400">
+          Read-only current-run geometry. Not coach reviewed, not a tactical tendency,
+          and not eligible for game-plan statistics. Unknown means insufficient independent evidence.
+        </p>
+        {scoutPreview.length===0 && (
+          <p className="text-xs text-slate-400">No snaps available for this opponent.</p>
+        )}
+        <div className="space-y-2">
+          {scoutPreview.map((report) => (
+            <div key={report.snapId} className="rounded border border-slate-800 bg-slate-950 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-white">Snap {report.snapId}</span>
+                <span className="text-[10px] text-amber-300">{report.state === 'CURRENT_AI_GEOMETRY_ONLY' ? 'AI provisional' : 'Evidence not established'}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                {(['geometryFamily','distribution','backfield','strengthSide','attachedSurface','personnel','motion','coverage'] as const).map((fieldName) => {
+                  const field=report.fieldEvidence[fieldName];
+                  return (
+                    <div key={fieldName} className="rounded border border-slate-800 p-2">
+                      <div className="text-[10px] text-slate-500 break-all">{fieldName}</div>
+                      <div className="text-xs font-semibold text-slate-200">{field.value}</div>
+                      <div className="text-[10px] text-slate-500">{field.source === 'FORMATION_VERIFIER' ? 'Model claim · frame '+field.evidenceFrameIndices.join(', ') : 'Not established'}</div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-[10px] text-slate-500">Review: NOT COACH VERIFIED · source: {report.inputSource} · no change to historical scout labels</p>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* The 7 Core Advance Scout Pillars */}
       <div className="space-y-4 text-xs">
