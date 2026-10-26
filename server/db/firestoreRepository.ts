@@ -694,7 +694,8 @@ export class FirestoreRepository {
     snapId: string,
     updates: Partial<SnapMaster>,
     reasonForChange?: string,
-    reviewer: string = 'Coach Staff'
+    reviewer: string = 'Coach Staff',
+    leaseFence?: SnapLeaseFence
   ): Promise<SnapMaster | null> {
     const oldSnap = await this.getSnapById(ownerId, snapId);
     if (!oldSnap) return null;
@@ -876,7 +877,20 @@ export class FirestoreRepository {
       Object.assign(persisted,currentSituation);
       Object.assign(mergedSnap,currentSituation);
     }
-    await this.db.collection('snaps').doc(snapId).set(persisted, { merge: true });
+    const docRef=this.db.collection('snaps').doc(snapId);
+    await this.db.runTransaction(async tx=>{
+      const fresh=await tx.get(docRef);
+      if(!fresh.exists)throw new Error('VQC_SNAP_DELETED_DURING_UPDATE');
+      const data=fresh.data() as SnapMaster;
+      if(data.ownerId!==ownerId)throw new Error('VQC_SNAP_OWNER_CHANGED');
+      if((data.evidenceVersion??1)!==oldEvidenceVersion)
+        throw new Error('VQC_SNAP_EVIDENCE_CHANGED');
+      if(leaseFence&&!validateLeaseOwner(data,ownerId,leaseFence,Date.now()))
+        throw new Error('VQC_SNAP_LEASE_LOST');
+      // Must never recreate a snap after deletion or clobber unrelated
+      // COACH situation fields from older AI reads.
+      tx.update(docRef,persisted);
+    });
     await this.recomputeGameCounts(ownerId, mergedSnap.gameId);
     return mergedSnap;
   }
