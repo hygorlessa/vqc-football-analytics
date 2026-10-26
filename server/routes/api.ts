@@ -1033,7 +1033,7 @@ router.post('/snaps/:id/formation-ontology-annotations',async(req:Request,res:Re
     console.error('[formation ontology append]',err?.name||'error');
     const status=[400,404,409,422].includes(err?.httpStatus)?err.httpStatus:500;
     return res.status(status).json({error:'Falha ao registrar formação: revise T=0 e evidência.',
-      errorCode:status===409?'ONTOLOGY_STALE_EVIDENCE':'ONTOLOGY_SAVE_FAILED'});
+      errorCode:status===409?'ONTOLOGY_STALE_EVIDENCE':status===422?'ONTOLOGY_DATASET_NOT_APPROVED':'ONTOLOGY_SAVE_FAILED'});
   }
 });
 router.get('/snaps/:id/coach-formation-references',async(req:Request,res:Response)=>{
