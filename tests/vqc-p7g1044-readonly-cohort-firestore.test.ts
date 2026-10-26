@@ -145,7 +145,7 @@ function mockStore(data:{
        return {
         exists:!!record&&!data.noAnnotation,
         data:()=>record?.coach,
-        updateTime:clock('annotation',count>1),id,ref
+        updateTime:clock('annotation',count>=1),id,ref
        };
       }
       throw Error('UNEXPECTED_DOCUMENT_COLLECTION');
