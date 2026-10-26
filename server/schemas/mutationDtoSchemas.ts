@@ -128,9 +128,7 @@ export const UpdateSnapCoachInputSchema = z
     clock: z.string().max(32).optional(),
     down: z.number().int().min(1).max(4).nullable().optional(),
     distance: z.number().min(0).max(99).nullable().optional(),
-    downBucket: z.string().max(32).optional(),
-    distanceBucket: z.string().max(64).optional(),
-    situationBucket: z.string().max(96).optional(),
+    // Situational buckets are server-derived, never coach-editable.
     fieldZone: z.string().max(64).optional(),
     hash: HashSchema.optional(),
     yardLine: z.number().int().min(1).max(99).nullable().optional(),
