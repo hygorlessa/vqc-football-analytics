@@ -1,0 +1,87 @@
+/**
+ * Real Firestore Emulator test: no network, service credentials or paid model.
+ * Only enabled in an isolated CI process alongside demo-vqc-offline-runner.
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+const RUN=process.env.VQC_RUN_P7G106_EMULATOR_E2E==='1' &&
+  process.env.VQC_RUN_P7G1025_BUDGET_EMULATOR==='1';
+test('P7-G10.25: multi-writer reserved cents, nonce replay and charge freeze',
+  {skip:!RUN,timeout:120000},async()=>{
+    assert.equal(process.env.CI,'true');
+    assert.equal(process.env.GCP_PROJECT_ID,'demo-vqc-offline-runner');
+    assert.equal(process.env.GOOGLE_CLOUD_PROJECT,'demo-vqc-offline-runner');
+    assert.match(process.env.FIRESTORE_EMULATOR_HOST||'',/^(127\.0\.0\.1|localhost):\d{4,5}$/);
+    assert.ok(!process.env.GOOGLE_APPLICATION_CREDENTIALS);
+    assert.ok(!process.env.GCP_SERVICE_ACCOUNT_KEY);
+    const [{Firestore},{reserveVertexBudgetAtomicP7G1025,
+      freezeUnresolvedVertexChargeP7G1025,pinnedVertexPolicyDigestP7G1025},
+      {conservativeVertexLiabilityCentsP7G1014}]=await Promise.all([
+        import('@google-cloud/firestore'),
+        import('../server/ai/vertexAtomicReservationP7G1025'),
+        import('../server/ai/vertexMoneyPreflightP7G1014')
+      ]);
+    const db=new Firestore({projectId:'demo-vqc-offline-runner'});
+    try{
+      const period=new Date().toISOString().slice(0,7);
+      const policy={
+        contract:'VQC-P7G10.14-CONSERVATIVE-RESERVATION-01' as const,
+        operatorApproved:true as const,
+        environment:'staging' as const,
+        projectId:'analise-de-videos-vqc-staging' as const,
+        modelName:'gemini-3.1-pro-preview' as const,
+        pricingReferenceId:'SYNTHETIC-TEST-NOT-A-RATE-SHEET',
+        maxInputCentsPerMillion:1000,maxOutputCentsPerMillion:1000,
+        maxChargedInputTokens:1000,maxChargedOutputTokens:1000,
+        safetyBufferBps:500
+      };
+      const cost=conservativeVertexLiabilityCentsP7G1014(policy);
+      const policyHash=pinnedVertexPolicyDigestP7G1025(policy);
+      const ledger=db.collection('vertexBudgetLedgers')
+        .doc('analise-de-videos-vqc-staging_'+period);
+      await db.collection('vertexBudgetPolicies')
+        .doc('staging-gemini-3.1-pro-preview').create(policy);
+      await ledger.create({
+        contract:policy.contract,projectId:policy.projectId,period,
+        operatorBudgetCapCents:cost,settledCents:0,reservedCents:0,
+        unresolvedChargeCount:0,usedRequestSha256:[]
+      });
+      const reserve=(requestId:string,sha=policyHash)=>reserveVertexBudgetAtomicP7G1025({
+        db,request:{
+          contract:policy.contract,projectId:policy.projectId,period,
+          ownerId:'P7G1025-SYNTHETIC-OWNER',evidenceVersion:1,
+          modelName:policy.modelName,agent:'FILM_TAGGER' as const,
+          knownInputCeilingTokens:1000,knownOutputCeilingTokens:1000,
+          requestId
+        },
+        expectedPolicySha256:sha,maxMonthlyCapCents:cost
+      });
+      await assert.rejects(reserve('SYNTHETIC-CALL-WRONG-PIN',
+        '0'.repeat(64)),/POLICY_PIN_MISMATCH/);
+      assert.equal((await ledger.get()).data()?.reservedCents,0);
+      const competing=await Promise.allSettled([
+        reserve('SYNTHETIC-CONCURRENT-CALL-ONE'),
+        reserve('SYNTHETIC-CONCURRENT-CALL-TWO')
+      ]);
+      const accepted=competing.filter(x=>x.status==='fulfilled');
+      const denied=competing.filter(x=>x.status==='rejected');
+      assert.equal(accepted.length,1);
+      assert.equal(denied.length,1);
+      assert.equal((await ledger.get()).data()?.reservedCents,cost);
+      const receipt=accepted[0].status==='fulfilled'?accepted[0].value:
+        (()=>{throw Error('no receipt')})();
+      assert.equal((await db.collection('vertexBudgetReservations').get()).size,1);
+      await assert.rejects(reserve(receipt.requestId),/VQC_VERTEX_/);
+      await freezeUnresolvedVertexChargeP7G1025({db,reservation:receipt});
+      await freezeUnresolvedVertexChargeP7G1025({db,reservation:receipt});
+      assert.equal((await ledger.get()).data()?.unresolvedChargeCount,1,
+        'duplicated freeze must not increment the counter twice');
+      await assert.rejects(reserve('SYNTHETIC-BLOCKED-AFTER-UNKNOWN'),
+        /UNKNOWN_CHARGE/);
+      assert.equal((await ledger.get()).data()?.reservedCents,cost,
+        'unknown provider outcome must never refund a reservation');
+    }finally{
+      await db.terminate();
+    }
+  });
