@@ -48,6 +48,7 @@ import type { CoachFormationReference } from '../analytics/coachFormationReferen
 import {assessFormationOntologySubmission,type StoredFormationOntologyAnnotation} from '../football/formationOntologySubmissionP7G104';
 import {assessDevelopmentPartitionAttestation} from '../football/formationDatasetGateP7G106Audit';
 import type { SingleFrameBenchmarkRecord } from '../analytics/singleFrameBenchmark';
+import {validateLeaseOwner,type SnapLeaseFence} from '../football/snapLeaseFenceP7G1021';
 import { CAMERA_ANGLE_FILM_MAP } from '../analytics/filmIngestContext';
 import { DEFAULT_COST_SETTINGS, VQC_STARTER_FINANCIAL_PROFILE, type AiUsageEvent, type StoredCostSettings, type CostSettingsInput } from '../analytics/costIntelligence';
 
