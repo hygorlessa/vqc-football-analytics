@@ -49,6 +49,7 @@ import {assessFormationOntologySubmission,type StoredFormationOntologyAnnotation
 import {assessDevelopmentPartitionAttestation} from '../football/formationDatasetGateP7G106Audit';
 import type { SingleFrameBenchmarkRecord } from '../analytics/singleFrameBenchmark';
 import {validateLeaseOwner,type SnapLeaseFence} from '../football/snapLeaseFenceP7G1021';
+import {findConflictingSnapFields,pickSnapAtomicPatch} from '../football/snapAtomicPatchP7G1022';
 import { CAMERA_ANGLE_FILM_MAP } from '../analytics/filmIngestContext';
 import { DEFAULT_COST_SETTINGS, VQC_STARTER_FINANCIAL_PROFILE, type AiUsageEvent, type StoredCostSettings, type CostSettingsInput } from '../analytics/costIntelligence';
 
@@ -861,43 +862,44 @@ export class FirestoreRepository {
       mergedSnap.classificationEvidence = nextMap;
     }
 
-    // Preserve independent coach-supplied situation edits when a long-running
-    // AI worker writes from an older snapshot. AI/QC updates must not overwrite
-    // down, distance, the derived tendency buckets or situation edit provenance.
-    const persisted:Partial<SnapMaster>={...mergedSnap};
-    // A routine snap edit must NEVER re-persist a lock snapshot read earlier;
-    // doing so could roll back renewal, resurrect an expired lease or erase a
-    // successor's token even when the edit itself is unrelated to audit.
-    delete persisted.processingLock;
-    delete persisted.processingLeaseEpoch;
-    if(updates.down===undefined&&updates.distance===undefined){
-      for(const key of ['down','distance','downBucket','distanceBucket',
-        'situationBucket','situationRevision','manualSituation'] as const)
-        delete persisted[key];
-    }else{
-      const currentSituation=deriveOptionalSnapSituation({
+    // Only patch the fields explicitly changed by this caller. The old
+    // spread-merged document used to overwrite unrelated same-evidence coach
+    // changes (including player/football edits made during a long AI job).
+    const context=updates.down===undefined&&updates.distance===undefined?
+      null:deriveOptionalSnapSituation({
         down:updates.down===undefined?oldSnap.down:updates.down,
         distance:updates.distance===undefined?oldSnap.distance:updates.distance
       });
-      Object.assign(persisted,currentSituation);
-      Object.assign(mergedSnap,currentSituation);
-    }
-    const docRef=this.db.collection('snaps').doc(snapId);
+    const persisted=pickSnapAtomicPatch(
+      updates as Record<string,unknown>,
+      mergedSnap.classificationEvidence,
+      effectiveEvidenceVersion,now,context
+    ) as Partial<SnapMaster>;
+    const ref=this.db.collection('snaps').doc(snapId);
+    let persistedResult:SnapMaster|null=null;
     await this.db.runTransaction(async tx=>{
-      const fresh=await tx.get(docRef);
-      if(!fresh.exists)throw new Error('VQC_SNAP_DELETED_DURING_UPDATE');
-      const data=fresh.data() as SnapMaster;
+      const latest=await tx.get(ref);
+      if(!latest.exists)throw new Error('VQC_SNAP_DELETED_DURING_UPDATE');
+      const data=latest.data() as SnapMaster;
       if(data.ownerId!==ownerId)throw new Error('VQC_SNAP_OWNER_CHANGED');
       if((data.evidenceVersion??1)!==oldEvidenceVersion)
         throw new Error('VQC_SNAP_EVIDENCE_CHANGED');
       if(leaseFence&&!validateLeaseOwner(data,ownerId,leaseFence,Date.now()))
         throw new Error('VQC_SNAP_LEASE_LOST');
-      // Must never recreate a snap after deletion or clobber unrelated
-      // COACH situation fields from older AI reads.
-      tx.update(docRef,persisted);
+      const conflicts=findConflictingSnapFields(
+        oldSnap as unknown as Record<string,unknown>,
+        data as unknown as Record<string,unknown>,
+        persisted as Record<string,unknown>
+      );
+      if(conflicts.length)
+        throw new Error('VQC_SNAP_CONCURRENT_FIELD_EDIT');
+      tx.update(ref,persisted);
+      persistedResult={...data,...persisted,ownerId,snapId} as SnapMaster;
     });
-    await this.recomputeGameCounts(ownerId, mergedSnap.gameId);
-    return mergedSnap;
+    const finalSnap=persistedResult as SnapMaster|null;
+    if(!finalSnap)throw new Error('VQC_SNAP_COMMIT_NOT_CONFIRMED');
+    await this.recomputeGameCounts(ownerId,finalSnap.gameId);
+    return finalSnap;
   }
 
   /**
