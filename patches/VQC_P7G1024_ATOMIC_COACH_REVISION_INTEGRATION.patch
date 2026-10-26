@@ -1,0 +1,128 @@
+diff --git a/server/db/firestoreRepository.ts b/server/db/firestoreRepository.ts
+--- a/server/db/firestoreRepository.ts
++++ b/server/db/firestoreRepository.ts
+@@ -50,7 +50,8 @@
+ import type { SingleFrameBenchmarkRecord } from '../analytics/singleFrameBenchmark';
+ import {validateLeaseOwner,type SnapLeaseFence} from '../football/snapLeaseFenceP7G1021';
+ import {findConflictingSnapFields,pickSnapAtomicPatch} from '../football/snapAtomicPatchP7G1022';
+-import {prepareAtomicAuditStageWrites,type AuditStageArtifactBundle} from '../football/atomicAuditStageP7G1023';
++import {prepareAtomicAuditStageWrites,type AuditStageArtifactBundle} from '../football/atomicAuditStageP7G1023';
++import {planCoachRevisionRecords} from '../football/coachRevisionAtomicP7G1024';
+ import { CAMERA_ANGLE_FILM_MAP } from '../analytics/filmIngestContext';
+ import { DEFAULT_COST_SETTINGS, VQC_STARTER_FINANCIAL_PROFILE, type AiUsageEvent, type StoredCostSettings, type CostSettingsInput } from '../analytics/costIntelligence';
+ 
+@@ -705,44 +706,16 @@
+ 
+     const now = new Date().toISOString();
+ 
+-    if (reasonForChange && updates.coverage && updates.coverage !== oldSnap.coverage) {
+-      const rev: RevisionLogEntry = {
+-        revisionId: `REV-${crypto.randomUUID()}`,
+-        snapId,
+-        gameId: oldSnap.gameId,
+-        ownerId,
+-        fieldName: 'coverage',
+-        oldValue: oldSnap.coverage,
+-        newValue: updates.coverage,
+-        oldConfidence: oldSnap.tacticalConfidence,
+-        newConfidence: updates.tacticalConfidence || 'CONFIRMED',
+-        reason: reasonForChange,
+-        reviewer,
+-        revisionDate: now
+-      };
+-      await this.addRevision(ownerId, rev);
+-      if (!updates.qcStatus) updates.qcStatus = 'RECLASSIFIED';
+-    }
+-
+-    if (reasonForChange && updates.front && updates.front !== oldSnap.front) {
+-      const rev: RevisionLogEntry = {
+-        revisionId: `REV-${crypto.randomUUID()}`,
+-        snapId,
+-        gameId: oldSnap.gameId,
+-        ownerId,
+-        fieldName: 'front',
+-        oldValue: oldSnap.front,
+-        newValue: updates.front,
+-        oldConfidence: oldSnap.tacticalConfidence,
+-        newConfidence: updates.tacticalConfidence || 'CONFIRMED',
+-        reason: reasonForChange,
+-        reviewer,
+-        revisionDate: now
+-      };
+-      await this.addRevision(ownerId, rev);
+-      if (!updates.qcStatus) updates.qcStatus = 'RECLASSIFIED';
+-    }
+-
++    // P7-G10.24: reserve revision IDs once; never persist logs pre-transaction.
++    const revisionFields = (reasonForChange ? (['coverage','front'] as const) : [])
++      .filter(field => typeof updates[field] === 'string' &&
++        updates[field] !== oldSnap[field]);
++    if (revisionFields.length && !updates.qcStatus)
++      updates.qcStatus = 'RECLASSIFIED';
++    const revisionIds: Partial<Record<'coverage'|'front',string>> = {};
++    for (const field of revisionFields)
++      revisionIds[field] = `REV-${crypto.randomUUID()}`;
++
+     const oldEvidenceVersion =
+       typeof oldSnap.evidenceVersion === 'number' && oldSnap.evidenceVersion >= 1
+         ? oldSnap.evidenceVersion
+@@ -900,8 +873,16 @@
+         data as unknown as Record<string,unknown>,
+         persisted as Record<string,unknown>
+       );
+-      if(conflicts.length)
+-        throw new Error('VQC_SNAP_CONCURRENT_FIELD_EDIT');
++      if(conflicts.length)
++        throw new Error('VQC_SNAP_CONCURRENT_FIELD_EDIT');
++      // Bind history to this fresh transactional snapshot and atomically
++      // create it together with the SnapMaster update and any AI artifacts.
++      const revisions = planCoachRevisionRecords({
++        ownerId,snapId,before:data,updates,reasonForChange,reviewer,at:now,
++        revisionIds
++      });
++      for (const revision of revisions.records)
++        tx.create(this.db.collection('revisions').doc(revision.revisionId),revision);
+       // create() is create-only: any existing artifact ID (even owned by
+       // the same tenant) aborts the WHOLE transaction, never overwrites.
+       // All reads and owner/fence checks above happen before any writes.
+diff --git a/tests/vqc-p7g106-coach-ui-emulator-e2e.test.ts b/tests/vqc-p7g106-coach-ui-emulator-e2e.test.ts
+--- a/tests/vqc-p7g106-coach-ui-emulator-e2e.test.ts
++++ b/tests/vqc-p7g106-coach-ui-emulator-e2e.test.ts
+@@ -192,7 +192,36 @@
+       assert.equal(await AuditVerificationService.releaseSnapLock(
+         owner,stageSnap,successor!),true);
+ 
+-      apiServer=(await createApp()).listen(0,'127.0.0.1');
++      // P7-G10.24: a real Firestore transaction must commit a coach
++      // correction and both history rows as one unit, with stale rollback.
++      const revisionSnap='P7G1024-COACH-ATOMIC';
++      const revisionRef=admin.collection('snaps').doc(revisionSnap);
++      await revisionRef.create({...snapshot,snapId:revisionSnap,
++        gameId:'P7G1024-GAME',processingLock:null,processingLeaseEpoch:0});
++      const nextCoverage=snapshot.coverage==='COVER 1'?'COVER 2':'COVER 1';
++      const nextFront=snapshot.front==='ODD'?'EVEN':'ODD';
++      await FirestoreRepository.updateSnap(owner,revisionSnap,{
++        coverage:nextCoverage,front:nextFront
++      },'Synthetic coach correction','Coach Staff');
++      const revisionsForSnap=()=>admin.collection('revisions')
++        .where('snapId','==',revisionSnap).get();
++      const revisionRows=await revisionsForSnap();
++      assert.equal(revisionRows.size,2);
++      assert.deepEqual(revisionRows.docs.map(d=>d.data().fieldName).sort(),
++        ['coverage','front']);
++      assert.equal((await revisionRef.get()).data()?.coverage,nextCoverage);
++      assert.equal((await revisionRef.get()).data()?.front,nextFront);
++      for(const row of revisionRows.docs)
++        assert.equal(row.data().reason,'Synthetic coach correction');
++      // A failed lease-fenced update must leave ZERO additional rows.
++      await assert.rejects(FirestoreRepository.updateSnap(owner,revisionSnap,{
++        coverage:snapshot.coverage
++      },'Attempt after expired/lost lease','Coach Staff',stageLease!),
++      /VQC_SNAP_LEASE_LOST/);
++      assert.equal((await revisionsForSnap()).size,2);
++      assert.equal((await revisionRef.get()).data()?.coverage,nextCoverage);
++
++      apiServer=(await createApp()).listen(0,'127.0.0.1');
+       await new Promise<void>(resolve=>apiServer!.once('listening',resolve));
+       const port=(apiServer.address() as AddressInfo).port;
+       const apiOrigin='http://127.0.0.1:'+port;
