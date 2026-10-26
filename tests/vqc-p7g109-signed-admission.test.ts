@@ -9,8 +9,8 @@ import {
 } from '../server/football/signedDevelopmentAdmissionP7G109';
 import type {OfflineDevelopmentAdmissionPacket} from '../server/football/offlineDevelopmentAdmissionP7G108';
 
-type Key=ReturnType<typeof generateKeyPairSync<'ed25519'>>;
 const signer=()=>generateKeyPairSync('ed25519');
+type Key=ReturnType<typeof signer>;
 const signature=(message:Buffer,key:Key)=>
   sign(null,message,key.privateKey).toString('base64');
 const fixture=()=>{
