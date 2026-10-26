@@ -207,6 +207,9 @@ describe('P7-G10.5 strict development-only fieldwise agreement',()=>{
    };
    assert.throws(()=>summarizeFormationAxes([original,original]),/DUPLICATE_BENCHMARK_SNAP/);
    assert.throws(()=>summarizeFormationAxes([original,sameSnapDifferentReviewer]),/DUPLICATE_BENCHMARK_SNAP/);
+   const reprocessed={...original,identity:{...original.identity,
+     evidenceVersion:original.identity.evidenceVersion+1,analysisRunId:'RUN-REPROCESSED'}};
+   assert.throws(()=>summarizeFormationAxes([original,reprocessed]),/DUPLICATE_BENCHMARK_SNAP/);
  });
  it('requires explicit nonempty evidence identity instead of naked results',()=>{
    const x=fixture(),original=scored(x,compareFormationDevelopment(x.coach,x.model,x.scope));
