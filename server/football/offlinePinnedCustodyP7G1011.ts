@@ -11,7 +11,8 @@ import {createHash,createPublicKey,verify} from 'node:crypto';
 import {z} from 'zod';
 import {
   OfflineGovernanceAnchorSchema,
-  offlineOperatorPublicKeySha256
+  offlineOperatorPublicKeySha256,
+  offlineRegistrySha256
 } from './offlineGovernanceLedgerP7G1010';
 import {
   OfflineKeyRegistryP7G109Schema,
@@ -81,6 +82,8 @@ export function verifyIndependentlyPinnedCustody(input:{
   if(!root.success||!checkpoint.success||!keys.success)
     return deny('INVALID_CUSTODY_SCHEMA');
   const p=root.data,c=checkpoint.data,a=c.anchor;
+  if(offlineRegistrySha256(keys.data)!==p.keyRegistrySha256)
+    return deny('UNTRUSTED_OR_CHANGED_KEY_REGISTRY');
   let custodyFingerprint:string,operatorFingerprint:string;
   try{
     custodyFingerprint=offlineCustodyPublicKeySha256(input.custodyPublicKeyPem);
