@@ -104,7 +104,7 @@ export function describeScoutFormationP7G1039(
  modifiers.push(...sideMods(input.left,'LEFT'),...sideMods(input.right,'RIGHT'));
  return {
   contract:'VQC-P7G10.39-COMPOSITIONAL-FORMATION-01',
-  status:conflicts?'CONTESTED':!sidesKnown?'UNKNOWN':
+  status:!sidesKnown?'UNKNOWN':conflicts?'CONTESTED':
    accounting!=='COMPLETE_FIVE'||!hasDirection||
    result.status!=='CONSISTENT'?'PARTIAL':'SUPPORTED_GEOMETRY_ONLY',
   geometryFamily:family,
