@@ -170,6 +170,21 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
       await assert.rejects(setDoc(doc(sdk,'formationOntologyDevelopmentAnnotations','forged'),{
        ownerId:owner
       }), (err:unknown)=>(err as {code?:string}).code==='permission-denied');
+      // Both the authorized snap owner and a foreign user are denied direct
+      // client access to the server-administered partition/reviewer registry.
+      const ownerDb=getFirestore(authApp);
+      connectFirestoreEmulator(ownerDb,fsHost.host,fsHost.port);
+      for(const clientDb of [ownerDb,sdk]){
+        await assert.rejects(
+          getDoc(doc(clientDb,'formationDatasetAttestations',P7G106_SNAP_ID)),
+          (err:unknown)=>(err as {code?:string}).code==='permission-denied');
+        await assert.rejects(
+          setDoc(doc(clientDb,'formationDatasetAttestations',P7G106_SNAP_ID),{
+            partition:'DEVELOPMENT',status:'APPROVED',ownerId:owner
+          }),
+          (err:unknown)=>(err as {code?:string}).code==='permission-denied');
+      }
+      await terminate(ownerDb);
 
       await page.reload({waitUntil:'domcontentloaded'});
       await panel.getByText('P7-G10.6 estrutura sintética Double Tight 2x2').waitFor();
