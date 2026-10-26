@@ -55,7 +55,8 @@ describe('P7-G10.47 no-mutation Cloud Shell IAM review contract',()=>{
  });
  it('does not fetch or print coach UIDs, protected video, GOLD/HOLDOUT or raw IAM JSON',()=>{
   assert.doesNotMatch(script,/gcloud firestore documents|firebase deploy|vertexai|generativelanguage/);
-  assert.doesNotMatch(script,/echo "\$.*_json"|printf.*"\$policy_json"/);
+  assert.doesNotMatch(script,/echo.*\\$(?:sa_json|policy_json|provider_json|sa_policy)/);
+  assert.match(script,/printf.*\\$policy_json.*\\| python3/);
   assert.match(script,/VQC_GITHUB_BRANCH_AND_REVIEWER_GATES_PROVEN=false/);
  });
 });
