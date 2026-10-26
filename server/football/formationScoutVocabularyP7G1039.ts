@@ -89,7 +89,18 @@ export function describeScoutFormationP7G1039(
  const issues=[...new Set(result.issues)];
  if(accounting==='INCOMPLETE')issues.push('FIVE_ELIGIBLE_CENSUS_INCOMPLETE');
  if(accounting==='UNKNOWN')issues.push('ELIGIBLE_CENSUS_NOT_OBSERVABLE');
- const conflicts=accounting==='CONFLICT'||result.status==='CONTESTED';
+ // Older ontology exposes a warning containing the word CONFLICT even
+ // when five-eligible accounting is merely incomplete (not contradicted).
+ // Preserve independent structural contradictions without overstating them.
+ const trueStructuralConflict=result.issues.some(issue=>
+   issue!=='FIVE_ELIGIBLE_ACCOUNTING_INCOMPLETE_OR_CONFLICT'&&
+   issue!=='OFFENSE_DIRECTION_UNRESOLVED'&&
+   (issue.includes('MISMATCH')||issue.includes('CONFLICT')||
+    issue.includes('INVALID')||issue.includes('EXCEEDS')||
+    issue.includes('WITHOUT_FRAMES')||issue.includes('NEEDS_THREE')||
+    issue.includes('NEEDS_TWO')||
+    issue==='MORE_THAN_FIVE_FORMATION_THREATS'));
+ const conflicts=accounting==='CONFLICT'||trueStructuralConflict;
  if(accounting==='CONFLICT')issues.push('FIVE_ELIGIBLE_CENSUS_CONFLICT');
  const hasDirection=o.direction!=='UNKNOWN';
  const strength:ScoutStrengthSideP7G1039=
