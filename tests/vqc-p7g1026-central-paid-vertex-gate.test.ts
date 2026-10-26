@@ -97,6 +97,23 @@ describe('P7-G10.26 central paid Vertex fail-closed admission',()=>{
     // intentionally DENIED until separate request lifecycle admission exists.
     assert.doesNotMatch(meter,/setTimeout|retryLoop|while\(/);
   });
+  it('never invokes a synthetic provider without operator authorization',async()=>{
+    const {meteredVertexCall}=await import('../server/services/aiUsageMeter');
+    const old=process.env.VQC_VERTEX_PAID_ADMISSION;
+    process.env.VQC_VERTEX_PAID_ADMISSION='';
+    let invocationCount=0;
+    try{
+      await assert.rejects(meteredVertexCall(async()=>{
+        invocationCount++;
+        return {usageMetadata:{promptTokenCount:1}};
+      },context));
+      assert.equal(invocationCount,0,
+        'provider closure must remain untouched when funds are not approved');
+    } finally {
+      if(old===undefined)delete process.env.VQC_VERTEX_PAID_ADMISSION;
+      else process.env.VQC_VERTEX_PAID_ADMISSION=old;
+    }
+  });
   it('does not construct a valid paid request with invalid UTC clock',()=>{
     assert.throws(()=>run({now:new Date('invalid')}),/INVALID_UTC_TIME/);
   });
