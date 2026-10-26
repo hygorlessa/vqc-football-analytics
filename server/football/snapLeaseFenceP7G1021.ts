@@ -59,7 +59,7 @@ export function planLeaseAcquisition(
   // Reentry using the same worker name is NOT ownership proof; only a
   // token+monotonic epoch grants renewal. Legacy active locks fail closed.
   if(active)return {accepted:false};
-  const last=epoch(snap.processingLeaseEpoch);
+  const last=epoch(snap.processingLeaseEpoch??0);
   if(last===null||last>=Number.MAX_SAFE_INTEGER)return {accepted:false};
   return {accepted:true,renewal:false,fence:{
     lockedBy,leaseToken:'',fenceEpoch:last+1,
