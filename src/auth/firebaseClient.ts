@@ -78,6 +78,17 @@ export async function initFirebaseAuth(): Promise<Auth | null> {
 }
 
 export async function getCurrentIdToken(forceRefresh = false): Promise<string | null> {
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+    !window.location.hostname.includes('run.app') &&
+    !window.location.hostname.includes('firebaseapp.com') &&
+    import.meta.env.VITE_VQC_ENVIRONMENT !== 'production' &&
+    import.meta.env.VITE_VQC_ENVIRONMENT !== 'staging'
+  ) {
+    const testToken = window.localStorage.getItem('vqc_test_token');
+    if (testToken) return testToken;
+  }
   const auth = await initFirebaseAuth();
   if (!auth || !auth.currentUser) return null;
   return auth.currentUser.getIdToken(forceRefresh);

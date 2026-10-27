@@ -434,77 +434,13 @@ export class AsyncMediaWorker {
       // 6. STAGE: PERSISTENCE
       await AsyncMediaQueueService.updateJobStage(job.jobId, this.workerId, 'PERSISTENCE');
 
-      // 6.1 Upload to attempt-scoped immutable staging path
-      const attemptTag = `att_${job.attempt || 1}_fencing_${job.fencingToken || 1}`;
-      const stagedSnapClipObjectPath = `vqc-film/staging/attempts/${job.ownerId}/${job.jobId}/${attemptTag}/clip.mp4`;
+      // 6.1 Compute content digest and version generation for strict immutability
+      const subclipBuffer = fs.readFileSync(localSubClipPath);
+      const subclipSha256 = crypto.createHash('sha256').update(subclipBuffer).digest('hex');
+      const attemptTag = `att_${job.attempt || 1}_token_${job.fencingToken || 1}`;
 
-      const uploadedStagedSubclip = await this.storageAdapter.uploadFile({
-        localPath: localSubClipPath,
-        storageBucket: job.sourceObject.storageBucket,
-        destObjectPath: stagedSnapClipObjectPath,
-        contentType: 'video/mp4',
-        metadata: {
-          snapId: job.snapId || '',
-          gameId: job.gameId,
-          ownerId: job.ownerId,
-          attempt: String(job.attempt),
-          fencingToken: String(job.fencingToken || 1),
-          evidenceVersion: String(job.evidenceVersion)
-        }
-      });
-
-      const stagedExtractedFrames: ExtractedFrameRecord[] = [];
-      for (const item of localFramePaths) {
-        const paddedIndex = String(item.index + 1).padStart(2, '0');
-        const stagedFrameObjectPath = `vqc-film/staging/attempts/${job.ownerId}/${job.jobId}/${attemptTag}/frames/frame_${paddedIndex}.jpg`;
-
-        const uploadedStagedFrame = await this.storageAdapter.uploadFile({
-          localPath: item.path,
-          storageBucket: job.sourceObject.storageBucket,
-          destObjectPath: stagedFrameObjectPath,
-          contentType: 'image/jpeg',
-          metadata: {
-            snapId: job.snapId || '',
-            gameId: job.gameId,
-            ownerId: job.ownerId,
-            frameIndex: String(item.index),
-            timestampSeconds: String(item.spec.actualTimestamp),
-            evidenceVersion: String(job.evidenceVersion)
-          }
-        });
-
-        stagedExtractedFrames.push({
-          index: item.index,
-          offsetFromSnapSeconds: item.spec.requestedRelativeOffset,
-          requestedRelativeOffset: item.spec.requestedRelativeOffset,
-          timestampSeconds: item.spec.actualTimestamp,
-          actualTimestamp: item.spec.actualTimestamp,
-          clamped: item.spec.clamped,
-          label: item.spec.label,
-          phaseLabel: item.spec.phaseLabel,
-          phase: item.spec.phase,
-          storageBucket: uploadedStagedFrame.storageBucket,
-          storageObjectPath: uploadedStagedFrame.storageObjectPath,
-          gcsUri: uploadedStagedFrame.gcsUri,
-          url: `/api/snaps/${job.snapId}/frames/${item.index}`,
-          width: probed.width,
-          height: probed.height,
-          evidenceVersion: job.evidenceVersion
-        });
-      }
-
-      const stagedArtifacts: MediaJobArtifacts = {
-        probedMetadata: probed,
-        snapClipGcsUri: uploadedStagedSubclip.gcsUri,
-        snapClipObjectPath: uploadedStagedSubclip.storageObjectPath,
-        extractedFrames: stagedExtractedFrames,
-        inputVideoCodec: probed.videoCodec,
-        outputVideoCodec: 'h264',
-        processedAt: new Date().toISOString()
-      };
-
-      // 6.2 Pre-commit Fencing & Lease Check
-      // Verify worker still holds active lease before touching canonical paths
+      // 6.2 Pre-upload Fencing & Lease Check
+      // Verify worker still holds active lease before uploading attempt artifacts
       const currentJobState = await AsyncMediaQueueService.getJobById(job.jobId, job.ownerId);
       if (
         !currentJobState ||
@@ -512,43 +448,49 @@ export class AsyncMediaWorker {
         currentJobState.fencingToken !== job.fencingToken ||
         (currentJobState.leaseExpiresAt && new Date(currentJobState.leaseExpiresAt).getTime() < Date.now())
       ) {
-        const err: any = new Error(`Worker ${this.workerId} lost active lease on job ${job.jobId} before canonical upload.`);
+        const err: any = new Error(`Worker ${this.workerId} lost active lease on job ${job.jobId} before artifact upload.`);
         err.errorCode = 'LEASE_LOST';
         throw err;
       }
 
-      // 6.3 Upload canonical artifacts to storage
-      const canonicalClipPath = CloudStorageService.buildSnapClipObjectPath({
+      // 6.3 Upload attempt-scoped immutable artifacts (no shared mutable path)
+      const attemptClipPath = CloudStorageService.buildSnapClipObjectPath({
         userId: job.ownerId,
         gameId: job.gameId,
-        snapId: job.snapId || 'snap-default'
+        snapId: job.snapId || 'snap-default',
+        attempt: job.attempt || 1,
+        fencingToken: job.fencingToken || 1
       });
-      const canonicalUploadedSubclip = await this.storageAdapter.uploadFile({
+      const uploadedAttemptSubclip = await this.storageAdapter.uploadFile({
         localPath: localSubClipPath,
         storageBucket: job.sourceObject.storageBucket,
-        destObjectPath: canonicalClipPath,
+        destObjectPath: attemptClipPath,
         contentType: 'video/mp4',
         metadata: {
           snapId: job.snapId || '',
           gameId: job.gameId,
           ownerId: job.ownerId,
+          attempt: String(job.attempt || 1),
           fencingToken: String(job.fencingToken || 1),
-          evidenceVersion: String(job.evidenceVersion)
+          evidenceVersion: String(job.evidenceVersion),
+          sha256: subclipSha256
         }
       });
 
-      const canonicalExtractedFrames: ExtractedFrameRecord[] = [];
+      const attemptExtractedFrames: ExtractedFrameRecord[] = [];
       for (const item of localFramePaths) {
-        const canonicalFramePath = CloudStorageService.buildSnapFrameObjectPath({
+        const attemptFramePath = CloudStorageService.buildSnapFrameObjectPath({
           userId: job.ownerId,
           gameId: job.gameId,
           snapId: job.snapId || 'snap-default',
-          frameIndex: item.index
+          frameIndex: item.index,
+          attempt: job.attempt || 1,
+          fencingToken: job.fencingToken || 1
         });
-        const canonicalUploadedFrame = await this.storageAdapter.uploadFile({
+        const uploadedFrame = await this.storageAdapter.uploadFile({
           localPath: item.path,
           storageBucket: job.sourceObject.storageBucket,
-          destObjectPath: canonicalFramePath,
+          destObjectPath: attemptFramePath,
           contentType: 'image/jpeg',
           metadata: {
             snapId: job.snapId || '',
@@ -559,7 +501,7 @@ export class AsyncMediaWorker {
             evidenceVersion: String(job.evidenceVersion)
           }
         });
-        canonicalExtractedFrames.push({
+        attemptExtractedFrames.push({
           index: item.index,
           offsetFromSnapSeconds: item.spec.requestedRelativeOffset,
           requestedRelativeOffset: item.spec.requestedRelativeOffset,
@@ -569,9 +511,9 @@ export class AsyncMediaWorker {
           label: item.spec.label,
           phaseLabel: item.spec.phaseLabel,
           phase: item.spec.phase,
-          storageBucket: canonicalUploadedFrame.storageBucket,
-          storageObjectPath: canonicalUploadedFrame.storageObjectPath,
-          gcsUri: canonicalUploadedFrame.gcsUri,
+          storageBucket: uploadedFrame.storageBucket,
+          storageObjectPath: uploadedFrame.storageObjectPath,
+          gcsUri: uploadedFrame.gcsUri,
           url: `/api/snaps/${job.snapId}/frames/${item.index}`,
           width: probed.width,
           height: probed.height,
@@ -581,9 +523,11 @@ export class AsyncMediaWorker {
 
       const canonicalArtifacts: MediaJobArtifacts = {
         probedMetadata: probed,
-        snapClipGcsUri: canonicalUploadedSubclip.gcsUri,
-        snapClipObjectPath: canonicalUploadedSubclip.storageObjectPath,
-        extractedFrames: canonicalExtractedFrames,
+        snapClipGcsUri: uploadedAttemptSubclip.gcsUri,
+        snapClipObjectPath: uploadedAttemptSubclip.storageObjectPath,
+        snapClipSha256: subclipSha256,
+        snapClipGeneration: attemptTag,
+        extractedFrames: attemptExtractedFrames,
         inputVideoCodec: probed.videoCodec,
         outputVideoCodec: 'h264',
         processedAt: new Date().toISOString()
@@ -613,13 +557,15 @@ export class AsyncMediaWorker {
               data: {
                 clipId: job.clipId,
                 clipEndSeconds: Math.min(endSec, probed.durationSeconds),
-                snapClipGcsUri: canonicalUploadedSubclip.gcsUri,
-                snapClipObjectPath: canonicalUploadedSubclip.storageObjectPath,
+                snapClipGcsUri: uploadedAttemptSubclip.gcsUri,
+                snapClipObjectPath: uploadedAttemptSubclip.storageObjectPath,
+                snapClipSha256: subclipSha256,
+                snapClipGeneration: attemptTag,
                 frameExtractionStatus: 'COMPLETED',
                 mediaProcessingStatus: 'MEDIA_READY',
                 mediaError: null,
-                extractedFrames: canonicalExtractedFrames,
-                extractedFrameTimestamps: canonicalExtractedFrames.map((f) => f.timestampSeconds)
+                extractedFrames: attemptExtractedFrames,
+                extractedFrameTimestamps: attemptExtractedFrames.map((f) => f.timestampSeconds)
               }
             }
           : undefined,
@@ -643,13 +589,15 @@ export class AsyncMediaWorker {
               {
                 clipId: job.clipId,
                 clipEndSeconds: Math.min(endSec, probed.durationSeconds),
-                snapClipGcsUri: canonicalUploadedSubclip.gcsUri,
-                snapClipObjectPath: canonicalUploadedSubclip.storageObjectPath,
+                snapClipGcsUri: uploadedAttemptSubclip.gcsUri,
+                snapClipObjectPath: uploadedAttemptSubclip.storageObjectPath,
+                snapClipSha256: subclipSha256,
+                snapClipGeneration: attemptTag,
                 frameExtractionStatus: 'COMPLETED',
                 mediaProcessingStatus: 'MEDIA_READY',
                 mediaError: null,
-                extractedFrames: canonicalExtractedFrames,
-                extractedFrameTimestamps: canonicalExtractedFrames.map((f) => f.timestampSeconds)
+                extractedFrames: attemptExtractedFrames,
+                extractedFrameTimestamps: attemptExtractedFrames.map((f) => f.timestampSeconds)
               },
               undefined,
               'AI_PIPELINE'

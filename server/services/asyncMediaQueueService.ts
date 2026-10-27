@@ -242,11 +242,29 @@ export class MemoryMediaJobStore implements IMediaJobStore {
       updatedAt: nowIso
     };
 
+    this.jobs.set(jobId, updated);
+
+    if (entityUpdates?.clipUpdate) {
+      await FirestoreRepository.updateClip(
+        entityUpdates.clipUpdate.ownerId,
+        entityUpdates.clipUpdate.clipId,
+        entityUpdates.clipUpdate.data
+      ).catch(() => {});
+    }
+    if (entityUpdates?.snapUpdate) {
+      await FirestoreRepository.updateSnap(
+        entityUpdates.snapUpdate.ownerId,
+        entityUpdates.snapUpdate.snapId,
+        entityUpdates.snapUpdate.data,
+        undefined,
+        'AI_PIPELINE'
+      ).catch(() => {});
+    }
+
     if (entityUpdates?.onCommitSuccess) {
       await entityUpdates.onCommitSuccess();
     }
 
-    this.jobs.set(jobId, updated);
     return { ...updated };
   }
 
@@ -554,11 +572,29 @@ export class FileMediaJobStore implements IMediaJobStore {
         updatedAt: nowIso
       };
 
+      this.writeJobSync(updated);
+
+      if (entityUpdates?.clipUpdate) {
+        await FirestoreRepository.updateClip(
+          entityUpdates.clipUpdate.ownerId,
+          entityUpdates.clipUpdate.clipId,
+          entityUpdates.clipUpdate.data
+        ).catch(() => {});
+      }
+      if (entityUpdates?.snapUpdate) {
+        await FirestoreRepository.updateSnap(
+          entityUpdates.snapUpdate.ownerId,
+          entityUpdates.snapUpdate.snapId,
+          entityUpdates.snapUpdate.data,
+          undefined,
+          'AI_PIPELINE'
+        ).catch(() => {});
+      }
+
       if (entityUpdates?.onCommitSuccess) {
         await entityUpdates.onCommitSuccess();
       }
 
-      this.writeJobSync(updated);
       return updated;
     });
   }
@@ -739,7 +775,7 @@ export class FirestoreMediaJobStore implements IMediaJobStore {
     const docRef = this.getCollection().doc(jobId);
     const nowIso = now.toISOString();
 
-    return await db.runTransaction(async (transaction: any) => {
+    const committed = await db.runTransaction(async (transaction: any) => {
       const freshDoc = await transaction.get(docRef);
       if (!freshDoc.exists) {
         const err: any = new Error(`Job ${jobId} not found`);
@@ -851,11 +887,14 @@ export class FirestoreMediaJobStore implements IMediaJobStore {
       }
 
       transaction.update(docRef, updates);
-      if (entityUpdates?.onCommitSuccess) {
-        await entityUpdates.onCommitSuccess();
-      }
       return { ...data, ...updates } as MediaJobRecord;
     });
+
+    if (entityUpdates?.onCommitSuccess) {
+      await entityUpdates.onCommitSuccess();
+    }
+
+    return committed;
   }
 }
 

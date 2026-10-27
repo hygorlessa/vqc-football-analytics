@@ -58,6 +58,8 @@ export interface MediaJobArtifacts {
   probedMetadata?: ProbedVideoMetadata;
   snapClipGcsUri?: string;
   snapClipObjectPath?: string;
+  snapClipSha256?: string;
+  snapClipGeneration?: string;
   extractedFrames?: ExtractedFrameRecord[];
   inputVideoCodec?: string;
   outputVideoCodec?: string;

@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { getAuth } from 'firebase-admin/auth';
 import crypto from 'crypto';
 import path from 'path';
+import fs from 'fs';
 import { FirestoreRepository } from '../db/firestoreRepository';
 import { GeminiAIService } from '../ai/geminiClient';
 import { sendAIError,asVertexInvocationError } from '../errors/vertexQuotaHandling';
@@ -225,6 +226,93 @@ router.post('/auth/logout', async (req: Request, res: Response) => {
     mediaSessionCleared: true,
     cookieCleared: true
   });
+});
+
+/**
+ * Emulated Google Cloud Storage chunk receiver for offline E2E test runs.
+ * Supports standard GCS Resumable Upload protocol (RFC 9110 HTTP Range / Content-Range).
+ */
+router.put('/emulated-storage/upload/:clipId', (req: Request, res: Response) => {
+  const isLoopback =
+    req.ip === '127.0.0.1' ||
+    req.ip === '::1' ||
+    req.ip === '::ffff:127.0.0.1' ||
+    req.socket.remoteAddress === '127.0.0.1' ||
+    req.socket.remoteAddress === '::1' ||
+    req.socket.remoteAddress === '::ffff:127.0.0.1';
+
+  if (
+    process.env.NODE_ENV !== 'test' ||
+    process.env.VQC_OFFLINE_TEST_AUTH !== '1' ||
+    process.env.K_SERVICE ||
+    process.env.VQC_CLOUD_STAGE === 'staging' ||
+    process.env.VQC_CLOUD_STAGE === 'production' ||
+    !isLoopback ||
+    !process.env.STORAGE_EMULATOR_DIR
+  ) {
+    return res.status(403).json({
+      error: 'Forbidden: Emulated storage upload is restricted to offline loopback tests',
+      errorCode: 'STORAGE_EMULATOR_FORBIDDEN'
+    });
+  }
+
+  const emulatorDir = process.env.STORAGE_EMULATOR_DIR;
+
+  const ownerId = (req.query.ownerId as string) || (req.user as any)?.uid || 'coach-e2e-isolated';
+  FirestoreRepository.getClipById(ownerId, req.params.clipId)
+    .then((clip) => {
+      if (!clip) {
+        return res.status(404).json({ error: 'Clip not found' });
+      }
+
+      const destPath = path.join(emulatorDir, clip.storageObjectPath);
+      fs.mkdirSync(path.dirname(destPath), { recursive: true });
+
+      const contentRange = req.headers['content-range'] as string | undefined;
+      let startByte = 0;
+      let totalBytes = clip.sizeBytes;
+
+      if (contentRange) {
+        const match = contentRange.match(/bytes\s+(\d+)-(\d+)\/(\d+|\*)/);
+        if (match) {
+          startByte = parseInt(match[1], 10);
+          if (match[3] !== '*') {
+            totalBytes = parseInt(match[3], 10);
+          }
+        }
+      }
+
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk) => {
+        chunks.push(chunk);
+      });
+
+      req.on('end', () => {
+        const data = Buffer.concat(chunks);
+        const mode = fs.existsSync(destPath) && startByte > 0 ? 'r+' : 'w';
+        const fd = fs.openSync(destPath, mode);
+        try {
+          fs.writeSync(fd, data, 0, data.length, startByte);
+        } finally {
+          fs.closeSync(fd);
+        }
+
+        const currentTotal = startByte + data.length;
+        if (currentTotal < totalBytes) {
+          res.setHeader('Range', `bytes=0-${currentTotal - 1}`);
+          return res.status(308).send('Resume Incomplete');
+        } else {
+          return res.status(200).json({ status: 'UPLOAD_COMPLETE', sizeBytes: currentTotal });
+        }
+      });
+
+      req.on('error', (err) => {
+        return res.status(500).json({ error: err.message });
+      });
+    })
+    .catch((err) => {
+      return res.status(500).json({ error: err.message });
+    });
 });
 
 // ---------------- REQUIRE FIREBASE AUTH FOR ALL PROTECTED ROUTES ----------------

@@ -1,4 +1,5 @@
 import path from 'path';
+import fs from 'fs';
 import { GCPConfig } from '../config/gcpConfig';
 import { DeploymentConfig } from '../config/deploymentConfig';
 import { StorageNotConfiguredError, UploadSessionError, MediaProcessingError } from '../errors/vqcErrors';
@@ -72,6 +73,17 @@ export interface StorageConfigStatus {
 export class CloudStorageService {
   public static getBucketName(): string {
     return GCPConfig.getBucketName() || '';
+  }
+
+  public static isStorageEmulatorActive(): boolean {
+    return Boolean(
+      process.env.STORAGE_EMULATOR_DIR &&
+      process.env.NODE_ENV === 'test' &&
+      process.env.VQC_OFFLINE_TEST_AUTH === '1' &&
+      !process.env.K_SERVICE &&
+      process.env.VQC_CLOUD_STAGE !== 'staging' &&
+      process.env.VQC_CLOUD_STAGE !== 'production'
+    );
   }
 
   public static getStatus(reqOrigin?: string): StorageConfigStatus {
@@ -316,6 +328,21 @@ export class CloudStorageService {
         errorMessage: 'Missing storage bucket or object path.'
       };
     }
+    if (this.isStorageEmulatorActive()) {
+      const fullPath = path.join(process.env.STORAGE_EMULATOR_DIR!, params.storageObjectPath);
+      if (fs.existsSync(fullPath)) {
+        const stat = fs.statSync(fullPath);
+        return {
+          status: 'AVAILABLE',
+          sizeBytes: stat.size,
+          contentType: 'video/mp4'
+        };
+      }
+      return {
+        status: 'NOT_FOUND',
+        errorMessage: 'Emulated storage object not found.'
+      };
+    }
     try {
       const storage = GCPConfig.getStorage();
       const bucket = storage.bucket(params.storageBucket);
@@ -544,34 +571,48 @@ export class CloudStorageService {
   }
 
   /**
-   * Generates canonical object path for a sliced snap sub-clip:
-   * vqc-film/users/{userId}/games/{gameId}/snaps/{snapId}/clip.mp4
+   * Generates canonical or versioned object path for a sliced snap sub-clip:
+   * vqc-film/users/{userId}/games/{gameId}/snaps/{snapId}/attempts/{v}/clip.mp4
    */
   public static buildSnapClipObjectPath(params: {
     userId: string;
     gameId: string;
     snapId: string;
+    attempt?: number;
+    fencingToken?: number;
+    versionToken?: string;
   }): string {
     const cleanUser = this.sanitizeSegment(params.userId, 'user');
     const cleanGame = this.sanitizeSegment(params.gameId, 'game');
     const cleanSnap = this.sanitizeSegment(params.snapId, 'snap');
+    if (params.attempt !== undefined || params.fencingToken !== undefined || params.versionToken) {
+      const v = params.versionToken || `att_${params.attempt ?? 1}_token_${params.fencingToken ?? 1}`;
+      return `vqc-film/users/${cleanUser}/games/${cleanGame}/snaps/${cleanSnap}/attempts/${v}/clip.mp4`;
+    }
     return `vqc-film/users/${cleanUser}/games/${cleanGame}/snaps/${cleanSnap}/clip.mp4`;
   }
 
   /**
-   * Generates canonical object path for an extracted high-density snap frame:
-   * vqc-film/users/{userId}/games/{gameId}/snaps/{snapId}/frames/frame_{01..12}.jpg
+   * Generates canonical or versioned object path for an extracted high-density snap frame:
+   * vqc-film/users/{userId}/games/{gameId}/snaps/{snapId}/attempts/{v}/frames/frame_{01..12}.jpg
    */
   public static buildSnapFrameObjectPath(params: {
     userId: string;
     gameId: string;
     snapId: string;
     frameIndex: number;
+    attempt?: number;
+    fencingToken?: number;
+    versionToken?: string;
   }): string {
     const cleanUser = this.sanitizeSegment(params.userId, 'user');
     const cleanGame = this.sanitizeSegment(params.gameId, 'game');
     const cleanSnap = this.sanitizeSegment(params.snapId, 'snap');
     const paddedIndex = String(params.frameIndex + 1).padStart(2, '0');
+    if (params.attempt !== undefined || params.fencingToken !== undefined || params.versionToken) {
+      const v = params.versionToken || `att_${params.attempt ?? 1}_token_${params.fencingToken ?? 1}`;
+      return `vqc-film/users/${cleanUser}/games/${cleanGame}/snaps/${cleanSnap}/attempts/${v}/frames/frame_${paddedIndex}.jpg`;
+    }
     return `vqc-film/users/${cleanUser}/games/${cleanGame}/snaps/${cleanSnap}/frames/frame_${paddedIndex}.jpg`;
   }
 
@@ -622,6 +663,16 @@ export class CloudStorageService {
         bucketName
       })
     );
+
+    if (this.isStorageEmulatorActive()) {
+      const gcsUri = `gs://${bucketName}/${storageObjectPath}`;
+      return {
+        uploadUrl: `/api/emulated-storage/upload/${params.clipId}?ownerId=${encodeURIComponent(params.userId)}`,
+        storageBucket: bucketName,
+        storageObjectPath,
+        gcsUri
+      };
+    }
 
     const storage = GCPConfig.getStorage();
     const bucket = storage.bucket(bucketName);
@@ -706,6 +757,19 @@ export class CloudStorageService {
         objectPath: params.storageObjectPath
       })
     );
+
+    if (this.isStorageEmulatorActive()) {
+      const fullPath = path.join(process.env.STORAGE_EMULATOR_DIR!, params.storageObjectPath);
+      if (fs.existsSync(fullPath)) {
+        const stat = fs.statSync(fullPath);
+        return {
+          sizeBytes: stat.size,
+          gcsUri: `gs://${params.storageBucket}/${params.storageObjectPath}`,
+          confirmed: true,
+          contentType: params.mimeType || 'video/mp4'
+        };
+      }
+    }
 
     const storage = GCPConfig.getStorage();
     const bucket = storage.bucket(params.storageBucket);
@@ -793,6 +857,9 @@ export class CloudStorageService {
     storageObjectPath: string;
     expiresInMinutes?: number;
   }): Promise<string> {
+    if (this.isStorageEmulatorActive()) {
+      throw new Error('STORAGE_EMULATOR_FALLBACK: Signed URLs not supported in local emulated storage mode.');
+    }
     const storage = GCPConfig.getStorage();
     const bucket = storage.bucket(params.storageBucket);
     const file = bucket.file(params.storageObjectPath);
@@ -1460,6 +1527,21 @@ export class CloudStorageService {
     storageObjectPath: string;
     destLocalPath: string;
   }): Promise<void> {
+    if (this.isStorageEmulatorActive()) {
+      const src = path.join(process.env.STORAGE_EMULATOR_DIR!, params.storageObjectPath);
+      if (!fs.existsSync(src)) {
+        throw new MediaProcessingError(
+          `Emulated storage source not found: ${src}`,
+          'SOURCE_DOWNLOAD',
+          false,
+          'NOT_FOUND',
+          404
+        );
+      }
+      fs.mkdirSync(path.dirname(params.destLocalPath), { recursive: true });
+      fs.copyFileSync(src, params.destLocalPath);
+      return;
+    }
     const storage = GCPConfig.getStorage();
     const bucket = storage.bucket(params.storageBucket);
     const file = bucket.file(params.storageObjectPath);
@@ -1476,7 +1558,17 @@ export class CloudStorageService {
     contentType: string;
     metadata?: Record<string, string>;
   }): Promise<{ storageBucket: string; storageObjectPath: string; gcsUri: string }> {
-    const storageBucket = params.storageBucket || this.getBucketName();
+    const storageBucket = params.storageBucket || this.getBucketName() || 'vqc-film-test';
+    if (this.isStorageEmulatorActive()) {
+      const dest = path.join(process.env.STORAGE_EMULATOR_DIR!, params.destObjectPath);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.copyFileSync(params.localPath, dest);
+      return {
+        storageBucket,
+        storageObjectPath: params.destObjectPath,
+        gcsUri: `gs://${storageBucket}/${params.destObjectPath}`
+      };
+    }
     const storage = GCPConfig.getStorage();
     const bucket = storage.bucket(storageBucket);
 
@@ -1570,6 +1662,23 @@ export class CloudStorageService {
       err.errorCode = 'RANGE_NOT_SATISFIABLE';
       err.totalSize = totalSize;
       throw err;
+    }
+
+    if (this.isStorageEmulatorActive()) {
+      const localFile = path.join(process.env.STORAGE_EMULATOR_DIR!, params.storageObjectPath);
+      const stream = fs.createReadStream(localFile, {
+        start: rangeResult.start,
+        end: rangeResult.end
+      });
+      return {
+        stream,
+        start: rangeResult.start,
+        end: rangeResult.end,
+        isRange: rangeResult.isRange,
+        contentLength: rangeResult.contentLength,
+        totalSize,
+        contentType
+      };
     }
 
     const storage = GCPConfig.getStorage();

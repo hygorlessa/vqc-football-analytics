@@ -49,7 +49,12 @@ export async function createApp() {
   return app;
 }
 
-if (process.env.NODE_ENV !== 'test') {
+const isTestRun =
+  process.env.NODE_ENV === 'test' ||
+  process.argv.some((arg) => arg.includes('test')) ||
+  process.env.VQC_OFFLINE_TEST_AUTH === '1';
+
+if (!isTestRun) {
   createApp()
     .then((app) => {
       app.listen(PORT, '0.0.0.0', () => {

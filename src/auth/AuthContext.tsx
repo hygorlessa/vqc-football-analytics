@@ -120,6 +120,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
 
+    if (
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+      !window.location.hostname.includes('run.app') &&
+      !window.location.hostname.includes('firebaseapp.com') &&
+      import.meta.env.VITE_VQC_ENVIRONMENT !== 'production' &&
+      import.meta.env.VITE_VQC_ENVIRONMENT !== 'staging'
+    ) {
+      const testToken = window.localStorage.getItem('vqc_test_token');
+      if (testToken) {
+        const testUid = testToken.startsWith('TEST_TOKEN_')
+          ? testToken.replace('TEST_TOKEN_', '').trim()
+          : 'coach-e2e-isolated';
+        setIsConfigured(true);
+        setUser({
+          uid: testUid,
+          email: `${testUid}@vqc.local`,
+          displayName: `Coach ${testUid}`,
+          getIdToken: async () => testToken
+        } as any);
+        setLoading(false);
+        return;
+      }
+    }
+
     initFirebaseAuth()
       .then((auth) => {
         if (!auth) {
@@ -174,6 +199,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOut = async () => {
     setError(null);
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem('vqc_test_token');
+    }
     const result = await executeSignOutWithMediaCleanup();
     if (result.warning) {
       setError(result.warning);

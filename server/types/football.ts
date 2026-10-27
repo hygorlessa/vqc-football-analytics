@@ -662,6 +662,8 @@ export interface SnapMaster {
   videoUrl?: string;
   snapClipGcsUri?: string;
   snapClipObjectPath?: string;
+  snapClipSha256?: string;
+  snapClipGeneration?: string;
   frameExtractionStatus?: FrameExtractionStatus;
   mediaProcessingStatus?: MediaProcessingStatus;
   aiAnalysisStatus?: AIAnalysisStatus;
