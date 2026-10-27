@@ -14,7 +14,8 @@ describe('P8.1 real workspace mobile and landscape scroll ownership',()=>{
   assert.match(app,/safe-area-inset-bottom/);
   const film=read('src/pages/FilmRoom.tsx');
   assert.match(film,/flex-none flex-col overflow-visible bg-slate-950 lg:h-full/);
-  assert.match(film,/flex-col overflow-visible lg:min-h-0 lg:flex-1 lg:flex-row lg:overflow-hidden/);
+  assert.match(film,/flex-col overflow-visible lg:min-h-0 lg:flex-1/);
+  assert.match(film,/viewMode==='normal'\?'lg:flex-row lg:overflow-hidden':'lg:flex-col lg:overflow-visible'/);
   assert.match(film,/flex-none space-y-4 overflow-visible break-words/);
   const qc=read('src/pages/QCQueue.tsx');
   assert.match(qc,/flex-none space-y-4 overflow-visible bg-slate-950/);
@@ -49,8 +50,9 @@ describe('P8.1 real workspace mobile and landscape scroll ownership',()=>{
   const qc=read('src/pages/QCQueue.tsx');
   assert.match(film,/lg:w-\[52%\]/);
   assert.match(film,/lg:overflow-y-auto lg:border-b-0 lg:border-r/);
-  assert.match(film,/lg:min-h-0 lg:w-auto lg:flex-1 lg:overflow-hidden/);
-  assert.match(film,/lg:flex-1 lg:overflow-y-auto/);
+  assert.match(film,/lg:min-h-0/);
+  assert.match(film,/viewMode==='normal'\?'lg:w-auto lg:flex-1 lg:overflow-hidden':'lg:w-full lg:overflow-visible'/);
+  assert.match(film,/viewMode==='normal'\?'lg:flex-1 lg:overflow-y-auto':'lg:overflow-visible'/);
   for(const preserved of [
    'handleRunFullPipeline','handleResumeAudit','CoachSnapSituationEditor',
    'onSnapUpdated','onSnapCreated'
