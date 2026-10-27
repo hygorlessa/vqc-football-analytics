@@ -16,9 +16,13 @@ import {
   Clock,
   Database,
   CheckCircle2,
-  Film
+  Film,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw as ResetView
 } from 'lucide-react';
 import { SnapMaster } from '../../server/types/football';
+import {DEFAULT_VIDEO_VIEW,moveVideoPan,setVideoZoom,type VideoViewport} from '../utils/videoPanZoom';
 import { decideVideoStartupRecovery, VIDEO_STARTUP_TIMEOUT_MS } from '../utils/mediaPlaybackRecovery';
 import { versionedEvidenceFrameUrl, timelineToPlayerSeconds, playerToTimelineSeconds } from '../utils/snapMomentPlaybackIsolation';
 import {
@@ -185,6 +189,51 @@ interface Props {
 
 export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const pointersRef = useRef(new Map<number,{x:number;y:number}>());
+  const [videoView,setVideoView] = useState<VideoViewport>(DEFAULT_VIDEO_VIEW);
+  // Camera view only: NEVER alters playback cursor, original media or evidence.
+  const stageSize=()=>({
+    width:viewportRef.current?.clientWidth||1,
+    height:viewportRef.current?.clientHeight||1
+  });
+  const zoomAt=(scale:number)=>{
+    const size=stageSize();
+    setVideoView(prev=>setVideoZoom(prev,scale,size.width,size.height));
+  };
+  const onZoomPointerDown=(event:React.PointerEvent<HTMLDivElement>)=>{
+    if(!isVideoPlaybackVerified)return;
+    if(event.pointerType==='mouse'&&event.button!==0)return;
+    pointersRef.current.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const onZoomPointerMove=(event:React.PointerEvent<HTMLDivElement>)=>{
+    const pointers=pointersRef.current,last=pointers.get(event.pointerId);
+    if(!last)return;
+    const now={x:event.clientX,y:event.clientY};
+    if(pointers.size>=2){
+      const another=[...pointers.entries()].find(([id])=>id!==event.pointerId)?.[1];
+      if(another){
+        const oldDistance=Math.hypot(last.x-another.x,last.y-another.y);
+        const newDistance=Math.hypot(now.x-another.x,now.y-another.y);
+        const rect=event.currentTarget.getBoundingClientRect();
+        if(oldDistance>3&&newDistance>3){
+          setVideoView(prev=>setVideoZoom(prev,prev.scale*(newDistance/oldDistance),
+            rect.width,rect.height,
+            (now.x+another.x)/2-rect.left,(now.y+another.y)/2-rect.top));
+        }
+      }
+    }else if(videoView.scale>1){
+      const size=stageSize();
+      setVideoView(prev=>moveVideoPan(prev,now.x-last.x,now.y-last.y,size.width,size.height));
+    }
+    pointers.set(event.pointerId,now);
+  };
+  const releaseZoomPointer=(event:React.PointerEvent<HTMLDivElement>)=>{
+    pointersRef.current.delete(event.pointerId);
+    if(event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.releasePointerCapture(event.pointerId);
+  };
   const recoveryAttemptRef = useRef<string>('');
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(snap.snapMomentSeconds ?? 3.0);
@@ -302,6 +351,25 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
     }
   }, [snap.snapId, snap.clipId]);
 
+  // Disable scroll only while hovering over an actually decoded video.
+  useEffect(()=>{
+    const stage=viewportRef.current;
+    if(!stage)return;
+    const wheel=(event:WheelEvent)=>{
+      if(!isVideoPlaybackVerified)return;
+      event.preventDefault();
+      const rect=stage.getBoundingClientRect();
+      const delta=event.deltaY*(event.deltaMode===1?16:1);
+      setVideoView(prev=>setVideoZoom(prev,prev.scale*Math.exp(-delta*0.003),
+        rect.width,rect.height,event.clientX-rect.left,event.clientY-rect.top));
+    };
+    stage.addEventListener('wheel',wheel,{passive:false});
+    return()=>stage.removeEventListener('wheel',wheel);
+  },[isVideoPlaybackVerified,mediaStatus,playbackSrc]);
+  useEffect(()=>{
+    setVideoView({...DEFAULT_VIDEO_VIEW});
+    pointersRef.current.clear();
+  },[snap.snapId,activeSourceType]);
   useEffect(() => {
     // Snap switches invalidate the old video element. Audit-only updates do not.
     setPlaybackSrc('');
@@ -769,7 +837,17 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
         </div>
       )}
       {/* Film Viewport */}
-      <div className="group relative flex aspect-video w-full min-w-0 items-center justify-center overflow-hidden bg-black">
+      <div ref={viewportRef}
+        data-testid="vqc-zoom-viewport"
+        aria-label="Vídeo: scroll ou pinça para zoom; arrastar para deslocar; duplo clique para restaurar"
+        onPointerDown={onZoomPointerDown}
+        onPointerMove={onZoomPointerMove}
+        onPointerUp={releaseZoomPointer}
+        onPointerCancel={releaseZoomPointer}
+        onLostPointerCapture={event=>pointersRef.current.delete(event.pointerId)}
+        onDoubleClick={()=>setVideoView({...DEFAULT_VIDEO_VIEW})}
+        style={{touchAction:videoView.scale>1?'none':'pan-y'}}
+        className="group relative flex aspect-video w-full min-w-0 items-center justify-center overflow-hidden bg-black">
         {mediaStatus === 'PLAYABLE' && playbackSrc ? (
           <>
             <video
@@ -791,6 +869,8 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
                 void handleVideoElementError();
               }}
               className="w-full h-full object-contain"
+              style={{transform:`translate3d(${videoView.x}px,${videoView.y}px,0) scale(${videoView.scale})`,transformOrigin:'center center'}}
+              draggable={false}
               playsInline
               preload="metadata"
             />
@@ -912,6 +992,30 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
             </div>
           </div>
         )}
+      </div>
+
+      {/* View is independent of video playback and T=0; mobile buttons work without gestures. */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span aria-live="polite" className="min-w-16 font-semibold text-cyan-300">Zoom {Math.round(videoView.scale*100)}%</span>
+          <button type="button" aria-label="Diminuir zoom do vídeo" title="Diminuir zoom"
+            disabled={!isVideoPlaybackVerified||videoView.scale<=1} onClick={()=>zoomAt(videoView.scale/1.25)}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-700 bg-slate-800 disabled:opacity-40">
+            <ZoomOut className="h-4 w-4"/>
+          </button>
+          <button type="button" aria-label="Aumentar zoom do vídeo" title="Aumentar zoom"
+            disabled={!isVideoPlaybackVerified||videoView.scale>=5} onClick={()=>zoomAt(videoView.scale*1.25)}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-700 bg-slate-800 disabled:opacity-40">
+            <ZoomIn className="h-4 w-4"/>
+          </button>
+          <button type="button" aria-label="Restaurar zoom e posição do vídeo" title="Zoom 100%"
+            disabled={!isVideoPlaybackVerified||videoView.scale===1}
+            onClick={()=>setVideoView({...DEFAULT_VIDEO_VIEW})}
+            className="flex min-h-11 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 disabled:opacity-40">
+            <ResetView className="h-3.5 w-3.5"/> 100%
+          </button>
+        </div>
+        <span className="max-w-full text-[11px] text-slate-400">Scroll ou pinça: zoom • arraste: mover • duplo clique: reset</span>
       </div>
 
       {/* Interactive Timeline with Segment Markers */}
