@@ -9,8 +9,10 @@ import {
 } from 'lucide-react';
 import { OpponentRecord } from '../../server/types/football';
 import { api } from '../api/client';
+import {useLocale} from '../i18n/LocaleContext';
 
 export const OpponentsView: React.FC = () => {
+  const {t: tr}=useLocale();
   const [opponents, setOpponents] = useState<OpponentRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -64,7 +66,7 @@ export const OpponentsView: React.FC = () => {
     return (
       <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
         <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
-        Loading Opponents Library...
+        {tr("Loading Opponents Library...")}
       </div>
     );
   }
@@ -76,10 +78,10 @@ export const OpponentsView: React.FC = () => {
         <div>
           <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
             <Users className="w-5 h-5 text-cyan-400" />
-            Opponent Intelligence Library (Section 74)
+            {tr("Opponent Intelligence Library (Section 74)")}
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            Opponent rosters, conference schemes, and historical tendency repositories.
+            {tr("Opponent rosters, conference schemes, and historical tendency repositories.")}
           </p>
         </div>
 
@@ -88,7 +90,7 @@ export const OpponentsView: React.FC = () => {
           className="px-3.5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs font-bold transition flex items-center gap-1.5 shadow"
         >
           <Plus className="w-4 h-4" />
-          <span>Add Opponent</span>
+          <span>{tr("Add Opponent")}</span>
         </button>
       </div>
 
@@ -129,12 +131,12 @@ export const OpponentsView: React.FC = () => {
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-slate-900 border border-slate-700 rounded-lg max-w-md w-full p-5 space-y-4 font-mono text-xs shadow-2xl">
             <h3 className="font-bold text-white text-sm border-b border-slate-800 pb-2">
-              Add New Opponent
+              {tr("Add New Opponent")}
             </h3>
 
             <div className="space-y-3">
               <div>
-                <label className="block text-slate-400 mb-1">Opponent Name:</label>
+                <label className="block text-slate-400 mb-1">{tr("Opponent Name:")}</label>
                 <input
                   type="text"
                   value={name}
@@ -146,7 +148,7 @@ export const OpponentsView: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-400 mb-1">Abbreviation:</label>
+                  <label className="block text-slate-400 mb-1">{tr("Abbreviation:")}</label>
                   <input
                     type="text"
                     value={abbr}
@@ -156,7 +158,7 @@ export const OpponentsView: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-400 mb-1">Conference:</label>
+                  <label className="block text-slate-400 mb-1">{tr("Conference:")}</label>
                   <input
                     type="text"
                     value={conference}
@@ -167,7 +169,7 @@ export const OpponentsView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1">Season:</label>
+                <label className="block text-slate-400 mb-1">{tr("Season:")}</label>
                 <input
                   type="text"
                   value={season}
@@ -177,7 +179,7 @@ export const OpponentsView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1">Scout Notes:</label>
+                <label className="block text-slate-400 mb-1">{tr("Scout Notes:")}</label>
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
@@ -193,14 +195,14 @@ export const OpponentsView: React.FC = () => {
                 onClick={() => setShowModal(false)}
                 className="px-3 py-1.5 bg-slate-800 text-slate-300 rounded"
               >
-                Cancel
+                {tr("Cancel")}
               </button>
               <button
                 onClick={handleCreate}
                 disabled={!name.trim()}
                 className="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded font-bold"
               >
-                Create Opponent
+                {tr("Create Opponent")}
               </button>
             </div>
           </div>
