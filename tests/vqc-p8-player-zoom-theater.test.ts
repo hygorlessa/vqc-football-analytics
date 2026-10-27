@@ -70,8 +70,9 @@ describe('P8.3 zoom independent of player window size and backend',()=>{
   assert.match(room,/aria-label="Modo de exibição do vídeo"/);
   assert.match(room,/aria-pressed=\{viewMode==='theater'\}/);
   assert.match(room,/fixed inset-0 z-\[60\]/);
-  assert.match(room,/lg:flex-col lg:overflow-visible/);
-  assert.match(room,/informações dos agentes abaixo no Teatro\/Foco/);
+  assert.match(room,/data-testid="vqc-film-workspace"/);
+  assert.match(room,/data-testid="vqc-film-analysis"/);
+  assert.match(room,/Uma única rolagem/);
   assert.equal((room.match(/<FilmPlayer/g)||[]).length,1,'switch must not remount media component');
   assert.match(room,/if\(e\.key==='Escape'\)setViewMode\('normal'\)/);
   for(const handler of ['handleRunFullPipeline','handleResumeAudit','onSnapUpdated',
