@@ -33,9 +33,3 @@ jobs:
         run: ./node_modules/.bin/tsx --test tests/vqc-v740-paired-visual-grounding.test.ts
       - name: Build both client and server
         run: npm run build
-      - name: Propose an npm-audit lockfile-only fix for review (runner workspace only)
-        run: |
-          npm audit fix --package-lock-only --ignore-scripts --no-fund
-          echo 'VQC_LOCKFILE_SUGGESTED_DIFF_BEGIN'
-          git diff -- package-lock.json
-          echo 'VQC_LOCKFILE_SUGGESTED_DIFF_END'
