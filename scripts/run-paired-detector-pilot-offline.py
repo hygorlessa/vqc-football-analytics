@@ -60,6 +60,7 @@ def preflight(
     """Fail closed before either detector runs and before creating output."""
     if not license_reviewed:
         raise ValueError("PILOT_MODEL_LICENSE_AND_RIGHTS_REVIEW_REQUIRED")
+    expected_sha = expected_sha.strip().lower()
     if not SHA_PATTERN.fullmatch(expected_sha):
         raise ValueError("PILOT_MODEL_SHA256_REQUIRED")
     manifest_file = manifest_file.resolve(strict=True)
@@ -67,6 +68,9 @@ def preflight(
     model_file = model_file.resolve(strict=True)
     if len({manifest_file, gold_file, model_file}) != 3:
         raise ValueError("PILOT_INPUT_FILE_ALIAS")
+    for item in (manifest_file, gold_file, model_file):
+        if item == ROOT or ROOT in item.parents:
+            raise ValueError("PILOT_PRIVATE_INPUT_MUST_STAY_OUTSIDE_GIT_REPOSITORY")
     if not model_file.is_file() or model_file.suffix.lower() != ".onnx" or not (
         MIN_ONNX_BYTES <= model_file.stat().st_size <= MAX_ONNX_BYTES
     ):
@@ -192,6 +196,14 @@ def execute_pilot(args: argparse.Namespace) -> dict:
                 f"PILOT_STAGE_{i}_FAILED (exit {process.returncode}); "
                 "partial artifacts remain quarantined: " + process.stderr[-600:]
             )
+    # Prevent a changed local model or Gold/manifest from being certified under
+    # the preflight hashes. Both detector arms and final TS benchmark separately
+    # revalidate the physical JPEGs, including any late frame-byte changes.
+    if sha256_path(model) != ready["inputHashes"]["modelONNX"]:
+        raise ValueError("PILOT_MODEL_CHANGED_DURING_RUN")
+    if sha256_path(manifest) != ready["inputHashes"]["manifest"] or \
+       sha256_path(gold) != ready["inputHashes"]["coachGold"]:
+        raise ValueError("PILOT_REFERENCE_CHANGED_DURING_RUN")
     pair = read_bounded_json(report)
     if (
         pair.get("contract") != "VQC-7.4.0-PAIRED-DETECTORS-DEV-01"
