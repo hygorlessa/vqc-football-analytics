@@ -122,9 +122,9 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
   });
 
   return (
-    <div className="flex-1 p-6 bg-slate-950 text-slate-200 overflow-y-auto font-mono space-y-6">
+    <div className="w-full min-w-0 flex-none space-y-4 overflow-visible bg-slate-950 p-3 font-mono text-slate-200 sm:p-5 lg:flex-1 lg:overflow-y-auto lg:p-6">
       {/* Header */}
-      <div className="flex justify-between items-center bg-slate-900 border border-slate-800 p-4 rounded-lg">
+      <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-slate-800 bg-slate-900 p-3 sm:p-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-amber-400" />
@@ -136,7 +136,7 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
         </div>
 
         {/* Filter Pills */}
-        <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded border border-slate-800 text-xs">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 rounded border border-slate-800 bg-slate-950 p-2 text-xs lg:w-auto">
           <button
             onClick={() => setFilterMode('pending')}
             className={`px-3 py-1 rounded transition ${
@@ -195,12 +195,12 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
             return (
               <div
                 key={snap.snapId}
-                className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-3 hover:border-slate-700 transition"
+                className="min-w-0 space-y-3 overflow-hidden rounded-lg border border-slate-800 bg-slate-900 p-3 transition hover:border-slate-700 sm:p-4"
               >
                 {/* Header row */}
-                <div className="flex justify-between items-start">
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm font-bold text-white">
+                <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+                    <span className="min-w-0 break-all text-sm font-bold text-white">
                       Snap {snap.snapId} ({snap.opponent})
                     </span>
                     <span className="text-xs text-cyan-400">
@@ -212,7 +212,7 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <button
                       onClick={() => onOpenFilmRoomSnap(snap.gameId, snap.snapId)}
                       className="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-mono"
@@ -223,8 +223,8 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
                 </div>
 
                 {/* Tactical Statement & Concerns */}
-                <div className="grid grid-cols-2 gap-4 text-xs">
-                  <div className="p-3 bg-slate-950 rounded border border-slate-800/80 space-y-1">
+                <div className="grid min-w-0 grid-cols-1 gap-3 text-xs md:grid-cols-2 md:gap-4">
+                  <div className="min-w-0 space-y-1 overflow-wrap-anywhere rounded border border-slate-800/80 bg-slate-950 p-3 break-words">
                     <span className="text-slate-500 text-[10px] block">PROPOSED CLASSIFICATION:</span>
                     <div className="text-cyan-300 font-bold">
                       {snap.coverage} • {snap.front} Front
@@ -234,7 +234,7 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
                     </div>
                   </div>
 
-                  <div className="p-3 bg-slate-950 rounded border border-slate-800/80 space-y-1">
+                  <div className="min-w-0 space-y-1 overflow-wrap-anywhere rounded border border-slate-800/80 bg-slate-950 p-3 break-words">
                     <span className="text-slate-500 text-[10px] block">QC AUDIT ASSESSMENT:</span>
                     {qc ? (
                       <p className="text-amber-300 text-[11px]">{qc.comment}</p>
@@ -249,21 +249,21 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
                 </div>
 
                 {/* Action Bar */}
-                <div className="flex justify-between items-center pt-2 border-t border-slate-800/80 text-xs">
+                <div className="flex min-w-0 flex-col gap-3 border-t border-slate-800/80 pt-3 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                   <div className="text-[11px] text-slate-400">
                     Analytics Weight: <strong className="text-white">{snap.analyticsWeight}</strong> ({snap.useInAnalytics})
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <button
                       onClick={() => handleValidate(snap)}
-                      className="px-3 py-1 bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-700 rounded flex items-center gap-1"
+                      className="min-h-11 px-3 py-2 bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-700 rounded flex items-center gap-1"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" /> Validate (1.0 wt)
                     </button>
                     <button
                       onClick={() => handleLowerConfidence(snap)}
-                      className="px-3 py-1 bg-amber-950 hover:bg-amber-900 text-amber-300 border border-amber-700 rounded flex items-center gap-1"
+                      className="min-h-11 px-3 py-2 bg-amber-950 hover:bg-amber-900 text-amber-300 border border-amber-700 rounded flex items-center gap-1"
                     >
                       <AlertTriangle className="w-3.5 h-3.5" /> Lower to Medium (0.5 wt)
                     </button>
@@ -272,13 +272,13 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
                         setTargetSnap(snap);
                         setNewCoverage(snap.coverage);
                       }}
-                      className="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded flex items-center gap-1"
+                      className="min-h-11 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded flex items-center gap-1"
                     >
                       <Edit3 className="w-3.5 h-3.5 text-cyan-400" /> Reclassify
                     </button>
                     <button
                       onClick={() => handleExclude(snap)}
-                      className="px-3 py-1 bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-800 rounded flex items-center gap-1"
+                      className="min-h-11 px-3 py-2 bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-800 rounded flex items-center gap-1"
                     >
                       <XCircle className="w-3.5 h-3.5" /> Exclude (0 wt)
                     </button>
@@ -292,8 +292,8 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
 
       {/* RECLASSIFY MODAL */}
       {targetSnap && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-lg max-w-md w-full p-5 space-y-4 font-mono text-xs shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-4">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md space-y-4 overflow-y-auto rounded-lg border border-slate-700 bg-slate-900 p-4 font-mono text-xs shadow-2xl sm:p-5">
             <h3 className="font-bold text-white text-sm border-b border-slate-800 pb-2">
               Reclassify Snap {targetSnap.snapId}
             </h3>
