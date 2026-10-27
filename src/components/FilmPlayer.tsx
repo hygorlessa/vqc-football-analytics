@@ -708,10 +708,10 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
   };
 
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-lg overflow-hidden flex flex-col shadow-xl">
+    <div className="flex w-full min-w-0 flex-col overflow-hidden rounded-lg border border-slate-800 bg-slate-900 shadow-xl">
       {/* Media Integrity Status Header */}
       <div className="px-3 py-1.5 bg-slate-950 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Film className="w-3.5 h-3.5 text-cyan-400" />
           <span className="text-slate-200 font-bold truncate max-w-[200px]" title={snap.clipFile}>
             {snap.clipFile}
@@ -739,7 +739,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
           </span>
         </div>
 
-        <div className="flex items-center gap-2 text-[10px]">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-[10px]">
           {mediaStatus === 'PLAYABLE' && (
             <span className="px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800">
               {deliveryMode === 'SIGNED_URL' ? 'GCS V4 Signed HTTPS' : 'HTTP Range Stream'} •{' '}
@@ -769,7 +769,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
         </div>
       )}
       {/* Film Viewport */}
-      <div className="relative aspect-video bg-black flex items-center justify-center overflow-hidden group">
+      <div className="group relative flex aspect-video w-full min-w-0 items-center justify-center overflow-hidden bg-black">
         {mediaStatus === 'PLAYABLE' && playbackSrc ? (
           <>
             <video
@@ -915,7 +915,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
       </div>
 
       {/* Interactive Timeline with Segment Markers */}
-      <div className="p-3 bg-slate-950 border-t border-slate-800 space-y-2">
+      <div className="min-w-0 space-y-2 border-t border-slate-800 bg-slate-950 p-2 sm:p-3">
         <div
           className={`relative w-full h-8 flex items-center group ${
             isVideoPlaybackVerified ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
@@ -980,7 +980,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
 
         {/* Timeline Legends & Snap Marking Controls */}
         <div className="flex flex-wrap justify-between items-center gap-2 text-[10px] font-mono text-slate-400 px-1">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
             <span className="flex items-center gap-1">
               <span className="w-2 h-2 rounded bg-amber-400 inline-block"></span> Pre-Snap
             </span>
@@ -992,7 +992,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {(resolvedClipId || snap.clipId || activeSourceType === 'SNAP_SUBCLIP') && (
               <>
                 <button
@@ -1030,8 +1030,8 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
         </div>
 
         {/* Player Controls Bar */}
-        <div className="flex items-center justify-between pt-2 border-t border-slate-900">
-          <div className="flex items-center gap-1.5">
+        <div className="flex min-w-0 flex-col items-start gap-3 border-t border-slate-900 pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <button
               onClick={togglePlay}
               disabled={!isVideoPlaybackVerified}
@@ -1088,7 +1088,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
             </button>
           </div>
 
-          <div className="flex items-center gap-1 font-mono text-xs">
+          <div className="flex min-w-0 flex-wrap items-center gap-1 font-mono text-xs">
             <span className="text-slate-500 text-[10px] mr-1">SPEED:</span>
             {[0.25, 0.5, 1.0, 1.5, 2.0].map((rate) => (
               <button
@@ -1109,13 +1109,13 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
 
         {/* High-Density Real Extracted Frame Strip (12 ffmpeg JPEG frames in GCS) */}
         <div className="pt-2 border-t border-slate-900">
-          <div className="text-[10px] font-mono text-slate-400 mb-1.5 flex justify-between items-center">
-            <span className="flex items-center gap-1.5">
+          <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-slate-400">
+            <span className="flex min-w-0 flex-wrap items-center gap-1.5">
               <ImageIcon className="w-3.5 h-3.5 text-cyan-400" />
               <span>HIGH-DENSITY EXTRACTED SNAP FRAMES (ffmpeg → GCS → Vertex AI)</span>
             </span>
 
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               {snap.clipId && (
                 <button
                   onClick={handleExtractRealFrames}
@@ -1134,7 +1134,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
+          <div className="flex w-full min-w-0 items-center gap-1.5 overflow-x-auto overscroll-x-contain pb-1 scrollbar-thin">
             {hasExtractedFrames
               ? snap.extractedFrames!.map((frame) => {
                   const isSelected =
