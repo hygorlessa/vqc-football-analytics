@@ -43,7 +43,7 @@ export const CoachSnapSituationEditor:React.FC<{
   };
   return (
     <form onSubmit={submit}
-      className="p-3 mx-3 mb-3 border border-cyan-900/70 bg-slate-950/80 rounded space-y-2"
+      className="mx-2 mb-3 min-w-0 space-y-3 rounded border border-cyan-900/70 bg-slate-950/80 p-3 sm:mx-3"
       aria-label="Down e distância opcionais do snap">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-[11px] font-bold uppercase tracking-wide text-cyan-300">
@@ -51,12 +51,12 @@ export const CoachSnapSituationEditor:React.FC<{
         </div>
         <span className="text-[10px] text-slate-500">Contexto informado pelo coach</span>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="text-[11px] text-slate-300 space-y-1">
           <span className="block">Down</span>
           <select value={down} onChange={e=>setDown(e.target.value)} disabled={saving}
             aria-label="Down do snap (opcional)"
-            className="w-full border border-slate-700 rounded bg-slate-900 text-white p-2 text-xs">
+            className="min-h-11 w-full min-w-0 rounded border border-slate-700 bg-slate-900 p-2 text-base text-white sm:text-xs">
             <option value="">Não informado</option>
             <option value="1">1st down</option><option value="2">2nd down</option>
             <option value="3">3rd down</option><option value="4">4th down</option>
@@ -67,16 +67,16 @@ export const CoachSnapSituationEditor:React.FC<{
           <input type="number" inputMode="numeric" min="0" max="99" step="1"
             value={distance} onChange={e=>setDistance(e.target.value)}
             disabled={saving} placeholder="Ex.: 7" aria-label="Jardas para conquistar (opcional)"
-            className="w-full border border-slate-700 rounded bg-slate-900 text-white p-2 text-xs"/>
+            className="min-h-11 w-full min-w-0 rounded border border-slate-700 bg-slate-900 p-2 text-base text-white sm:text-xs"/>
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" disabled={saving}
-          className="rounded border border-cyan-700 bg-cyan-950 text-cyan-200 text-xs px-3 py-1.5 disabled:opacity-50">
+          className="min-h-11 rounded border border-cyan-700 bg-cyan-950 px-3 py-2 text-xs text-cyan-200 disabled:opacity-50">
           {saving?'Salvando...':'Salvar situação'}
         </button>
         <button type="button" disabled={saving} onClick={()=>void save(null,null)}
-          className="rounded border border-slate-700 text-slate-300 text-xs px-3 py-1.5 disabled:opacity-50">
+          className="min-h-11 rounded border border-slate-700 px-3 py-2 text-xs text-slate-300 disabled:opacity-50">
           Limpar ambos
         </button>
         <span className="text-[10px] text-slate-500">Sem preencher, a IA analisa normalmente.</span>
