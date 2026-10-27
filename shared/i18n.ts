@@ -303,11 +303,80 @@ const pairs: Array<readonly [string, string, string]> = [
   ['Frequency (1-5) + Confidence (1-5) + Inducibility (1-5) + Exploitability (1-5) = 20 max', 'Frequência (1–5) + confiança (1–5) + indução (1–5) + exploração (1–5) = máximo 20', 'Frecuencia (1–5) + confianza (1–5) + inducibilidad (1–5) + explotación (1–5) = máximo 20']
 ];
 
+/** Older operational screens were originally written in Portuguese. */
+const portugueseSourcePairs: Array<readonly [string,string,string]> = [
+  ["Comparação de saídas originais da IA com referências humanas — sem executar modelos ou alterar scouting.","Compare original AI outputs with human references — without running models or altering scouting.","Compara resultados originales de IA con referencias humanas — sin ejecutar modelos ni modificar el scouting."],
+  ["Atualizar resultados","Refresh results","Actualizar resultados"],
+  ["Adversário","Opponent","Rival"],
+  ["Todos","All","Todos"],
+  ["Conjunto de avaliação","Evaluation set","Conjunto de evaluación"],
+  ["Desenvolvimento (conhecido)","Development (known)","Desarrollo (conocido)"],
+  ["Teste cego (holdout)","Blind test (holdout)","Prueba ciega (holdout)"],
+  ["Carregando registros auditáveis do Firestore...","Loading auditable Firestore records...","Cargando registros auditables de Firestore..."],
+  ["Comparação por versão de prompt/modelo","Comparison by prompt/model version","Comparación por versión de prompt/modelo"],
+  ["Coortes retrospectivas não pareadas: diferenças entre versões não demonstram melhora sem a mesma amostra cega.","Unpaired retrospective cohorts: version differences do not prove improvement without the same blind sample.","Cohortes retrospectivas no pareadas: las diferencias entre versiones no demuestran mejora sin la misma muestra ciega."],
+  ["Nenhuma execução recuperada para este conjunto.","No runs found for this set.","No se encontraron ejecuciones para este conjunto."],
+  ["Agente","Agent","Agente"],
+  ["Modelo","Model","Modelo"],
+  ["Matches","Matches","Coincidencias"],
+  ["Divergências","Disagreements","Divergencias"],
+  ["Não conclusivos","Inconclusive","No concluyentes"],
+  ["Concordância","Agreement","Concordancia"],
+  ["Nenhum snap com referência humana única, vigente e compatível neste conjunto. Não execute auditorias pagas para preencher métricas.","No snap has a unique, current and compatible human reference in this set. Do not run paid audits to fill metrics.","Ningún snap tiene una referencia humana única, vigente y compatible. No ejecutes auditorías de pago para llenar métricas."],
+  ["Abrir Film Room","Open Film Room","Abrir Film Room"],
+  ["Treinador:","Coach:","Coach:"],
+  ["Consumo do Vertex AI medido por chamada. Nenhuma chamada de IA é disparada por este painel.","Vertex AI usage measured per call. This dashboard triggers no AI requests.","Uso de Vertex AI medido por llamada. Este panel no ejecuta solicitudes de IA."],
+  ["Mês","Month","Mes"],
+  ["Carregando dados financeiros...","Loading cost data...","Cargando datos de costos..."],
+  ["Respostas:","Responses:","Respuestas:"],
+  ["Quota 429:","Quota 429:","Cuota 429:"],
+  ["Outras falhas:","Other failures:","Otras fallas:"],
+  ["Sem tokens informados:","Tokens unreported:","Tokens sin informar:"],
+  ["Sem tarifa:","Missing rate:","Sin tarifa:"],
+  ["Total parcial: existem chamadas sem uso medido e/ou sem tarifa. Não interprete o valor acima como custo total.","Partial total: some calls lack usage data and/or pricing. Do not treat this as total cost.","Total parcial: hay llamadas sin uso medido y/o tarifa. No lo interpretes como costo total."],
+  ["Alerta: a estimativa conhecida atingiu o percentual definido do orçamento.","Alert: known estimated spending reached the configured budget threshold.","Alerta: el gasto estimado conocido alcanzó el umbral configurado del presupuesto."],
+  ["Custo conhecido por jogo e por auditoria","Known cost per game and audit","Costo conocido por partido y auditoría"],
+  ["Ainda não há jogos com telemetria instrumentada.","No games with instrumented telemetry yet.","Todavía no hay partidos con telemetría instrumentada."],
+  ["Execuções de auditoria (run ID)","Audit executions (run ID)","Ejecuciones de auditoría (run ID)"],
+  ["Detalhamento por agente / modelo / jogo / snap","Breakdown by agent / model / game / snap","Desglose por agente / modelo / partido / snap"],
+  ["Nenhuma chamada instrumentada neste mês. Auditorias antigas não são retroativamente precificadas.","No instrumented calls this month. Past audits are not retroactively priced.","No hay llamadas instrumentadas este mes. Las auditorías anteriores no se cobran retroactivamente."],
+  ["Configuração financeira manual","Manual cost configuration","Configuración manual de costos"],
+  ["Orçamento mensal (R$)","Monthly budget (R$)","Presupuesto mensual (R$)"],
+  ["Créditos restantes informados (R$)","Reported remaining credits (R$)","Créditos restantes declarados (R$)"],
+  ["Data de expiração dos créditos","Credit expiration date","Fecha de vencimiento de los créditos"],
+  ["Alerta ao atingir (%)","Alert threshold (%)","Alerta al alcanzar (%)"],
+  ["Adicionar modelo","Add model","Agregar modelo"],
+  ["Excluir","Delete","Eliminar"],
+  ["Diagnóstico de acesso ao modelo (sem gerar conteúdo)","Model access diagnostics (no content generation)","Diagnóstico de acceso al modelo (sin generar contenido)"],
+  ["Consulta SOMENTE metadados do modelo configurado no servidor via Vertex AI. Não executa agentes, não envia frames e não comprova quota ou sucesso de inferência.","Queries only configured model metadata through Vertex AI. Runs no agents, uploads no frames and does not prove quota or successful inference.","Consulta solo los metadatos del modelo configurado mediante Vertex AI. No ejecuta agentes ni envía frames; tampoco comprueba cuota ni inferencia exitosa."],
+  ["Consultando metadados...","Checking metadata...","Consultando metadatos..."],
+  ["Verificar metadados do modelo","Check model metadata","Verificar metadatos del modelo"],
+  ["Modelo consultado:","Queried model:","Modelo consultado:"],
+  ["Estado:","Status:","Estado:"],
+  ["Inferência validada: NÃO • Tokens gerados: 0","Inference validated: NO • Tokens generated: 0","Inferencia validada: NO • Tokens generados: 0"],
+  ["Teste real de inferência (opcional e pago)","Live inference test (optional, paid)","Prueba real de inferencia (opcional, de pago)"],
+  ["Executa apenas uma solicitação de TEXTO ao modelo salvo, com saída limitada a 512 tokens. Poderá consumir créditos. Não envia frames e não executa auditorias. O servidor impõe intervalo mínimo de 10 minutos entre tentativas nesta instância.","Runs one text-only request to the configured model with at most 512 output tokens. May consume credits. Does not send frames or perform audits. The server enforces a 10-minute minimum between attempts.","Ejecuta una solicitud solo de TEXTO al modelo guardado, con salida máxima de 512 tokens. Puede consumir créditos. No envía frames ni hace auditorías. El servidor impone al menos 10 minutos entre intentos."],
+  ["Autorizo uma chamada paga de teste ao Vertex AI usando o modelo configurado.","I authorize one paid test call to Vertex AI using the configured model.","Autorizo una llamada de prueba de pago a Vertex AI usando el modelo configurado."],
+  ["Executando uma única chamada...","Running a single call...","Ejecutando una sola llamada..."],
+  ["Executar teste de inferência (consome créditos)","Run inference test (uses credits)","Ejecutar prueba de inferencia (consume créditos)"],
+  ["Tokens: entrada","Tokens: input","Tokens: entrada"],
+  ["não informado","not reported","no informado"],
+  ["Consulta de metadados indisponível. Confira o backend.","Metadata query unavailable. Check the backend.","Consulta de metadatos no disponible. Revisa el backend."],
+  ["Teste não realizado. Verifique os logs do servidor.","Test not run. Check server logs.","No se ejecutó la prueba. Revisa los registros del servidor."],
+];
+const nativeSourceTranslations = {
+  'en-US': new Map(portugueseSourcePairs.map(([pt,en]) => [pt,en])),
+  'es-MX': new Map(portugueseSourcePairs.map(([pt,,mx]) => [pt,mx]))
+};
+
 const translations = {
   'pt-BR': new Map(pairs.map(([key, pt]) => [key, pt])),
   'es-MX': new Map(pairs.map(([key, , es]) => [key, es]))
 };
 
 export function translate(locale: VqcLocale, source: string): string {
-  return locale === 'en-US' ? source : (translations[locale].get(source) ?? source);
+  if (locale === 'en-US') return nativeSourceTranslations['en-US'].get(source) ?? source;
+  if (locale === 'pt-BR') return translations['pt-BR'].get(source) ?? source;
+  return translations['es-MX'].get(source) ??
+    nativeSourceTranslations['es-MX'].get(source) ?? source;
 }
