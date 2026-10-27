@@ -64,7 +64,7 @@ export const ExportsView: React.FC = () => {
           </div>
 
           <p className="text-xs text-slate-300">
-            Contains all 17 automated sheets: SNAPS_MASTER, RAW_OBSERVATIONS, TACTICAL_ANALYSIS, REVISION_LOG, PLAYERS, AUTO_TENDENCY_ENGINE, CUSTOM_PATTERN_LAB, AUTO_GAME_PLAN, RULE_LIBRARY, ENGINE_CONFIG, and DASHBOARD.
+            {t("Contains all 17 automated sheets: SNAPS_MASTER, RAW_OBSERVATIONS, TACTICAL_ANALYSIS, REVISION_LOG, PLAYERS, AUTO_TENDENCY_ENGINE, CUSTOM_PATTERN_LAB, AUTO_GAME_PLAN, RULE_LIBRARY, ENGINE_CONFIG, and DASHBOARD.")}
           </p>
 
           <div className="text-[11px] text-slate-400 space-y-1 bg-slate-950 p-2.5 rounded border border-slate-800">
@@ -98,7 +98,7 @@ export const ExportsView: React.FC = () => {
           </div>
 
           <p className="text-xs text-slate-300">
-            The standard 12-sheet universal scout schema: VOCAB, README, SNAPS_MASTER, RAW_OBSERVATIONS, TACTICAL_ANALYSIS, REVISION_LOG, PLAYERS, TENDENCIES, VULNERABILITIES, ST_SNAPS, DATA_DICTIONARY, DASHBOARD.
+            {t("The standard 12-sheet universal scout schema: VOCAB, README, SNAPS_MASTER, RAW_OBSERVATIONS, TACTICAL_ANALYSIS, REVISION_LOG, PLAYERS, TENDENCIES, VULNERABILITIES, ST_SNAPS, DATA_DICTIONARY, DASHBOARD.")}
           </p>
 
           <div className="text-[11px] text-slate-400 space-y-1 bg-slate-950 p-2.5 rounded border border-slate-800">
@@ -130,7 +130,7 @@ export const ExportsView: React.FC = () => {
           </div>
 
           <p className="text-xs text-slate-300">
-            Raw JSON snapshot of all collections: snaps, rawObservations, tacticalAnalyses, qcReviews, revisionLog, players, tendencies, vulnerabilities, and ruleLibrary.
+            {t("Raw JSON snapshot of all collections: snaps, rawObservations, tacticalAnalyses, qcReviews, revisionLog, players, tendencies, vulnerabilities, and ruleLibrary.")}
           </p>
 
           <button
@@ -156,7 +156,7 @@ export const ExportsView: React.FC = () => {
           </div>
 
           <p className="text-xs text-slate-300">
-            Formatted printable view of the Advance Scout identity report and Situational Game Plan call sheets for sideline or press-box use.
+            {t("Formatted printable view of the Advance Scout identity report and Situational Game Plan call sheets for sideline or press-box use.")}
           </p>
 
           <button
