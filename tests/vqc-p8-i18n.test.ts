@@ -56,7 +56,7 @@ test('i18n: V5 preserves canonical workbook sheet names and field codes', () => 
     minComparableSample: 3, strongTendencySample: 6, candidateMinRate: 0.5,
     strongMinRate: 0.65, candidateMinLift: 1.2, strongMinLift: 1.35,
     topGamePlanPatterns: 5
-  } } as Parameters<typeof ExcelExportService.generateV5Workbook>[0];
+  } } as unknown as Parameters<typeof ExcelExportService.generateV5Workbook>[0];
   const en = asWorkbook(ExcelExportService.generateV5Workbook(args));
   const es = asWorkbook(ExcelExportService.generateV5Workbook(args, 'es-MX'));
   assert.deepEqual(es.SheetNames, en.SheetNames);
