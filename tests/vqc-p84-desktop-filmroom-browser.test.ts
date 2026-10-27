@@ -52,7 +52,12 @@ describe('P8.4 actual React FilmRoom desktop interactions — synthetic media on
       },{video:mp4});
       // No backend/GCP/Firebase request is allowed; the real React components use
       // only explicit in-memory fixtures from tools/p8-desktop-test/main.tsx.
+      // Vite serves the client source at /src/api/client.ts; the URL glob
+      // also matches that *module*, which is not a backend request.
+      // Block only server API endpoints rooted at /api/, never JS imports.
       await page.route('**/api/**',route=>{
+        const requestedUrl=new URL(route.request().url());
+        if(!requestedUrl.pathname.startsWith('/api/'))return route.continue();
         blockedAPI.push(route.request().url());
         return route.abort();
       });
