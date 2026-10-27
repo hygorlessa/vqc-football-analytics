@@ -994,30 +994,6 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
         )}
       </div>
 
-      {/* View is independent of video playback and T=0; mobile buttons work without gestures. */}
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span aria-live="polite" className="min-w-16 font-semibold text-cyan-300">Zoom {Math.round(videoView.scale*100)}%</span>
-          <button type="button" aria-label="Diminuir zoom do vídeo" title="Diminuir zoom"
-            disabled={!isVideoPlaybackVerified||videoView.scale<=1} onClick={()=>zoomAt(videoView.scale/1.25)}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-700 bg-slate-800 disabled:opacity-40">
-            <ZoomOut className="h-4 w-4"/>
-          </button>
-          <button type="button" aria-label="Aumentar zoom do vídeo" title="Aumentar zoom"
-            disabled={!isVideoPlaybackVerified||videoView.scale>=5} onClick={()=>zoomAt(videoView.scale*1.25)}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-700 bg-slate-800 disabled:opacity-40">
-            <ZoomIn className="h-4 w-4"/>
-          </button>
-          <button type="button" aria-label="Restaurar zoom e posição do vídeo" title="Zoom 100%"
-            disabled={!isVideoPlaybackVerified||videoView.scale===1}
-            onClick={()=>setVideoView({...DEFAULT_VIDEO_VIEW})}
-            className="flex min-h-11 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 disabled:opacity-40">
-            <ResetView className="h-3.5 w-3.5"/> 100%
-          </button>
-        </div>
-        <span className="max-w-full text-[11px] text-slate-400">Scroll ou pinça: zoom • arraste: mover • duplo clique: reset</span>
-      </div>
-
       {/* Interactive Timeline with Segment Markers */}
       <div className="min-w-0 space-y-2 border-t border-slate-800 bg-slate-950 p-2 sm:p-3">
         <div
@@ -1059,8 +1035,117 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
             style={{ left: `${currentRatio}%` }}
           />
         </div>
+      </div>
 
+      {/* Compact transport immediately under film; T=0 edits and evidence are below. */}
+      <div data-testid="vqc-playback-dock" aria-label="Controles de reprodução do vídeo" className="min-w-0 border-t border-slate-800 bg-slate-950">
+        {/* Player Controls Bar */}
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-2 py-1.5 sm:px-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <button
+              onClick={togglePlay}
+              disabled={!isVideoPlaybackVerified}
+              className="min-h-11 min-w-11 p-2 rounded bg-cyan-600 hover:bg-cyan-500 text-white transition shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
+              title={isPlaying ? 'Pause' : 'Play'}
+            >
+              {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
+            </button>
 
+            <button
+              onClick={() => stepFrame(false)}
+              disabled={!isVideoPlaybackVerified}
+              className="min-h-11 min-w-11 p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Step Backward 1 Frame"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+
+            <button
+              onClick={() => stepFrame(true)}
+              disabled={!isVideoPlaybackVerified}
+              className="min-h-11 min-w-11 p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Step Forward 1 Frame"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+
+            <button
+              onClick={() => seekTo(currentTime - 5)}
+              disabled={!isVideoPlaybackVerified}
+              className="min-h-11 min-w-11 p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition text-xs font-mono disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Skip -5s"
+            >
+              -5s
+            </button>
+
+            <button
+              onClick={() => seekTo(snap.snapMomentSeconds)}
+              disabled={!isVideoPlaybackVerified}
+              className="px-2 py-1 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900 transition text-[11px] font-mono flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Jump to Snap Moment"
+            >
+              <Bookmark className="w-3 h-3" />
+              Snap T=0
+            </button>
+
+            <button
+              onClick={() => seekTo(currentTime + 5)}
+              disabled={!isVideoPlaybackVerified}
+              className="min-h-11 min-w-11 p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition text-xs font-mono disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Skip +5s"
+            >
+              +5s
+            </button>
+          </div>
+
+          <div className="flex min-w-0 flex-wrap items-center gap-1 font-mono text-xs">
+            <span className="text-slate-500 text-[10px] mr-1">SPEED:</span>
+            {[0.25, 0.5, 1.0, 1.5, 2.0].map((rate) => (
+              <button
+                key={rate}
+                onClick={() => changeSpeed(rate)}
+                disabled={!isVideoPlaybackVerified}
+                className={`px-1.5 py-0.5 rounded text-[11px] transition disabled:opacity-40 ${
+                  playbackRate === rate
+                    ? 'bg-cyan-500 text-black font-bold'
+                    : 'bg-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                {rate}x
+              </button>
+            ))}
+            <span aria-label="Tempo do vídeo" className="ml-2 whitespace-nowrap text-slate-300 font-mono text-[11px] tabular-nums">
+              {formatTime(currentTime)} / {formatTime(duration)}
+            </span>
+          </div>
+        </div>
+      {/* View is independent of video playback and T=0; mobile buttons work without gestures. */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-950 px-2 py-1.5 sm:px-3 font-mono text-xs">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span aria-live="polite" className="min-w-16 font-semibold text-cyan-300">Zoom {Math.round(videoView.scale*100)}%</span>
+          <button type="button" aria-label="Diminuir zoom do vídeo" title="Diminuir zoom"
+            disabled={!isVideoPlaybackVerified||videoView.scale<=1} onClick={()=>zoomAt(videoView.scale/1.25)}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-700 bg-slate-800 disabled:opacity-40">
+            <ZoomOut className="h-4 w-4"/>
+          </button>
+          <button type="button" aria-label="Aumentar zoom do vídeo" title="Aumentar zoom"
+            disabled={!isVideoPlaybackVerified||videoView.scale>=5} onClick={()=>zoomAt(videoView.scale*1.25)}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded border border-slate-700 bg-slate-800 disabled:opacity-40">
+            <ZoomIn className="h-4 w-4"/>
+          </button>
+          <button type="button" aria-label="Restaurar zoom e posição do vídeo" title="Zoom 100%"
+            disabled={!isVideoPlaybackVerified||videoView.scale===1}
+            onClick={()=>setVideoView({...DEFAULT_VIDEO_VIEW})}
+            className="flex min-h-11 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 disabled:opacity-40">
+            <ResetView className="h-3.5 w-3.5"/> 100%
+          </button>
+        </div>
+        <span className="max-w-full text-[11px] text-slate-400">Scroll ou pinça: zoom • arraste: mover • duplo clique: reset</span>
+      </div>
+      </div>
+
+      {/* Coach confirmation, snap editing and evidence remain separate from playback. */}
+      <div className="min-w-0 space-y-2 border-t border-slate-800 bg-slate-950 p-2 sm:p-3">
         {/* T=0 already tagged? Allow explicit, independent coach confirmation without media re-extraction. */}
         <div className="flex flex-wrap items-center gap-2 px-1 text-[11px] font-mono">
           {snap.segmentationStatus === 'COACH_CONFIRMED' ? (
@@ -1127,87 +1212,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
                 </button>
               </>
             )}
-            <span>
-              {formatTime(currentTime)} / {formatTime(duration)}
-            </span>
-          </div>
-        </div>
 
-        {/* Player Controls Bar */}
-        <div className="flex min-w-0 flex-col items-start gap-3 border-t border-slate-900 pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <button
-              onClick={togglePlay}
-              disabled={!isVideoPlaybackVerified}
-              className="min-h-10 min-w-10 p-2 rounded bg-cyan-600 hover:bg-cyan-500 text-white transition shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
-              title={isPlaying ? 'Pause' : 'Play'}
-            >
-              {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
-            </button>
-
-            <button
-              onClick={() => stepFrame(false)}
-              disabled={!isVideoPlaybackVerified}
-              className="min-h-10 min-w-10 p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Step Backward 1 Frame"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-
-            <button
-              onClick={() => stepFrame(true)}
-              disabled={!isVideoPlaybackVerified}
-              className="min-h-10 min-w-10 p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Step Forward 1 Frame"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-
-            <button
-              onClick={() => seekTo(currentTime - 5)}
-              disabled={!isVideoPlaybackVerified}
-              className="min-h-10 min-w-10 p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition text-xs font-mono disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Skip -5s"
-            >
-              -5s
-            </button>
-
-            <button
-              onClick={() => seekTo(snap.snapMomentSeconds)}
-              disabled={!isVideoPlaybackVerified}
-              className="px-2 py-1 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 hover:bg-emerald-900 transition text-[11px] font-mono flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Jump to Snap Moment"
-            >
-              <Bookmark className="w-3 h-3" />
-              Snap T=0
-            </button>
-
-            <button
-              onClick={() => seekTo(currentTime + 5)}
-              disabled={!isVideoPlaybackVerified}
-              className="min-h-10 min-w-10 p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition text-xs font-mono disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Skip +5s"
-            >
-              +5s
-            </button>
-          </div>
-
-          <div className="flex min-w-0 flex-wrap items-center gap-1 font-mono text-xs">
-            <span className="text-slate-500 text-[10px] mr-1">SPEED:</span>
-            {[0.25, 0.5, 1.0, 1.5, 2.0].map((rate) => (
-              <button
-                key={rate}
-                onClick={() => changeSpeed(rate)}
-                disabled={!isVideoPlaybackVerified}
-                className={`px-1.5 py-0.5 rounded text-[11px] transition disabled:opacity-40 ${
-                  playbackRate === rate
-                    ? 'bg-cyan-500 text-black font-bold'
-                    : 'bg-slate-800 text-slate-400 hover:text-white'
-                }`}
-              >
-                {rate}x
-              </button>
-            ))}
           </div>
         </div>
 
