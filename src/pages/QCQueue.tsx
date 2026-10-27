@@ -139,7 +139,7 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
         <div className="flex w-full min-w-0 flex-wrap items-center gap-2 rounded border border-slate-800 bg-slate-950 p-2 text-xs lg:w-auto">
           <button
             onClick={() => setFilterMode('pending')}
-            className={`px-3 py-1 rounded transition ${
+            className={`min-h-10 px-3 py-2 rounded transition ${
               filterMode === 'pending'
                 ? 'bg-amber-950 text-amber-300 border border-amber-800 font-bold'
                 : 'text-slate-400 hover:text-white'
@@ -149,7 +149,7 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
           </button>
           <button
             onClick={() => setFilterMode('attention')}
-            className={`px-3 py-1 rounded transition ${
+            className={`min-h-10 px-3 py-2 rounded transition ${
               filterMode === 'attention'
                 ? 'bg-purple-950 text-purple-300 border border-purple-800 font-bold'
                 : 'text-slate-400 hover:text-white'
@@ -159,7 +159,7 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
           </button>
           <button
             onClick={() => setFilterMode('limited')}
-            className={`px-3 py-1 rounded transition ${
+            className={`min-h-10 px-3 py-2 rounded transition ${
               filterMode === 'limited'
                 ? 'bg-cyan-950 text-cyan-300 border border-cyan-800 font-bold'
                 : 'text-slate-400 hover:text-white'
@@ -169,7 +169,7 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
           </button>
           <button
             onClick={() => setFilterMode('all')}
-            className={`px-3 py-1 rounded transition ${
+            className={`min-h-10 px-3 py-2 rounded transition ${
               filterMode === 'all'
                 ? 'bg-slate-800 text-white font-bold'
                 : 'text-slate-400 hover:text-white'
@@ -215,7 +215,7 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <button
                       onClick={() => onOpenFilmRoomSnap(snap.gameId, snap.snapId)}
-                      className="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-mono"
+                      className="flex min-h-11 items-center gap-2 rounded-md px-2 text-xs font-mono text-cyan-300 hover:bg-slate-800 hover:text-cyan-200"
                     >
                       <Film className="w-3.5 h-3.5" /> Open Film Room
                     </button>
@@ -237,9 +237,9 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
                   <div className="min-w-0 space-y-1 overflow-wrap-anywhere rounded border border-slate-800/80 bg-slate-950 p-3 break-words">
                     <span className="text-slate-500 text-[10px] block">QC AUDIT ASSESSMENT:</span>
                     {qc ? (
-                      <p className="text-amber-300 text-[11px]">{qc.comment}</p>
+                      <p className="break-words text-amber-300 text-xs sm:text-[11px]">{qc.comment}</p>
                     ) : hasLimitation ? (
-                      <p className="text-amber-300 text-[11px]">
+                      <p className="break-words text-amber-300 text-xs sm:text-[11px]">
                         Camera Limitation: {snap.filmAngle} angle restricts complete secondary view.
                       </p>
                     ) : (
