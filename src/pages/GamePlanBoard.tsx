@@ -10,8 +10,10 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { api } from '../api/client';
+import {useLocale} from '../i18n/LocaleContext';
 
 export const GamePlanBoard: React.FC = () => {
+  const {t: tr}=useLocale();
   const [gamePlan, setGamePlan] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<'cards' | 'situational'>('cards');
@@ -36,7 +38,7 @@ export const GamePlanBoard: React.FC = () => {
     return (
       <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
         <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
-        Synthesizing Tactical Game Plan Board...
+        {tr("Synthesizing Tactical Game Plan Board...")}
       </div>
     );
   }
@@ -50,7 +52,7 @@ export const GamePlanBoard: React.FC = () => {
         <div>
           <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-emerald-400" />
-            Automated Game Plan Board (Section 68-72)
+            {tr("Automated Game Plan Board (Section 68-72)")}
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
             ATTACK • ALERT • AVOID & Situational Call Sheet Matrix with Mandatory Counter-Counter Logic.
@@ -66,7 +68,7 @@ export const GamePlanBoard: React.FC = () => {
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            Attack / Alert / Avoid Cards
+            {tr("Attack / Alert / Avoid Cards")}
           </button>
           <button
             onClick={() => setActiveTab('situational')}
@@ -76,7 +78,7 @@ export const GamePlanBoard: React.FC = () => {
                 : 'text-slate-400 hover:text-white'
             }`}
           >
-            Situational Call Sheet Matrix
+            {tr("Situational Call Sheet Matrix")}
           </button>
         </div>
       </div>
@@ -113,16 +115,16 @@ export const GamePlanBoard: React.FC = () => {
 
                   {card.layers ? (
                     <div className="text-[11px] text-slate-300 space-y-1 bg-slate-950/80 p-2.5 rounded border border-slate-800/80">
-                      <div><span className="text-cyan-400 font-bold">1. OBSERVED:</span> {card.layers.observed}</div>
-                      <div><span className="text-emerald-400 font-bold">2. CALCULATED:</span> {card.layers.calculated}</div>
-                      <div><span className="text-amber-300 font-bold">3. TACTICAL INTERPRETATION:</span> {card.layers.tacticalInterpretation}</div>
-                      <div><span className="text-purple-300 font-bold">4. GENERIC FOOTBALL COUNTER:</span> {card.layers.genericFootballCounter}</div>
-                      <div><span className="text-white font-bold">5. VQC RECOMMENDATION:</span> {card.layers.vqcRecommendation}</div>
+                      <div><span className="text-cyan-400 font-bold">{tr("1. OBSERVED:")}</span> {card.layers.observed}</div>
+                      <div><span className="text-emerald-400 font-bold">{tr("2. CALCULATED:")}</span> {card.layers.calculated}</div>
+                      <div><span className="text-amber-300 font-bold">{tr("3. TACTICAL INTERPRETATION:")}</span> {card.layers.tacticalInterpretation}</div>
+                      <div><span className="text-purple-300 font-bold">{tr("4. GENERIC FOOTBALL COUNTER:")}</span> {card.layers.genericFootballCounter}</div>
+                      <div><span className="text-white font-bold">{tr("5. VQC RECOMMENDATION:")}</span> {card.layers.vqcRecommendation}</div>
                     </div>
                   ) : (
                     <div className="text-[11px] text-slate-300 space-y-1">
-                      <div><span className="text-slate-500">Trigger:</span> {card.situation}</div>
-                      <div><span className="text-slate-500">Observed:</span> {card.detectedBehavior}</div>
+                      <div><span className="text-slate-500">{tr("Trigger:")}</span> {card.situation}</div>
+                      <div><span className="text-slate-500">{tr("Observed:")}</span> {card.detectedBehavior}</div>
                     </div>
                   )}
 
@@ -150,7 +152,7 @@ export const GamePlanBoard: React.FC = () => {
                 <AlertTriangle className="w-4 h-4 text-amber-400" />
                 <span>ALERT / RECOGNITION ({alertCards.length})</span>
               </div>
-              <span className="text-[10px] text-amber-400/80 font-normal">Must check / adjust</span>
+              <span className="text-[10px] text-amber-400/80 font-normal">{tr("Must check / adjust")}</span>
             </div>
 
             <div className="space-y-3">
@@ -168,9 +170,9 @@ export const GamePlanBoard: React.FC = () => {
 
                   {card.layers ? (
                     <div className="text-[11px] text-slate-300 space-y-1 bg-slate-950/80 p-2.5 rounded border border-slate-800/80">
-                      <div><span className="text-cyan-400 font-bold">OBSERVED:</span> {card.layers.observed}</div>
-                      <div><span className="text-emerald-400 font-bold">CALCULATED:</span> {card.layers.calculated}</div>
-                      <div><span className="text-amber-300 font-bold">INTERPRETATION:</span> {card.layers.tacticalInterpretation}</div>
+                      <div><span className="text-cyan-400 font-bold">{tr("OBSERVED:")}</span> {card.layers.observed}</div>
+                      <div><span className="text-emerald-400 font-bold">{tr("CALCULATED:")}</span> {card.layers.calculated}</div>
+                      <div><span className="text-amber-300 font-bold">{tr("INTERPRETATION:")}</span> {card.layers.tacticalInterpretation}</div>
                     </div>
                   ) : (
                     <p className="text-[11px] text-slate-300">{card.detectedBehavior}</p>
@@ -196,7 +198,7 @@ export const GamePlanBoard: React.FC = () => {
                 <ShieldAlert className="w-4 h-4 text-rose-400" />
                 <span>AVOID / SCHEME TRAPS ({avoidCards.length})</span>
               </div>
-              <span className="text-[10px] text-rose-400/80 font-normal">Plays into their strength</span>
+              <span className="text-[10px] text-rose-400/80 font-normal">{tr("Plays into their strength")}</span>
             </div>
 
             <div className="space-y-3">
@@ -214,9 +216,9 @@ export const GamePlanBoard: React.FC = () => {
 
                   {card.layers ? (
                     <div className="text-[11px] text-slate-300 space-y-1 bg-slate-950/80 p-2.5 rounded border border-slate-800/80">
-                      <div><span className="text-cyan-400 font-bold">OBSERVED:</span> {card.layers.observed}</div>
-                      <div><span className="text-emerald-400 font-bold">CALCULATED:</span> {card.layers.calculated}</div>
-                      <div><span className="text-rose-300 font-bold">INTERPRETATION:</span> {card.layers.tacticalInterpretation}</div>
+                      <div><span className="text-cyan-400 font-bold">{tr("OBSERVED:")}</span> {card.layers.observed}</div>
+                      <div><span className="text-emerald-400 font-bold">{tr("CALCULATED:")}</span> {card.layers.calculated}</div>
+                      <div><span className="text-rose-300 font-bold">{tr("INTERPRETATION:")}</span> {card.layers.tacticalInterpretation}</div>
                     </div>
                   ) : (
                     <p className="text-[11px] text-slate-300">{card.conflict}</p>
@@ -268,7 +270,7 @@ export const GamePlanBoard: React.FC = () => {
 
                 <div className="space-y-2">
                   <div className="text-[10px] text-cyan-400 font-bold uppercase">
-                    CALL SHEET RECOMMENDATIONS:
+                    {tr("CALL SHEET RECOMMENDATIONS:")}
                   </div>
                   {sec.callSheetRecommendations.map((call: any, idx: number) => (
                     <div
@@ -282,7 +284,7 @@ export const GamePlanBoard: React.FC = () => {
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-300">
-                        <span className="text-slate-500">Coaching Point:</span> {call.coachingPoint}
+                        <span className="text-slate-500">{tr("Coaching Point:")}</span> {call.coachingPoint}
                       </p>
                       <div className="text-[10px] text-emerald-400">
                         <strong>Check / Counter:</strong> {call.counterCheck}

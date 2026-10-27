@@ -22,7 +22,8 @@ describe('P8 mobile preview contains NO live API or real film',()=>{
   const app=get('src/App.tsx'),nav=get('src/components/Navigation.tsx');
   assert.match(app,/flex-col.*lg:flex-row/);
   assert.match(app,/safe-area-inset-bottom/);
-  assert.match(nav,/aria-label="Navegação rápida móvel"/);
+  assert.match(nav,/aria-label=\{t\("Mobile quick navigation"\)\}/);
+  assert.match(nav,/<LanguageSelector \/>/);
   assert.match(nav,/aria-modal="true"/);
   assert.match(nav,/onClick=\{\(\)=>setMenuOpen\(false\)\}/);
   assert.match(nav,/min-h-11/);
@@ -54,19 +55,25 @@ describe('P8 mobile preview real Chromium viewport smoke (offline, opt-in)',()=>
       const page=await browser.newPage({viewport:{width,height:800},isMobile:width<=768,hasTouch:width<=768});
       await page.goto(fileUrl);
       assert.equal(await page.locator('h1').textContent(),'Command Center');
+      await page.locator('#previewLanguage').selectOption('es-MX');
+      assert.equal(await page.locator('h1').textContent(),'Centro de mando');
+      await page.locator('#previewLanguage').selectOption('pt-BR');
+      assert.equal(await page.locator('h1').textContent(),'Central de comando');
+      await page.locator('#previewLanguage').selectOption('en-US');
+      assert.equal(await page.locator('h1').textContent(),'Command Center');
       const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+1);
       assert.equal(overflow,false,'horizontal overflow at '+width+'px');
       await page.locator('[data-nav="games"]').click();
       assert.equal(await page.locator('h1').textContent(),'Games & Film');
       await page.locator('[data-nav="film"]').click();
       assert.equal(await page.locator('h1').textContent(),'Film Room');
-      await page.getByRole('button',{name:'Próximo →'}).click();
+      await page.locator('#nextSnap').click();
       assert.match(await page.locator('#filmEvidence').innerText(),/DOUBLES/);
       await page.locator('[data-nav="scout"]').click();
       assert.equal(await page.locator('h1').textContent(),'Advance Scout');
-      await page.getByRole('button',{name:'Abrir menu'}).click();
+      await page.locator('#openMenu').click();
       assert.equal(await page.locator('#drawerBg').getAttribute('class'),'drawer-bg open');
-      await page.getByRole('button',{name:'Fechar menu'}).click();
+      await page.locator('#closeMenu').click();
       assert.equal(await page.locator('#drawerBg').getAttribute('class'),'drawer-bg');
       await page.close();
     }
