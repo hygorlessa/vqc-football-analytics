@@ -35,13 +35,13 @@ export const TacticalIntelligence: React.FC = () => {
   const opponents=[...new Set(snaps.map(s=>s.opponent).filter(Boolean))].sort();
   const availableSnaps=snaps.filter(s=>s.opponent===opponent).sort((a,b)=>a.snapId.localeCompare(b.snapId));
   const pct=(rate:number)=>`${(rate*100).toFixed(1)}%`;
-  return <div className="h-full overflow-y-auto p-6 space-y-5 text-slate-200 bg-slate-950">
+  return <div className="w-full min-w-0 space-y-5 overflow-visible bg-slate-950 p-3 text-slate-200 sm:p-5 lg:h-full lg:overflow-y-auto lg:p-6">
     <header className="flex flex-wrap justify-between items-start gap-3">
       <div><h1 className="text-xl font-extrabold tracking-wide text-white">Tactical Intelligence <span className="text-cyan-400">7.3.0</span></h1>
         <p className="text-xs text-slate-400 mt-1">Evidence-grounded scouting and multimodal frame review — no invented tendencies</p></div>
       <label className="text-xs text-slate-300">Opponent
         <select aria-label="Select opponent" value={opponent} onChange={e=>{setError('');setOpponent(e.target.value);}}
-          className="block mt-1 p-2 bg-slate-900 border border-slate-700 rounded min-w-48">
+          className="mt-1 block w-full min-w-0 rounded border border-slate-700 bg-slate-900 p-2 sm:min-w-48">
           {!opponents.length && <option value="">No film available</option>}
           {opponents.map(o=><option key={o} value={o}>{o}</option>)}
         </select>
@@ -51,13 +51,13 @@ export const TacticalIntelligence: React.FC = () => {
     {error && <div role="alert" className="border border-rose-800 bg-rose-950/40 rounded p-3 text-xs text-rose-200">{error}</div>}
     {!opponents.length && <div className="text-slate-400 text-sm border border-slate-800 p-4 rounded">No opponents with film yet. Import games and snaps first.</div>}
     {dossier && <section className="space-y-3">
-      <div className="grid md:grid-cols-3 gap-3">
+      <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-3">
         <div className="rounded border border-slate-800 p-4 bg-slate-900"><div className="text-xs text-slate-400">Scoped snaps</div><div className="text-2xl font-bold">{dossier.scoped}</div></div>
         <div className="rounded border border-slate-800 p-4 bg-slate-900"><div className="text-xs text-slate-400">Audited and eligible</div><div className="text-2xl font-bold text-emerald-300">{dossier.eligible}</div></div>
         <div className="rounded border border-slate-800 p-4 bg-slate-900"><div className="text-xs text-slate-400">Excluded from statistics</div><div className="text-2xl font-bold text-amber-300">{dossier.excluded}</div></div>
       </div>
-      <div className="grid xl:grid-cols-2 gap-3">
-        {dossier.dimensions.map(dim=><article key={dim.dimension} className="bg-slate-900 rounded border border-slate-800 p-4 space-y-3">
+      <div className="grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-2">
+        {dossier.dimensions.map(dim=><article key={dim.dimension} className="min-w-0 space-y-3 break-words rounded border border-slate-800 bg-slate-900 p-3 sm:p-4">
           <h2 className="text-sm font-bold text-cyan-300 capitalize">{dim.dimension.replace(/([A-Z])/g,' $1')}</h2>
           <div className="text-[11px] text-slate-400">Known: {dim.knownDenominator} • Unknown: {dim.unknown} • Minimum n={dim.minimumSample}</div>
           {!dim.labels.length && <div className="text-xs text-slate-500">Insufficient classified examples</div>}
