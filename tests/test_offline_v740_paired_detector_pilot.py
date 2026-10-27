@@ -9,6 +9,8 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -87,6 +89,20 @@ class PairedDetectorPilotTests(unittest.TestCase):
         self.assertEqual(result["inputHashes"]["coachGold"], runner.sha256_path(self.gold_file))
         self.assertIs(result["canTrainOrSelectModel"], False)
         self.assertIs(result["canUseInTacticalAnalysis"], False)
+        self.assertFalse(self.output_dir.exists())
+
+    def test_cli_preflight_only_is_read_only_and_reports_uncertified(self):
+        command = [
+            sys.executable, str(SCRIPT), "--manifest", str(self.manifest_file),
+            "--coach-gold", str(self.gold_file), "--model", str(self.model_file),
+            "--model-sha256", self.model_sha.upper(), "--model-license-reviewed",
+            "--output-dir", str(self.output_dir), "--preflight-only",
+        ]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["status"], "PREFLIGHT_READY_NOT_ACCURACY_CERTIFIED")
+        self.assertFalse(data["canUseInTacticalAnalysis"])
         self.assertFalse(self.output_dir.exists())
 
     def test_rejects_reserved_gold_missing_reviews_and_corrupt_frame_references(self):
