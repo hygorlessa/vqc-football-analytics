@@ -14,9 +14,9 @@ describe('P8.1 real workspace mobile and landscape scroll ownership',()=>{
   assert.match(app,/safe-area-inset-bottom/);
   const film=read('src/pages/FilmRoom.tsx');
   assert.match(film,/flex-none flex-col overflow-visible bg-slate-950 lg:h-full/);
-  assert.match(film,/flex-col overflow-visible lg:min-h-0 lg:flex-1/);
-  assert.match(film,/viewMode==='normal'\?'lg:flex-row lg:overflow-hidden':'lg:flex-col lg:overflow-visible'/);
+  assert.match(film,/data-testid="vqc-film-workspace"/);
   assert.match(film,/flex-none space-y-4 overflow-visible break-words/);
+  assert.doesNotMatch(film,/lg:flex-row lg:overflow-hidden/);
   const qc=read('src/pages/QCQueue.tsx');
   assert.match(qc,/flex-none space-y-4 overflow-visible bg-slate-950/);
   assert.match(qc,/lg:flex-1 lg:overflow-y-auto/);
@@ -39,20 +39,21 @@ describe('P8.1 real workspace mobile and landscape scroll ownership',()=>{
   assert.match(film,/flex w-full min-w-0 flex-col gap-2 border-b border-slate-800 bg-slate-900\/90/);
   assert.match(film,/grid min-w-0 grid-cols-1 gap-2 text-\[11px\] sm:grid-cols-2/);
   assert.match(film,/overflow-x-auto overscroll-x-contain whitespace-nowrap/);
-  assert.match(player,/flex min-w-0 flex-col items-start gap-3 border-t border-slate-900/);
+  assert.match(player,/data-testid="vqc-playback-dock"/);
   assert.match(player,/flex w-full min-w-0 items-center gap-1\.5 overflow-x-auto overscroll-x-contain/);
-  assert.match(player,/min-h-10 min-w-10 p-2 rounded bg-slate-800/);
+  assert.match(player,/min-h-11 min-w-11 p-2 rounded bg-slate-800/);
   assert.match(player,/className="w-full h-full object-contain"/);
   assert.match(player,/playsInline/);
  });
- it('keeps original desktop independent panes and preserves read/write actions',()=>{
+ it('replaces dual desktop scrollbars with one workspace and preserves actions',()=>{
   const film=read('src/pages/FilmRoom.tsx');
   const qc=read('src/pages/QCQueue.tsx');
-  assert.match(film,/lg:w-\[52%\]/);
-  assert.match(film,/lg:overflow-y-auto lg:border-b-0 lg:border-r/);
-  assert.match(film,/lg:min-h-0/);
-  assert.match(film,/viewMode==='normal'\?'lg:w-auto lg:flex-1 lg:overflow-hidden':'lg:w-full lg:overflow-visible'/);
-  assert.match(film,/viewMode==='normal'\?'lg:flex-1 lg:overflow-y-auto':'lg:overflow-visible'/);
+  assert.match(film,/lg:overflow-x-hidden lg:overflow-y-auto/);
+  assert.match(film,/data-testid="vqc-film-workspace"/);
+  assert.match(film,/data-testid="vqc-film-player-shell"/);
+  assert.match(film,/max-w-\[860px\]/);
+  assert.match(film,/data-testid="vqc-film-analysis"/);
+  assert.doesNotMatch(film,/lg:w-\[52%\]|lg:overflow-y-auto lg:border-b-0 lg:border-r/);
   for(const preserved of [
    'handleRunFullPipeline','handleResumeAudit','CoachSnapSituationEditor',
    'onSnapUpdated','onSnapCreated'
