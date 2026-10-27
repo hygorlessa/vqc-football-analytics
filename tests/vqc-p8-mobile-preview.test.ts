@@ -22,7 +22,8 @@ describe('P8 mobile preview contains NO live API or real film',()=>{
   const app=get('src/App.tsx'),nav=get('src/components/Navigation.tsx');
   assert.match(app,/flex-col.*lg:flex-row/);
   assert.match(app,/safe-area-inset-bottom/);
-  assert.match(nav,/aria-label="Navegação rápida móvel"/);
+  assert.match(nav,/aria-label=\{t\("Mobile quick navigation"\)\}/);
+  assert.match(nav,/<LanguageSelector \/>/);
   assert.match(nav,/aria-modal="true"/);
   assert.match(nav,/onClick=\{\(\)=>setMenuOpen\(false\)\}/);
   assert.match(nav,/min-h-11/);
