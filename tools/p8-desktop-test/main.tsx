@@ -5,6 +5,7 @@
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import {FilmRoom} from '../../src/pages/FilmRoom';
+import {LocaleProvider} from '../../src/i18n/LocaleContext';
 import {api} from '../../src/api/client';
 import {createUnanalyzedSnap} from '../../server/types/football';
 import '../../src/index.css';
@@ -61,6 +62,8 @@ Object.assign(api,{
 });
 createRoot(document.getElementById('root')!).render(
   <div style={{height:'100dvh',display:'flex',flexDirection:'column',background:'#020617'}}>
-    <FilmRoom selectedGameId={snap.gameId} onBackToGames={()=>{}}/>
+    <LocaleProvider>
+      <FilmRoom selectedGameId={snap.gameId} onBackToGames={()=>{}}/>
+    </LocaleProvider>
   </div>
 );
