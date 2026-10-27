@@ -998,7 +998,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
                 <button
                   onClick={handleMarkSnapMoment}
                   disabled={extractingFrames || confirmingRecordedMoment || !allowSnapMomentConfirmation}
-                  className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 flex items-center gap-1 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="min-h-10 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 flex items-center gap-1 transition disabled:opacity-40 disabled:cursor-not-allowed"
                   title={
                     allowSnapMomentConfirmation
                       ? 'Corrigir o T=0 do snap existente para a posição do cursor e reextrair os frames; quando o instante não mudou, apenas confirmar'
@@ -1011,7 +1011,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
                 <button
                   onClick={handleCreateNewSnapAtCurrentTime}
                   disabled={creatingSnap || !allowSnapMomentConfirmation}
-                  className="px-2 py-0.5 rounded bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-800 flex items-center gap-1 transition disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="min-h-10 px-2 py-1 rounded bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-800 flex items-center gap-1 transition disabled:opacity-40 disabled:cursor-not-allowed"
                   title={
                     allowSnapMomentConfirmation
                       ? 'Criar novo snap centrado no timestamp atual do playhead'
@@ -1035,7 +1035,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
             <button
               onClick={togglePlay}
               disabled={!isVideoPlaybackVerified}
-              className="p-2 rounded bg-cyan-600 hover:bg-cyan-500 text-white transition shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
+              className="min-h-10 min-w-10 p-2 rounded bg-cyan-600 hover:bg-cyan-500 text-white transition shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
               title={isPlaying ? 'Pause' : 'Play'}
             >
               {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 ml-0.5" />}
@@ -1044,7 +1044,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
             <button
               onClick={() => stepFrame(false)}
               disabled={!isVideoPlaybackVerified}
-              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition disabled:opacity-40 disabled:cursor-not-allowed"
+              className="min-h-10 min-w-10 p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition disabled:opacity-40 disabled:cursor-not-allowed"
               title="Step Backward 1 Frame"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -1053,7 +1053,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
             <button
               onClick={() => stepFrame(true)}
               disabled={!isVideoPlaybackVerified}
-              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition disabled:opacity-40 disabled:cursor-not-allowed"
+              className="min-h-10 min-w-10 p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition disabled:opacity-40 disabled:cursor-not-allowed"
               title="Step Forward 1 Frame"
             >
               <ChevronRight className="w-4 h-4" />
@@ -1062,7 +1062,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
             <button
               onClick={() => seekTo(currentTime - 5)}
               disabled={!isVideoPlaybackVerified}
-              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition text-xs font-mono disabled:opacity-40 disabled:cursor-not-allowed"
+              className="min-h-10 min-w-10 p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition text-xs font-mono disabled:opacity-40 disabled:cursor-not-allowed"
               title="Skip -5s"
             >
               -5s
@@ -1081,7 +1081,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
             <button
               onClick={() => seekTo(currentTime + 5)}
               disabled={!isVideoPlaybackVerified}
-              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition text-xs font-mono disabled:opacity-40 disabled:cursor-not-allowed"
+              className="min-h-10 min-w-10 p-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition text-xs font-mono disabled:opacity-40 disabled:cursor-not-allowed"
               title="Skip +5s"
             >
               +5s
