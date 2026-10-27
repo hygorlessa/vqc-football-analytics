@@ -5,6 +5,7 @@ import {
   LogOut,UserCheck,ScanSearch,BarChart3,Wallet,Menu,X
 } from 'lucide-react';
 import {useAuth} from '../auth/AuthContext';
+import {LanguageSelector,useLocale} from '../i18n/LocaleContext';
 
 export type AppTab =
   | 'dashboard' | 'games' | 'qc' | 'advance-scout'
@@ -42,6 +43,7 @@ export const Navigation:React.FC<Props>=({
   activeTab,onSelectTab,pendingQCCount=0,onResetDemoData
 })=>{
   const {user,signOut}=useAuth();
+  const {t}=useLocale();
   const [menuOpen,setMenuOpen]=useState(false);
   const select=(tab:AppTab)=>{
     onSelectTab(tab);
@@ -49,7 +51,7 @@ export const Navigation:React.FC<Props>=({
   };
   const navList=(mobile:boolean)=>(
     <nav className={mobile?'grid grid-cols-1 gap-1 p-3':'flex-1 space-y-1 overflow-y-auto p-2'}
-         aria-label={mobile?'Todas as seções':'Navegação principal'}>
+         aria-label={mobile?t('All sections'):t('Main navigation')}>
       {items.map(item=>(
         <button key={item.tab} type="button" onClick={()=>select(item.tab)}
           aria-current={activeTab===item.tab?'page':undefined}
@@ -58,7 +60,7 @@ export const Navigation:React.FC<Props>=({
           'border-transparent text-slate-300 hover:bg-slate-800'}`}>
           <span className="flex min-w-0 items-center gap-3">
             <span className="shrink-0 text-cyan-400">{item.icon}</span>
-            <span className="truncate">{item.label}</span>
+            <span className="truncate">{t(item.label)}</span>
           </span>
           {item.tab==='qc'&&pendingQCCount>0&&
             <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-amber-200">
@@ -80,20 +82,21 @@ export const Navigation:React.FC<Props>=({
         </div>
         <button type="button" onClick={()=>{setMenuOpen(false);void signOut();}}
           className="min-h-11 min-w-11 rounded-lg border border-slate-700 p-3 text-slate-300"
-          aria-label="Sair da conta" title="Sair">
+          aria-label={t("Sign out")} title={t("Sign out")}>
           <LogOut className="h-4 w-4"/>
         </button>
       </div>}
+      <div className="rounded-lg border border-slate-800 bg-slate-900 p-2"><LanguageSelector /></div>
       <div className="rounded-lg border border-slate-800 bg-slate-900 p-2 text-[10px] text-slate-400">
-        <span className="block font-bold text-slate-300">Status dos serviços não verificado</span>
-        Firestore e Vertex exigem sessão, permissões e validação de ambiente.
+        <span className="block font-bold text-slate-300">{t('Service status not verified')}</span>
+        {t('Firestore and Vertex require a session, permissions and environment validation.')}
       </div>
       <button type="button" onClick={()=>{
         setMenuOpen(false);
-        if(window.confirm('Carregar dados de demonstração no workspace? Isso pode modificar registros de referência deste usuário.'))onResetDemoData();
+        if(window.confirm(t('Load demo data in this workspace? This may modify reference records for this user.')))onResetDemoData();
       }}
         className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200">
-        <RotateCcw className="h-4 w-4 text-cyan-300"/> Carregar dados de referência
+        <RotateCcw className="h-4 w-4 text-cyan-300"/> {t('Load reference data')}
       </button>
     </div>
   );
@@ -104,11 +107,11 @@ export const Navigation:React.FC<Props>=({
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-500 to-emerald-600 text-xs font-black">VQC</span>
         <span className="min-w-0">
           <span className="block text-[10px] font-semibold uppercase tracking-wide text-cyan-400">Virtual Quality Control</span>
-          <span className="block truncate text-sm font-bold text-white">{labelFor(activeTab)}</span>
+          <span className="block truncate text-sm font-bold text-white">{t(labelFor(activeTab))}</span>
         </span>
       </span>
       <button type="button" onClick={()=>setMenuOpen(true)}
-        aria-label="Abrir todas as seções" aria-expanded={menuOpen}
+        aria-label={t("Open all sections")} aria-expanded={menuOpen}
         className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-700 text-white">
         <Menu className="h-5 w-5"/>
       </button>
@@ -122,30 +125,30 @@ export const Navigation:React.FC<Props>=({
       {navList(false)}
       {footer}
     </aside>
-    <nav aria-label="Navegação rápida móvel"
+    <nav aria-label={t("Mobile quick navigation")}
       className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--vqc-mobile-tabbar-height)+env(safe-area-inset-bottom))] grid-cols-5 border-t border-slate-700 bg-[#0B132B] pb-[env(safe-area-inset-bottom)] lg:hidden">
       {mainTabs.map(tab=>{
         const item=items.find(x=>x.tab===tab)!;
         return <button type="button" key={tab} onClick={()=>select(tab)}
-          aria-label={item.label} aria-current={activeTab===tab?'page':undefined}
+          aria-label={t(item.label)} aria-current={activeTab===tab?'page':undefined}
           className={`flex min-w-0 flex-col items-center justify-center gap-1 text-[10px] ${activeTab===tab?'text-cyan-300':'text-slate-400'}`}>
           {item.icon}
           <span className="truncate max-w-full px-1">{tab==='advance-scout'?'Scout':tab==='dashboard'?'Home':tab==='games'?'Film':'QC'}</span>
         </button>;
       })}
-      <button type="button" onClick={()=>setMenuOpen(true)} aria-label="Mais seções"
+      <button type="button" onClick={()=>setMenuOpen(true)} aria-label={t("All sections")}
         className="flex flex-col items-center justify-center gap-1 text-[10px] text-slate-300">
-        <Menu className="h-4 w-4"/><span>Mais</span>
+        <Menu className="h-4 w-4"/><span>{t('More')}</span>
       </button>
     </nav>
     {menuOpen&&<div className="fixed inset-0 z-50 lg:hidden">
       <button type="button" className="absolute inset-0 bg-black/75"
-        onClick={()=>setMenuOpen(false)} aria-label="Fechar menu"/>
-      <aside role="dialog" aria-modal="true" aria-label="Todas as seções VQC"
+        onClick={()=>setMenuOpen(false)} aria-label={t("Close menu")}/>
+      <aside role="dialog" aria-modal="true" aria-label={t("All sections")}
         className="absolute inset-y-0 right-0 flex w-[min(88vw,360px)] flex-col overflow-hidden border-l border-slate-700 bg-[#0B132B] shadow-2xl">
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-slate-700 px-4">
-          <span className="font-bold text-white">Navegação VQC</span>
-          <button type="button" onClick={()=>setMenuOpen(false)} aria-label="Fechar menu"
+          <span className="font-bold text-white">{t('VQC navigation')}</span>
+          <button type="button" onClick={()=>setMenuOpen(false)} aria-label={t("Close menu")}
             className="flex h-11 w-11 items-center justify-center text-slate-200">
             <X className="h-5 w-5"/>
           </button>

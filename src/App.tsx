@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Navigation, AppTab } from './components/Navigation';
+import { LocaleProvider, useLocale } from './i18n/LocaleContext';
 import { Dashboard } from './pages/Dashboard';
 import { Games } from './pages/Games';
 import { FilmRoom } from './pages/FilmRoom';
@@ -23,6 +24,7 @@ import { isPendingAuditSnapRecord } from '../server/types/football';
 
 function AuthenticatedWorkspace() {
   const { user, loading } = useAuth();
+  const { t } = useLocale();
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
   const [filmRoomGameId, setFilmRoomGameId] = useState<string | null>(null);
   const [pendingQCCount, setPendingQCCount] = useState<number>(0);
@@ -47,7 +49,7 @@ function AuthenticatedWorkspace() {
   if (loading) {
     return (
       <div className="min-h-screen w-screen bg-[#060D1F] text-slate-300 flex items-center justify-center font-mono text-xs">
-        Verifying Firebase Authentication session...
+        {t('Verifying Firebase Authentication session...')}
       </div>
     );
   }
@@ -64,7 +66,7 @@ function AuthenticatedWorkspace() {
   const handleResetDemoData = async () => {
     try {
       await api.resetDemoData();
-      setBannerMessage('Demo reference film dataset loaded into your Firestore workspace!');
+      setBannerMessage(t('Demo reference film dataset loaded into your Firestore workspace!'));
       void checkPendingQC();
       setTimeout(() => setBannerMessage(null), 4000);
     } catch (err) {
@@ -138,8 +140,10 @@ function AuthenticatedWorkspace() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <AuthenticatedWorkspace />
-    </AuthProvider>
+    <LocaleProvider>
+      <AuthProvider>
+        <AuthenticatedWorkspace />
+      </AuthProvider>
+    </LocaleProvider>
   );
 }
