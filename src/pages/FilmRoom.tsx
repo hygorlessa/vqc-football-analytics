@@ -16,7 +16,11 @@ import {
   Info,
   UploadCloud,
   Plus,
-  Film
+  Film,
+  Monitor,
+  PanelsTopLeft,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
 import {
   SnapMaster,
@@ -48,6 +52,16 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const [snaps, setSnaps] = useState<SnapMaster[]>([]);
   const [selectedSnapId, setSelectedSnapId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'breakdown' | 'tagger' | 'tactical' | 'qc' | 'lineage' | 'revisions'>('breakdown');
+  // Presentation only. Mode switching must NOT remount FilmPlayer or reload media.
+  const [viewMode,setViewMode] = useState<'normal'|'theater'|'focus'>('normal');
+  useEffect(()=>{
+    if(viewMode!=='focus')return;
+    const onEscape=(e:KeyboardEvent)=>{
+      if(e.key==='Escape')setViewMode('normal');
+    };
+    window.addEventListener('keydown',onEscape);
+    return()=>window.removeEventListener('keydown',onEscape);
+  },[viewMode]);
   const [loading, setLoading] = useState<boolean>(true);
   const [runningAgent, setRunningAgent] = useState<string | null>(null);
 
@@ -340,9 +354,16 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const isCoachValidatedManual = !allFourStagesVerified && isTerminalAudited;
 
   return (
-    <div className="flex w-full min-w-0 flex-none flex-col overflow-visible bg-slate-950 lg:h-full lg:min-h-0 lg:flex-1 lg:overflow-hidden">
+    <div
+      data-testid="vqc-film-room-view"
+      data-view-mode={viewMode}
+      className={viewMode==='focus'
+        ? 'fixed inset-0 z-[60] flex h-[100dvh] w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto bg-slate-950'
+        : viewMode==='theater'
+        ? 'flex w-full min-w-0 flex-none flex-col overflow-visible bg-slate-950 lg:h-full lg:min-h-0 lg:flex-1 lg:overflow-y-auto'
+        : 'flex w-full min-w-0 flex-none flex-col overflow-visible bg-slate-950 lg:h-full lg:min-h-0 lg:flex-1 lg:overflow-hidden'}>
       {/* Top Film Room Bar */}
-      <div className="min-h-12 border-b border-slate-800 px-3 py-2 bg-[#0B132B] flex flex-wrap items-center justify-between gap-2 shrink-0 sm:px-4">
+      <div className={`min-h-12 shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#0B132B] px-3 py-2 sm:px-4 ${viewMode==='focus'?'sticky top-0 z-30':''}`}>
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           <button
             onClick={onBackToGames}
@@ -594,10 +615,27 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
         </div>
       )}
 
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 bg-[#0B132B] px-3 py-2 font-mono text-xs sm:px-4" role="group" aria-label="Modo de exibição do vídeo">
+        <span className="mr-1 text-slate-400">Exibição:</span>
+        <button type="button" aria-pressed={viewMode==='normal'} onClick={()=>setViewMode('normal')}
+          className={`flex min-h-11 items-center gap-2 rounded border px-3 py-2 ${viewMode==='normal'?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-700 bg-slate-800 text-slate-300'}`}>
+          <Monitor className="h-4 w-4"/> Normal
+        </button>
+        <button type="button" aria-pressed={viewMode==='theater'} onClick={()=>setViewMode('theater')}
+          className={`flex min-h-11 items-center gap-2 rounded border px-3 py-2 ${viewMode==='theater'?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-700 bg-slate-800 text-slate-300'}`}>
+          <PanelsTopLeft className="h-4 w-4"/> Teatro
+        </button>
+        <button type="button" aria-pressed={viewMode==='focus'} onClick={()=>setViewMode(mode=>mode==='focus'?'normal':'focus')}
+          className={`flex min-h-11 items-center gap-2 rounded border px-3 py-2 ${viewMode==='focus'?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-700 bg-slate-800 text-slate-300'}`}>
+          {viewMode==='focus'?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}
+          {viewMode==='focus'?'Sair do foco':'Foco ampliado'}
+        </button>
+        <span className="text-[11px] text-slate-500">Zoom independente • informações dos agentes abaixo no Teatro/Foco</span>
+      </div>
       {/* Main Split Layout: Left Film Player & Snaps Strip, Right Analysis Panel */}
-      <div className="flex w-full min-w-0 flex-col overflow-visible lg:min-h-0 lg:flex-1 lg:flex-row lg:overflow-hidden">
+      <div className={`flex w-full min-w-0 flex-col overflow-visible lg:min-h-0 lg:flex-1 ${viewMode==='normal'?'lg:flex-row lg:overflow-hidden':'lg:flex-col lg:overflow-visible'}`}>
         {/* Left Side: Snaps Selector & Video Player */}
-        <div className="flex w-full min-w-0 flex-col border-b border-slate-800 bg-slate-900/50 lg:w-[52%] lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r">
+        <div className={`flex w-full min-w-0 flex-col border-b border-slate-800 bg-slate-900/50 lg:shrink-0 ${viewMode==='normal'?'lg:w-[52%] lg:overflow-y-auto lg:border-b-0 lg:border-r':'lg:w-full lg:overflow-visible lg:border-r-0'}`}>
           {/* Snap Selector Strip */}
           <div className="p-2 border-b border-slate-800 bg-slate-950/80 flex items-center gap-1.5 overflow-x-auto shrink-0 scrollbar-thin">
             {snaps.map((s, idx) => {
@@ -668,7 +706,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
         </div>
 
         {/* Right Side: Tabbed Tactical Analysis Workspace */}
-        <div className="flex w-full min-w-0 flex-none flex-col bg-slate-950 lg:min-h-0 lg:w-auto lg:flex-1 lg:overflow-hidden">
+        <div className={`flex w-full min-w-0 flex-none flex-col bg-slate-950 lg:min-h-0 ${viewMode==='normal'?'lg:w-auto lg:flex-1 lg:overflow-hidden':'lg:w-full lg:overflow-visible'}`}>
           {/* Analysis Tabs */}
           <div className="flex min-h-11 w-full min-w-0 shrink-0 items-center gap-1 overflow-x-auto overscroll-x-contain whitespace-nowrap border-b border-slate-800 bg-slate-900/60 px-2 font-mono text-xs">
             <button
@@ -739,7 +777,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           </div>
 
           {/* Tab Content Body */}
-          <div className="w-full min-w-0 flex-none space-y-4 overflow-visible break-words p-3 sm:p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          <div className={`w-full min-w-0 flex-none space-y-4 overflow-visible break-words p-3 sm:p-4 lg:min-h-0 ${viewMode==='normal'?'lg:flex-1 lg:overflow-y-auto':'lg:overflow-visible'}`}>
             {/* TAB 1: 4-PHASE AUDIT (Section 23-26, 76) */}
             {activeTab === 'breakdown' && (
               <div className="space-y-4 font-mono text-xs">
