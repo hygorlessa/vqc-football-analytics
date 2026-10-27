@@ -9,9 +9,11 @@ import {
 } from 'lucide-react';
 import { PlayerProfile } from '../../server/types/football';
 import { api } from '../api/client';
+import {useLocale} from '../i18n/LocaleContext';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
 
 export const PlayerProfilesView: React.FC = () => {
+  const {t: tr}=useLocale();
   const [players, setPlayers] = useState<PlayerProfile[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedTeam, setSelectedTeam] = useState<string>('ALL');
@@ -41,7 +43,7 @@ export const PlayerProfilesView: React.FC = () => {
     return (
       <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
         <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
-        Loading Player Tendency Engine...
+        {tr("Loading Player Tendency Engine...")}
       </div>
     );
   }
@@ -53,7 +55,7 @@ export const PlayerProfilesView: React.FC = () => {
         <div>
           <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
             <Users className="w-5 h-5 text-cyan-400" />
-            Player Tendency Engine (Section 73)
+            {tr("Player Tendency Engine (Section 73)")}
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
             Jersey-Verified Tracking • Press/Off Alignments • Hip Opening Tells • Never Fabricate Identity
@@ -65,7 +67,7 @@ export const PlayerProfilesView: React.FC = () => {
           onChange={(e) => setSelectedTeam(e.target.value)}
           className="bg-slate-950 border border-slate-700 rounded px-3 py-1.5 text-xs text-cyan-300 font-bold"
         >
-          <option value="ALL">All Teams</option>
+          <option value="ALL">{tr("All Teams")}</option>
           <option value="Georgia Tech">Georgia Tech</option>
           <option value="Ohio State">Ohio State</option>
         </select>
@@ -103,7 +105,7 @@ export const PlayerProfilesView: React.FC = () => {
             {/* Metric Bars */}
             <div className="grid grid-cols-4 gap-2 text-center text-xs bg-slate-950 p-2.5 rounded border border-slate-800">
               <div>
-                <span className="text-slate-500 text-[9px] block">IDENTIFIABLE SNAPS</span>
+                <span className="text-slate-500 text-[9px] block">{tr("IDENTIFIABLE SNAPS")}</span>
                 <strong className="text-white">{player.identifiableSnaps}</strong>
               </div>
               <div>
@@ -123,12 +125,12 @@ export const PlayerProfilesView: React.FC = () => {
             {/* Primary Tendency & Exploit */}
             <div className="space-y-1.5 text-xs text-slate-300">
               <div className="p-2.5 bg-slate-950 rounded border border-slate-800">
-                <span className="text-cyan-400 block text-[10px] font-bold">OBSERVED PLAYER TENDENCY:</span>
+                <span className="text-cyan-400 block text-[10px] font-bold">{tr("OBSERVED PLAYER TENDENCY:")}</span>
                 <p className="text-white text-[11px] mt-0.5">{player.primaryTendency}</p>
               </div>
 
               <div className="p-2.5 bg-emerald-950/40 rounded border border-emerald-800/80">
-                <span className="text-emerald-400 block text-[10px] font-bold">TACTICAL EXPLOIT NOTE:</span>
+                <span className="text-emerald-400 block text-[10px] font-bold">{tr("TACTICAL EXPLOIT NOTE:")}</span>
                 <p className="text-emerald-200 text-[11px] mt-0.5">{player.exploitNote}</p>
               </div>
 
@@ -136,7 +138,7 @@ export const PlayerProfilesView: React.FC = () => {
                 <div className="p-2 bg-amber-950/30 rounded border border-amber-800/50 text-[10px] text-amber-300 flex items-start gap-1.5">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                   <div>
-                    <strong>DO NOT ASSUME:</strong> {player.doNotAssume}
+                    <strong>{tr("DO NOT ASSUME:")}</strong> {player.doNotAssume}
                   </div>
                 </div>
               )}

@@ -11,8 +11,10 @@ import {
 } from 'lucide-react';
 import { TendencyRecord, SnapMaster } from '../../server/types/football';
 import { api } from '../api/client';
+import {useLocale} from '../i18n/LocaleContext';
 
 export const TendencyEngineView: React.FC = () => {
+  const {t: tr}=useLocale();
   const [tendencies, setTendencies] = useState<TendencyRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [filterStrength, setFilterStrength] = useState<string>('ALL');
@@ -79,7 +81,7 @@ export const TendencyEngineView: React.FC = () => {
         <div>
           <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-emerald-400" />
-            Automated Tendency Search Engine (V5)
+            {tr("Automated Tendency Search Engine (V5)")}
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
             Conditional Rate • Baseline Rate • Lift • V5 Pattern Score • Identifiable Denominators
@@ -93,10 +95,10 @@ export const TendencyEngineView: React.FC = () => {
             onChange={(e) => setFilterStrength(e.target.value)}
             className="bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200"
           >
-            <option value="ALL">All Strengths</option>
-            <option value="STRONG TENDENCY">Strong Tendency Only</option>
-            <option value="TENDENCY CANDIDATE">Candidate Only</option>
-            <option value="CONTEXT / BASELINE">Baseline Context</option>
+            <option value="ALL">{tr("All Strengths")}</option>
+            <option value="STRONG TENDENCY">{tr("Strong Tendency Only")}</option>
+            <option value="TENDENCY CANDIDATE">{tr("Candidate Only")}</option>
+            <option value="CONTEXT / BASELINE">{tr("Baseline Context")}</option>
           </select>
         </div>
       </div>
@@ -107,17 +109,17 @@ export const TendencyEngineView: React.FC = () => {
           <div className="flex items-center gap-2">
             <FlaskConical className="w-4 h-4 text-cyan-400" />
             <h2 className="text-sm font-bold text-white uppercase tracking-wider">
-              Custom Pattern Lab (Section 63)
+              {tr("Custom Pattern Lab (Section 63)")}
             </h2>
           </div>
           <span className="text-[11px] text-cyan-400 font-bold">
-            Interactive Hypothesis Testing
+            {tr("Interactive Hypothesis Testing")}
           </span>
         </div>
 
         <div className="grid grid-cols-4 gap-3 text-xs">
           <div>
-            <label className="block text-slate-400 mb-1 text-[11px]">Condition Dimension:</label>
+            <label className="block text-slate-400 mb-1 text-[11px]">{tr("Condition Dimension:")}</label>
             <select
               value={labCondField}
               onChange={(e) => setLabCondField(e.target.value)}
@@ -135,7 +137,7 @@ export const TendencyEngineView: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-slate-400 mb-1 text-[11px]">Condition Value:</label>
+            <label className="block text-slate-400 mb-1 text-[11px]">{tr("Condition Value:")}</label>
             <input
               type="text"
               value={labCondValue}
@@ -146,7 +148,7 @@ export const TendencyEngineView: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-slate-400 mb-1 text-[11px]">Outcome Field:</label>
+            <label className="block text-slate-400 mb-1 text-[11px]">{tr("Outcome Field:")}</label>
             <select
               value={labOutField}
               onChange={(e) => setLabOutField(e.target.value)}
@@ -159,7 +161,7 @@ export const TendencyEngineView: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-slate-400 mb-1 text-[11px]">Outcome Value:</label>
+            <label className="block text-slate-400 mb-1 text-[11px]">{tr("Outcome Value:")}</label>
             <input
               type="text"
               value={labOutValue}
@@ -199,31 +201,31 @@ export const TendencyEngineView: React.FC = () => {
 
             <div className="grid grid-cols-4 gap-3 text-xs">
               <div className="p-2.5 bg-slate-900 rounded border border-slate-800">
-                <span className="text-slate-500 text-[10px] block">SAMPLE (COMPARABLE N):</span>
+                <span className="text-slate-500 text-[10px] block">{tr("SAMPLE (COMPARABLE N):")}</span>
                 <strong className="text-white text-sm">{labResult.matchingN} / {labResult.comparableN}</strong>
               </div>
               <div className="p-2.5 bg-slate-900 rounded border border-slate-800">
-                <span className="text-slate-500 text-[10px] block">CONDITIONAL RATE:</span>
+                <span className="text-slate-500 text-[10px] block">{tr("CONDITIONAL RATE:")}</span>
                 <strong className="text-cyan-300 text-sm">{(labResult.rate * 100).toFixed(1)}%</strong>
               </div>
               <div className="p-2.5 bg-slate-900 rounded border border-slate-800">
-                <span className="text-slate-500 text-[10px] block">BASELINE RATE & LIFT:</span>
+                <span className="text-slate-500 text-[10px] block">{tr("BASELINE RATE & LIFT:")}</span>
                 <strong className="text-emerald-400 text-sm">{labResult.lift}x Lift</strong>{' '}
                 <span className="text-[10px] text-slate-400">({(labResult.baselineRate * 100).toFixed(0)}% base)</span>
               </div>
               <div className="p-2.5 bg-slate-900 rounded border border-slate-800">
-                <span className="text-slate-500 text-[10px] block">V5 PATTERN SCORE:</span>
+                <span className="text-slate-500 text-[10px] block">{tr("V5 PATTERN SCORE:")}</span>
                 <strong className="text-amber-400 text-sm">{labResult.score} / 100</strong>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3 text-[11px] pt-1 border-t border-slate-900 text-slate-300">
               <div>
-                <strong className="text-cyan-400 block text-[10px]">RECOMMENDED ATTACK:</strong>
+                <strong className="text-cyan-400 block text-[10px]">{tr("RECOMMENDED ATTACK:")}</strong>
                 {labResult.primaryAttack}
               </div>
               <div>
-                <strong className="text-emerald-400 block text-[10px]">EXPECTED DEFENSIVE ANSWER & COUNTER:</strong>
+                <strong className="text-emerald-400 block text-[10px]">{tr("EXPECTED DEFENSIVE ANSWER & COUNTER:")}</strong>
                 {labResult.counter}
               </div>
             </div>
@@ -293,15 +295,15 @@ export const TendencyEngineView: React.FC = () => {
               {/* Statistics Row (Identifiable Denominators!) */}
               <div className="grid grid-cols-4 gap-3 text-xs bg-slate-950 p-2.5 rounded border border-slate-800/80">
                 <div>
-                  <span className="text-slate-500 text-[10px] block">IDENTIFIABLE SAMPLE (N):</span>
+                  <span className="text-slate-500 text-[10px] block">{tr("IDENTIFIABLE SAMPLE (N):")}</span>
                   <strong className="text-white">{tend.numeratorN} / {tend.denominatorN}</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500 text-[10px] block">CONDITIONAL RATE:</span>
+                  <span className="text-slate-500 text-[10px] block">{tr("CONDITIONAL RATE:")}</span>
                   <strong className="text-cyan-300">{(tend.rate * 100).toFixed(1)}%</strong>
                 </div>
                 <div>
-                  <span className="text-slate-500 text-[10px] block">BASELINE RATE:</span>
+                  <span className="text-slate-500 text-[10px] block">{tr("BASELINE RATE:")}</span>
                   <strong className="text-slate-300">{(tend.baselineRate * 100).toFixed(1)}%</strong> ({tend.baselineN}/{tend.baselineTotal})
                 </div>
                 <div>
@@ -314,11 +316,11 @@ export const TendencyEngineView: React.FC = () => {
               {tend.primaryAttack && (
                 <div className="grid grid-cols-2 gap-3 text-[11px] text-slate-300 pt-1 border-t border-slate-800/80">
                   <div>
-                    <span className="text-slate-500 block text-[10px]">GAME PLAN ATTACK:</span>
+                    <span className="text-slate-500 block text-[10px]">{tr("GAME PLAN ATTACK:")}</span>
                     {tend.primaryAttack}
                   </div>
                   <div>
-                    <span className="text-slate-500 block text-[10px]">COUNTER / ADJUSTMENT:</span>
+                    <span className="text-slate-500 block text-[10px]">{tr("COUNTER / ADJUSTMENT:")}</span>
                     {tend.counter || 'Monitor adjustment.'}
                   </div>
                 </div>
