@@ -9,6 +9,7 @@ import { TendencyEngine } from '../analytics/tendencyEngine';
 import {OptionalDownDistanceCoachSchema,deriveOptionalSnapSituation} from '../football/optionalSnapSituationP7G1016';
 import { GamePlanEngine } from '../analytics/gamePlanEngine';
 import { ExcelExportService } from '../exports/excelService';
+import {resolveLocale} from '../../shared/i18n';
 import {
   SnapMaster,
   ClipRecord,
@@ -2450,7 +2451,7 @@ router.get('/export/v4', async (req: Request, res: Response) => {
       tendencies: allData.tendencies,
       vulnerabilities: allData.vulnerabilities,
       stSnaps: allData.stSnaps
-    });
+    }, resolveLocale(req.query.locale));
 
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="VQC_v4_Universal_Scout_Schema.xlsx"');
@@ -2474,7 +2475,7 @@ router.get('/export/v5', async (req: Request, res: Response) => {
       stSnaps: allData.stSnaps,
       engineConfig: allData.engineConfig,
       ruleLibrary: allData.ruleLibrary
-    });
+    }, resolveLocale(req.query.locale));
 
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', 'attachment; filename="VQC_v5_Automated_Tendency_GamePlan_Engine.xlsx"');

@@ -12,9 +12,11 @@ import {
 } from 'lucide-react';
 import { SnapMaster, TendencyRecord, VulnerabilityRecord, PlayerProfile } from '../../server/types/football';
 import { api } from '../api/client';
+import {useLocale} from '../i18n/LocaleContext';
 import {projectScoutPresentationP7G1041} from '../../server/football/scoutPresentationProvenanceP7G1041';
 
 export const AdvanceScout: React.FC = () => {
+  const {t: tr}=useLocale();
   const [snaps, setSnaps] = useState<SnapMaster[]>([]);
   const [tendencies, setTendencies] = useState<TendencyRecord[]>([]);
   const [vulnerabilities, setVulnerabilities] = useState<VulnerabilityRecord[]>([]);
@@ -50,7 +52,7 @@ export const AdvanceScout: React.FC = () => {
     return (
       <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
         <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
-        Generating Advance Scout Intelligence Dossier...
+        {tr("Generating Advance Scout Intelligence Dossier...")}
       </div>
     );
   }
@@ -76,7 +78,7 @@ export const AdvanceScout: React.FC = () => {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-gradient-to-r from-[#0B132B] to-[#1C2541] p-5 rounded-lg border border-slate-800 shadow-xl">
         <div>
           <div className="text-[10px] text-cyan-400 uppercase tracking-wider font-bold">
-            ADVANCE SCOUT INTELLIGENCE DOSSIER (SECTION 97)
+            {tr("ADVANCE SCOUT INTELLIGENCE DOSSIER (SECTION 97)")}
           </div>
           <h1 className="text-xl font-black tracking-wider text-white uppercase flex items-center gap-2 mt-0.5">
             <Compass className="w-5 h-5 text-cyan-400" />
@@ -103,14 +105,14 @@ export const AdvanceScout: React.FC = () => {
           references; never conflates AI hypotheses and verified ground truth. */}
       <section className="rounded-lg border border-slate-700 bg-slate-900 p-4 space-y-3" aria-label="Provisional scout formation provenance">
         <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
-          Formation evidence preview — AI hypotheses only
+          {tr("Formation evidence preview — AI hypotheses only")}
         </div>
         <p className="text-[11px] text-slate-400">
           Read-only current-run geometry. Not coach reviewed, not a tactical tendency,
           and not eligible for game-plan statistics. Unknown means insufficient independent evidence.
         </p>
         {scoutPreview.length===0 && (
-          <p className="text-xs text-slate-400">No snaps available for this opponent.</p>
+          <p className="text-xs text-slate-400">{tr("No snaps available for this opponent.")}</p>
         )}
         <div className="space-y-2">
           {scoutPreview.map((report) => (
@@ -142,7 +144,7 @@ export const AdvanceScout: React.FC = () => {
         {/* 1. WHAT THEY DO */}
         <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-3">
           <h2 className="text-sm font-bold text-cyan-400 flex items-center gap-2 border-b border-slate-800 pb-2 uppercase tracking-wider">
-            <span>1. What They Do (Base Structures)</span>
+            <span>{tr("1. What They Do (Base Structures)")}</span>
           </h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="p-3 bg-slate-950 rounded border border-slate-800">
@@ -172,7 +174,7 @@ export const AdvanceScout: React.FC = () => {
         {/* 2. WHEN THEY DO IT */}
         <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-3">
           <h2 className="text-sm font-bold text-cyan-400 flex items-center gap-2 border-b border-slate-800 pb-2 uppercase tracking-wider">
-            <span>2. When They Do It (Situational Tendencies)</span>
+            <span>{tr("2. When They Do It (Situational Tendencies)")}</span>
           </h2>
           <div className="space-y-2">
             {oppTendencies.slice(0, 3).map((t) => (
@@ -194,7 +196,7 @@ export const AdvanceScout: React.FC = () => {
         {/* 3. HOW THEY ADJUST */}
         <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-3">
           <h2 className="text-sm font-bold text-cyan-400 flex items-center gap-2 border-b border-slate-800 pb-2 uppercase tracking-wider">
-            <span>3. How They Adjust (Motion & Formation Responses)</span>
+            <span>{tr("3. How They Adjust (Motion & Formation Responses)")}</span>
           </h2>
           <div className="p-3 bg-slate-950 rounded border border-slate-800 text-slate-300 space-y-2">
             <div className="flex items-start gap-2">
@@ -221,7 +223,7 @@ export const AdvanceScout: React.FC = () => {
         {/* 4. WHO THEY RELY ON */}
         <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-3">
           <h2 className="text-sm font-bold text-cyan-400 flex items-center gap-2 border-b border-slate-800 pb-2 uppercase tracking-wider">
-            <span>4. Who They Rely On (Key Personnel)</span>
+            <span>{tr("4. Who They Rely On (Key Personnel)")}</span>
           </h2>
           <div className="grid grid-cols-2 gap-3">
             {oppPlayers.map((p) => (
@@ -244,7 +246,7 @@ export const AdvanceScout: React.FC = () => {
         {/* 5. WHERE THEY BREAK & 6. HOW WE ATTACK THEM */}
         <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-3">
           <h2 className="text-sm font-bold text-cyan-400 flex items-center gap-2 border-b border-slate-800 pb-2 uppercase tracking-wider">
-            <span>5 & 6. Where They Break & How We Attack Them</span>
+            <span>{tr("5 & 6. Where They Break & How We Attack Them")}</span>
           </h2>
           <div className="space-y-3">
             {oppVulnerabilities.map((v) => (
@@ -278,7 +280,7 @@ export const AdvanceScout: React.FC = () => {
         <div className="bg-rose-950/40 border border-rose-800/80 rounded-lg p-4 space-y-2 text-rose-300">
           <h2 className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 text-rose-400">
             <ShieldAlert className="w-4 h-4" />
-            7. What NOT To Do (Avoid List)
+            {tr("7. What NOT To Do (Avoid List)")}
           </h2>
           <ul className="text-xs space-y-1 list-disc list-inside text-rose-200/90">
             <li>DO NOT call Inside Zone directly into their Tite Front (4i-0-4i) look; it averaged 0.0 ypc.</li>
