@@ -19,4 +19,4 @@ A tradução é determinística, local, sem IA e sem custo de Vertex. Parâmetro
 
 ## Estado / limites
 
-**Implementação inicial** de internacionalização para navegação, autenticação, painel principal, configurações-chave e exportações. Demais textos históricos não catalogados permanecem em inglês até migração explícita; não se declara a aplicação inteira 100% traduzida sem inventário de cobertura. Relatórios narrativos gerados anteriormente não são traduzidos retroativamente.
+**Implementação inicial** de internacionalização para navegação, autenticação, painel principal, configurações, exportações, Games, Film Room, QC, Advance Scout, tendências, Game Plan, vulnerabilidades, Benchmark, custos, adversários, jogadores e Special Teams. A prévia móvel 100% sintética também permite alternar idiomas localmente, sem conexão de rede. Demais textos históricos não catalogados permanecem em inglês até migração explícita; não se declara a aplicação inteira 100% traduzida sem inventário de cobertura. Relatórios narrativos gerados anteriormente não são traduzidos retroativamente.
