@@ -9,9 +9,11 @@ import {
 } from 'lucide-react';
 import { STSnapRecord, STType } from '../../server/types/football';
 import { api } from '../api/client';
+import {useLocale} from '../i18n/LocaleContext';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
 
 export const SpecialTeamsView: React.FC = () => {
+  const {t: tr}=useLocale();
   const [stSnaps, setStSnaps] = useState<STSnapRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<STType>('PUNT');
@@ -46,7 +48,7 @@ export const SpecialTeamsView: React.FC = () => {
     return (
       <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
         <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
-        Loading Special Teams Scout Modules...
+        {tr("Loading Special Teams Scout Modules...")}
       </div>
     );
   }
@@ -58,7 +60,7 @@ export const SpecialTeamsView: React.FC = () => {
         <div>
           <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
             <Flag className="w-5 h-5 text-cyan-400" />
-            Special Teams Scout (Section 39-40)
+            {tr("Special Teams Scout (Section 39-40)")}
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
             Hang Times • Operation Speeds (Snap-to-Punt & Snap-Hold-Kick) • Lane Discipline • Hold-Up Release
@@ -153,7 +155,7 @@ export const SpecialTeamsView: React.FC = () => {
 
               {snap.notes && (
                 <div className="p-2.5 bg-slate-950 rounded border border-slate-800 text-[11px] text-slate-300">
-                  <strong className="text-cyan-400">SCOUT NOTE:</strong> {snap.notes}
+                  <strong className="text-cyan-400">{tr("SCOUT NOTE:")}</strong> {snap.notes}
                 </div>
               )}
             </div>
