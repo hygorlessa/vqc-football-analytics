@@ -98,7 +98,7 @@ export const Navigation:React.FC<Props>=({
     </div>
   );
   return <>
-    <header className="z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-[#0B132B] px-3 lg:hidden"
+    <header className="z-20 flex h-[var(--vqc-mobile-header-height)] shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-[#0B132B] px-3 lg:hidden"
       aria-label="Cabeçalho móvel VQC">
       <span className="flex min-w-0 items-center gap-2">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-500 to-emerald-600 text-xs font-black">VQC</span>
@@ -123,7 +123,7 @@ export const Navigation:React.FC<Props>=({
       {footer}
     </aside>
     <nav aria-label="Navegação rápida móvel"
-      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(4rem+env(safe-area-inset-bottom))] grid-cols-5 border-t border-slate-700 bg-[#0B132B] pb-[env(safe-area-inset-bottom)] lg:hidden">
+      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--vqc-mobile-tabbar-height)+env(safe-area-inset-bottom))] grid-cols-5 border-t border-slate-700 bg-[#0B132B] pb-[env(safe-area-inset-bottom)] lg:hidden">
       {mainTabs.map(tab=>{
         const item=items.find(x=>x.tab===tab)!;
         return <button type="button" key={tab} onClick={()=>select(tab)}
