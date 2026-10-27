@@ -86,7 +86,7 @@ function AuthenticatedWorkspace() {
       />
 
       {/* Main Content Area */}
-      <main className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-950 pb-[calc(4rem+env(safe-area-inset-bottom))] [scrollbar-gutter:stable] lg:h-full lg:w-auto lg:overflow-hidden lg:pb-0">
+      <main className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-950 pb-[calc(var(--vqc-mobile-tabbar-height)+env(safe-area-inset-bottom))] [scrollbar-gutter:stable] lg:h-full lg:w-auto lg:overflow-hidden lg:pb-0">
         {bannerMessage && (
           <div className="bg-emerald-950 border-b border-emerald-700/80 px-4 py-2 text-xs font-mono text-emerald-300 flex items-center justify-between animate-fadeIn shrink-0">
             <span>✓ {bannerMessage}</span>
