@@ -28,7 +28,7 @@ export const BenchmarkCenter:React.FC<{onOpenFilmRoom:(gameId:string)=>void}>=({
  const cases=(data?.cases||[]).filter(c=>c.partition===partition);
  const metrics=(data?.metrics||[]).filter(m=>m.partition===partition);
  const versions=(data?.versionMetrics||[]).filter(v=>v.partition===partition);
- return <div className="flex-1 overflow-y-auto bg-slate-950 text-slate-200 p-6 space-y-5 font-mono text-xs">
+ return <div className="w-full min-w-0 flex-none space-y-5 overflow-visible bg-slate-950 p-3 font-mono text-xs text-slate-200 sm:p-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-6">
   <div className="flex flex-wrap justify-between items-start gap-3">
    <div>
     <h1 className="flex gap-2 items-center text-2xl font-black text-white"><BarChart3 className="text-cyan-400"/> Benchmark Center <span className="text-cyan-400">7.3</span></h1>
@@ -41,7 +41,7 @@ export const BenchmarkCenter:React.FC<{onOpenFilmRoom:(gameId:string)=>void}>=({
   <div className="flex flex-wrap gap-3 items-end border border-slate-800 bg-slate-900 rounded-lg p-4">
    <label className="text-slate-400">Adversário
     <select aria-label="Filtrar adversário no benchmark" value={opponent} onChange={e=>setOpponent(e.target.value)}
-     className="block mt-1 p-2 rounded bg-slate-950 border border-slate-700 text-slate-200 min-w-48">
+     className="mt-1 block w-full min-w-0 rounded border border-slate-700 bg-slate-950 p-2 text-slate-200 sm:min-w-48">
      <option value="">Todos</option>{opponents.map(o=><option key={o} value={o}>{o}</option>)}
     </select>
    </label>
@@ -77,7 +77,7 @@ export const BenchmarkCenter:React.FC<{onOpenFilmRoom:(gameId:string)=>void}>=({
     <h2 className="text-base font-bold text-white">Comparação por versão de prompt/modelo</h2>
     <p className="text-slate-400">Coortes retrospectivas não pareadas: diferenças entre versões não demonstram melhora sem a mesma amostra cega.</p>
     {versions.length===0?<p className="text-slate-500">Nenhuma execução recuperada para este conjunto.</p>:(
-     <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr className="text-cyan-300 border-b border-slate-700">
+     <div className="w-full min-w-0 overflow-x-auto overscroll-x-contain"><table className="min-w-[580px] text-left text-xs"><thead><tr className="text-cyan-300 border-b border-slate-700">
       <th className="p-2">Agente</th><th className="p-2">Prompt</th><th className="p-2">Modelo</th><th className="p-2">Matches</th><th className="p-2">Divergências</th><th className="p-2">Não conclusivos</th><th className="p-2">Concordância</th>
      </tr></thead><tbody>{versions.map((v,i)=><tr key={i} className="border-b border-slate-800">
       <td className="p-2">{v.agent}</td><td className="p-2">{v.promptVersion}</td><td className="p-2">{v.modelName}</td><td className="p-2">{v.match}</td>
@@ -88,7 +88,7 @@ export const BenchmarkCenter:React.FC<{onOpenFilmRoom:(gameId:string)=>void}>=({
    <section className="rounded-lg border border-slate-800 bg-slate-900 p-4 space-y-3">
     <h2 className="text-base font-bold text-white">Casos de referência ({cases.length})</h2>
     {cases.length===0?<p className="text-slate-500">Nenhum snap com referência humana única, vigente e compatível neste conjunto. Não execute auditorias pagas para preencher métricas.</p>:
-     <div className="space-y-2">{cases.map(c=><div key={c.snapId} className="rounded border border-slate-800 bg-slate-950 p-3 space-y-2">
+     <div className="space-y-2">{cases.map(c=><div key={c.snapId} className="min-w-0 space-y-2 break-words rounded border border-slate-800 bg-slate-950 p-3">
       <div className="flex justify-between flex-wrap gap-2 items-center"><strong className="text-cyan-300">{c.opponent} / {c.snapId}</strong>
        <button type="button" className="flex items-center gap-1 border border-slate-700 rounded px-2 py-1 hover:bg-slate-800"
         onClick={()=>onOpenFilmRoom(c.gameId)}><Film className="w-3 h-3"/> Abrir Film Room</button>
