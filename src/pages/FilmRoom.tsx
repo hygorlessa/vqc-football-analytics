@@ -340,10 +340,10 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const isCoachValidatedManual = !allFourStagesVerified && isTerminalAudited;
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-slate-950 lg:h-full lg:overflow-hidden">
+    <div className="flex w-full min-w-0 flex-none flex-col overflow-visible bg-slate-950 lg:h-full lg:min-h-0 lg:flex-1 lg:overflow-hidden">
       {/* Top Film Room Bar */}
       <div className="min-h-12 border-b border-slate-800 px-3 py-2 bg-[#0B132B] flex flex-wrap items-center justify-between gap-2 shrink-0 sm:px-4">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           <button
             onClick={onBackToGames}
             className="text-slate-400 hover:text-white font-mono text-xs flex items-center gap-1"
@@ -355,7 +355,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
             {selectedSnap?.opponent || 'Opponent Scout'}
           </span>
           <span className="text-slate-700">•</span>
-          <span className="font-mono text-xs text-slate-300">
+          <span className="min-w-0 break-all font-mono text-xs text-slate-300">
             Snap {selectedSnap?.snapId} ({selectedSnap?.downBucket} & {selectedSnap?.distance ?? '?'})
           </span>
           <ConfidenceBadge level={selectedSnap?.finalConfidence || 'UNKNOWN'} size="sm" />
@@ -391,7 +391,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
         </div>
 
         {/* Multi-Agent Trigger & Upload Buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {runningAgent && (
             <span className="text-xs font-mono text-cyan-400 flex items-center gap-1.5 animate-pulse mr-2">
               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -452,8 +452,8 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       )}
 
       {/* VQC 7.1 Evidence Artifact Verification Strip */}
-      <div className="bg-slate-900/90 border-b border-slate-800 px-4 py-1.5 flex items-center justify-between text-[11px] font-mono shrink-0">
-        <div className="flex items-center gap-2">
+      <div className="flex w-full min-w-0 flex-col gap-2 border-b border-slate-800 bg-slate-900/90 px-3 py-2 font-mono text-[11px] sm:px-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="text-slate-400 uppercase font-bold">Audit Lineage:</span>
           <span
             className={`px-2 py-0.5 rounded border flex items-center gap-1 ${
@@ -500,7 +500,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {isEvidenceVerifiedComplete ? (
             <span className="text-emerald-400 flex items-center gap-1 font-bold">
               <CheckCircle2 className="w-3.5 h-3.5" />
@@ -563,7 +563,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       {quotaIssue && (
         <div role="alert" className="bg-amber-950/90 border-b border-amber-700 px-4 py-3 text-xs font-mono text-amber-200 shrink-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <strong className="flex items-center gap-2">
+            <strong className="flex min-w-0 flex-wrap items-center gap-2">
               <AlertTriangle className="w-4 h-4"/> Limite temporário do Vertex AI (HTTP 429)
             </strong>
             <button type="button" onClick={()=>setQuotaIssue(null)} className="text-amber-300 hover:text-white">Fechar</button>
@@ -581,7 +581,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       {/* Explicit AI / Video Pipeline Error Banner */}
       {agentError && (
         <div className="bg-rose-950/90 border-b border-rose-800 px-4 py-2 text-xs font-mono text-rose-200 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
             <span>{agentError}</span>
           </div>
@@ -595,9 +595,9 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       )}
 
       {/* Main Split Layout: Left Film Player & Snaps Strip, Right Analysis Panel */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+      <div className="flex w-full min-w-0 flex-col overflow-visible lg:min-h-0 lg:flex-1 lg:flex-row lg:overflow-hidden">
         {/* Left Side: Snaps Selector & Video Player */}
-        <div className="w-full min-w-0 shrink-0 border-b border-slate-800 bg-slate-900/50 lg:w-[52%] lg:shrink lg:overflow-y-auto lg:border-b-0 lg:border-r flex flex-col">
+        <div className="flex w-full min-w-0 flex-col border-b border-slate-800 bg-slate-900/50 lg:w-[52%] lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r">
           {/* Snap Selector Strip */}
           <div className="p-2 border-b border-slate-800 bg-slate-950/80 flex items-center gap-1.5 overflow-x-auto shrink-0 scrollbar-thin">
             {snaps.map((s, idx) => {
@@ -627,7 +627,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           </div>
 
           {/* Film Room Video Player */}
-          <div className="p-3">
+          <div className="min-w-0 p-2 sm:p-3">
             <FilmPlayer
               snap={selectedSnap}
               onSnapUpdated={(updated) => {
@@ -651,14 +651,14 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           />
 
           {/* Situational Snap Brief Banner */}
-          <div className="p-3 mx-3 mb-3 bg-slate-950/80 border border-slate-800 rounded font-mono text-xs space-y-1.5 text-slate-300">
-            <div className="flex justify-between items-center text-slate-400 border-b border-slate-800/80 pb-1 text-[11px]">
+          <div className="mx-2 mb-3 min-w-0 space-y-1.5 rounded border border-slate-800 bg-slate-950/80 p-3 font-mono text-xs text-slate-300 sm:mx-3">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-1 text-[11px] text-slate-400">
               <span>GAME SITUATION BRIEF</span>
               <span className="text-cyan-400">
                 Yard {selectedSnap.yardLine ?? 'UNK'} • Hash {selectedSnap.hash} • Q{selectedSnap.quarter ?? '?'} {selectedSnap.clock}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-[11px]">
+            <div className="grid min-w-0 grid-cols-1 gap-2 text-[11px] sm:grid-cols-2">
               <div><span className="text-slate-500">Offense:</span> {selectedSnap.offensivePersonnel} • {selectedSnap.formation}</div>
               <div><span className="text-slate-500">Motion:</span> {selectedSnap.motion}</div>
               <div><span className="text-slate-500">Defense Front:</span> {selectedSnap.front} ({selectedSnap.boxCount ?? 'UNK'} in box)</div>
@@ -668,9 +668,9 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
         </div>
 
         {/* Right Side: Tabbed Tactical Analysis Workspace */}
-        <div className="flex min-h-[28rem] min-w-0 flex-1 flex-col bg-slate-950 lg:min-h-0 lg:overflow-hidden">
+        <div className="flex w-full min-w-0 flex-none flex-col bg-slate-950 lg:min-h-0 lg:w-auto lg:flex-1 lg:overflow-hidden">
           {/* Analysis Tabs */}
-          <div className="min-h-11 overflow-x-auto border-b border-slate-800 bg-slate-900/60 flex items-center px-2 shrink-0 font-mono text-xs">
+          <div className="flex min-h-11 w-full min-w-0 shrink-0 items-center gap-1 overflow-x-auto overscroll-x-contain whitespace-nowrap border-b border-slate-800 bg-slate-900/60 px-2 font-mono text-xs">
             <button
               onClick={() => setActiveTab('breakdown')}
               className={`px-3 py-1.5 rounded transition ${
@@ -739,7 +739,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           </div>
 
           {/* Tab Content Body */}
-          <div className="min-w-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-4">
+          <div className="w-full min-w-0 flex-none space-y-4 overflow-visible break-words p-3 sm:p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
             {/* TAB 1: 4-PHASE AUDIT (Section 23-26, 76) */}
             {activeTab === 'breakdown' && (
               <div className="space-y-4 font-mono text-xs">
@@ -907,7 +907,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                       >
                         <div className="flex justify-between items-center text-[10px]">
                           <span className="text-cyan-400 font-bold">{obs.phase} • {obs.observationType}</span>
-                          <div className="flex items-center gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
                             <span className="text-slate-500">{obs.sourceAngle}</span>
                             <ConfidenceBadge level={obs.confidence} size="sm" />
                           </div>
@@ -1034,7 +1034,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                   qcDisplay.current.map((qc) => (
                     <div key={qc.reviewId} className="space-y-3">
                       {/* 6 QC Questions Grid */}
-                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      <div className="grid min-w-0 grid-cols-1 gap-2 text-[11px] sm:grid-cols-2">
                         <div className={`p-2 rounded border flex justify-between ${qc.evidenceConflict ? 'bg-rose-950 border-rose-600 text-rose-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}>
                           <span>1. Evidence Conflict</span>
                           <strong>{qc.evidenceConflict ? 'YES' : 'CLEAN'}</strong>
@@ -1120,7 +1120,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                     <div className="grid grid-cols-1 gap-1.5 max-h-64 overflow-y-auto pr-1">
                       {evidenceEntries.map(([dimKey, item]) => (
                         <div key={dimKey} className="bg-slate-950 border border-slate-800/80 rounded px-2.5 py-1.5 flex items-center justify-between text-[11px]">
-                          <div className="flex items-center gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
                             <span className="text-slate-400 w-36 truncate" title={dimKey}>{dimKey}</span>
                             <strong className={item.value === 'UNKNOWN' ? 'text-slate-500' : 'text-white'}>{String(item.value)}</strong>
                           </div>
