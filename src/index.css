@@ -1,1 +1,14 @@
 @import "tailwindcss";
+
+:root {
+  --vqc-mobile-header-height: 3.5rem;
+  --vqc-mobile-tabbar-height: 4rem;
+}
+
+/* Retain a reachable 44px+ touch target while reclaiming landscape space. */
+@media (orientation: landscape) and (max-width: 1023px) and (max-height: 500px) {
+  :root {
+    --vqc-mobile-header-height: 3rem;
+    --vqc-mobile-tabbar-height: 3.25rem;
+  }
+}
