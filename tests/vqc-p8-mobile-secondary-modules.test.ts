@@ -39,6 +39,19 @@ describe('P8.2 mobile readiness for real authenticated secondary modules',()=>{
   // Presentation changes must never require coach metadata for AI usage.
   assert.match(s,/Sem preencher, a IA analisa normalmente/);
  });
+ it('short-landscape header, fixed tabbar and scroll bottom spacing share one token',()=>{
+  const style=source('src/index.css');
+  const app=source('src/App.tsx');
+  const navigation=source('src/components/Navigation.tsx');
+  assert.match(style,/@media \(orientation: landscape\) and \(max-width: 1023px\) and \(max-height: 500px\)/);
+  assert.match(style,/--vqc-mobile-header-height: 3rem/);
+  assert.match(style,/--vqc-mobile-tabbar-height: 3\.25rem/);
+  assert.match(style,/--vqc-mobile-tabbar-height: 4rem/);
+  assert.match(navigation,/h-\[var\(--vqc-mobile-header-height\)\]/);
+  assert.match(navigation,/h-\[calc\(var\(--vqc-mobile-tabbar-height\)\+env\(safe-area-inset-bottom\)\)\]/);
+  assert.match(app,/pb-\[calc\(var\(--vqc-mobile-tabbar-height\)\+env\(safe-area-inset-bottom\)\)\]/);
+  assert.match(navigation,/aria-label="Navegação rápida móvel"/);
+ });
  it('preserves real API interactions: no dummy data or new paid inference',()=>{
   const board=source('src/pages/GamePlanBoard.tsx');
   const intel=source('src/pages/TacticalIntelligence.tsx');
