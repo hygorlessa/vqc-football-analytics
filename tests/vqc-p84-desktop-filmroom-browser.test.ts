@@ -56,10 +56,19 @@ describe('P8.4 actual React FilmRoom desktop interactions — synthetic media on
         blockedAPI.push(route.request().url());
         return route.abort();
       });
-      await page.goto(origin+'/tools/p8-desktop-test/index.html');
+      const failedRequests:string[]=[];
+      page.on('requestfailed',request=>failedRequests.push(request.url()+': '+request.failure()?.errorText));
+      const response=await page.goto(origin+'/tools/p8-desktop-test/index.html');
       const viewport=page.getByTestId('vqc-zoom-viewport');
       const video=page.locator('video');
-      await viewport.waitFor();
+      try{
+        await viewport.waitFor({timeout:8000});
+      }catch{
+        const body=await page.locator('body').innerText().catch(()=>'(body unavailable)');
+        throw new Error('Film Room did not mount. URL='+page.url()+
+          ' HTTP='+response?.status()+' body='+body.slice(0,700)+
+          ' pageErrors='+pageErrors.join(' | ')+' failedRequests='+failedRequests.join(' | '));
+      }
       await page.waitForFunction(()=>{
         const element=document.querySelector('video');
         const button=document.querySelector('button[aria-label="Aumentar zoom do vídeo"]');
