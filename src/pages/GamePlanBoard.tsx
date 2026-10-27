@@ -44,9 +44,9 @@ export const GamePlanBoard: React.FC = () => {
   const { attackCards, alertCards, avoidCards, situationalSections } = gamePlan;
 
   return (
-    <div className="flex-1 p-6 bg-slate-950 text-slate-200 overflow-y-auto font-mono space-y-6">
+    <div className="w-full min-w-0 flex-none space-y-5 overflow-visible bg-slate-950 p-3 font-mono text-slate-200 sm:p-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-6">
       {/* Header */}
-      <div className="flex justify-between items-center bg-slate-900 border border-slate-800 p-4 rounded-lg">
+      <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-slate-800 bg-slate-900 p-3 sm:p-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-emerald-400" />
@@ -57,7 +57,7 @@ export const GamePlanBoard: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded border border-slate-800 text-xs">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 rounded border border-slate-800 bg-slate-950 p-2 text-xs">
           <button
             onClick={() => setActiveTab('cards')}
             className={`px-3 py-1.5 rounded transition ${
@@ -83,7 +83,7 @@ export const GamePlanBoard: React.FC = () => {
 
       {activeTab === 'cards' ? (
         /* The Three Primary Lists */
-        <div className="grid grid-cols-3 gap-6">
+        <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-6">
           {/* COLUMN 1: ATTACK */}
           <div className="space-y-4">
             <div className="p-3 bg-cyan-950/40 border border-cyan-800/80 rounded-lg flex items-center justify-between">
@@ -98,7 +98,7 @@ export const GamePlanBoard: React.FC = () => {
               {attackCards.map((card: any) => (
                 <div
                   key={card.cardId}
-                  className="bg-slate-900 border border-cyan-800/60 rounded-lg p-4 space-y-2.5 text-xs shadow-md shadow-cyan-950/20"
+                  className="min-w-0 space-y-2.5 break-words rounded-lg border border-cyan-800/60 bg-slate-900 p-3 text-xs shadow-md shadow-cyan-950/20 sm:p-4"
                 >
                   <div className="flex justify-between items-start gap-2">
                     <h3 className="font-bold text-white text-xs">{card.title}</h3>
@@ -157,7 +157,7 @@ export const GamePlanBoard: React.FC = () => {
               {alertCards.map((card: any) => (
                 <div
                   key={card.cardId}
-                  className="bg-slate-900 border border-amber-800/60 rounded-lg p-4 space-y-2.5 text-xs"
+                  className="min-w-0 space-y-2.5 break-words rounded-lg border border-amber-800/60 bg-slate-900 p-3 text-xs sm:p-4"
                 >
                   <div className="flex justify-between items-start">
                     <h3 className="font-bold text-amber-300 text-xs">{card.title}</h3>
