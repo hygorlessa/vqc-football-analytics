@@ -11,10 +11,12 @@ import {
 } from 'lucide-react';
 import { EngineConfig, RuleLibraryEntry } from '../../server/types/football';
 import { api } from '../api/client';
+import {LanguageSelector,useLocale} from '../i18n/LocaleContext';
 import type { ModelMetadataReadiness } from '../../server/ai/modelReadiness';
 import type { FlagshipInferenceSmokeResult } from '../../server/ai/flagshipInferenceSmoke';
 
 export const SettingsView: React.FC = () => {
+  const {t}=useLocale();
   const [config, setConfig] = useState<EngineConfig | null>(null);
   const [rules, setRules] = useState<RuleLibraryEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -86,9 +88,7 @@ export const SettingsView: React.FC = () => {
   if (loading || !config) {
     return (
       <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
-        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
-        Loading System Engine Configuration...
-      </div>
+        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />{t("Loading System Engine Configuration...")}</div>
     );
   }
 
@@ -96,13 +96,16 @@ export const SettingsView: React.FC = () => {
 
   return (
     <div className="flex-1 p-6 bg-slate-950 text-slate-200 overflow-y-auto font-mono space-y-6">
+      <section className="rounded-lg border border-slate-800 bg-slate-900 p-4 space-y-2" aria-label={t('Language')}>
+        <LanguageSelector />
+        <p className="text-[11px] text-slate-400">{t('Your language preference is saved on this device.')}</p>
+        <p className="text-[11px] text-cyan-300">{t('Technical football terms and canonical fields remain unchanged.')}</p>
+      </section>
       {/* Header */}
       <div className="flex justify-between items-center bg-slate-900 border border-slate-800 p-4 rounded-lg">
         <div>
           <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
-            <Settings className="w-5 h-5 text-cyan-400" />
-            VQC Engine Configuration & Rule Library
-          </h1>
+            <Settings className="w-5 h-5 text-cyan-400" />{t("VQC Engine Configuration & Rule Library")}</h1>
           <p className="text-xs text-slate-400 mt-0.5">
             Model Routing • Statistical Thresholds (Section 53) • Football Tactical Rule Library (Section 65)
           </p>
@@ -282,7 +285,7 @@ export const SettingsView: React.FC = () => {
                 className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs font-bold transition flex items-center gap-1.5 shadow"
               >
                 <Save className="w-4 h-4" />
-                <span>Save Configuration</span>
+                <span>{t("Save Configuration")}</span>
               </button>
             </div>
           </div>
@@ -301,7 +304,7 @@ export const SettingsView: React.FC = () => {
 
             {/* Rule Selector */}
             <div>
-              <label className="block text-slate-400 mb-1 text-xs">Select Football Concept Rule:</label>
+              <label className="block text-slate-400 mb-1 text-xs">{t("Select Football Concept Rule:")}</label>
               <select
                 value={selectedRuleId}
                 onChange={(e) => setSelectedRuleId(e.target.value)}
