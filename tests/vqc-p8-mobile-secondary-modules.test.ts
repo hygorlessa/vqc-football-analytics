@@ -50,7 +50,8 @@ describe('P8.2 mobile readiness for real authenticated secondary modules',()=>{
   assert.match(navigation,/h-\[var\(--vqc-mobile-header-height\)\]/);
   assert.match(navigation,/h-\[calc\(var\(--vqc-mobile-tabbar-height\)\+env\(safe-area-inset-bottom\)\)\]/);
   assert.match(app,/pb-\[calc\(var\(--vqc-mobile-tabbar-height\)\+env\(safe-area-inset-bottom\)\)\]/);
-  assert.match(navigation,/aria-label="Navegação rápida móvel"/);
+  assert.match(navigation,/aria-label=\{t\("Mobile quick navigation"\)\}/);
+  assert.match(navigation,/<LanguageSelector \/>/);
  });
  it('preserves real API interactions: no dummy data or new paid inference',()=>{
   const board=source('src/pages/GamePlanBoard.tsx');
