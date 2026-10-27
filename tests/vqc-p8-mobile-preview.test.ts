@@ -34,7 +34,8 @@ describe('P8 mobile preview contains NO live API or real film',()=>{
   const dash=get('src/pages/Dashboard.tsx');
   const login=get('src/components/LoginView.tsx');
   assert.match(film,/lg:flex-row/);
-  assert.match(film,/lg:w-\[52%\]/);
+  assert.match(film,/data-testid="vqc-film-player-shell"/);
+  assert.match(film,/max-w-\[860px\]/);
   assert.match(film,/overflow-x-auto/);
   assert.match(dash,/sm:grid-cols-2 xl:grid-cols-4/);
   assert.match(login,/100dvh/);
