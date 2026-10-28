@@ -56,6 +56,7 @@ def load_detector():
 def preflight(
     manifest_file: pathlib.Path, gold_file: pathlib.Path, model_file: pathlib.Path,
     expected_sha: str, out_dir: pathlib.Path, license_reviewed: bool,
+    source_video: pathlib.Path | None = None,
 ) -> dict:
     """Fail closed before either detector runs and before creating output."""
     if not license_reviewed:
@@ -86,6 +87,21 @@ def preflight(
     source_sha = manifest.get("sourceVideoSha256")
     if not isinstance(source_sha, str) or not SHA_PATTERN.fullmatch(source_sha.lower()):
         raise ValueError("PILOT_SOURCE_VIDEO_SHA256_MISSING")
+    original_media_verified = False
+    if source_video is not None:
+        source_video = source_video.resolve(strict=True)
+        if (
+            source_video == ROOT or ROOT in source_video.parents
+            or source_video in {manifest_file, gold_file, model_file}
+        ):
+            raise ValueError("PILOT_SOURCE_VIDEO_MUST_BE_PRIVATE_AND_SEPARATE")
+        if not source_video.is_file() or source_video.suffix.lower() not in {".mp4", ".mov", ".mkv"}:
+            raise ValueError("PILOT_SOURCE_VIDEO_NOT_A_SUPPORTED_FILE")
+        if not 100 <= source_video.stat().st_size <= 20_000_000_000:
+            raise ValueError("PILOT_SOURCE_VIDEO_SIZE_OUT_OF_BOUNDS")
+        if sha256_path(source_video) != source_sha.lower():
+            raise ValueError("PILOT_SOURCE_VIDEO_SHA256_MISMATCH")
+        original_media_verified = True
     if manifest.get("automaticMotionApproval") is not False:
         raise ValueError("PILOT_MOTION_GATE_INVALID")
     for frame in manifest["frames"]:
@@ -142,6 +158,7 @@ def preflight(
         "snapId": manifest["snapId"],
         "analysisRunId": manifest["analysisRunId"],
         "sourceVideoSha256": source_sha,
+        "sourceMediaVerifiedAgainstManifest": original_media_verified,
         "inputHashes": {
             "manifest": sha256_path(manifest_file),
             "coachGold": sha256_path(gold_file),
@@ -162,8 +179,9 @@ def execute_pilot(args: argparse.Namespace) -> dict:
     gold = pathlib.Path(args.coach_gold).resolve(strict=True)
     model = pathlib.Path(args.model).resolve(strict=True)
     out_dir = pathlib.Path(args.output_dir).expanduser().absolute()
+    source_video = pathlib.Path(args.source_video).resolve(strict=True) if args.source_video else None
     ready = preflight(manifest, gold, model, args.model_sha256, out_dir,
-                      args.model_license_reviewed)
+                      args.model_license_reviewed, source_video=source_video)
     if args.preflight_only:
         return ready
 
@@ -199,6 +217,8 @@ def execute_pilot(args: argparse.Namespace) -> dict:
     # Prevent a changed local model or Gold/manifest from being certified under
     # the preflight hashes. Both detector arms and final TS benchmark separately
     # revalidate the physical JPEGs, including any late frame-byte changes.
+    if source_video is not None and sha256_path(source_video) != ready["sourceVideoSha256"].lower():
+        raise ValueError("PILOT_SOURCE_VIDEO_CHANGED_DURING_RUN")
     if sha256_path(model) != ready["inputHashes"]["modelONNX"]:
         raise ValueError("PILOT_MODEL_CHANGED_DURING_RUN")
     if sha256_path(manifest) != ready["inputHashes"]["manifest"] or \
@@ -241,6 +261,7 @@ def main() -> int:
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--coach-gold", required=True)
     parser.add_argument("--model", required=True, help="Local licensed YOLOX ONNX; never downloaded")
+    parser.add_argument("--source-video", help="Optional local original MP4/MOV/MKV: verify actual file SHA-256 against manifesto")
     parser.add_argument("--model-sha256", required=True, help="Expected model SHA-256 independently obtained")
     parser.add_argument("--model-license-reviewed", action="store_true",
                         help="Affirm manual review of this model's license and rights")
