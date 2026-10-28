@@ -56,7 +56,8 @@ jobs:
       - name: Confirm no model weights, frame data or generated artifacts are tracked
         shell: pwsh
         run: |
-          $changed = @(git ls-files '*.onnx' '*.mp4' 'pilot-receipt.json')
+          # Existing repository fixture is explicitly synthetic and unrelated to the pilot.
+          $changed = @(git ls-files '*.onnx' '*.mp4' 'pilot-receipt.json' | Where-Object { $_ -ne 'validation/synthetic/synthetic_alignment.mp4' })
           if ($changed.Count -ne 0) {
             $changed | ForEach-Object { Write-Host $_ }
             throw 'VQC_REAL_MEDIA_OR_MODEL_TRACKED'
