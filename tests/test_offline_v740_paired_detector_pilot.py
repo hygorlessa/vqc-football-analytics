@@ -91,6 +91,27 @@ class PairedDetectorPilotTests(unittest.TestCase):
         self.assertIs(result["canUseInTacticalAnalysis"], False)
         self.assertFalse(self.output_dir.exists())
 
+    def test_original_video_sha256_must_match_the_exact_manifest_bytes(self):
+        video = self.root / "Wide - Clip 008.mp4"
+        video.write_bytes(b"SYNTHETIC_NOT_A_REAL_VIDEO:" + bytes(range(128)) * 12)
+        digest = runner.sha256_path(video)
+        self.manifest["sourceVideoSha256"] = digest
+        self.gold["sourceVideoSha256"] = digest
+        self.save()
+        verified = runner.preflight(self.manifest_file, self.gold_file,
+                                    self.model_file, self.model_sha, self.output_dir,
+                                    True, source_video=video)
+        self.assertTrue(verified["sourceMediaVerifiedAgainstManifest"])
+        self.assertEqual(verified["sourceVideoSha256"], digest)
+        unverified = self.check()
+        self.assertFalse(unverified["sourceMediaVerifiedAgainstManifest"])
+        # Same name is NOT proof of same footage: any byte drift must block.
+        video.write_bytes(video.read_bytes() + b"other-copy")
+        with self.assertRaisesRegex(ValueError, "PILOT_SOURCE_VIDEO_SHA256_MISMATCH"):
+            runner.preflight(self.manifest_file, self.gold_file, self.model_file,
+                             self.model_sha, self.output_dir, True, source_video=video)
+        self.assertFalse(self.output_dir.exists())
+
     def test_cli_preflight_only_is_read_only_and_reports_uncertified(self):
         command = [
             sys.executable, str(SCRIPT), "--manifest", str(self.manifest_file),
