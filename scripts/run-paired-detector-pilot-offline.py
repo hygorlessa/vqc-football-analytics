@@ -269,7 +269,7 @@ def main() -> int:
     parser.add_argument("--hog-min-score", type=float, default=0.5)
     parser.add_argument("--yolox-min-score", type=float, default=0.5)
     parser.add_argument("--input-size", type=int, choices=(320, 416, 640), default=640)
-    parser.add_argument("--yolox-head", choices=("raw", "decoded"), default="decoded")
+    parser.add_argument("--yolox-head", choices=("raw", "decoded"), default="raw")
     parser.add_argument("--timeout-seconds", type=int, default=900)
     parser.add_argument("--preflight-only", action="store_true")
     args = parser.parse_args()
