@@ -80,6 +80,24 @@ class PairedDetectorPilotTests(unittest.TestCase):
             licensed,
         )
 
+    def test_static_windows_recipe_is_pinned_to_official_megvii_release(self):
+        # Static inspection only: full PowerShell execution requires Windows.
+        root = SCRIPT.parents[1]
+        downloader = (root / "scripts" / "prepare-yolox-s-official.ps1").read_text(encoding="utf-8")
+        launcher = (root / "scripts" / "vqc-7-4-pilot.ps1").read_text(encoding="utf-8")
+        official_sha = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
+        official_url = "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx"
+        self.assertIn(official_sha, downloader)
+        self.assertIn(official_sha, launcher)
+        self.assertIn(official_url, downloader)
+        self.assertIn("$ExpectedBytes = [long]35858002", downloader)
+        self.assertIn("Assert-OfficialModel $temp", downloader)
+        self.assertIn("--source-video", launcher)
+        self.assertIn("'--yolox-head', 'raw'", launcher)
+        self.assertIn("--preflight-only", launcher)
+        self.assertNotIn("Invoke-Expression", downloader)
+        self.assertNotIn("Invoke-Expression", launcher)
+
     def test_preflight_verifies_all_image_hashes_and_does_not_produce_results(self):
         result = self.check()
         self.assertEqual(result["contract"], runner.PILOT_CONTRACT)
