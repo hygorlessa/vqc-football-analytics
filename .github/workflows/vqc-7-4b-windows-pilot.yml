@@ -1,0 +1,64 @@
+name: VQC 7.4.0-B Windows Pilot Safety
+
+on:
+  push:
+    branches:
+      - feature/vqc-7-4-0b-local-visual-pilot-runner
+  pull_request:
+    paths:
+      - 'scripts/prepare-yolox-s-official.ps1'
+      - 'scripts/vqc-7-4-pilot.ps1'
+      - 'scripts/run-paired-detector-pilot-offline.py'
+      - 'tests/test_offline_v740_paired_detector_pilot.py'
+      - '.github/workflows/vqc-7-4b-windows-pilot.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  local-pilot-script-verification:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install TypeScript offline benchmark dependencies (no model downloads)
+        run: npm ci
+      - name: Parse Windows PowerShell scripts without executing or downloading
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($file in @(
+            'scripts/prepare-yolox-s-official.ps1',
+            'scripts/vqc-7-4-pilot.ps1'
+          )) {
+            $tokens = $null
+            $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile(
+              (Resolve-Path -LiteralPath $file).ProviderPath,
+              [ref]$tokens, [ref]$errors
+            )
+            if ($errors.Count -ne 0) {
+              $errors | ForEach-Object { Write-Host $_.ToString() }
+              throw "VQC_POWERSHELL_PARSE_FAILED: $file"
+            }
+            Write-Host "VQC_POWERSHELL_PARSE_PASS $file"
+          }
+      - name: Exercise Python pilot preflight and negative tests on Windows
+        shell: pwsh
+        run: python -m unittest discover -s tests -p test_offline_v740_paired_detector_pilot.py -v
+      - name: Confirm no model weights, frame data or generated artifacts are tracked
+        shell: pwsh
+        run: |
+          $changed = @(git ls-files '*.onnx' '*.mp4' 'pilot-receipt.json')
+          if ($changed.Count -ne 0) {
+            $changed | ForEach-Object { Write-Host $_ }
+            throw 'VQC_REAL_MEDIA_OR_MODEL_TRACKED'
+          }
+          Write-Host 'VQC_NO_PRIVATE_MODEL_OR_VIDEO_TRACKED'
