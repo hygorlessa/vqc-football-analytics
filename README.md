@@ -54,3 +54,8 @@ New authenticated read-only endpoints `/api/agents/advance-scout/brief` and `/ap
 Run `npm run test:offline` for deterministic subset without npm dependencies; `npm test`, `npm run lint` and `npm run build` still require `npm ci`. `npm run package:release` regenerates a manifest; `npm run release:verify` verifies all SHA-256 values and canonical tree hash. See `docs/VQC_V7_2_1_VALIDATION_AND_LIMITS.md`.
 
 Offline evaluation: `npm run benchmark:film -- --gold human-reviewed.jsonl --baseline old.jsonl --candidate new.jsonl --out scores.json` compares formation, coverage, run and play labels on identical VQC snap IDs. Synthetic fixtures validate mechanics but cannot establish model accuracy.
+
+
+## Estado de integração e gates de release (29/10/2026)
+
+A `main` continua sendo a linha de referência da release 7.2.1; as capacidades 7.3/P8/7.4 seguem em PRs de desenvolvimento não mesclados. Para distinguir funcionalidades implementadas, CI aprovado, homologação real e estado de produção, consulte [a baseline P0 de integração](docs/VQC_P0_INTEGRATION_BASELINE_2026-10-29.md). O documento registra os riscos de segurança, mídia, Vertex, experiência do coach e detecção visual, sem autorizar deploy ou alterar GOLD/HOLDOUT.
