@@ -60,7 +60,8 @@ export async function meteredVertexCall<T extends {usageMetadata?:unknown}>(
     result=await executeReservedVertexAttemptP7G1027({
       reserve:()=>reserveVertexBudgetAtomicP7G1025({
         db,request:plan.request,expectedPolicySha256:plan.policySha256,
-        maxMonthlyCapCents:plan.maxMonthlyCapCents
+        maxMonthlyCapCents:plan.maxMonthlyCapCents,
+        allowMultipleHeldReservations:plan.allowMultipleHeldReservations
       }),
       invoke:async()=>{
         providerInvoked=true;
