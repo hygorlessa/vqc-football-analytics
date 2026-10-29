@@ -1202,7 +1202,7 @@ export function hasForbiddenQueryCredential(query?: Record<string, unknown> | nu
     if (depth > 5) return true;
     for (const [key, nested] of Object.entries(value)) {
       if (!Array.isArray(value)) {
-        const normalized = key.split(/[\\[.]/, 1)[0].replace(/[-_]/g, '').toLowerCase();
+        const normalized = key.replace(/\[.*$/, '').replace(/\..*$/, '').replace(/[-_]/g, '').toLowerCase();
         if (FORBIDDEN_QUERY_CREDENTIAL_NORMALIZED.has(normalized)) return true;
       }
       if (scan(nested, depth + 1)) return true;
