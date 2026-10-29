@@ -538,7 +538,9 @@ async function executeSnapMediaProcessing(
 
     const mediaError = {
       errorCode: err.errorCode || 'MEDIA_PROCESSING_FAILED',
-      errorMessage: err.message || String(err),
+      errorMessage: isAsyncWorkerRequired
+        ? 'Media requires an asynchronous worker; no frames were fabricated.'
+        : 'Media processing failed. Review the error code and retry.',
       failedStage: err.failedStage || 'FRAME_EXTRACTION',
       retryable: typeof err.retryable === 'boolean' ? err.retryable : !isAsyncWorkerRequired,
       failedAt: err.failedAt || new Date().toISOString()
@@ -839,7 +841,7 @@ router.post('/snaps', async (req: Request, res: Response) => {
       const extracted = await ensureSnapMediaExtracted(uid, created);
       created = extracted.snap;
     } catch (mediaErr: any) {
-      console.warn(`[POST /snaps] Media extraction deferred or failed for ${created.snapId}:`, mediaErr.message);
+      console.warn('[POST /snaps] Media extraction deferred or failed:',mediaErr?.errorCode||'MEDIA_PROCESSING_FAILED');
       const latest = await FirestoreRepository.getSnapById(uid, created.snapId);
       if (latest) created = latest;
     }
