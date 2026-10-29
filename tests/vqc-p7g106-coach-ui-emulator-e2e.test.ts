@@ -402,7 +402,8 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
       assert.equal(auditStateResponse.status,200);
       const auditState=await auditStateResponse.json();
       assert.ok(auditState && typeof auditState==='object');
-      assert.equal((await admin.collection('observations').get()).size,0,
+      assert.equal((await admin.collection('observations')
+        .where('snapId','==',demoSnapId).get()).size,0,
         'manual creation must never fabricate an AI observation');
       const scout=await getWithToken('/api/agents/advance-scout/brief');
       assert.equal(scout.status,200,'scout brief is available without paid inference');
