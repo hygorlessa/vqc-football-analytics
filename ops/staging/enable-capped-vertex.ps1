@@ -112,6 +112,7 @@ $envUpdate=@(
 ) -join ','
 [void](Run-Gcloud -CliArgs @('run','services','update',$serviceName,
   "--region=$region","--project=$project",
+  '--no-traffic',
   "--update-env-vars=$envUpdate"))
 $after=Run-Gcloud -CliArgs @('run','services','describe',$serviceName,
   "--region=$region","--project=$project",'--format=json') | ConvertFrom-Json
@@ -124,4 +125,4 @@ foreach($keyValue in $envUpdate.Split(',')){
   }
   if($actual -cne $parts[1]){throw 'VQC_STAGING_POST_UPDATE_VERIFY_FAILED'}
 }
-Write-Output 'VQC_STAGING_VERTEX_CONFIG_APPLIED_AND_VERIFIED: staging only, no paid inference performed.'
+Write-Output 'VQC_STAGING_VERTEX_CONFIG_APPLIED_AND_VERIFIED: NEW REVISION WITH NO TRAFFIC. No paid inference performed; active traffic unchanged.'
