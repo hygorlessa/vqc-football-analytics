@@ -1,10 +1,11 @@
 /**
  * VQC P7-G10.25 — Firestore-backed, DEVELOPMENT-only spend reservation.
  *
- * NOT connected to GeminiAIService/meteredVertexCall or any live API.
- * An independently pinned operator policy and server-held Firestore must
- * both exist. This is an atomic ledger reservation, not provider billing
- * reconciliation or permission to call Vertex.
+ * Connected through meteredVertexCall only for explicitly authorized
+ * staging inference. The fail-closed runtime reserves funds before provider
+ * invocation and quarantines unknown charges until independent reconciliation.
+ * An independently pinned operator policy and server-held Firestore are
+ * mandatory. This is not Cloud Billing reconciliation or release approval.
  */
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
