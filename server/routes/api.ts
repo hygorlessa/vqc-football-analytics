@@ -413,7 +413,7 @@ router.get('/snaps/:id/multimodal-review', async (req: Request, res: Response) =
     res.setHeader('Cache-Control', 'no-store');
     return res.json(buildMultimodalReview(snap, observations, analyses, qcs));
   } catch (error: any) {
-    return res.status(500).json({ error: error.message || 'Multimodal verification failed' });
+    return res.status(500).json({ error: 'Multimodal verification failed' });
   }
 });
 
@@ -435,7 +435,7 @@ router.get('/agents/tactical-intelligence/scout', async (req: Request, res: Resp
       targetUnit: unit as SnapMaster['targetUnit'] | undefined
     }));
   } catch (error: any) {
-    return res.status(500).json({ error: error.message || 'Tactical dossier failed' });
+    return res.status(500).json({ error: 'Tactical dossier failed' });
   }
 });
 
@@ -632,7 +632,7 @@ router.get('/games', async (req: Request, res: Response) => {
     const games = await FirestoreRepository.getGames(req.user!.uid);
     res.json(games);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch games' });
+    res.status(500).json({ error: 'Failed to fetch games' });
   }
 });
 
@@ -677,7 +677,7 @@ router.post('/games', async (req: Request, res: Response) => {
     const created = await FirestoreRepository.createGame(uid, game);
     res.status(201).json(created);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to create game' });
+    res.status(500).json({ error: 'Failed to create game' });
   }
 });
 
@@ -687,7 +687,7 @@ router.get('/games/:id', async (req: Request, res: Response) => {
     if (!game) return res.status(404).json({ error: 'Game not found' });
     res.json(game);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch game' });
+    res.status(500).json({ error: 'Failed to fetch game' });
   }
 });
 
@@ -704,7 +704,7 @@ router.patch('/games/:id', async (req: Request, res: Response) => {
     if (!updated) return res.status(404).json({ error: 'Game not found' });
     res.json(updated);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to update game' });
+    res.status(500).json({ error: 'Failed to update game' });
   }
 });
 
@@ -714,7 +714,7 @@ router.post('/games/:id/reconcile-counts', async (req: Request, res: Response) =
     if (!updated) return res.status(404).json({ error: 'Game not found' });
     res.json(updated);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to reconcile game counts' });
+    res.status(500).json({ error: 'Failed to reconcile game counts' });
   }
 });
 
@@ -723,7 +723,7 @@ router.post('/games/reconcile-all-counts', async (req: Request, res: Response) =
     const updatedGames = await FirestoreRepository.recomputeAllGameCounts(req.user!.uid);
     res.json({ games: updatedGames, count: updatedGames.length });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to reconcile all game counts' });
+    res.status(500).json({ error: 'Failed to reconcile all game counts' });
   }
 });
 
@@ -733,7 +733,7 @@ router.get('/opponents', async (req: Request, res: Response) => {
     const opponents = await FirestoreRepository.getOpponents(req.user!.uid);
     res.json(opponents);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch opponents' });
+    res.status(500).json({ error: 'Failed to fetch opponents' });
   }
 });
 
@@ -746,7 +746,7 @@ router.post('/opponents', async (req: Request, res: Response) => {
     const created = await FirestoreRepository.createOpponent(req.user!.uid, opp);
     res.status(201).json(created);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to create opponent' });
+    res.status(500).json({ error: 'Failed to create opponent' });
   }
 });
 
@@ -757,7 +757,7 @@ router.get('/snaps', async (req: Request, res: Response) => {
     const snaps = await FirestoreRepository.getSnaps(req.user!.uid, gameId);
     res.json(snaps);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch snaps' });
+    res.status(500).json({ error: 'Failed to fetch snaps' });
   }
 });
 
@@ -841,7 +841,7 @@ router.post('/snaps', async (req: Request, res: Response) => {
 
     res.status(201).json(created);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to create snap' });
+    res.status(500).json({ error: 'Failed to create snap' });
   }
 });
 
@@ -851,7 +851,7 @@ router.get('/snaps/:id', async (req: Request, res: Response) => {
     if (!snap) return res.status(404).json({ error: 'Snap not found' });
     res.json(snap);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch snap' });
+    res.status(500).json({ error: 'Failed to fetch snap' });
   }
 });
 
@@ -893,7 +893,7 @@ router.get('/snaps/:id/bundle', async (req: Request, res: Response) => {
       auditVerification
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch snap bundle' });
+    res.status(500).json({ error: 'Failed to fetch snap bundle' });
   }
 });
 
@@ -947,7 +947,7 @@ router.patch('/snaps/:id', async (req: Request, res: Response) => {
     if (!updated) return res.status(404).json({ error: 'Snap not found' });
     res.json(updated);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to update snap' });
+    res.status(500).json({ error: 'Failed to update snap' });
   }
 });
 
@@ -957,7 +957,7 @@ router.delete('/snaps/:id', async (req: Request, res: Response) => {
     if (!success) return res.status(404).json({ error: 'Snap not found' });
     res.json({ message: 'Snap deleted' });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to delete snap' });
+    res.status(500).json({ error: 'Failed to delete snap' });
   }
 });
 
@@ -1900,7 +1900,7 @@ router.get('/snaps/:id/audit-state', async (req: Request, res: Response) => {
 
     res.json(verification);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to inspect snap audit state' });
+    res.status(500).json({ error: 'Failed to inspect snap audit state' });
   }
 });
 
@@ -1943,7 +1943,7 @@ router.get('/games/:id/audit-status', async (req: Request, res: Response) => {
       latestJob
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to inspect game audit status' });
+    res.status(500).json({ error: 'Failed to inspect game audit status' });
   }
 });
 
@@ -1960,7 +1960,7 @@ router.post('/games/:id/verify-audit', async (req: Request, res: Response) => {
     });
   } catch (err: any) {
     console.error('[Verify Audit Error]', err);
-    res.status(500).json({ error: err.message || 'Failed to verify game audit' });
+    res.status(500).json({ error: 'Failed to verify game audit' });
   }
 });
 
@@ -2051,7 +2051,7 @@ router.post('/games/:id/analyze-pending', async (req: Request, res: Response) =>
     });
   } catch (err: any) {
     console.error('[Batch Analyze Error]', err);
-    res.status(500).json({ error: err.message || 'Batch analysis failed' });
+    res.status(500).json({ error: 'Batch analysis failed' });
   } finally {
     releaseExpensiveRouteSlot(uid);
   }
@@ -2068,7 +2068,7 @@ router.post('/games/:id/recompute-tendencies', async (req: Request, res: Respons
     const tendencies = await FirestoreRepository.getTendencies(uid);
     res.json({ message: 'Tendencies & vulnerabilities recomputed', tendencies });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to recompute tendencies' });
+    res.status(500).json({ error: 'Failed to recompute tendencies' });
   }
 });
 
@@ -2086,7 +2086,7 @@ router.get('/observations', async (req: Request, res: Response) => {
     }
     res.json(obs);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch observations' });
+    res.status(500).json({ error: 'Failed to fetch observations' });
   }
 });
 
@@ -2127,7 +2127,7 @@ router.post('/observations', async (req: Request, res: Response) => {
     await FirestoreRepository.addObservations(uid, [obs]);
     res.status(201).json(obs);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to create observation' });
+    res.status(500).json({ error: 'Failed to create observation' });
   }
 });
 
@@ -2144,7 +2144,7 @@ router.get('/tactical', async (req: Request, res: Response) => {
     }
     res.json(analyses);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch tactical analyses' });
+    res.status(500).json({ error: 'Failed to fetch tactical analyses' });
   }
 });
 
@@ -2161,7 +2161,7 @@ router.get('/qc', async (req: Request, res: Response) => {
     }
     res.json(reviews);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch QC reviews' });
+    res.status(500).json({ error: 'Failed to fetch QC reviews' });
   }
 });
 
@@ -2178,7 +2178,7 @@ router.get('/revisions', async (req: Request, res: Response) => {
     }
     res.json(revisions);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch revision log' });
+    res.status(500).json({ error: 'Failed to fetch revision log' });
   }
 });
 
@@ -2188,7 +2188,7 @@ router.get('/analysis-runs', async (req: Request, res: Response) => {
     const runs = await FirestoreRepository.getAnalysisRuns(req.user!.uid, snapId);
     res.json(runs);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch analysis runs' });
+    res.status(500).json({ error: 'Failed to fetch analysis runs' });
   }
 });
 
@@ -2199,7 +2199,7 @@ router.get('/players', async (req: Request, res: Response) => {
     const players = await FirestoreRepository.getPlayers(req.user!.uid, team);
     res.json(players);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch players' });
+    res.status(500).json({ error: 'Failed to fetch players' });
   }
 });
 
@@ -2209,7 +2209,7 @@ router.patch('/players/:key', async (req: Request, res: Response) => {
     if (!updated) return res.status(404).json({ error: 'Player not found' });
     res.json(updated);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to update player' });
+    res.status(500).json({ error: 'Failed to update player' });
   }
 });
 
@@ -2219,7 +2219,7 @@ router.get('/st-snaps', async (req: Request, res: Response) => {
     const stSnaps = await FirestoreRepository.getSTSnaps(req.user!.uid);
     res.json(stSnaps);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch ST snaps' });
+    res.status(500).json({ error: 'Failed to fetch ST snaps' });
   }
 });
 
@@ -2266,7 +2266,7 @@ router.post('/st-snaps', async (req: Request, res: Response) => {
     const created = await FirestoreRepository.createSTSnap(uid, stSnap);
     res.status(201).json(created);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to create ST snap' });
+    res.status(500).json({ error: 'Failed to create ST snap' });
   }
 });
 
@@ -2284,7 +2284,7 @@ router.patch('/st-snaps/:id', async (req: Request, res: Response) => {
     if (!updated) return res.status(404).json({ error: 'ST snap not found' });
     res.json(updated);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to update ST snap' });
+    res.status(500).json({ error: 'Failed to update ST snap' });
   }
 });
 
@@ -2294,11 +2294,11 @@ router.get('/agents/advance-scout/brief', async (req: Request, res: Response) =>
     const snaps = await FirestoreRepository.getSnaps(req.user!.uid);
     const opponent = typeof req.query.opponent === 'string' ? req.query.opponent : undefined;
     return res.json(buildAdvanceScoutBrief(snaps, opponent));
-  } catch (err: any) { return res.status(500).json({ error: err.message || 'Scout brief failed' }); }
+  } catch (err: any) { return res.status(500).json({ error: 'Scout brief failed' }); }
 });
 router.get('/agents/special-teams/brief', async (req: Request, res: Response) => {
   try { return res.json(buildSpecialTeamsBrief(await FirestoreRepository.getSTSnaps(req.user!.uid))); }
-  catch (err: any) { return res.status(500).json({ error: err.message || 'Special Teams brief failed' }); }
+  catch (err: any) { return res.status(500).json({ error: 'Special Teams brief failed' }); }
 });
 
 // Optional specialist AI reasoning: authenticated, rate limited, evidence-constrained.
@@ -2335,7 +2335,7 @@ router.get('/tendencies', async (req: Request, res: Response) => {
     const tendencies = await FirestoreRepository.getTendencies(req.user!.uid);
     res.json(tendencies);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch tendencies' });
+    res.status(500).json({ error: 'Failed to fetch tendencies' });
   }
 });
 
@@ -2344,7 +2344,7 @@ router.get('/vulnerabilities', async (req: Request, res: Response) => {
     const vulnerabilities = await FirestoreRepository.getVulnerabilities(req.user!.uid);
     res.json(vulnerabilities);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch vulnerabilities' });
+    res.status(500).json({ error: 'Failed to fetch vulnerabilities' });
   }
 });
 
@@ -2361,7 +2361,7 @@ router.get('/game-plan', async (req: Request, res: Response) => {
     const gamePlan = GamePlanEngine.generateGamePlan(allSnaps, tendencies, vulnerabilities, opponent);
     res.json(gamePlan);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to generate game plan' });
+    res.status(500).json({ error: 'Failed to generate game plan' });
   }
 });
 
@@ -2406,7 +2406,7 @@ router.get('/rule-library', async (req: Request, res: Response) => {
     const rules = await FirestoreRepository.getRuleLibrary(req.user!.uid);
     res.json(rules);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch rule library' });
+    res.status(500).json({ error: 'Failed to fetch rule library' });
   }
 });
 
@@ -2416,7 +2416,7 @@ router.patch('/rule-library/:id', async (req: Request, res: Response) => {
     if (!updated) return res.status(404).json({ error: 'Rule not found' });
     res.json(updated);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to update rule' });
+    res.status(500).json({ error: 'Failed to update rule' });
   }
 });
 
@@ -2425,7 +2425,7 @@ router.get('/engine-config', async (req: Request, res: Response) => {
     const config = await FirestoreRepository.getEngineConfig(req.user!.uid);
     res.json(config);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch engine config' });
+    res.status(500).json({ error: 'Failed to fetch engine config' });
   }
 });
 
@@ -2434,7 +2434,7 @@ router.patch('/engine-config', async (req: Request, res: Response) => {
     const updated = await FirestoreRepository.updateEngineConfig(req.user!.uid, req.body);
     res.json(updated);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to update engine config' });
+    res.status(500).json({ error: 'Failed to update engine config' });
   }
 });
 
@@ -2457,7 +2457,7 @@ router.get('/export/v4', async (req: Request, res: Response) => {
     res.setHeader('Content-Disposition', 'attachment; filename="VQC_v4_Universal_Scout_Schema.xlsx"');
     res.send(buffer);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to export V4 workbook' });
+    res.status(500).json({ error: 'Failed to export V4 workbook' });
   }
 });
 
@@ -2481,7 +2481,7 @@ router.get('/export/v5', async (req: Request, res: Response) => {
     res.setHeader('Content-Disposition', 'attachment; filename="VQC_v5_Automated_Tendency_GamePlan_Engine.xlsx"');
     res.send(buffer);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to export V5 workbook' });
+    res.status(500).json({ error: 'Failed to export V5 workbook' });
   }
 });
 
@@ -2492,7 +2492,7 @@ router.get('/export/json', async (req: Request, res: Response) => {
     res.setHeader('Content-Disposition', 'attachment; filename="VQC_Full_Database_Backup.json"');
     res.send(JSON.stringify(allData, null, 2));
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to export JSON backup' });
+    res.status(500).json({ error: 'Failed to export JSON backup' });
   }
 });
 
@@ -2510,7 +2510,7 @@ router.get('/clips', async (req: Request, res: Response) => {
     const clips = await FirestoreRepository.getClips(req.user!.uid, gameId);
     res.json(clips);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch clips' });
+    res.status(500).json({ error: 'Failed to fetch clips' });
   }
 });
 
@@ -2520,7 +2520,7 @@ router.get('/clips/:id', async (req: Request, res: Response) => {
     if (!clip) return res.status(404).json({ error: 'Clip not found' });
     res.json(clip);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to fetch clip' });
+    res.status(500).json({ error: 'Failed to fetch clip' });
   }
 });
 
@@ -2878,7 +2878,7 @@ router.delete('/clips/:id', async (req: Request, res: Response) => {
     if (!success) return res.status(404).json({ error: 'Clip not found' });
     res.json({ message: 'Clip deleted successfully' });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to delete clip' });
+    res.status(500).json({ error: 'Failed to delete clip' });
   }
 });
 
@@ -2888,7 +2888,7 @@ router.post('/db/reset-demo', async (req: Request, res: Response) => {
     await FirestoreRepository.seedDemoDataForOwner(req.user!.uid);
     res.json({ message: 'Demo reference data loaded into your Firestore workspace.' });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to load demo data' });
+    res.status(500).json({ error: 'Failed to load demo data' });
   }
 });
 
@@ -2897,7 +2897,7 @@ router.post('/db/clear', async (req: Request, res: Response) => {
     await FirestoreRepository.clearOwnerData(req.user!.uid);
     res.json({ message: 'Workspace cleared in Firestore.' });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to clear workspace' });
+    res.status(500).json({ error: 'Failed to clear workspace' });
   }
 });
 
@@ -2911,7 +2911,7 @@ router.post('/db/migrate', async (req: Request, res: Response) => {
     });
     res.json(report);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to run Firestore schema migration' });
+    res.status(500).json({ error: 'Failed to run Firestore schema migration' });
   }
 });
 
