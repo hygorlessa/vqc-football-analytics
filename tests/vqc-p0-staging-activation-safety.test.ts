@@ -12,6 +12,7 @@ test('P0 staging activation stays explicit and environment-isolated',()=>{
   assert.match(ps1,/if\(!\$Apply\)/);
   assert.match(ps1,/\$BillingConfirmation -cne 'STAGING_BILLING_AND_CAP_VERIFIED'/);
   assert.match(ps1,/--update-env-vars=\$envUpdate/);
+  assert.match(ps1,/'--no-traffic'/);
   assert.match(ps1,/VQC_VERTEX_PAID_ADMISSION=AUTHORIZED_STAGING_ONLY/);
   assert.match(ps1,/VQC_VERTEX_ALLOW_MULTIPLE_HELD_RESERVATIONS=AUTHORIZED_STAGING_WITHIN_HARD_CAP/);
   assert.match(ps1,/VQC_STAGING_RUNNING_IMAGE_SHA_MISMATCH/);
