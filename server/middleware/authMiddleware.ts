@@ -1182,18 +1182,34 @@ const FORBIDDEN_QUERY_CREDENTIAL_KEYS = [
   'X-Goog-Signature'
 ];
 
+const FORBIDDEN_QUERY_CREDENTIAL_NORMALIZED = new Set(
+  FORBIDDEN_QUERY_CREDENTIAL_KEYS.map(key => key.replace(/[-_]/g, '').toLowerCase())
+);
+
+/**
+ * Deny credentials regardless of URL parameter casing, bracket notation or
+ * nested qs objects. Reject even an empty credential field: credential keys
+ * do not belong in URLs, and optional auth must never depend on query parsing.
+ */
 export function hasForbiddenQueryCredential(query?: Record<string, unknown> | null): boolean {
   if (!query || typeof query !== 'object') return false;
-  for (const forbiddenKey of FORBIDDEN_QUERY_CREDENTIAL_KEYS) {
-    const val = query[forbiddenKey];
-    if (typeof val === 'string' && val.trim().length > 0) {
-      return true;
+  const visited = new WeakSet<object>();
+  const scan = (value: unknown, depth: number): boolean => {
+    if (!value || typeof value !== 'object') return false;
+    if (visited.has(value)) return false;
+    visited.add(value);
+    // Excessive nesting cannot bypass the credential check.
+    if (depth > 5) return true;
+    for (const [key, nested] of Object.entries(value)) {
+      if (!Array.isArray(value)) {
+        const normalized = key.split(/[\\[.]/, 1)[0].replace(/[-_]/g, '').toLowerCase();
+        if (FORBIDDEN_QUERY_CREDENTIAL_NORMALIZED.has(normalized)) return true;
+      }
+      if (scan(nested, depth + 1)) return true;
     }
-    if (Array.isArray(val) && val.length > 0) {
-      return true;
-    }
-  }
-  return false;
+    return false;
+  };
+  return scan(query, 0);
 }
 
 /**
@@ -1263,17 +1279,17 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     await issueMediaSessionCookieAsync(res, req.user, Boolean(req.secure));
 
     next();
-  } catch (err: any) {
+  } catch {
     clearMediaSessionCookie(res, Boolean(req.secure));
-    console.error(
-      JSON.stringify({
-        event: 'AUTH_VERIFICATION_FAILED',
-        path: req.path,
-        error: err.message || String(err)
-      })
-    );
+    // Never echo Firebase/ADC/credential loader internals to the client or
+    // application logs. The same public response covers all verification errors.
+    console.error(JSON.stringify({
+      event: 'AUTH_VERIFICATION_FAILED',
+      path: req.path
+    }));
+    res.setHeader('Cache-Control', 'no-store');
     return res.status(401).json({
-      error: `Authentication failed: ${err.message || 'Invalid or expired Firebase ID token'}`,
+      error: 'Authentication failed. Provide a valid Firebase ID token.',
       errorCode: 'UNAUTHORIZED'
     });
   }
