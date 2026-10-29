@@ -12,7 +12,7 @@ O código permite `MODEL_SMOKE_TEST`, `SINGLE_FRAME_BENCHMARK`, `SCOUT` e `SPECI
 
 - Projeto **único:** `analise-de-videos-vqc-staging` (número `86434161634`).
 - Serviço Cloud Run esperado: `vqc-app`, região `us-central1`; SA runtime `vqc-runtime-sa@analise-de-videos-vqc-staging.iam.gserviceaccount.com`.
-- **Exigir imagem de aplicativo com tag SHA de commit revisado**, nunca `:latest`. O commit da integração do PR #63 na branch #62 foi `f3405232b86a94285749eba0b4c57b396771e730`; ele precisa estar de fato implantado antes de tentar mudar as flags. O script não implanta a imagem.
+- **Exigir imagem de aplicativo com tag SHA de commit revisado**, nunca `:latest`. O commit da integração inicial do PR #63 na branch #62 foi `f3405232b86a94285749eba0b4c57b396771e730`. **Merges posteriores podem criar outro SHA:** informe o commit exato que aparece na imagem já implantada, em vez de copiar automaticamente o SHA histórico. O script não implanta a imagem.
 - Política Financeira Firestore existente em `vertexBudgetPolicies/staging-gemini-3.1-pro-preview`; ledger existente em `vertexBudgetLedgers/analise-de-videos-vqc-staging_YYYY-MM`, mês UTC atual. **Este procedimento não cria ou edita esses documentos.**
 - Teto `ApprovedCapCents` deve ser o mesmo `operatorBudgetCapCents` já aprovado e persistido no ledger, em **centavos de BRL**. O hash da política (SHA-256) deve ter sido aprovado independentemente pelo operador. **Não inventar valores, hashes, preços ou créditos**.
 - Verificar previamente no Console o faturamento bruto, créditos promocionais válidos e elegibilidade da API, limites por projeto, e preço do modelo. O comando `gcloud billing projects describe` comprova somente `billingEnabled`, **não créditos, cap de serviço ou saldo**.
@@ -24,7 +24,7 @@ No PowerShell local com `gcloud`, `node`, `npm ci` e ADC de staging configurados
 ```powershell
 gcloud config set project analise-de-videos-vqc-staging
 npm ci
-.\ops\staging\enable-capped-vertex.ps1 -ExpectedCommitSha "f3405232b86a94285749eba0b4c57b396771e730" -ApprovedCapCents <CAP_APROVADO_EM_CENTAVOS> -PolicySha256 "<SHA256_DA_POLITICA_APROVADA>"
+.\ops\staging\enable-capped-vertex.ps1 -ExpectedCommitSha "<SHA40_EXATO_DA_IMAGEM_IMPLANTADA_NO_STAGING>" -ApprovedCapCents <CAP_APROVADO_EM_CENTAVOS> -PolicySha256 "<SHA256_DA_POLITICA_APROVADA>"
 ```
 
 Os espaços com `<...>` são **parâmetros descritivos, não comandos executáveis**: devem ser substituídos por valores reais da política existente. Com valores ausentes ou incorretos, o script falha. **Sem `-Apply` ele nunca altera Cloud Run.**
@@ -42,7 +42,7 @@ Se falhar por `...DEPLOYED_REVISION_UNAVAILABLE` ou `...RUNNING_IMAGE_SHA_MISMAT
 O operador confirma externamente o cap e o Billing e adiciona:
 
 ```powershell
-.\ops\staging\enable-capped-vertex.ps1 -ExpectedCommitSha "f3405232b86a94285749eba0b4c57b396771e730" -ApprovedCapCents <CAP_APROVADO_EM_CENTAVOS> -PolicySha256 "<SHA256_DA_POLITICA_APROVADA>" -Apply -BillingConfirmation "STAGING_BILLING_AND_CAP_VERIFIED"
+.\ops\staging\enable-capped-vertex.ps1 -ExpectedCommitSha "<SHA40_EXATO_DA_IMAGEM_IMPLANTADA_NO_STAGING>" -ApprovedCapCents <CAP_APROVADO_EM_CENTAVOS> -PolicySha256 "<SHA256_DA_POLITICA_APROVADA>" -Apply -BillingConfirmation "STAGING_BILLING_AND_CAP_VERIFIED"
 ```
 
 A atualização é **somente** destas variáveis no Cloud Run staging, via `--update-env-vars` (não apaga outras variáveis):
