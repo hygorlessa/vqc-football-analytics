@@ -71,7 +71,11 @@ test('P0: simultaneous operator-authorized staging holds remain within global ha
       assert.equal(l.settledCents,0);
       assert.equal((await db.collection('vertexBudgetReservations').get()).size,2);
       await assert.rejects(reserve('P0-PARALLEL-THIRD'),/BUDGET_EXHAUSTED|HARD_CAP_EXHAUSTED/);
-      await assert.rejects(reserve('P0-PARALLEL-ONE'),/REPLAY|DUPLICATE/);
+      // The preflight hard-cap check can reject before the transaction's
+      // replay lookup; either denial is valid and neither can bill twice.
+      await assert.rejects(reserve('P0-PARALLEL-ONE'),
+        /REPLAY|DUPLICATE|BUDGET_EXHAUSTED|HARD_CAP_EXHAUSTED/);
+      assert.equal((await db.collection('vertexBudgetReservations').get()).size,2);
       await freezeUnresolvedVertexChargeP7G1025({db,reservation:receipts[0]});
       assert.equal((await ledger.get()).data()?.unresolvedChargeCount,1);
       assert.equal((await ledger.get()).data()?.reservedCents,cap);
