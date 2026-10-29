@@ -1,0 +1,39 @@
+name: VQC Staging Vertex PowerShell Syntax (No Cloud)
+on:
+  pull_request:
+    paths:
+      - ops/staging/enable-capped-vertex.ps1
+      - .github/workflows/vqc-staging-vertex-powershell.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parse-powershell-without-executing:
+    if: github.repository == 'hygorlessa/vqc-football-analytics'
+    runs-on: windows-latest
+    timeout-minutes: 5
+    env:
+      GCP_PROJECT_ID: demo-vqc-ps-syntax-only
+      VQC_ENVIRONMENT: ''
+      GOOGLE_APPLICATION_CREDENTIALS: ''
+      GCP_SERVICE_ACCOUNT_KEY: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Parse PowerShell AST; do NOT invoke script, gcloud or credentials
+        shell: pwsh
+        run: |
+          $scriptPath = (Resolve-Path 'ops/staging/enable-capped-vertex.ps1').Path
+          $tokens = $null
+          $errors = $null
+          $ast = [System.Management.Automation.Language.Parser]::ParseFile(
+            $scriptPath, [ref]$tokens, [ref]$errors
+          )
+          if ($null -eq $ast -or @($errors).Count -gt 0) {
+            @($errors) | ForEach-Object { Write-Error ($_.ErrorId) }
+            throw 'VQC_P0_STAGING_POWERSHELL_SYNTAX_FAILED'
+          }
+          Write-Output 'VQC_P0_STAGING_POWERSHELL_SYNTAX_PASS'
