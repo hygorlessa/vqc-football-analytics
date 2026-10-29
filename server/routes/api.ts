@@ -1000,7 +1000,7 @@ router.post('/snaps/:id/single-frame-benchmarks',async(req:Request,res:Response)
   if(input.expectedModel!==config.geminiDeepModel)
     return res.status(409).json({error:'Modelo alterado; atualize o painel antes de autorizar o teste.'});
   // Real snap evidence revision is required; never fabricate version 1.
-  if(!Number.isSafeInteger(snap.evidenceVersion)||!(snap.evidenceVersion!>0))
+  if(typeof snap.evidenceVersion!=='number'||!Number.isSafeInteger(snap.evidenceVersion)||snap.evidenceVersion<1)
     return res.status(409).json({
       error:'Evidência do snap sem versão confiável para autorizar o benchmark.',
       errorCode:'BENCHMARK_EVIDENCE_VERSION_REQUIRED'
