@@ -55,9 +55,12 @@ try{
     deny('POLICY_OR_LEDGER_NOT_PROVISIONED');
   const policyParsed=VertexMoneyPolicySchemaP7G1014.safeParse(policyDoc.data());
   const ledgerParsed=VertexMoneyLedgerSchemaP7G1014.safeParse(ledgerDoc.data());
-  if(!policyParsed.success||!ledgerParsed.success)
-    deny('POLICY_OR_LEDGER_INVALID');
-  const policy=policyParsed.data,ledger=ledgerParsed.data;
+  if(!policyParsed.success)
+    throw new Error('VQC_STAGING_VERTEX_PREFLIGHT_POLICY_INVALID');
+  if(!ledgerParsed.success)
+    throw new Error('VQC_STAGING_VERTEX_PREFLIGHT_LEDGER_INVALID');
+  const policy=policyParsed.data;
+  const ledger=ledgerParsed.data;
   if(pinnedVertexPolicyDigestP7G1025(policy)!==pin)
     deny('POLICY_PIN_MISMATCH');
   if(ledger.projectId!==PROJECT||ledger.period!==period ||
