@@ -1,5 +1,5 @@
 # VQC P0.6 — BUILD/PUSH ONLY. No Cloud Run, no Firebase data writes,
-# no GCS film access, no Vertex, no production IAM and no :latest tag.
+# no GCS film access, no Vertex, no production IAM and no floating image tags.
 #
 # This file is not a trigger, and must be submitted only after an explicit
 # operator review of the clean Git SHA/archive and bounded Cloud Build costs.
