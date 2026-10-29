@@ -67,6 +67,7 @@ async function main():Promise<void>{
   const objectPath=pilotObjectPath(runId);
   const file=bucket.file(objectPath);
   let generation:string|null=null;
+  let uploadAttempted=false;
   let uploaded=false;
   let cleaned=false;
   let verified=false;
@@ -83,6 +84,7 @@ async function main():Promise<void>{
     hash=assertPilotMedia(bytes);
     // Saves through a REAL resumable upload session, not a simulated gs:// URI.
     // ifGenerationMatch:0 refuses a pre-existing live object (HTTP 412).
+    uploadAttempted=true;
     await file.save(bytes,{
       resumable:true,
       validation:'crc32c',
@@ -116,7 +118,7 @@ async function main():Promise<void>{
     primaryFailure=e;
     // A connection can die after a committed create and before the response.
     // Only clean if we've learned the exact generation; never wildcard-delete.
-    if(!generation && uploaded){
+    if(!generation && uploadAttempted){
       try{
         const [info]=await file.getMetadata();
         const md=info.metadata;
@@ -137,7 +139,7 @@ async function main():Promise<void>{
     }
     fs.rmSync(temp,{recursive:true,force:true});
   }
-  if(cleanupFailure || (uploaded && !cleaned)){
+  if(cleanupFailure || (uploadAttempted && !cleaned)){
     console.error('VQC_P05_CLEANUP_INCONCLUSIVE code='+code(cleanupFailure)+
       '; inspect the dedicated P05_SYNTHETIC_STAGING_ONLY path with authorized tools');
     process.exitCode=1;
