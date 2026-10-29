@@ -1296,7 +1296,7 @@ router.get('/snaps/:id/media-urls', async (req: Request, res: Response) => {
     return res.status(bundle.httpStatus).json(bundle.body);
   } catch (err: any) {
     return res.status(500).json({
-      error: err.message || 'Failed to resolve snap media URLs',
+      error: 'Failed to resolve snap media URLs',
       errorCode: 'MEDIA_URL_RESOLUTION_FAILED',
       mediaStatus: 'CONNECTION_ERROR'
     });
@@ -1395,7 +1395,7 @@ router.get('/snaps/:id/subclip/stream', async (req: Request, res: Response) => {
       res.setHeader('Content-Range', `bytes */${err.totalSize ?? 0}`);
     }
     return res.status(status).json({
-      error: err.message || 'Sub-clip streaming error',
+      error: 'Sub-clip streaming error',
       errorCode: err.errorCode || 'SUBCLIP_STREAM_ERROR'
     });
   }
@@ -1459,7 +1459,7 @@ router.get('/snaps/:id/frames/:frameIndex', async (req: Request, res: Response) 
   } catch (err: any) {
     const status = err.httpStatus || 500;
     return res.status(status).json({
-      error: err.message || 'Frame streaming error',
+      error: 'Frame streaming error',
       errorCode: err.errorCode || 'FRAME_STREAM_ERROR'
     });
   }
@@ -2625,10 +2625,10 @@ router.post('/clips/initiate-resumable-upload', async (req: Request, res: Respon
         event: 'INITIATE_RESUMABLE_UPLOAD_ERROR',
         clipId,
         gameId,
-        error: err.message || String(err)
+        errorType: err?.name || 'UPLOAD_INITIATION_ERROR'
       })
     );
-    res.status(500).json({ error: err.message || 'Failed to initiate resumable upload session' });
+    res.status(500).json({ error: 'Failed to initiate resumable upload session' });
   }
 });
 
@@ -2783,7 +2783,7 @@ router.get('/clips/:id/playback-url', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'private, no-store');
     res.json({ playbackUrl: url, clipId: clip.clipId });
   } catch (err: any) {
-    res.status(err.httpStatus || 500).json({ error: err.message || 'Failed to generate playback URL' });
+    res.status(err.httpStatus || 500).json({ error: 'Failed to generate playback URL' });
   }
 });
 
@@ -2866,7 +2866,7 @@ router.get('/clips/:id/stream', async (req: Request, res: Response) => {
       res.setHeader('Content-Range', `bytes */${err.totalSize ?? 0}`);
     }
     return res.status(status).json({
-      error: err.message || 'Streaming error',
+      error: 'Streaming error',
       errorCode: err.errorCode || 'CLIP_STREAM_ERROR'
     });
   }
