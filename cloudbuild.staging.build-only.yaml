@@ -1,0 +1,59 @@
+# VQC P0.6 — BUILD/PUSH ONLY. No Cloud Run, no Firebase data writes,
+# no GCS film access, no Vertex, no production IAM and no floating image tags.
+#
+# This file is not a trigger, and must be submitted only after an explicit
+# operator review of the clean Git SHA/archive and bounded Cloud Build costs.
+# The old cloudbuild.yaml has a deployment step; NEVER use it for P0.6.
+steps:
+  - id: staging-build-admission
+    name: 'node:22'
+    entrypoint: node
+    args: ['scripts/validate-cloudbuild-buildonly.cjs']
+    env:
+      - 'VQC_ENVIRONMENT=staging'
+      - 'GCP_PROJECT_ID=$PROJECT_ID'
+      - 'GCP_PROJECT_NUMBER=$PROJECT_NUMBER'
+      - 'VQC_BUILD_SOURCE_SHA=${_SOURCE_SHA}'
+      - 'VQC_ALLOW_PAID_BUILD=${_ALLOW_PAID_BUILD}'
+      - 'VITE_FIREBASE_PROJECT_ID=analise-de-videos-vqc-staging'
+      - 'VITE_FIREBASE_AUTH_DOMAIN=analise-de-videos-vqc-staging.firebaseapp.com'
+      - 'VITE_FIREBASE_APP_ID=1:86434161634:web:229c86037422f9e5f50fbb'
+      - 'VITE_FIREBASE_STORAGE_BUCKET=vqc-film-analise-de-videos-vqc-staging'
+      - 'VITE_FIREBASE_API_KEY=${_VITE_FIREBASE_API_KEY}'
+  - id: docker-build-staging-sha
+    name: 'gcr.io/cloud-builders/docker'
+    waitFor: ['staging-build-admission']
+    args:
+      - 'build'
+      - '--build-arg'
+      - 'VITE_VQC_ENVIRONMENT=staging'
+      - '--build-arg'
+      - 'VITE_FIREBASE_PROJECT_ID=analise-de-videos-vqc-staging'
+      - '--build-arg'
+      - 'VITE_FIREBASE_AUTH_DOMAIN=analise-de-videos-vqc-staging.firebaseapp.com'
+      - '--build-arg'
+      - 'VITE_FIREBASE_APP_ID=1:86434161634:web:229c86037422f9e5f50fbb'
+      - '--build-arg'
+      - 'VITE_FIREBASE_STORAGE_BUCKET=vqc-film-analise-de-videos-vqc-staging'
+      - '--build-arg'
+      - 'VITE_FIREBASE_API_KEY=${_VITE_FIREBASE_API_KEY}'
+      - '--label'
+      - 'org.opencontainers.image.revision=${_SOURCE_SHA}'
+      - '--tag'
+      - 'us-central1-docker.pkg.dev/analise-de-videos-vqc-staging/vqc-staging/vqc-app:${_SOURCE_SHA}'
+      - '.'
+  - id: docker-push-staging-sha
+    name: 'gcr.io/cloud-builders/docker'
+    waitFor: ['docker-build-staging-sha']
+    args:
+      - 'push'
+      - 'us-central1-docker.pkg.dev/analise-de-videos-vqc-staging/vqc-staging/vqc-app:${_SOURCE_SHA}'
+serviceAccount: 'projects/analise-de-videos-vqc-staging/serviceAccounts/vqc-build-sa@analise-de-videos-vqc-staging.iam.gserviceaccount.com'
+options:
+  logging: CLOUD_LOGGING_ONLY
+  substitutionOption: MUST_MATCH
+substitutions:
+  _SOURCE_SHA: ''
+  _ALLOW_PAID_BUILD: ''
+  _VITE_FIREBASE_API_KEY: ''
+timeout: '2400s'
