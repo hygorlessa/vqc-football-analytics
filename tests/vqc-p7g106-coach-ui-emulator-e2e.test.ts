@@ -335,6 +335,87 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
       // A valid coach token and payload may never override trusted HOLDOUT.
       const ownerToken=await a.user.getIdToken();
 
+      // P0.3: complete synthetic coach setup: Auth -> Game -> manual Snap
+      // -> audit state -> Scout brief. No GCS write, Vertex or fake QC data.
+      const demoGameId='P03-COACH-GAME';
+      const demoSnapId='P03-UNANALYZED-SNAP';
+      const postJson=(url:string,body:unknown,token=ownerToken)=>fetch(apiOrigin+url,{
+        method:'POST',
+        headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify(body)
+      });
+      const getWithToken=(url:string,token=ownerToken)=>fetch(apiOrigin+url,{
+        headers:{Authorization:'Bearer '+token}
+      });
+      const gameResponse=await postJson('/api/games',{
+        gameId:demoGameId,opponent:'Synthetic Opponent P03',
+        date:'2026-10-29',season:'2026',targetUnit:'DEFENSE'
+      });
+      assert.equal(gameResponse.status,201,'coach creates a real scoped game');
+      const demoGame=await gameResponse.json();
+      assert.equal(demoGame.ownerId,owner);
+      assert.equal((await getWithToken('/api/games/'+demoGameId,foreignToken)).status,404);
+      const orphan=await postJson('/api/snaps',{
+        snapId:'P03-ORPHAN-SNAP',gameId:'P03-NO-SUCH-GAME'
+      });
+      assert.equal(orphan.status,404,'no SnapMaster may be created without an owned game');
+      assert.equal((await orphan.json()).errorCode,'SNAP_GAME_NOT_FOUND');
+      assert.equal((await admin.collection('snaps').doc('P03-ORPHAN-SNAP').get()).exists,false);
+      const clipValidation=async(payload:Record<string,unknown>,token=ownerToken)=>
+        postJson('/api/clips/initiate-resumable-upload',{
+          gameId:demoGameId,originalFilename:'synthetic.mp4',mimeType:'video/mp4',
+          sizeBytes:1024,...payload
+        },token);
+      for(const invalid of [
+        {mimeType:'text/plain'},{originalFilename:'synthetic.exe'},
+        {originalFilename:'synthetic.mov',mimeType:'video/mp4'},
+        {sizeBytes:-1},{sizeBytes:0},{sizeBytes:1.5},
+        {sizeBytes:1e16},{originalFilename:'../escape.mp4'}
+      ]) {
+        const result=await clipValidation(invalid);
+        assert.equal(result.status,400,'invalid upload request rejected before GCS: '+JSON.stringify(invalid));
+      }
+      assert.equal((await clipValidation({},foreignToken)).status,404,
+        'a foreign coach cannot start uploading into another coach game');
+      assert.equal((await admin.collection('clips').get()).size,0,
+        'invalid or foreign requests never create GCS upload metadata');
+      const noAuthUpload=await fetch(apiOrigin+'/api/clips/initiate-resumable-upload',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({gameId:demoGameId,originalFilename:'synthetic.mp4',
+          mimeType:'video/mp4',sizeBytes:1024})
+      });
+      assert.equal(noAuthUpload.status,401);
+      const snapResponse=await postJson('/api/snaps',{
+        snapId:demoSnapId,gameId:demoGameId,down:3,distance:7,
+        notes:'P0.3 emulator-only manual coach snap, no video or model'
+      });
+      assert.equal(snapResponse.status,201,'coach can create a snap without footage or an AI result');
+      const manualSnap=await snapResponse.json();
+      assert.equal(manualSnap.ownerId,owner);
+      assert.equal(manualSnap.evidenceVersion,1);
+      assert.equal(manualSnap.auditVerified,false);
+      assert.equal(manualSnap.down,3);
+      assert.equal(manualSnap.distance,7);
+      assert.equal((await getWithToken('/api/snaps/'+demoSnapId,foreignToken)).status,404);
+      assert.equal((await getWithToken('/api/snaps/'+demoSnapId+'/audit-state',foreignToken)).status,404);
+      const auditStateResponse=await getWithToken('/api/snaps/'+demoSnapId+'/audit-state');
+      assert.equal(auditStateResponse.status,200);
+      const auditState=await auditStateResponse.json();
+      assert.ok(auditState && typeof auditState==='object');
+      assert.equal((await admin.collection('observations').get()).size,0,
+        'manual creation must never fabricate an AI observation');
+      const scout=await getWithToken('/api/agents/advance-scout/brief');
+      assert.equal(scout.status,200,'scout brief is available without paid inference');
+      const report=await scout.json();
+      assert.equal(report.eligibleSnaps,0,
+        'unaudited manual snaps must not inflate advance-scout denominators');
+      const updatedGameResponse=await getWithToken('/api/games/'+demoGameId);
+      assert.equal(updatedGameResponse.status,200);
+      assert.equal((await updatedGameResponse.json()).totalSnaps,1);
+      assert.equal((await admin.collection('clips').get()).size,0);
+      assert.equal((await admin.collection('aiUsageEvents').get()).size,0,
+        'offline coach round trip never consumes provider tokens');
+
       // P7-G10.16: optional down/distance survives a real Auth/API/Firestore
       // Emulator round trip without changing AI/QC or requiring any model call.
       const situationalUrl=apiOrigin+'/api/snaps/'+P7G106_SNAP_ID+'/situation';
