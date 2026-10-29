@@ -60,6 +60,22 @@ interface PersistedUploadSession {
  */
 export const DEFAULT_RESUMABLE_CHUNK_BYTES = 8 * 1024 * 1024;
 
+/** Browser File.type is often empty for drone MOV, MKV and AVI recordings.
+ * Keep the client MIME aligned with server upload admission, without
+ * declaring unknown containers to be MP4.
+ */
+export function resolveUploadMimeP03(filename:string,reportedMime:string):string {
+  const extension=filename.toLowerCase().match(/\.[a-z0-9]+$/)?.[0]||'';
+  const fallback:Record<string,string>={
+    '.mp4':'video/mp4','.m4v':'video/x-m4v','.mov':'video/quicktime',
+    '.webm':'video/webm','.avi':'video/avi','.mkv':'video/x-matroska'
+  };
+  const browserMime=reportedMime.trim().toLowerCase();
+  return browserMime && browserMime!=='application/octet-stream'
+    ? browserMime
+    : (fallback[extension]||'application/octet-stream');
+}
+
 export class DirectResumableUploader {
   private file: File;
   private gameId: string;
@@ -231,7 +247,7 @@ export class DirectResumableUploader {
       const session = await api.initiateResumableUpload({
         gameId: this.gameId,
         originalFilename: this.file.name,
-        mimeType: this.file.type || 'video/mp4',
+        mimeType: resolveUploadMimeP03(this.file.name,this.file.type),
         sizeBytes: this.file.size,
         opponentId: this.opponent,
         teamId: this.teamId,

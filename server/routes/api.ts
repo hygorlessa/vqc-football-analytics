@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
+import {validateInitiateUploadP03} from '../football/resumableUploadAdmissionP03';
 import { getAuth } from 'firebase-admin/auth';
 import crypto from 'crypto';
-import path from 'path';
 import { FirestoreRepository } from '../db/firestoreRepository';
 import { GeminiAIService } from '../ai/geminiClient';
 import {deriveWindowedPaidVertexRequestIdP0,fingerprintPaidVertexSourceP0}
@@ -184,7 +184,7 @@ router.post('/auth/logout', async (req: Request, res: Response) => {
       revocationPersisted: false,
       mediaSessionCleared: false,
       cookieCleared: true,
-      error: err?.message || 'Failed to persist media session revocation.'
+      error: 'Failed to persist media session revocation.'
     });
   }
 
@@ -211,7 +211,6 @@ router.post('/auth/logout', async (req: Request, res: Response) => {
       mediaSessionCleared: false,
       cookieCleared: true,
       error:
-        persistenceErrors.join('; ') ||
         'Media session revocation could not be persisted in the revocation store.'
     });
   }
@@ -539,7 +538,9 @@ async function executeSnapMediaProcessing(
 
     const mediaError = {
       errorCode: err.errorCode || 'MEDIA_PROCESSING_FAILED',
-      errorMessage: err.message || String(err),
+      errorMessage: isAsyncWorkerRequired
+        ? 'Media requires an asynchronous worker; no frames were fabricated.'
+        : 'Media processing failed. Review the error code and retry.',
       failedStage: err.failedStage || 'FRAME_EXTRACTION',
       retryable: typeof err.retryable === 'boolean' ? err.retryable : !isAsyncWorkerRequired,
       failedAt: err.failedAt || new Date().toISOString()
@@ -779,7 +780,11 @@ router.post('/snaps', async (req: Request, res: Response) => {
     const gameId = dto.gameId;
 
     const game = await FirestoreRepository.getGameById(uid, gameId);
-    const opponent = dto.opponent || game?.opponent || 'Opponent';
+    if (!game) return res.status(404).json({
+      error: 'Game not found',
+      errorCode: 'SNAP_GAME_NOT_FOUND'
+    });
+    const opponent = dto.opponent || game.opponent || 'Opponent';
     const targetUnit = dto.targetUnit || game?.targetUnit || 'DEFENSE';
     // Explicit manually-created snaps inherit the video metadata from the actual owning clip.
     // Do not accept user-supplied filmIngestContext from a snap mutation DTO.
@@ -836,7 +841,7 @@ router.post('/snaps', async (req: Request, res: Response) => {
       const extracted = await ensureSnapMediaExtracted(uid, created);
       created = extracted.snap;
     } catch (mediaErr: any) {
-      console.warn(`[POST /snaps] Media extraction deferred or failed for ${created.snapId}:`, mediaErr.message);
+      console.warn('[POST /snaps] Media extraction deferred or failed:',mediaErr?.errorCode||'MEDIA_PROCESSING_FAILED');
       const latest = await FirestoreRepository.getSnapById(uid, created.snapId);
       if (latest) created = latest;
     }
@@ -2549,40 +2554,14 @@ router.get('/clips/:id', async (req: Request, res: Response) => {
  */
 router.post('/clips/initiate-resumable-upload', async (req: Request, res: Response) => {
   const uid = req.user!.uid;
-  const {
-    gameId,
-    originalFilename,
-    mimeType = 'video/mp4',
-    sizeBytes = 0,
-    teamId,
-    opponentId,
-    filmIngestContext
-  } = req.body;
-
+  const upload=validateInitiateUploadP03(req.body);
+  if(!upload.ok)return res.status(400).json({
+    error:'Arquivo de vídeo inválido: confira extensão, MIME e tamanho.',
+    errorCode:upload.code
+  });
+  const {gameId,originalFilename,mimeType,sizeBytes,teamId,opponentId,filmIngestContext}=upload.data;
   const parsedFilmContext = filmIngestContext === undefined ? null : FilmIngestContextSchema.safeParse(filmIngestContext);
   if (parsedFilmContext && !parsedFilmContext.success) return res.status(400).json({ error:'Invalid film ingest context', details:parsedFilmContext.error.issues });
-  if (!gameId) {
-    return res.status(400).json({ error: 'gameId is required' });
-  }
-  if (!originalFilename) {
-    return res.status(400).json({ error: 'originalFilename is required' });
-  }
-
-  const validMimes = [
-    'video/mp4',
-    'video/quicktime',
-    'video/webm',
-    'video/x-m4v',
-    'video/avi',
-    'video/x-matroska'
-  ];
-  const ext = path.extname(originalFilename).toLowerCase();
-  const isValidExt = ['.mp4', '.mov', '.webm', '.m4v', '.avi', '.mkv'].includes(ext);
-  if (!validMimes.includes(mimeType) && !isValidExt) {
-    return res.status(400).json({
-      error: `Unsupported video type: ${mimeType}. Please provide MP4, MOV, or WebM video.`
-    });
-  }
 
   const game = await FirestoreRepository.getGameById(uid, gameId);
   if (!game) {
@@ -2713,7 +2692,7 @@ router.post('/clips/:id/finalize-upload', async (req: Request, res: Response) =>
           snapId: snap.snapId,
           errorCode: mediaErr.errorCode || 'MEDIA_PROCESSING_FAILED',
           failedStage: mediaErr.failedStage || 'FRAME_EXTRACTION',
-          error: mediaErr.message || String(mediaErr)
+          errorType: mediaErr?.name || 'MEDIA_PROCESSING_ERROR'
         })
       );
 
@@ -2724,7 +2703,7 @@ router.post('/clips/:id/finalize-upload', async (req: Request, res: Response) =>
       res.json({
         clip: updatedClip,
         snap,
-        message: `Upload confirmed in GCS, but media processing ended with status ${snap.mediaProcessingStatus}: ${mediaErr.message}`
+        message: `Upload confirmed in GCS; media processing ended with status ${snap.mediaProcessingStatus}. See mediaError.errorCode for troubleshooting.`
       });
     }
   } catch (err: any) {
@@ -2732,13 +2711,13 @@ router.post('/clips/:id/finalize-upload', async (req: Request, res: Response) =>
       JSON.stringify({
         event: 'FINALIZE_UPLOAD_ERROR',
         clipId: clip.clipId,
-        error: err.message || String(err)
+        errorType: err?.name || 'FINALIZE_ERROR'
       })
     );
 
     const mediaError = {
       errorCode: err.errorCode || 'GCS_FINALIZE_FAILED',
-      errorMessage: err.message || 'Failed to verify upload in Google Cloud Storage',
+      errorMessage: 'Failed to verify upload in Google Cloud Storage',
       failedStage: err.failedStage || 'GCS_FINALIZE',
       retryable: true,
       failedAt: new Date().toISOString()
