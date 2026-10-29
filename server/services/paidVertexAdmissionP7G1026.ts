@@ -20,6 +20,8 @@ type OperatorSettings={
   VQC_VERTEX_PAID_ADMISSION?:string;
   VQC_VERTEX_PINNED_POLICY_SHA256?:string;
   VQC_VERTEX_MONTHLY_HARD_CAP_CENTS?:string;
+  /** Operator-only staged permission to hold multiple fully reserved charges. */
+  VQC_VERTEX_ALLOW_MULTIPLE_HELD_RESERVATIONS?:string;
 };
 /**
  * Same (owner, game, snap, evidence, run, agent) => same nonce across
@@ -50,7 +52,8 @@ export function preparePaidVertexAdmissionP7G1026(input:{
   settings:OperatorSettings;
   actualProjectId:string|undefined;
   now:Date;
-}):{request:VertexMoneyRequestP7G1014;policySha256:string;maxMonthlyCapCents:number}{
+}):{request:VertexMoneyRequestP7G1014;policySha256:string;maxMonthlyCapCents:number;
+    allowMultipleHeldReservations:boolean}{
   const {context:c,settings:s,actualProjectId,now}=input;
   if(s.VQC_VERTEX_PAID_ADMISSION!=='AUTHORIZED_STAGING_ONLY'||
      s.VQC_ENVIRONMENT!=='staging'||
@@ -79,6 +82,11 @@ export function preparePaidVertexAdmissionP7G1026(input:{
        'SINGLE_FRAME_BENCHMARK'].includes(c.agent) &&
      (!c.snapId||!c.gameId||!c.analysisRunId))
     return deny('VQC_PAID_VERTEX_SNAP_RUN_LINEAGE_REQUIRED');
+  // This relaxes only the global single-outstanding-call pause. Every
+  // unsettled call keeps its full held cents; the pinned monthly cap and
+  // transaction still apply. Invalid/absent value stays fail-closed.
+  const allowMultipleHeldReservations=
+    s.VQC_VERTEX_ALLOW_MULTIPLE_HELD_RESERVATIONS==='AUTHORIZED_STAGING_WITHIN_HARD_CAP';
   const period=now.toISOString().slice(0,7);
   return {
     request:{
@@ -91,6 +99,7 @@ export function preparePaidVertexAdmissionP7G1026(input:{
       // no attacker-supplied cheap token estimate can lower the reserve.
       knownInputCeilingTokens:1_048_576,knownOutputCeilingTokens:65_536
     },
-    policySha256:digest,maxMonthlyCapCents:Number(cap)
+    policySha256:digest,maxMonthlyCapCents:Number(cap),
+    allowMultipleHeldReservations
   };
 }

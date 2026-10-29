@@ -62,6 +62,23 @@ describe('P7-G10.14 read-only conservative paid Vertex preflight',()=>{
    const x=synthetic();x.ledger.unresolvedChargeCount=1;
    assert.equal(x.plan().code,'UNKNOWN_CHARGE_REQUIRES_RECONCILIATION');
  });
+ it('opt-in staging mode allows additional fully held liabilities only below hard cap',()=>{
+   const x=synthetic(),r=x.plan().reservationCents!;
+   x.ledger.operatorBudgetCapCents=r*3;
+   x.ledger.reservedCents=r;
+   x.ledger.unresolvedChargeCount=1;
+   assert.equal(x.plan().code,'UNKNOWN_CHARGE_REQUIRES_RECONCILIATION');
+   const operatorApproved=()=>planVertexMoneyReservationP7G1014({
+     policy:x.policy,ledger:x.ledger,request:x.request,
+     allowMultipleHeldReservations:true
+   });
+   assert.equal(operatorApproved().status,'PENDING_ATOMIC_SERVER_RESERVATION');
+   assert.equal(operatorApproved().reservationCents,r);
+   x.ledger.operatorBudgetCapCents=r*2-1;
+   assert.equal(operatorApproved().code,'GLOBAL_OPERATOR_BUDGET_EXHAUSTED');
+   assert.equal(x.ledger.reservedCents,r,
+     'no unknown charge may be automatically refunded');
+ });
  it('rejects replayed request identifiers regardless of remaining funds',()=>{
    const x=synthetic(),first=x.plan();
    x.ledger.usedRequestSha256.push(first.requestSha256!);

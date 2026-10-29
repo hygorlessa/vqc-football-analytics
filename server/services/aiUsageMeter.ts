@@ -32,9 +32,11 @@ export interface MeterContext extends PaidVertexContextP7G1026 {
 export async function meteredVertexCall<T extends {usageMetadata?:unknown}>(
   invoke:()=>Promise<T>,ctx:MeterContext
 ):Promise<T>{
-  // Require exact media inspection for all four billable visual agents.
-  // A missing payload or wrong server-controlled GCS bucket fails closed.
-  if(['FILM_TAGGER','FORMATION_VERIFIER','TACTICAL_ANALYST','QC_VALIDATOR'].includes(ctx.agent)){
+  // Require exact media inspection for all billable visual agents,
+  // including the opt-in single-frame benchmark. The source must be the
+  // server-read SnapMaster, never a caller's "already verified" flag.
+  if(['FILM_TAGGER','FORMATION_VERIFIER','TACTICAL_ANALYST','QC_VALIDATOR',
+      'SINGLE_FRAME_BENCHMARK'].includes(ctx.agent)){
     if(!ctx.media)throw new Error('VQC_EXACT_MEDIA_REVIEW_REQUIRED');
     verifyExactPaidMediaSelectionP7G1032({
       proposed:ctx.media,trustedBucket:GCPConfig.getBucketName()
@@ -58,7 +60,8 @@ export async function meteredVertexCall<T extends {usageMetadata?:unknown}>(
     result=await executeReservedVertexAttemptP7G1027({
       reserve:()=>reserveVertexBudgetAtomicP7G1025({
         db,request:plan.request,expectedPolicySha256:plan.policySha256,
-        maxMonthlyCapCents:plan.maxMonthlyCapCents
+        maxMonthlyCapCents:plan.maxMonthlyCapCents,
+        allowMultipleHeldReservations:plan.allowMultipleHeldReservations
       }),
       invoke:async()=>{
         providerInvoked=true;

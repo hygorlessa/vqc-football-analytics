@@ -45,6 +45,8 @@ import { StructuredOutputError, VertexAIError } from '../errors/vqcErrors';
 import { asVertexInvocationError } from '../errors/vertexQuotaHandling';
 import { meteredVertexCall } from '../services/aiUsageMeter';
 import {derivePaidVertexStageRequestIdP7G1026} from '../services/paidVertexAdmissionP7G1026';
+import {deriveWindowedPaidVertexRequestIdP0,fingerprintPaidVertexSourceP0}
+  from '../services/paidVertexRequestIdentityP0';
 import { buildVertexExecutionProfileP7G1013 } from './vertexExecutionProfileP7G1013';
 import { probeVertexModelMetadata,type ModelMetadataReadiness } from './modelReadiness';
 import { MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS,verifyFlagshipSmokeOutput,type FlagshipInferenceSmokeResult } from './flagshipInferenceSmoke';
@@ -107,6 +109,15 @@ export class GeminiAIService {
    * No video, snapshots, full-game pipeline, fallback, loops or retries.
    */
   public static async runFlagshipInferenceSmoke(model:string,ownerId:string):Promise<FlagshipInferenceSmokeResult>{
+    // Prompt contract version 1, not a fabricated snap evidence version.
+    // A repeated smoke request in the same UTC window shares one provider
+    // idempotency key across instances; the persisted budget ledger rejects replay.
+    const requestId=deriveWindowedPaidVertexRequestIdP0({
+      ownerId,agent:'MODEL_SMOKE_TEST',modelName:model,
+      sourceSha256:fingerprintPaidVertexSourceP0({
+        contract:'VQC-FLAGSHIP-SMOKE-PROMPT-01',response:'vqc_smoke_test=OK'
+      }),atUtc:new Date()
+    });
     const response=await meteredVertexCall(
       ()=>this.getVertexClient().models.generateContent({
         model,
@@ -118,8 +129,8 @@ export class GeminiAIService {
           maxOutputTokens:MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS
         }
       }),
-      {ownerId,gameId:null,snapId:null,analysisRunId:'SMOKE-'+crypto.randomUUID(),
-       agent:'MODEL_SMOKE_TEST',modelName:model}
+      {ownerId,gameId:null,snapId:null,analysisRunId:requestId,
+       agent:'MODEL_SMOKE_TEST',modelName:model,evidenceVersion:1,requestId}
     );
     const usage=parseVertexUsage(response.usageMetadata);
     const verified=verifyFlagshipSmokeOutput(response.text);
@@ -141,7 +152,8 @@ export class GeminiAIService {
    */
   public static async runSingleFrameVision(params:{
     ownerId:string;gameId:string;snapId:string;modelName:string;
-    frameIndex:number;frameUri:string;ingestHint:string;analysisRunId:string
+    frameIndex:number;frameUri:string;ingestHint:string;analysisRunId:string;
+    snap:SnapMaster;requestId:string;evidenceVersion:number
   }):Promise<SingleFramePrediction|null>{
     const prompt=`You are reviewing ONE real still image of an American football play near the snap.
 Describe ONLY what is unambiguously visible. Do not invent movement, blocking,
@@ -159,17 +171,21 @@ ${params.ingestHint}
 Return ONLY an object with keys formation,distribution,tripsSide,visualEvidence,limitations.
 visualEvidence and limitations must be concise plain strings (<=500 chars).
 When evidence is unclear, abstain with UNKNOWN for all three categorical fields.`;
+    // Reuse these exact outgoing parts for the central media-boundary check.
+    const mediaParts:Part[]=[{fileData:{fileUri:params.frameUri,mimeType:'image/jpeg'}}];
     const response=await meteredVertexCall(()=>this.getVertexClient().models.generateContent({
       model:params.modelName,
       contents:[{role:'user',parts:[
-        {fileData:{fileUri:params.frameUri,mimeType:'image/jpeg'}},
+        ...mediaParts,
         {text:prompt}
       ]}],
       config:{responseMimeType:'application/json',temperature:params.modelName.startsWith('gemini-3')?1:0,
         ...buildVertexExecutionProfileP7G1013(params.modelName,'SINGLE_FRAME_BENCHMARK'),
         maxOutputTokens:1536}
     }),{ownerId:params.ownerId,gameId:params.gameId,snapId:params.snapId,
-        analysisRunId:params.analysisRunId,agent:'SINGLE_FRAME_BENCHMARK',modelName:params.modelName});
+        analysisRunId:params.analysisRunId,agent:'SINGLE_FRAME_BENCHMARK',
+        modelName:params.modelName,evidenceVersion:params.evidenceVersion,
+        requestId:params.requestId,media:{snap:params.snap,parts:mediaParts}});
     return parseSingleFramePrediction(response.text);
   }
 
@@ -204,6 +220,15 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
     const input = JSON.stringify(validatedBrief);
     if (input.length > 180_000) throw new Error('Specialist request exceeds maximum evidence context');
     const model = this.resolveVertexModel(undefined, 'TACTICAL');
+    // Snapshot the exact audited brief + cited evidence, not untrusted
+    // coach-supplied nonce or a random requestId on each retry.
+    const requestId=deriveWindowedPaidVertexRequestIdP0({
+      ownerId,agent,modelName:model,
+      sourceSha256:fingerprintPaidVertexSourceP0({
+        contract:'VQC-SPECIALIST-BRIEF-01',brief:validatedBrief,
+        evidenceIds:[...evidenceIds].sort()
+      }),atUtc:new Date()
+    });
     const client = this.getVertexClient();
     const system = agent === 'SCOUT' ? ADVANCE_SCOUT_SYSTEM_PROMPT : SPECIAL_TEAMS_SYSTEM_PROMPT;
     const response = await meteredVertexCall(() => client.models.generateContent({
@@ -216,7 +241,8 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
         'A tendency requires at least five distinct evidence IDs. Empty claims is valid.' }] }],
       config: { responseMimeType: 'application/json', temperature: model.startsWith('gemini-3') ? 1 : 0,
         ...buildVertexExecutionProfileP7G1013(model,agent) }
-    }), {ownerId,gameId:null,snapId:null,analysisRunId:null,agent,modelName:model});
+    }), {ownerId,gameId:null,snapId:null,analysisRunId:requestId,
+          agent,modelName:model,evidenceVersion:1,requestId});
     const text = response.text || '';
     if (!text) throw new StructuredOutputError('Specialist returned no JSON output', { agent });
     let parsed: unknown;

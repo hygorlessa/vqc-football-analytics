@@ -91,6 +91,8 @@ export async function reserveVertexBudgetAtomicP7G1025(input:{
   request:VertexMoneyRequestP7G1014;
   expectedPolicySha256:string;
   maxMonthlyCapCents:number;
+  /** Approved by the server staging operator envelope, never by client. */
+  allowMultipleHeldReservations?:boolean;
   atUtc?:Date;
 }):Promise<VertexBudgetReservationP7G1025>{
   const request=VertexMoneyRequestSchemaP7G1014.safeParse(input.request);
@@ -120,16 +122,17 @@ export async function reserveVertexBudgetAtomicP7G1025(input:{
     if(ledger.operatorBudgetCapCents>operator.maxMonthlyCapCents)
       return deny('VQC_VERTEX_CAP_NOT_OPERATOR_PINNED');
     const proposal=planVertexMoneyReservationP7G1014({
-      policy,ledger,request:r
+      policy,ledger,request:r,
+      allowMultipleHeldReservations:input.allowMultipleHeldReservations===true
     });
     if(proposal.status!=='PENDING_ATOMIC_SERVER_RESERVATION'||
        !proposal.requestSha256||proposal.reservationCents===null)
       return deny('VQC_VERTEX_'+proposal.code);
-    // Until independently reconciled, an in-flight reservation is an
-    // unknown liability. No second provider call may start, even when the
-    // remaining cap could otherwise fund it. This protects crash windows
-    // between provider response and the durable unknown-charge freeze.
-    if(ledger.reservedCents>0)
+    // Default: only one fully held charge until reconciliation. An
+    // explicit server-operator-approved staging mode permits concurrent
+    // liabilities, but every one stays reserved against the global hard
+    // cap. A crash never releases held cents.
+    if(ledger.reservedCents>0&&input.allowMultipleHeldReservations!==true)
       return deny('VQC_VERTEX_PENDING_CHARGE_REQUIRES_RECONCILIATION');
     const requestSha256=proposal.requestSha256;
     const reservationRef=input.db.collection(reservationCollection).doc(requestSha256);

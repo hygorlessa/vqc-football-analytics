@@ -99,6 +99,8 @@ export function conservativeVertexLiabilityCentsP7G1014(
  */
 export function planVertexMoneyReservationP7G1014(input:{
  policy:unknown;ledger:unknown;request:unknown;
+ /** Server-operator-approved staging mode; pending amounts stay fully held. */
+ allowMultipleHeldReservations?:boolean;
 }):VertexMoneyPreflightP7G1014{
  const policy=VertexMoneyPolicySchemaP7G1014.safeParse(input.policy);
  const ledger=VertexMoneyLedgerSchemaP7G1014.safeParse(input.ledger);
@@ -109,7 +111,11 @@ export function planVertexMoneyReservationP7G1014(input:{
  if(p.projectId!==l.projectId||r.projectId!==l.projectId||
     p.modelName!==r.modelName||l.period!==r.period)
    return reject('MONEY_PROJECT_PERIOD_MODEL_MISMATCH');
- if(l.unresolvedChargeCount>0)return reject('UNKNOWN_CHARGE_REQUIRES_RECONCILIATION');
+ // Default retains one-inference-at-a-time until reconciliation.
+ // Operator staging mode may accept more calls ONLY if the full unknown
+ // liabilities remain reserved inside the same global hard cap.
+ if(l.unresolvedChargeCount>0 && input.allowMultipleHeldReservations!==true)
+   return reject('UNKNOWN_CHARGE_REQUIRES_RECONCILIATION');
  if(r.knownInputCeilingTokens>p.maxChargedInputTokens||
     r.knownOutputCeilingTokens>p.maxChargedOutputTokens)
    return reject('REQUEST_EXCEEDS_TRUSTED_TOKEN_ENVELOPE');

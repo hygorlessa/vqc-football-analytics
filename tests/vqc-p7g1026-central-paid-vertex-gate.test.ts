@@ -41,6 +41,18 @@ describe('P7-G10.26 central paid Vertex fail-closed admission',()=>{
       {...operator,VQC_VERTEX_MONTHLY_HARD_CAP_CENTS:'9999999999999999'}
     ])assert.throws(()=>run({settings}),/TRUSTED_OPERATOR_POLICY_REQUIRED/);
   });
+  it('keeps single-call lock by default and requires explicit trusted staging opt-in',()=>{
+    assert.equal(run().allowMultipleHeldReservations,false);
+    assert.equal(run({settings:{...operator,
+      VQC_VERTEX_ALLOW_MULTIPLE_HELD_RESERVATIONS:'maybe'}}).allowMultipleHeldReservations,false);
+    assert.equal(run({settings:{...operator,
+      VQC_VERTEX_ALLOW_MULTIPLE_HELD_RESERVATIONS:'AUTHORIZED_STAGING_WITHIN_HARD_CAP'}})
+      .allowMultipleHeldReservations,true);
+    assert.throws(()=>run({settings:{...operator,
+      VQC_ENVIRONMENT:'production',
+      VQC_VERTEX_ALLOW_MULTIPLE_HELD_RESERVATIONS:'AUTHORIZED_STAGING_WITHIN_HARD_CAP'}}),
+      /NOT_AUTHORIZED_FOR_STAGING/);
+  });
   it('requires a canonical stable idempotency and evidence version',()=>{
     for(const c of [
       {...context,requestId:undefined},

@@ -32,6 +32,11 @@ on:
       - server/db/firestoreRepository.ts
       - server/ai/vertexAtomicReservationP7G1025.ts
       - tests/vqc-p7g1025-budget-firestore-emulator.test.ts
+      - tests/vqc-p0-vertex-staging-multi-held-emulator.test.ts
+      - server/services/paidVertexRequestIdentityP0.ts
+      - server/ai/vertexMoneyPreflightP7G1014.ts
+      - server/services/paidVertexAdmissionP7G1026.ts
+      - server/services/aiUsageMeter.ts
       - server/routes/api.ts
       - .github/workflows/vqc-verify.yml
       - .github/workflows/vqc-p7g106-coach-e2e.yml
@@ -110,7 +115,7 @@ jobs:
             --project demo-vqc-offline-runner \
             --config "$RUNNER_TEMP/p7g106-emulator.json" \
             --only firestore,auth \
-            './node_modules/.bin/tsx --test --test-concurrency=1 tests/vqc-p7g106-coach-ui-emulator-e2e.test.ts tests/vqc-p7g1025-budget-firestore-emulator.test.ts'
+            './node_modules/.bin/tsx --test --test-concurrency=1 tests/vqc-p7g106-coach-ui-emulator-e2e.test.ts tests/vqc-p7g1025-budget-firestore-emulator.test.ts tests/vqc-p0-vertex-staging-multi-held-emulator.test.ts'
       - name: Production-shaped offline editor visibility gate (no Firebase login)
         shell: bash
         env:

@@ -4,6 +4,8 @@ import crypto from 'crypto';
 import path from 'path';
 import { FirestoreRepository } from '../db/firestoreRepository';
 import { GeminiAIService } from '../ai/geminiClient';
+import {deriveWindowedPaidVertexRequestIdP0,fingerprintPaidVertexSourceP0}
+  from '../services/paidVertexRequestIdentityP0';
 import { sendAIError,asVertexInvocationError } from '../errors/vertexQuotaHandling';
 import { TendencyEngine } from '../analytics/tendencyEngine';
 import {OptionalDownDistanceCoachSchema,deriveOptionalSnapSituation} from '../football/optionalSnapSituationP7G1016';
@@ -997,6 +999,12 @@ router.post('/snaps/:id/single-frame-benchmarks',async(req:Request,res:Response)
   const config=await FirestoreRepository.getEngineConfig(uid);
   if(input.expectedModel!==config.geminiDeepModel)
     return res.status(409).json({error:'Modelo alterado; atualize o painel antes de autorizar o teste.'});
+  // Real snap evidence revision is required; never fabricate version 1.
+  if(typeof snap.evidenceVersion!=='number'||!Number.isSafeInteger(snap.evidenceVersion)||snap.evidenceVersion<1)
+    return res.status(409).json({
+      error:'Evidência do snap sem versão confiável para autorizar o benchmark.',
+      errorCode:'BENCHMARK_EVIDENCE_VERSION_REQUIRED'
+    });
   const key=uid+':'+snap.snapId;
   const remaining=(singleFrameCooldowns.get(key)||0)-Date.now();
   if(remaining>0){
@@ -1006,13 +1014,24 @@ router.post('/snaps/:id/single-frame-benchmarks',async(req:Request,res:Response)
   const slot=acquireExpensiveRouteSlot(uid);
   if(!slot.allowed)return res.status(429).json({error:slot.reason,errorCode:'CONCURRENCY_LIMIT'});
   singleFrameCooldowns.set(key,Date.now()+SINGLE_FRAME_COOLDOWN_MS);
-  const benchmarkId='SFB-'+crypto.randomUUID();
   try{
+    const requestId=deriveWindowedPaidVertexRequestIdP0({
+      ownerId:uid,agent:'SINGLE_FRAME_BENCHMARK',
+      modelName:config.geminiDeepModel,
+      sourceSha256:fingerprintPaidVertexSourceP0({
+        contract:'VQC-SINGLE-FRAME-REVIEW-01',
+        gameId:snap.gameId,snapId:snap.snapId,
+        evidenceVersion:snap.evidenceVersion,frameIndex:frame.index,
+        frameGcsUri:frame.gcsUri,referenceId:eligible.reference.referenceId
+      }),atUtc:new Date()
+    });
+    const benchmarkId='SFB-'+requestId.slice(4);
     const prediction=await GeminiAIService.runSingleFrameVision({
       ownerId:uid,gameId:snap.gameId,snapId:snap.snapId,modelName:config.geminiDeepModel,
       frameIndex:eligible.frame.index,frameUri:eligible.frame.gcsUri,
       ingestHint:filmIngestHint(snap.filmIngestContext),
-      analysisRunId:benchmarkId
+      analysisRunId:benchmarkId,
+      snap,evidenceVersion:snap.evidenceVersion!,requestId
     });
     const verdict=compareSingleFramePrediction(prediction,eligible.reference);
     const record:SingleFrameBenchmarkRecord={
