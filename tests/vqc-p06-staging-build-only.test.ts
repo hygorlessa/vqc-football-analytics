@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {test} from 'node:test';
 const require=createRequire(import.meta.url);
@@ -62,14 +63,15 @@ test('P0.6 standalone Cloud Build config uses dedicated SA, isolated SHA tag, Cl
   assert.equal(actualSteps.length,3,'exactly admission, build, push');
 });
 test('P0.6 CLI admission fails closed before cost; valid command performs zero network operations',()=>{
-  const exe=new URL('../scripts/validate-cloudbuild-buildonly.cjs',import.meta.url).pathname;
+  const exe=fileURLToPath(new URL('../scripts/validate-cloudbuild-buildonly.cjs',import.meta.url));
   const rejected=spawnSync(process.execPath,[exe],{env:{
+    ...(process.env.SystemRoot?{SystemRoot:process.env.SystemRoot}:{}),
     ...accepted(),VQC_ALLOW_PAID_BUILD:''
   },encoding:'utf8',timeout:10000});
   assert.equal(rejected.status,1);
   assert.match(rejected.stderr,/EXPLICIT_BUILD_COST_CONSENT_REQUIRED/);
   const approved=spawnSync(process.execPath,[exe],{
-    env:accepted(),encoding:'utf8',timeout:10000
+    env:{...(process.env.SystemRoot?{SystemRoot:process.env.SystemRoot}:{}),...accepted()},encoding:'utf8',timeout:10000
   });
   assert.equal(approved.status,0,approved.stderr);
   assert.match(approved.stdout,/VQC_P06_STAGING_BUILD_ONLY_PREFLIGHT_PASS/);
