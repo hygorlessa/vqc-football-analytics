@@ -43,18 +43,18 @@ function Run-Gcloud([string[]]$CliArgs){
   if($LASTEXITCODE -ne 0){throw "VQC_GCLOUD_PREFLIGHT_FAILED: $($CliArgs[0..1] -join ' ')"}
   return $response.Trim()
 }
-$active=Run-Gcloud @('config','get-value','project')
+$active=Run-Gcloud -CliArgs @('config','get-value','project')
 if($active -cne $project) {
   throw 'VQC_STAGING_PROJECT_NOT_ACTIVE: Select staging, not production.'
 }
-$actualNumber=Run-Gcloud @('projects','describe',$project,'--format=value(projectNumber)')
+$actualNumber=Run-Gcloud -CliArgs @('projects','describe',$project,'--format=value(projectNumber)')
 if($actualNumber -cne $number){throw 'VQC_STAGING_PROJECT_NUMBER_MISMATCH'}
-$billing=Run-Gcloud @('billing','projects','describe',$project,'--format=json') |
+$billing=Run-Gcloud -CliArgs @('billing','projects','describe',$project,'--format=json') |
   ConvertFrom-Json
 if($billing.billingEnabled -ne $true){
   throw 'VQC_STAGING_BILLING_NOT_ENABLED_OR_NOT_VERIFIED'
 }
-$service=Run-Gcloud @('run','services','describe',$serviceName,
+$service=Run-Gcloud -CliArgs @('run','services','describe',$serviceName,
   "--region=$region","--project=$project",'--format=json') | ConvertFrom-Json
 $revision=$service.spec.template.spec
 if(!$revision -or !$revision.containers -or !$revision.containers[0]){
@@ -110,10 +110,10 @@ $envUpdate=@(
   "VQC_VERTEX_MONTHLY_HARD_CAP_CENTS=$ApprovedCapCents",
   "VQC_VERTEX_PINNED_POLICY_SHA256=$PolicySha256"
 ) -join ','
-[void](Run-Gcloud @('run','services','update',$serviceName,
+[void](Run-Gcloud -CliArgs @('run','services','update',$serviceName,
   "--region=$region","--project=$project",
   "--update-env-vars=$envUpdate"))
-$after=Run-Gcloud @('run','services','describe',$serviceName,
+$after=Run-Gcloud -CliArgs @('run','services','describe',$serviceName,
   "--region=$region","--project=$project",'--format=json') | ConvertFrom-Json
 $updated=$after.spec.template.spec
 foreach($keyValue in $envUpdate.Split(',')){
