@@ -33,6 +33,10 @@ on:
       - server/ai/vertexAtomicReservationP7G1025.ts
       - tests/vqc-p7g1025-budget-firestore-emulator.test.ts
       - tests/vqc-p0-vertex-staging-multi-held-emulator.test.ts
+      - tests/vqc-p04-synthetic-film-pipeline-emulator.test.ts
+      - scripts/prepare-offline-film.ts
+      - tools/vqc-ci-media/package-lock.json
+      - scripts/vqc-verify-ci-media.cjs
       - server/services/paidVertexRequestIdentityP0.ts
       - server/ai/vertexMoneyPreflightP7G1014.ts
       - server/services/paidVertexAdmissionP7G1026.ts
@@ -58,6 +62,7 @@ jobs:
       VQC_P7G104_DEVELOPMENT_WRITES: 'true'
       VQC_RUN_P7G106_EMULATOR_E2E: '1'
       VQC_RUN_P7G1025_BUDGET_EMULATOR: '1'
+      VQC_RUN_P04_SYNTHETIC_PIPELINE: '1'
       VITE_P7G106_BROWSER_TEST: '1'
       VITE_FIREBASE_PROJECT_ID: demo-vqc-offline-runner
       VITE_FIREBASE_API_KEY: synthetic-emulator-only
@@ -85,6 +90,25 @@ jobs:
           test "$GOOGLE_CLOUD_PROJECT" = 'demo-vqc-offline-runner'
           test -z "${GOOGLE_APPLICATION_CREDENTIALS}" -a -z "${GCP_SERVICE_ACCOUNT_KEY}"
           npm run lint
+      - name: Provide SHA-512 pinned FFmpeg/FFprobe for synthetic local P0.4 movie
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          node scripts/vqc-verify-ci-media.cjs --lock-only
+          timeout 240s npm ci --prefix tools/vqc-ci-media --ignore-scripts --no-audit --no-fund --prefer-offline
+          node scripts/vqc-verify-ci-media.cjs --verify-binaries
+          bin_dir="$RUNNER_TEMP/vqc-p04-media-bin"
+          mkdir -p "$bin_dir"
+          ln -s "$GITHUB_WORKSPACE/tools/vqc-ci-media/node_modules/@ffmpeg-installer/linux-x64/ffmpeg" "$bin_dir/ffmpeg"
+          ln -s "$GITHUB_WORKSPACE/tools/vqc-ci-media/node_modules/@ffprobe-installer/linux-x64/ffprobe" "$bin_dir/ffprobe"
+          test -x "$bin_dir/ffmpeg"
+          test -x "$bin_dir/ffprobe"
+          echo "$bin_dir" >> "$GITHUB_PATH"
+          export PATH="$bin_dir:$PATH"
+          ffmpeg -hide_banner -version | head -n 1
+          ffprobe -hide_banner -version | head -n 1
       - name: Install pinned Playwright Chromium without apt-get (no private media)
         shell: bash
         run: |
@@ -115,7 +139,7 @@ jobs:
             --project demo-vqc-offline-runner \
             --config "$RUNNER_TEMP/p7g106-emulator.json" \
             --only firestore,auth \
-            './node_modules/.bin/tsx --test --test-concurrency=1 tests/vqc-p7g106-coach-ui-emulator-e2e.test.ts tests/vqc-p7g1025-budget-firestore-emulator.test.ts tests/vqc-p0-vertex-staging-multi-held-emulator.test.ts'
+            './node_modules/.bin/tsx --test --test-concurrency=1 tests/vqc-p7g106-coach-ui-emulator-e2e.test.ts tests/vqc-p7g1025-budget-firestore-emulator.test.ts tests/vqc-p0-vertex-staging-multi-held-emulator.test.ts tests/vqc-p04-synthetic-film-pipeline-emulator.test.ts'
       - name: Production-shaped offline editor visibility gate (no Firebase login)
         shell: bash
         env:
