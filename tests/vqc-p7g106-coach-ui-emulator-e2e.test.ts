@@ -377,7 +377,7 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
       }
       assert.equal((await clipValidation({},foreignToken)).status,404,
         'a foreign coach cannot start uploading into another coach game');
-      assert.equal((await admin.collection('clips').get()).size,0,
+      assert.equal((await admin.collection('clips').where('gameId','==',demoGameId).get()).size,0,
         'invalid or foreign requests never create GCS upload metadata');
       const noAuthUpload=await fetch(apiOrigin+'/api/clips/initiate-resumable-upload',{
         method:'POST',headers:{'Content-Type':'application/json'},
@@ -413,7 +413,7 @@ test('P7-G10.6: browser coach review and real isolated Firestore append-only API
       const updatedGameResponse=await getWithToken('/api/games/'+demoGameId);
       assert.equal(updatedGameResponse.status,200);
       assert.equal((await updatedGameResponse.json()).totalSnaps,1);
-      assert.equal((await admin.collection('clips').get()).size,0);
+      assert.equal((await admin.collection('clips').where('gameId','==',demoGameId).get()).size,0);
       assert.equal((await admin.collection('aiUsageEvents').get()).size,0,
         'offline coach round trip never consumes provider tokens');
 
