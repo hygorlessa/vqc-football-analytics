@@ -54,7 +54,7 @@ VQC_VERTEX_MONTHLY_HARD_CAP_CENTS=<CAP_EM_CENTAVOS>
 VQC_VERTEX_PINNED_POLICY_SHA256=<SHA256_DA_POLITICA>
 ```
 
-A alteração cria uma revisão Cloud Run e pode enviar tráfego para ela; por isso demanda observação e rollback. **Não** faz inferência paga, não aciona o VQC, não provisiona fundos nem libera inferência de dados HOLDOUT/GOLD.
+A alteração cria uma **nova revisão Cloud Run com `--no-traffic`**, preservando o roteamento atual. O script verifica a configuração no serviço após a alteração; **não** envia requisições ao Vertex, não migra tráfego e não libera HOLDOUT/GOLD. Uma promoção de tráfego exige etapa separada com aceite e rollback.
 
 ## 5. Condições que continuam bloqueando inferência paga
 
@@ -68,4 +68,4 @@ A alteração cria uma revisão Cloud Run e pode enviar tráfego para ela; por i
 
 ## 6. Estado deste documento
 
-Somente código da ferramenta e documentação foram alterados via GitHub. O assistente **não possui conexão de administração Cloud Run/Billing** nesta sessão; nenhum comando `gcloud` remoto foi executado. Para marcar o gate "STAGING CONFIG APLICADA", obter a saída do script `VQC_STAGING_VERTEX_CONFIG_APPLIED_AND_VERIFIED`, a revisão Cloud Run e o registro de mudança, sem compartilhar tokens/segredos.
+Somente código da ferramenta e documentação foram alterados via GitHub. O assistente **não possui conexão de administração Cloud Run/Billing** nesta sessão; nenhum comando `gcloud` remoto foi executado. Para marcar o gate "STAGING CONFIG PREPARADA SEM TRÁFEGO", obter a saída do script `VQC_STAGING_VERTEX_CONFIG_APPLIED_AND_VERIFIED`, o identificador da nova revisão e o registro de mudança, sem compartilhar tokens/segredos.
