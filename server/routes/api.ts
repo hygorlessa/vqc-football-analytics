@@ -2,7 +2,6 @@ import { Router, Request, Response } from 'express';
 import {validateInitiateUploadP03} from '../football/resumableUploadAdmissionP03';
 import { getAuth } from 'firebase-admin/auth';
 import crypto from 'crypto';
-import path from 'path';
 import { FirestoreRepository } from '../db/firestoreRepository';
 import { GeminiAIService } from '../ai/geminiClient';
 import {deriveWindowedPaidVertexRequestIdP0,fingerprintPaidVertexSourceP0}
