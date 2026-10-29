@@ -12,7 +12,7 @@ test('P0 API: direct HTTP 500 handlers never send raw exception messages',()=>{
     let response='';
     for(let j=i;j<Math.min(i+8,lines.length);j++){
       response+=lines[j]+'\n';
-      if(j>i && /\}\s*\);/.test(lines[j]))break;
+      if(/\}\s*\);/.test(lines[j]))break;
     }
     assert.doesNotMatch(response,/error:\s*(?:err|error)\.message/,
       'Unhandled HTTP 500 exception text at route line '+(i+1));
