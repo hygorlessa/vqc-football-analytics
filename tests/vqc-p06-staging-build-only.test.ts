@@ -15,7 +15,7 @@ const accepted=()=>({
   VITE_FIREBASE_PROJECT_ID:'analise-de-videos-vqc-staging',
   VITE_FIREBASE_AUTH_DOMAIN:'analise-de-videos-vqc-staging.firebaseapp.com',
   VITE_FIREBASE_APP_ID:'1:86434161634:web:229c86037422f9e5f50fbb',
-  VITE_FIREBASE_STORAGE_BUCKET:'vqc-film-analise-de-videos-vqc-staging',
+  VITE_FIREBASE_STORAGE_BUCKET:'analise-de-videos-vqc-staging.firebasestorage.app',
   VITE_FIREBASE_API_KEY:'SYNTHETIC_PUBLIC_TEST_KEY_ONLY'
 });
 test('P0.6 staging build gate accepts only the exact pinned environment with explicit cost authorization',()=>{
@@ -33,6 +33,7 @@ test('P0.6 staging build gate accepts only the exact pinned environment with exp
     ['VITE_FIREBASE_AUTH_DOMAIN','analise-de-videos-vqc.firebaseapp.com'],
     ['VITE_FIREBASE_APP_ID','1:706973594445:web:unknown'],
     ['VITE_FIREBASE_STORAGE_BUCKET','vqc-film-analise-de-videos-vqc'],
+    ['VITE_FIREBASE_STORAGE_BUCKET','vqc-film-analise-de-videos-vqc-staging'],
     ['VITE_FIREBASE_API_KEY',''],
     ['GOOGLE_APPLICATION_CREDENTIALS','C:/secret.json'],
     ['GCP_SERVICE_ACCOUNT_KEY','{"private_key":"test"}'],
@@ -50,6 +51,8 @@ test('P0.6 standalone Cloud Build config uses dedicated SA, isolated SHA tag, Cl
   assert.match(cfg,/scripts\/validate-cloudbuild-buildonly\.cjs/);
   assert.match(cfg,/VQC_ALLOW_PAID_BUILD=\$\{_ALLOW_PAID_BUILD\}/);
   assert.match(cfg,/VQC_BUILD_SOURCE_SHA=\$\{_SOURCE_SHA\}/);
+  assert.match(cfg,/VITE_FIREBASE_STORAGE_BUCKET=analise-de-videos-vqc-staging\.firebasestorage\.app/);
+  assert.doesNotMatch(cfg,/VITE_FIREBASE_STORAGE_BUCKET=vqc-film-analise-de-videos-vqc-staging/);
   assert.match(cfg,/org\.opencontainers\.image\.revision=\$\{_SOURCE_SHA\}/);
   assert.match(cfg,/vqc-staging\/vqc-app:\$\{_SOURCE_SHA\}/);
   assert.match(cfg,/waitFor: \['staging-build-admission'\]/);
