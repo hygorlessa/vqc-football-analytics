@@ -29,7 +29,7 @@ function assertStagingBuildOnly(env){
      env.VITE_FIREBASE_APP_ID!==STAGE_APP_ID ||
      !env.VITE_FIREBASE_API_KEY?.trim())
     fail('STAGING_WEB_IDENTITY_INCOMPLETE');
-  if(env.VITE_FIREBASE_STORAGE_BUCKET!=='vqc-film-'+STAGE)
+  if(env.VITE_FIREBASE_STORAGE_BUCKET!==STAGE+'.firebasestorage.app')
     fail('STAGING_STORAGE_BUCKET_MISMATCH');
   for(const key of [
     'GOOGLE_APPLICATION_CREDENTIALS','GCP_SERVICE_ACCOUNT_KEY',
