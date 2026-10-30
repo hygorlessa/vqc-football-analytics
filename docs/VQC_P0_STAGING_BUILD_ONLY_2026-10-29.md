@@ -10,6 +10,8 @@
 - Conta de build dedicada `vqc-build-sa@analise-de-videos-vqc-staging.iam.gserviceaccount.com` criada.
 - `roles/artifactregistry.writer` concedido **no repositório** `vqc-staging`, e `roles/logging.logWriter` confirmado no **projeto staging**.
 - Conta de runtime `vqc-runtime-sa@analise-de-videos-vqc-staging.iam.gserviceaccount.com` criada, mas **ainda sem homologação de IAM e deploy**.
+- Bucket exclusivo de fonte `vqc-build-source-analise-de-videos-vqc-staging` validado em `us-central1`, UBLA + PAP enforced e Soft Delete desativado; `vqc-build-sa` com `roles/storage.objectViewer` nesse bucket.
+- Firebase Web app do staging conferido pelo operador. Seu `storageBucket` padrão é `analise-de-videos-vqc-staging.firebasestorage.app`; o bucket privado `vqc-film-analise-de-videos-vqc-staging` é **separado e não deve ser usado como default do SDK Web**.
 - P0.5 provou via operador o upload resumable de MP4 sintético com SHA-256 de retorno e exclusão lógica condicionada à geração.
 
 ## Contrato desta etapa
@@ -23,7 +25,7 @@ O novo arquivo:
 4. Faz **apenas** `docker push` para `us-central1-docker.pkg.dev/analise-de-videos-vqc-staging/vqc-staging/vqc-app:<SHA40>`. Nunca publica `:latest`, não cria serviço, não gera tráfego e não liga Vertex.
 5. Rejeita marcadores runtime de Vertex pago e comandos de deploy em seus testes de regressão.
 
-**Atenção:** a tag SHA fornecida pelo operador não constitui, por si, uma atestação criptográfica do conteúdo de origem. Para reduzir risco, a fonte deve ser um `git archive` do mesmo SHA previamente verificado e de uma árvore sem mudanças. Após o primeiro build, conferiremos o *digest imutável* retornado pelo Artifact Registry. O Dockerfile usa `apt-get` sem pins exatos de pacotes; a imagem ainda não é uma reprodução binária garantida.
+**Atenção:** a tag SHA fornecida pelo operador não constitui, por si, uma atestação criptográfica do conteúdo de origem. Para reduzir risco, a fonte deve ser um `git archive --format=tar.gz` do mesmo SHA previamente verificado e de uma árvore sem mudanças. Um `.tar` sem compressão **não deve ser usado** no `gcloud builds submit`: a CLI documenta arquivos compactados como `.tar.gz` ou `.zip`. Após o primeiro build, conferiremos o *digest imutável* retornado pelo Artifact Registry. O Dockerfile usa `apt-get` sem pins exatos de pacotes; a imagem ainda não é uma reprodução binária garantida.
 
 ## Pré-build: verificações de leitura (ainda SEM build)
 
@@ -40,7 +42,7 @@ gcloud iam service-accounts get-iam-policy "vqc-build-sa@analise-de-videos-vqc-s
 gcloud artifacts repositories get-iam-policy vqc-staging --location=us-central1 --project=analise-de-videos-vqc-staging --format="json(bindings)"
 ```
 
-O operador que submeter o build precisará da permissão `iam.serviceAccounts.actAs` na conta `vqc-build-sa`, normalmente via `roles/iam.serviceAccountUser` concedida **apenas nessa conta**, e autorização para criar builds. A identidade customizada do build poderá precisar ler o bucket de *staging da fonte* que o `gcloud builds submit` usa para upload do código; **não** conceder Storage Admin nem Storage Object Viewer globalmente de antemão. Identifique o bucket de fonte exato quando necessário; nunca use o bucket privado de filmes como destino de build por conveniência.
+O operador que submeter o build precisará da permissão `iam.serviceAccounts.actAs` na conta `vqc-build-sa`, normalmente via `roles/iam.serviceAccountUser` concedida **apenas nessa conta**, e autorização para criar builds. A identidade customizada do build deve ler apenas o bucket `vqc-build-source-analise-de-videos-vqc-staging` para o qual `gcloud builds submit --gcs-source-staging-dir` apontará; o operador já confirmou a concessão de `roles/storage.objectViewer` somente nesse bucket. Nunca use o bucket privado de filmes como destino de build.
 
 ## Origem segura para um build futuro — NÃO executar ainda
 
@@ -52,13 +54,14 @@ Exemplo de *preparação offline de arquivo* (cria um arquivo tar local, sem Goo
 $sha = (git rev-parse HEAD).Trim()
 if ($sha -notmatch '^[0-9a-f]{40}$') { throw "SHA invalido" }
 if ((git status --porcelain) -ne $null) { throw "Arvore de trabalho nao esta limpa" }
-$tar = Join-Path $env:TEMP "vqc-staging-build-$sha.tar"
-git archive --format=tar --output="$tar" $sha
-if ($LASTEXITCODE -ne 0) { throw "git archive falhou" }
-Get-FileHash $tar -Algorithm SHA256
+$sourceArchive = Join-Path $env:TEMP "vqc-staging-build-$sha.tar.gz"
+# O git archive deve receber arquivos aprovados, não o diretório de trabalho.
+git archive --format=tar.gz --output="$sourceArchive" $sha
+if ($LASTEXITCODE -ne 0) { throw "git archive tar.gz falhou" }
+Get-FileHash $sourceArchive -Algorithm SHA256
 ```
 
-**Não iniciar o envio remoto do TAR até**: revisão de fatura/quota do Cloud Build, permissão `iam.serviceAccounts.actAs` do operador, acesso da build SA ao bucket de source, credenciais **web públicas do Firebase staging** revisadas e comando de submit exato separado. O marcador de execução `I_AUTHORIZE_ONE_STAGING_IMAGE_BUILD_WITH_COST` não deve ser reutilizado para outras operações.
+**Não iniciar o envio remoto do TAR.GZ até**: revisão de fatura/quota do Cloud Build, permissão `iam.serviceAccounts.actAs` do operador, acesso da build SA ao bucket de source, credenciais **web públicas do Firebase staging** revisadas e comando de submit exato separado. O marcador de execução `I_AUTHORIZE_ONE_STAGING_IMAGE_BUILD_WITH_COST` não deve ser reutilizado para outras operações.
 
 O build pode gerar cobrança de CPU, rede, armazenamento e logs; mesmo no projeto com créditos promocionais, **nenhuma garantia de custo zero foi estabelecida**. A ausência de Cloud Run não impede custos do build. A produção, GOLD/HOLDOUT e mídia privada continuam excluídos.
 
