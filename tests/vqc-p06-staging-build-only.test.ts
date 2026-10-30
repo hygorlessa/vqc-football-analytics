@@ -15,7 +15,7 @@ const accepted=()=>({
   VITE_FIREBASE_PROJECT_ID:'analise-de-videos-vqc-staging',
   VITE_FIREBASE_AUTH_DOMAIN:'analise-de-videos-vqc-staging.firebaseapp.com',
   VITE_FIREBASE_APP_ID:'1:86434161634:web:229c86037422f9e5f50fbb',
-  VITE_FIREBASE_STORAGE_BUCKET:'vqc-film-analise-de-videos-vqc-staging',
+  VITE_FIREBASE_STORAGE_BUCKET:'analise-de-videos-vqc-staging.firebasestorage.app',
   VITE_FIREBASE_API_KEY:'SYNTHETIC_PUBLIC_TEST_KEY_ONLY'
 });
 test('P0.6 staging build gate accepts only the exact pinned environment with explicit cost authorization',()=>{
