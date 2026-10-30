@@ -28,8 +28,21 @@ ENV VITE_FIREBASE_PROJECT_ID=${VITE_FIREBASE_PROJECT_ID}
 ENV VITE_FIREBASE_STORAGE_BUCKET=${VITE_FIREBASE_STORAGE_BUCKET}
 ENV VITE_FIREBASE_APP_ID=${VITE_FIREBASE_APP_ID}
 
-# Enforce zero-error TypeScript check and full 29-test unit suite (including real ffmpeg/ffprobe check) before production build
-RUN ./node_modules/.bin/tsx scripts/validate-staging-build.ts && npm run lint && npm test && npm run build
+# First validate the actual Firebase target; lint and Vite build must retain it.
+# Node unit tests need the unmarked/offline baseline used in CI. A staging VITE_
+# project ID without a matching server VQC_ENVIRONMENT trips the S0 isolation gate.
+# Strip only build-time PUBLIC Firebase Web variables in the test subprocess; do
+# not change the isolation gate, runtime defaults, or Vite's staging build target.
+RUN ./node_modules/.bin/tsx scripts/validate-staging-build.ts \
+    && npm run lint \
+    && env -u VITE_VQC_ENVIRONMENT \
+           -u VITE_FIREBASE_API_KEY \
+           -u VITE_FIREBASE_AUTH_DOMAIN \
+           -u VITE_FIREBASE_PROJECT_ID \
+           -u VITE_FIREBASE_STORAGE_BUCKET \
+           -u VITE_FIREBASE_APP_ID \
+           npm test \
+    && npm run build
 
 # Stage 2: Production Runtime with Real FFmpeg & FFprobe
 FROM node:22-bookworm-slim AS runtime
