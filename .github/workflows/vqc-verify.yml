@@ -113,6 +113,30 @@ jobs:
           ./node_modules/.bin/tsx scripts/validate-staging-build.ts
       - run: npm run lint
       - run: npm test
+      - name: P0.6 emulate bounded Docker security gate under staging Web build variables
+        shell: bash
+        env:
+          VITE_VQC_ENVIRONMENT: staging
+          VITE_FIREBASE_PROJECT_ID: analise-de-videos-vqc-staging
+          VITE_FIREBASE_AUTH_DOMAIN: analise-de-videos-vqc-staging.firebaseapp.com
+          VITE_FIREBASE_APP_ID: '1:86434161634:web:229c86037422f9e5f50fbb'
+          VITE_FIREBASE_STORAGE_BUCKET: analise-de-videos-vqc-staging.firebasestorage.app
+          VITE_FIREBASE_API_KEY: SYNTHETIC_TEST_ONLY_PUBLIC_FIREBASE_KEY
+        run: |
+          ./node_modules/.bin/tsx scripts/validate-staging-build.ts
+          env -u VITE_VQC_ENVIRONMENT \
+              -u VITE_FIREBASE_API_KEY \
+              -u VITE_FIREBASE_AUTH_DOMAIN \
+              -u VITE_FIREBASE_PROJECT_ID \
+              -u VITE_FIREBASE_STORAGE_BUCKET \
+              -u VITE_FIREBASE_APP_ID \
+              timeout 180s ./node_modules/.bin/tsx --test --test-concurrency=1 \
+                tests/vqc-staging-isolation.test.ts \
+                tests/vqc-cloudbuild-target.test.cjs \
+                tests/vqc-p0-private-media-error-redaction.test.ts \
+                tests/vqc-p0-auth-query-error-sanitization.test.ts \
+                tests/vqc-p06-staging-build-only.test.ts \
+                tests/vqc-p06-docker-staging-unit-env.test.ts
       - name: Set up isolated Python for offline detector tests
         uses: actions/setup-python@v5
         with:
