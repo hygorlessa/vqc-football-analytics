@@ -1,4 +1,4 @@
-# Stage 1: Build Frontend, Run Type-Check & Unit Tests, and Bundle Backend
+# Stage 1: Build staging frontend, verify targeted security tests, bundle backend
 FROM node:22-bookworm-slim AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -28,11 +28,13 @@ ENV VITE_FIREBASE_PROJECT_ID=${VITE_FIREBASE_PROJECT_ID}
 ENV VITE_FIREBASE_STORAGE_BUCKET=${VITE_FIREBASE_STORAGE_BUCKET}
 ENV VITE_FIREBASE_APP_ID=${VITE_FIREBASE_APP_ID}
 
-# First validate the actual Firebase target; lint and Vite build must retain it.
-# Node unit tests need the unmarked/offline baseline used in CI. A staging VITE_
-# project ID without a matching server VQC_ENVIRONMENT trips the S0 isolation gate.
-# Strip only build-time PUBLIC Firebase Web variables in the test subprocess; do
-# not change the isolation gate, runtime defaults, or Vite's staging build target.
+# The complete npm test / Python / browser / security verification is an
+# obligatory GitHub CI gate on the SAME source SHA, checked before submission.
+# Repeating it during docker build exhausted the 1200s staging Cloud Build cap.
+# Fail closed on staging Web identity and TypeScript, then run a bounded set of
+# critical offline isolation/auth/media/deployment tests in the image builder.
+# Only the short test subprocess drops PUBLIC Vite variables; the actual
+# frontend bundle retains the verified staging Firebase configuration.
 RUN ./node_modules/.bin/tsx scripts/validate-staging-build.ts \
     && npm run lint \
     && env -u VITE_VQC_ENVIRONMENT \
@@ -41,7 +43,13 @@ RUN ./node_modules/.bin/tsx scripts/validate-staging-build.ts \
            -u VITE_FIREBASE_PROJECT_ID \
            -u VITE_FIREBASE_STORAGE_BUCKET \
            -u VITE_FIREBASE_APP_ID \
-           npm test \
+           timeout 180s ./node_modules/.bin/tsx --test --test-concurrency=1 \
+             tests/vqc-staging-isolation.test.ts \
+             tests/vqc-cloudbuild-target.test.cjs \
+             tests/vqc-p0-private-media-error-redaction.test.ts \
+             tests/vqc-p0-auth-query-error-sanitization.test.ts \
+             tests/vqc-p06-staging-build-only.test.ts \
+             tests/vqc-p06-docker-staging-unit-env.test.ts \
     && npm run build
 
 # Stage 2: Production Runtime with Real FFmpeg & FFprobe
