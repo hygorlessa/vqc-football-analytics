@@ -1,9 +1,14 @@
-import test from 'node:test';
+import nodeTest from 'node:test';
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
 import path from 'node:path';
 
 const SCRIPT_PATH = path.resolve(import.meta.dirname, '../tools/staging-s2/invoke-client-live.ps1');
+
+// The wrapper is a Windows PowerShell 5.1 operator tool; Linux CI runners have no `powershell`.
+const test = process.platform === 'win32'
+  ? nodeTest
+  : (name: string, fn: () => void) => nodeTest(name, { skip: 'requires Windows PowerShell 5.1 (operator workstation)' }, fn);
 
 function runWrapper(args: string[], envOverrides: Record<string, string> = {}): { code: number; stdout: string; stderr: string } {
   const argString = args.map(a => `"${a}"`).join(' ');
