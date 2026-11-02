@@ -16,10 +16,12 @@ import { PixelFootballMascot } from '../components/copilot/PixelFootballMascot';
 import { CoachCopilotDrawer } from '../components/copilot/CoachCopilotDrawer';
 import { TacticalField2D } from '../components/field/TacticalField2D';
 import {useLocale} from '../i18n/LocaleContext';
+import { useTeamContext } from '../teams/TeamContext';
 import {projectScoutPresentationP7G1041} from '../../server/football/scoutPresentationProvenanceP7G1041';
 
 export const AdvanceScout: React.FC = () => {
   const {t: tr}=useLocale();
+  const { activeTeam } = useTeamContext();
   const [snaps, setSnaps] = useState<SnapMaster[]>([]);
   const [tendencies, setTendencies] = useState<TendencyRecord[]>([]);
   const [vulnerabilities, setVulnerabilities] = useState<VulnerabilityRecord[]>([]);
@@ -71,6 +73,23 @@ export const AdvanceScout: React.FC = () => {
   const oppTendencies = tendencies.filter((t) => t.actionable === 'YES');
   const oppVulnerabilities = vulnerabilities.filter((v) => v.priority === 'PRIMARY GAME PLAN TARGET' || v.priority === 'STRONG TARGET');
   const oppPlayers = players.filter((p) => p.team === selectedOpponent);
+
+  // The 2D field only presents what validated snaps of this opponent support.
+  // With no validated snaps it is an explicit illustration, never "AI-identified".
+  const mostFrequent = (values: Array<string | null | undefined>): string | undefined => {
+    const counts = new Map<string, number>();
+    for (const v of values) {
+      const value = typeof v === 'string' ? v.trim() : '';
+      if (!value || value.toUpperCase() === 'UNKNOWN') continue;
+      counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  };
+  const fieldIllustrative = oppSnaps.length === 0;
+  const fieldFormation = mostFrequent(oppSnaps.map((s) => s.formation));
+  const fieldPlayType = mostFrequent(oppSnaps.map((s) => s.playType));
+  const fieldRunFamily = mostFrequent(oppSnaps.filter((s) => s.playType === 'RUN').map((s) => s.runFamily));
+  const fieldPassConcept = mostFrequent(oppSnaps.filter((s) => s.playType === 'PASS').map((s) => s.passConcept));
 
   // Group base structures
   const baseCoverage = oppTendencies.find((t) => t.primaryDimension.includes('Coverage'))?.primaryValue || 'COVER 3 SKY';
@@ -193,16 +212,23 @@ export const AdvanceScout: React.FC = () => {
             <TacticalField2D
               baseFront={baseFront}
               baseCoverage={baseCoverage}
-              baseOffensivePersonnel="11P"
-              baseDefensivePersonnel="4-2-5 NICKEL"
-              defenseTeam={selectedOpponent || 'Georgia Tech'}
-              offenseTeam="Ohio State"
+              baseOffensivePersonnel={mostFrequent(oppSnaps.map((s) => s.offensivePersonnel)) ?? '11P'}
+              baseDefensivePersonnel={mostFrequent(oppSnaps.map((s) => s.defensivePersonnel)) ?? '4-2-5 NICKEL'}
+              defenseTeam={selectedOpponent}
+              offenseTeam={activeTeam?.name}
               customRoster={players}
-              playType="PASS"
-              passConcept="Y-CROSS"
-              runFamily="INSIDE ZONE"
+              formation={fieldFormation}
+              formationFamily={mostFrequent(oppSnaps.map((s) => s.formationFamily))}
+              backfield={mostFrequent(oppSnaps.map((s) => s.backfield))}
+              strength={mostFrequent(oppSnaps.map((s) => s.strength))}
+              playType={fieldPlayType}
+              passConcept={fieldPassConcept}
+              runFamily={fieldRunFamily}
+              illustrative={fieldIllustrative}
               title="Campinho Tático 2D — Estrutura Base & Trajetórias"
-              subtitle="Formação mais frequente identificada pela IA com rotas e caminhos de corrida projetados"
+              subtitle={fieldIllustrative
+                ? 'Exemplo ilustrativo: ainda não há snaps validados deste adversário, então nada aqui vem de vídeo ou IA'
+                : `Formação mais frequente nos ${oppSnaps.length} snaps validados, com rotas e caminhos de corrida projetados`}
             />
           </div>
         </div>

@@ -133,7 +133,8 @@ export const GamePlanBoard: React.FC = () => {
     if (!editingCard) return;
     try {
       setSaveStatus('Salvando...');
-      const playbookId = activePlaybookId || 'PB-425-BASE';
+      // Playbook ids are scoped to the team; a team without a defensive playbook gets its own default.
+      const playbookId = activePlaybookId || 'PB-DEFENSE-BASE';
       const newRule = {
         ruleId: `RULE-${editingCard.formationKey}`,
         teamId,

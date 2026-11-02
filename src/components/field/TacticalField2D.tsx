@@ -106,6 +106,8 @@ export interface TacticalField2DProps {
   onSaveDesign?: (design: SavedPlayDesign) => void;
   /** Se a Matriz de Gaps e Box Advantage deve iniciar aberta (default: false) */
   showGapMatrixDefault?: boolean;
+  /** True quando não há snaps validados: o desenho é só um exemplo e nunca é rotulado como dado de vídeo/IA */
+  illustrative?: boolean;
 }
 
 export interface GapTelemetry {
@@ -236,7 +238,8 @@ export const TacticalField2D: React.FC<TacticalField2DProps> = ({
   snapMomentSeconds,
   clipDuration,
   onSeekVideo,
-  showGapMatrixDefault = false
+  showGapMatrixDefault = false,
+  illustrative = false
 }) => {
   // Manual preset selector (starts at AUTO_AI so it directly reflects what the AI and video identify)
   const [selectedPreset, setSelectedPreset] = useState<FormationPreset>('AUTO_AI');
@@ -2360,7 +2363,7 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
                   </span>
                 )}
                 <span className="rounded bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-400">
-                  {selectedPreset === 'AUTO_AI' ? 'IA & Vídeo Sincronizados' : 'Simulação Manual'}
+                  {selectedPreset !== 'AUTO_AI' ? 'Simulação Manual' : illustrative ? 'Exemplo ilustrativo (sem dados)' : 'IA & Vídeo Sincronizados'}
                 </span>
               </div>
               <p className="text-[10px] text-slate-400">
@@ -2434,7 +2437,7 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
               onChange={(e) => setSelectedPreset(e.target.value as FormationPreset)}
               className="rounded border border-cyan-900/50 bg-slate-950 px-2 py-1 text-[11px] font-bold text-cyan-300 focus:outline-none focus:border-cyan-400"
             >
-              <option value="AUTO_AI">Auto (Vídeo / IA)</option>
+              <option value="AUTO_AI">{illustrative ? 'Exemplo (sem dados)' : 'Auto (Vídeo / IA)'}</option>
               <option value="TRIPS_RIGHT">11P Trips Right</option>
               <option value="TRIPS_LEFT">11P Trips Left</option>
               <option value="DOUBLES_2X2">11P 2x2 Doubles</option>

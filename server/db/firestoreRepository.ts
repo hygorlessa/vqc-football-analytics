@@ -49,7 +49,6 @@ import {
   SEED_PLAYERS,
   SEED_ST_SNAPS,
   SEED_CLIPS,
-  SEED_PLAYBOOKS,
   SEED_COUNTER_RULES
 } from './seedData';
 import { INITIAL_RULE_LIBRARY } from './ruleLibrarySeed';
@@ -1695,19 +1694,7 @@ export class FirestoreRepository {
 
   static async getTeam(teamId: string): Promise<Team | null> {
     const doc = await this.db.collection('teams').doc(teamId).get();
-    if (!doc.exists) {
-      if (teamId === 'locomotiva_2026') {
-        return {
-          teamId: 'locomotiva_2026',
-          name: 'Locomotiva Football',
-          programLevel: 'AMATEUR',
-          season: '2026',
-          activeDefensivePlaybookId: 'PB-425-BASE',
-          createdAt: '2026-01-01T00:00:00Z'
-        };
-      }
-      return null;
-    }
+    if (!doc.exists) return null;
     return doc.data() as Team;
   }
 
@@ -1983,9 +1970,6 @@ export class FirestoreRepository {
       .collection('playbooks')
       .get();
     let list = snapshot.docs.map((d) => d.data() as TeamPlaybook);
-    if (list.length === 0 && teamId === 'locomotiva_2026') {
-      list = [...SEED_PLAYBOOKS];
-    }
     if (unit) {
       list = list.filter((p) => p.unit === unit);
     }
@@ -2002,12 +1986,7 @@ export class FirestoreRepository {
       .collection('playbooks')
       .doc(playbookId)
       .get();
-    if (!doc.exists) {
-      const seed = SEED_PLAYBOOKS.find(
-        (p) => p.teamId === teamId && p.playbookId === playbookId
-      );
-      return seed || null;
-    }
+    if (!doc.exists) return null;
     return doc.data() as TeamPlaybook;
   }
 

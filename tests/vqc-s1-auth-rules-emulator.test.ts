@@ -200,6 +200,33 @@ test('S1: real rules reject unauthorized and cross-user Firestore operations',
       await expectForbidden(setDoc(doc(b.db,'teams',teamId,'playInstalls','forged-install'),
         {teamId,name:'Forged install'}),'coordinator must save installs through the API');
 
+      // Team and playbook data is API-only: clients get no direct read or write,
+      // not even the master, so membership checks always run on the server.
+      await server.doc(`teams/${teamId}/playbooks/synthetic-playbook`).set({teamId,name:'Synthetic playbook'});
+      await server.doc(`teams/${teamId}/formationTemplates/synthetic-template`).set({teamId,name:'Synthetic template'});
+      await server.doc('coachTacticalReferences/synthetic-reference').set({ownerId:aid});
+      const apiOnlyPaths:string[][]=[
+        ['teams',teamId],
+        ['teams',teamId,'memberships',aid],
+        ['teams',teamId,'playbooks','synthetic-playbook'],
+        ['teams',teamId,'playDiagrams','synthetic-play'],
+        ['teams',teamId,'playInstalls','synthetic-install'],
+        ['teams',teamId,'formationTemplates','synthetic-template'],
+        ['teamInvitations',inviteId],
+        ['teamOwnershipTransfers',transferId],
+        ['coachTacticalReferences','synthetic-reference']
+      ];
+      for(const [first,...rest] of apiOnlyPaths){
+        const label=[first,...rest].join('/');
+        await expectForbidden(getDoc(doc(a.db,first,...rest)),'master direct read of '+label);
+        await expectForbidden(getDoc(doc(b.db,first,...rest)),'coordinator direct read of '+label);
+        await expectForbidden(getDoc(doc(anon.db,first,...rest)),'anonymous read of '+label);
+      }
+      await expectForbidden(setDoc(doc(a.db,'teams',teamId,'playbooks','forged-playbook'),
+        {teamId,name:'Forged playbook'}),'master must save playbooks through the API');
+      await expectForbidden(setDoc(doc(a.db,'teams',teamId,'formationTemplates','forged-template'),
+        {teamId,name:'Forged template'}),'master must save formation templates through the API');
+
       assert.equal((await server.doc('teams/'+teamId).get()).get('name'),'Synthetic Team');
       assert.equal((await server.doc('teams/'+teamId).get()).get('masterUserId'),aid);
       assert.equal((await server.doc(`teams/${teamId}/memberships/${bid}`).get()).get('role'),'COORDINATOR');
