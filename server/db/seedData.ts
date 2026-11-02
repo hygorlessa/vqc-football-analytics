@@ -8,8 +8,21 @@ import {
   RevisionLogEntry,
   PlayerProfile,
   STSnapRecord,
-  EngineConfig
+  EngineConfig,
+  ClipRecord,
+  TeamPlaybook,
+  PlaybookCall,
+  FormationCounterRule
 } from '../types/football';
+import {
+  NOVAS_ANALISES_OPPONENT,
+  NOVAS_ANALISES_GAME,
+  NOVAS_ANALISES_CLIPS,
+  NOVAS_ANALISES_SNAPS,
+  NOVAS_ANALISES_OBSERVATIONS,
+  NOVAS_ANALISES_TACTICAL,
+  NOVAS_ANALISES_QC
+} from './novasAnalisesSeed';
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   minComparableSample: 3,
@@ -20,7 +33,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   strongMinLift: 1.35,
   topGamePlanPatterns: 15,
   geminiFastModel: process.env.GEMINI_FAST_MODEL || 'gemini-2.5-flash',
-  geminiDeepModel: process.env.GEMINI_DEEP_MODEL || 'gemini-3.1-pro-preview',
+  geminiDeepModel: process.env.GEMINI_DEEP_MODEL || 'gemini-2.5-pro',
   geminiVideoModel: process.env.GEMINI_VIDEO_MODEL || 'gemini-2.5-flash'
 };
 
@@ -44,7 +57,8 @@ export const SEED_OPPONENTS: OpponentRecord[] = [
     notes: '4-3 Over with split-safety Cover 4/Cover 6 boundary tendencies. Aggressive edge rushers.',
     gamesCount: 1,
     totalSnaps: 6
-  }
+  },
+  NOVAS_ANALISES_OPPONENT
 ];
 
 export const SEED_GAMES: GameRecord[] = [
@@ -77,7 +91,8 @@ export const SEED_GAMES: GameRecord[] = [
     validatedSnaps: 6,
     pendingQCSnaps: 0,
     createdAt: '2026-09-13T10:00:00.000Z'
-  }
+  },
+  NOVAS_ANALISES_GAME
 ];
 
 export const SEED_SNAPS: SnapMaster[] = [
@@ -1522,6 +1537,7 @@ export const SEED_SNAPS: SnapMaster[] = [
 ];
 
 export const SEED_RAW_OBSERVATIONS: RawObservation[] = [
+  ...NOVAS_ANALISES_OBSERVATIONS,
   {
     observationId: 'OBS-001',
     snapId: 'GT-S001',
@@ -1604,6 +1620,7 @@ export const SEED_RAW_OBSERVATIONS: RawObservation[] = [
 ];
 
 export const SEED_TACTICAL_ANALYSES: TacticalAnalysis[] = [
+  ...NOVAS_ANALISES_TACTICAL,
   {
     analysisId: 'TAC-001',
     snapId: 'GT-S001',
@@ -1673,6 +1690,7 @@ export const SEED_TACTICAL_ANALYSES: TacticalAnalysis[] = [
 ];
 
 export const SEED_QC_REVIEWS: QCReview[] = [
+  ...NOVAS_ANALISES_QC,
   {
     reviewId: 'QC-001',
     snapId: 'GT-S001',
@@ -1856,5 +1874,122 @@ export const SEED_ST_SNAPS: STSnapRecord[] = [
     confidence: 'CONFIRMED',
     qcStatus: 'VALIDATED',
     notes: 'Deep touchback through end zone.'
+  }
+];
+
+
+export const SEED_CLIPS: ClipRecord[] = NOVAS_ANALISES_CLIPS;
+
+
+export const SEED_COUNTER_RULES: FormationCounterRule[] = [
+  {
+    ruleId: 'RULE-425-TRIPS',
+    teamId: 'locomotiva_2026',
+    playbookId: 'PB-425-BASE',
+    opponentFormationFamily: 'TRIPS',
+    personnelGroup: '11P',
+    primaryDefensiveCallId: 'CALL-425-OVER-PALMS',
+    coverageCheck: '2-READ / PALMS',
+    runFitAlertNotes: 'Safety triggers on #3 out or vertical; Mike responsible for strong A-gap.',
+    priorityOrder: 1
+  },
+  {
+    ruleId: 'RULE-425-SPREAD',
+    teamId: 'locomotiva_2026',
+    playbookId: 'PB-425-BASE',
+    opponentFormationFamily: 'SPREAD',
+    personnelGroup: '10P',
+    primaryDefensiveCallId: 'CALL-425-OVER-QTRS',
+    coverageCheck: 'COVER 4 QUARTERS',
+    runFitAlertNotes: 'Split safety match quarters. Light box alert against inside zone.',
+    priorityOrder: 2
+  },
+  {
+    ruleId: 'RULE-425-HEAVY',
+    teamId: 'locomotiva_2026',
+    playbookId: 'PB-425-BASE',
+    opponentFormationFamily: 'HEAVY',
+    personnelGroup: '21P',
+    primaryDefensiveCallId: 'CALL-425-UNDER-C3',
+    coverageCheck: 'COVER 3 SKY',
+    runFitAlertNotes: 'Loaded 8-man box; Safety rolls down to D-gap TE side.',
+    priorityOrder: 3
+  }
+];
+
+export const SEED_PLAYBOOKS: TeamPlaybook[] = [
+  {
+    playbookId: 'PB-425-BASE',
+    teamId: 'locomotiva_2026',
+    name: '4-2-5 Base System',
+    unit: 'DEFENSE',
+    isDefault: true,
+    calls: [
+      {
+        callId: 'CALL-425-OVER-PALMS',
+        teamId: 'locomotiva_2026',
+        playbookId: 'PB-425-BASE',
+        name: 'OVER 4 PALMS',
+        unit: 'DEFENSE',
+        baseFront: 'OVER',
+        baseCoverage: '2-READ / PALMS',
+        secondaryCoverage: 'COVER 4 QUARTERS',
+        blitzPackage: {
+          pressureType: 'NONE',
+          rusherPositions: ['DE_L', 'DT_L', 'DT_R', 'DE_R']
+        },
+        gapAssignments: {
+          A_L: 'NOSE',
+          B_L: 'WILL',
+          C_L: 'DE',
+          D_L: undefined,
+          A_R: 'MIKE',
+          B_R: '3-TECH',
+          C_R: 'DE',
+          D_R: 'NICKEL'
+        }
+      },
+      {
+        callId: 'CALL-425-OVER-QTRS',
+        teamId: 'locomotiva_2026',
+        playbookId: 'PB-425-BASE',
+        name: 'OVER 4 QUARTERS',
+        unit: 'DEFENSE',
+        baseFront: 'OVER',
+        baseCoverage: 'COVER 4 QUARTERS',
+        gapAssignments: {
+          A_L: 'NOSE',
+          B_L: 'WILL',
+          C_L: 'DE',
+          D_L: undefined,
+          A_R: 'MIKE',
+          B_R: '3-TECH',
+          C_R: 'DE',
+          D_R: undefined
+        }
+      },
+      {
+        callId: 'CALL-425-UNDER-C3',
+        teamId: 'locomotiva_2026',
+        playbookId: 'PB-425-BASE',
+        name: 'UNDER 3 SKY',
+        unit: 'DEFENSE',
+        baseFront: 'UNDER',
+        baseCoverage: 'COVER 3 SKY',
+        gapAssignments: {
+          A_L: '3-TECH',
+          B_L: 'DE',
+          C_L: 'WILL',
+          D_L: undefined,
+          A_R: 'NOSE',
+          B_R: 'MIKE',
+          C_R: 'DE',
+          D_R: 'SS'
+        }
+      }
+    ],
+    counterRules: SEED_COUNTER_RULES,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z'
   }
 ];

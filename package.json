@@ -38,7 +38,8 @@
     "audit:vertex:wif": "tsx tools/staging-vertex-audit/run-vertex-ledger-wif.ts",
     "audit:dev:readiness:wif": "tsx tools/staging-development-readiness/run-wif-readiness.ts",
     "s2:client:dry-run": "tsx tools/staging-s2/client-cross-user.ts --dry-run",
-    "s2:client:live": "tsx tools/staging-s2/client-cross-user.ts --live"
+    "s2:client:live": "tsx tools/staging-s2/client-cross-user.ts --live",
+    "test:benchmark:tactical": "tsx scripts/benchmark-tactical-schemes.ts"
   },
   "dependencies": {
     "@google-cloud/firestore": "^9.3.1",

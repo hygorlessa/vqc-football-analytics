@@ -85,6 +85,7 @@ declarada melhor sem comparação quantitativa independente.
 - **Supervisor:** V1/V2 recebem MIL e Flow congelados; cobertura e abstenção são publicadas separadamente de erros, e identidade permanece não certificada.
 - **Multiclipes:** autorização, split e grupo de correlação são verificados antes de cada leitura. A proteção reduz acessos acidentais, mas não derrota um operador privilegiado do sistema operacional.
 - **Tática/QC:** hipótese -> evidências independentes -> análise semântica -> revisão humana -> elegibilidade por dimensão. Contradições resultam em UNKNOWN/CONTESTED/INSUFFICIENT; não serão promovidas automaticamente.
+- **Formação:** `formationRules.ts` separa personnel de alinhamento e exige um censo AT_SNAP coerente antes da promoção. Para o contrato padrão, esquerda + direita + backfield contabiliza os cinco eligíveis não-QB uma vez; TE attached e RB flexed seguem o alinhamento, não o roster role. Trips inclui `3X1/1X3` e a superfície two-back `3X0/0X3`. Verifier e QC comparam distribuição e lado, não apenas o nome amplo da família. Estruturas especiais ainda não modeladas falham fechadas.
 
 ## 4. Política de segurança e custos
 
@@ -104,5 +105,6 @@ Mídia de atletas, GOLD, ledgers e relatórios operacionais devem ficar em armaz
 | Tracking/supervisor | scripts/run-trajectory-trackers-offline.py; scripts/supervise-multiathlete-tracking-offline.py | testes Python e Zod vqc-v734 correspondentes |
 | Dataset multiclipes | scripts/multiclip_tracking_dataset.py; server/analytics/multiClipTrackingDatasetSchema.ts | tests/test_offline_multiclip_tracking_dataset.py; tests/vqc-v734-multiclip-dataset.test.ts |
 | Regras, tendências e gameplan | server/analytics/*; server/types/football.ts | testes específicos + verificação de claims e denominadores |
+| Formação/personnel | server/football/formationRules.ts; server/ai/semanticValidator.ts; server/prompts/footballKnowledgeBase.ts | tests/vqc-v735-formation-census.test.ts + benchmarks de formação |
 
 Veja docs/VQC_COLLABORATION.md para divisão de trabalho entre ChatGPT, Codex e Antigravity.

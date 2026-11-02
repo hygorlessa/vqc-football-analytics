@@ -409,14 +409,14 @@ export class VideoProcessingService {
       }
 
       const maxDuration = Math.max(1.0, probedMetadata.durationSeconds);
-      const startSec = Math.max(0, Math.min(snap.clipStartSeconds ?? 0, maxDuration - 0.5));
+      const startSec = Math.max(0, Math.min(snap.clipStartSeconds || 0, maxDuration - 0.5));
       const endSec = Math.max(
         startSec + 0.5,
-        Math.min(snap.clipEndSeconds ?? maxDuration, maxDuration)
+        Math.min(snap.clipEndSeconds || maxDuration, maxDuration)
       );
       const snapMomentSec = Math.max(
         startSec,
-        Math.min(snap.snapMomentSeconds ?? 3.0, endSec)
+        Math.min(snap.snapMomentSeconds || 3.0, endSec)
       );
 
       // 4. Slice snap sub-clip and upload to GCS

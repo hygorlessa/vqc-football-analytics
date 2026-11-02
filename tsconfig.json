@@ -23,5 +23,7 @@
     },
     "allowImportingTsExtensions": true,
     "noEmit": true
-  }
+  },
+  "include": ["src/**/*", "server/**/*", "tests/**/*", "scripts/**/*"],
+  "exclude": ["node_modules", "dist", "P7A-INSTALADOR", "agent", "data", "VQC-*", "vqc-*", "vibe-*"]
 }

@@ -1,5 +1,6 @@
-import type { AnalysisRunRecord, SnapMaster } from '../types/football';
+import type { AnalysisRunRecord, FormationGeometry, SnapMaster } from '../types/football';
 import type { CoachFormationReference } from './coachFormationReference';
+import { assessFormationGeometry } from '../football/formationRules';
 
 export type CoachComparisonVerdict =
   | 'MATCH' | 'MISMATCH' | 'INTERNAL_CONFLICT' | 'INDETERMINATE' | 'NOT_AVAILABLE';
@@ -47,8 +48,16 @@ export function inspectFormationGeometry(raw:unknown):GeometryAssessment {
   const side=typeof g.tripsSide==='string'?g.tripsSide:'UNKNOWN';
   const indices=Array.isArray(g.evidenceFrameIndices)
     ? g.evidenceFrameIndices.filter((x):x is number=>typeof x==='number'&&Number.isInteger(x)&&x>=0) : [];
+  const census=assessFormationGeometry(g as Partial<FormationGeometry>);
+  if(!census.classifiable){
+    const conflictCodes=new Set(['DISTRIBUTION_COUNT_MISMATCH','ELIGIBLE_TOTAL_MISMATCH',
+      'EMPTY_BACKFIELD_CONFLICT','SIDE_COMPONENT_MISMATCH','TRIPS_SIDE_MISMATCH']);
+    const kind=census.issues.some(issue=>conflictCodes.has(issue))?'INTERNAL_CONFLICT':'INDETERMINATE';
+    return {kind,distribution,side,indices,reason:`Formation census: ${census.issues.join(', ')}`};
+  }
   const counts:{[key:string]:[number,number,string]}={
-    '3X1':[3,1,'LEFT'],'1X3':[1,3,'RIGHT'],'2X2':[2,2,'NONE']
+    '3X1':[3,1,'LEFT'],'1X3':[1,3,'RIGHT'],
+    '3X0':[3,0,'LEFT'],'0X3':[0,3,'RIGHT'],'2X2':[2,2,'NONE']
   };
   const expected=counts[distribution];
   if(!expected)return {kind:'INDETERMINATE',distribution,side,indices,reason:'Unsupported or unknown eligible distribution'};

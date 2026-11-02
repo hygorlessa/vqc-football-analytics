@@ -1,7 +1,7 @@
 import { VQC_BOOK_FOUNDATION_CORE } from './footballFoundationalReference';
 import { VQC_EXTERNAL_CURRICULUM_CORE } from './externalFootballCurriculum';
 
-export const FOOTBALL_KNOWLEDGE_VERSION = 'VQC-7.2.0-FOOTBALL-CURRICULUM+FOUNDATION-7E+EXTERNAL-DATASETS';
+export const FOOTBALL_KNOWLEDGE_VERSION = 'VQC-7.3.5-ROLE-AGNOSTIC-ELIGIBLE-CENSUS';
 
 /**
  * Shared football curriculum injected into the visual agents.
@@ -23,6 +23,7 @@ NON-NEGOTIABLE METHOD
 OFFENSIVE PERSONNEL
 - Personnel notation counts RBs first and TEs second: 10P = 1 RB/0 TE, 11P = 1 RB/1 TE, 12P = 1 RB/2 TE, 13P = 1 RB/3 TE, 20P = 2 RB/0 TE, 21P = 2 RB/1 TE, 22P = 2 RB/2 TE, 00P = 0 RB/0 TE with five receiver-type eligibles.
 - Personnel is a roster/position classification, not merely a spacing classification. Do not infer a TE solely because a large player is attached to the line. If body type/number/role is not visually defensible, lower confidence or use UNKNOWN.
+- The first personnel digit is NOT the number of backs remaining in the backfield. Determine each player's at-snap alignment independently. For example, 21P can be 3x1 when one back is flexed; with both backs remaining it can be 2x1 or a 3x0 Trips surface depending on where the three outside eligibles actually align.
 - EMPTY describes backfield occupancy, not personnel. 11P can align Empty if the RB is displaced.
 
 FORMATION IDENTIFICATION — MANDATORY CENSUS
@@ -30,11 +31,14 @@ FORMATION IDENTIFICATION — MANDATORY CENSUS
 - Count eligible formation threats to the offense's LEFT and RIGHT of the Center/ball axis. OFFENSE LEFT/RIGHT means the offense's own left/right while facing the defense, never simply screen-left/screen-right. Establish offensive direction before assigning a side; if direction is ambiguous, keep the side UNKNOWN while still reporting the numeric distribution.
 - Exclude the QB. Exclude a primary RB who remains in the backfield behind/next to the QB from the receiver-distribution count. If that RB is flexed/detached at the snap, include the player on that side.
 - Include visible WRs, slots, attached eligible TEs, wings/H-backs outside the core, and flexed backs as formation threats.
+- For the supported standard five-skill personnel packages, account for all five non-QB skill eligibles exactly once: eligibleLeft + eligibleRight + backfieldEligibleCount must equal 5. Never copy the RB digit from personnel into backfieldEligibleCount. A different total may mean a missed/double-counted player or an unsupported declared-ineligible/jumbo surface; recount and return UNKNOWN rather than inventing the missing player.
+- Roster role never overrides alignment: an attached eligible TE counts on that side, a flexed RB counts on that side, and only a player actually remaining behind the formation surface counts in the backfield bucket.
 - If a wing/H-back location makes eligibility or side assignment uncertain, say UNKNOWN rather than forcing the count.
 - Record the numeric distribution BEFORE naming the family.
 
 CANONICAL RECEIVER DISTRIBUTIONS
-- 3x1 or 1x3 at the snap = TRIPS family. This remains Trips whether the three-man side is wide/open, condensed, stacked, or bunched.
+- 3x1 or 1x3 at the snap = TRIPS family.
+- 3x0 or 0x3 at the snap is also TRIPS when two eligible backs remain in the backfield; there is no outside eligible opposite the three-man surface. Trips remains Trips whether the three-man side is wide/open, condensed, stacked, or bunched.
 - 2x2 at the snap = DOUBLES / 2x2 family.
 - 2x1 or 1x2 = report the numeric 2x1/1x2 structure unless the team-specific taxonomy explicitly defines Twins/Pro; do not promote it to Trips.
 - 1x1 = report BALANCED / 1x1 or the numeric structure; heavy personnel does not justify inventing a receiver family.

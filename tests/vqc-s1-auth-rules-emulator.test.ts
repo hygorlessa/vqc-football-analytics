@@ -157,6 +157,55 @@ test('S1: real rules reject unauthorized and cross-user Firestore operations',
       await expectForbidden(getDoc(doc(a.db,'unlistedCollection','new')),
         'undocumented collection access');
 
+      // Team governance is server-owned: even the master and an active
+      // coordinator must use the authenticated API instead of direct SDK writes.
+      const teamId='s1-team-governance';
+      const inviteId='s1-team-invitation';
+      const transferId='s1-team-transfer';
+      await server.doc('teams/'+teamId).set({
+        teamId,name:'Synthetic Team',primaryColor:'#123456',masterUserId:aid
+      });
+      await server.doc(`teams/${teamId}/memberships/${aid}`).set({
+        teamId,userId:aid,role:'HEAD_COACH',status:'ACTIVE'
+      });
+      await server.doc(`teams/${teamId}/memberships/${bid}`).set({
+        teamId,userId:bid,role:'COORDINATOR',status:'ACTIVE'
+      });
+      await server.doc('teamInvitations/'+inviteId).set({
+        teamId,createdBy:aid,tokenHash:'synthetic-digest',useCount:0
+      });
+      await server.doc('teamOwnershipTransfers/'+transferId).set({
+        teamId,fromUserId:aid,toUserId:bid
+      });
+      await server.doc(`teams/${teamId}/playDiagrams/synthetic-play`).set({teamId,name:'Synthetic play'});
+      await server.doc(`teams/${teamId}/playInstalls/synthetic-install`).set({teamId,name:'Synthetic install'});
+
+      const team=doc(a.db,'teams',teamId);
+      await expectForbidden(updateDoc(team,{name:'Forged team name'}),
+        'master cannot write team identity directly');
+      await expectForbidden(updateDoc(team,{masterUserId:bid}),
+        'coordinator cannot take master ownership directly');
+      await expectForbidden(updateDoc(doc(b.db,'teams',teamId,'memberships',bid),
+        {role:'HEAD_COACH'}),'coordinator cannot promote their membership directly');
+      await expectForbidden(setDoc(doc(b.db,'teamInvitations','forged-invite'),
+        {teamId,createdBy:bid,tokenHash:'forged'}),'coordinator cannot create invitations directly');
+      await expectForbidden(updateDoc(doc(b.db,'teamInvitations',inviteId),
+        {revokedAt:new Date().toISOString()}),'coordinator cannot revoke invitations directly');
+      await expectForbidden(setDoc(doc(b.db,'teamOwnershipTransfers','forged-transfer'),
+        {teamId,fromUserId:bid,toUserId:bid}),'coordinator cannot create transfers directly');
+      await expectForbidden(updateDoc(doc(b.db,'teamOwnershipTransfers',transferId),
+        {acceptedAt:new Date().toISOString()}),'coordinator cannot accept transfers directly');
+      await expectForbidden(setDoc(doc(b.db,'teams',teamId,'playDiagrams','forged-play'),
+        {teamId,name:'Forged play'}),'coordinator must save plays through the API');
+      await expectForbidden(setDoc(doc(b.db,'teams',teamId,'playInstalls','forged-install'),
+        {teamId,name:'Forged install'}),'coordinator must save installs through the API');
+
+      assert.equal((await server.doc('teams/'+teamId).get()).get('name'),'Synthetic Team');
+      assert.equal((await server.doc('teams/'+teamId).get()).get('masterUserId'),aid);
+      assert.equal((await server.doc(`teams/${teamId}/memberships/${bid}`).get()).get('role'),'COORDINATOR');
+      assert.equal((await server.doc('teamInvitations/'+inviteId).get()).get('revokedAt'),undefined);
+      assert.equal((await server.doc('teamOwnershipTransfers/'+transferId).get()).get('acceptedAt'),undefined);
+
       // Data remains intact after denied operations.
       assert.equal((await server.doc('games/s1-a').get()).get('kind'),'synthetic-staging-s1');
       assert.equal((await server.doc('users/'+aid).get()).get('role'),'coach');

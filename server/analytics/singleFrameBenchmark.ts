@@ -12,8 +12,8 @@ export const SingleFrameBenchmarkInputSchema=z.object({
 }).strict();
 export type SingleFrameBenchmarkInput=z.infer<typeof SingleFrameBenchmarkInputSchema>;
 export const SingleFramePredictionSchema=z.object({
-  formation:z.enum(['TRIPS LEFT','TRIPS RIGHT','DOUBLES 2X2','UNKNOWN']),
-  distribution:z.enum(['3X1','1X3','2X2','UNKNOWN']),
+  formation:z.enum(['TRIPS LEFT','TRIPS RIGHT','TRIPS LEFT 3X0','TRIPS RIGHT 0X3','DOUBLES 2X2','UNKNOWN']),
+  distribution:z.enum(['3X1','1X3','3X0','0X3','2X2','UNKNOWN']),
   tripsSide:z.enum(['LEFT','RIGHT','NONE','UNKNOWN']),
   visualEvidence:z.string().trim().max(500),
   limitations:z.string().trim().max(500)
@@ -64,6 +64,7 @@ export function parseSingleFramePrediction(text:unknown):SingleFramePrediction|n
   const p=parsed.data;
   const mapped={
     'TRIPS LEFT':['3X1','LEFT'],'TRIPS RIGHT':['1X3','RIGHT'],
+    'TRIPS LEFT 3X0':['3X0','LEFT'],'TRIPS RIGHT 0X3':['0X3','RIGHT'],
     'DOUBLES 2X2':['2X2','NONE'],'UNKNOWN':['UNKNOWN','UNKNOWN']
   } as const;
   const [expectedDistribution,expectedSide]=mapped[p.formation];

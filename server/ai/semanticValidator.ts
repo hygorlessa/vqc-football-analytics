@@ -15,9 +15,10 @@ import {
   SnapMaster
 } from '../types/football';
 import {
+  assessFormationGeometry,
   canonicalFormationFamilyFromGeometry,
   canonicalFormationNameFromGeometry,
-  geometryCountsMatchDistribution,
+  isCompatibleFormationNomenclature,
   reconcileFormationClassification
 } from '../football/formationRules';
 
@@ -54,7 +55,7 @@ const DEEP_SECONDARY_COVERAGES = new Set<CoverageCall>([
 
 export class SemanticValidator {
   /**
-   * Validates football semantic consistency across playType, runFamily, passConcept,
+   * Validates football semantic consistency across the Tactical Analyst play type, concepts,
    * shellPre, rotation, coverage, and filmAngle.
    */
   public static validateSnapClassifications(
@@ -67,7 +68,16 @@ export class SemanticValidator {
       ? { ...evidenceMap }
       : undefined;
 
-    const playType = candidate.playType || 'UNKNOWN';
+    // Older callers do not have the independent Tactical Analyst dimension yet.
+    // Keep their historical behavior, while honoring an explicit Tactical UNKNOWN.
+    const hasIndependentTacticalPlayType =
+      candidate.tacticalPlayType !== undefined &&
+      (candidate.tacticalPlayType !== 'UNKNOWN' ||
+        evidenceMap?.tacticalPlayType?.provenance === 'TACTICAL_ANALYST');
+    const playType = hasIndependentTacticalPlayType
+      ? candidate.tacticalPlayType || 'UNKNOWN'
+      : candidate.playType || 'UNKNOWN';
+    const taggerPlayType = candidate.playType || 'UNKNOWN';
     const runFamily = (candidate.runFamily || 'UNKNOWN') as RunFamily;
     const passConcept = (candidate.passConcept || 'UNKNOWN') as PassConcept;
     const shellPre = (candidate.shellPre || 'UNKNOWN') as SafetyShell;
@@ -75,13 +85,32 @@ export class SemanticValidator {
     const coverage = (candidate.coverage || 'UNKNOWN') as CoverageCall;
     const filmAngle = (candidate.filmAngle || 'UNKNOWN') as FilmAngle;
 
+    const isScreenPassGranularityDifference =
+      (taggerPlayType === 'SCREEN' && playType === 'PASS') ||
+      (taggerPlayType === 'PASS' && playType === 'SCREEN');
+    if (
+      hasIndependentTacticalPlayType &&
+      taggerPlayType !== 'UNKNOWN' &&
+      playType !== 'UNKNOWN' &&
+      taggerPlayType !== playType &&
+      !isScreenPassGranularityDifference
+    ) {
+      warnings.push(
+        `PLAY_TYPE_AGENT_DISAGREEMENT: Film Tagger=${taggerPlayType}, Tactical Analyst=${playType}. Keep both attributed values for review; do not overwrite either source.`
+      );
+    }
+
     // 0. VQC 7.1 Formation Geometry Gate — numeric alignment outranks descriptive labels.
-    if (candidate.formationGeometry) {
-      const geometry = candidate.formationGeometry;
-      const countsKnown = geometry.eligibleLeft !== null && geometry.eligibleRight !== null;
-      if (countsKnown && !geometryCountsMatchDistribution(geometry)) {
+    const hasSpecificFormationClaim = [candidate.formationFamily, candidate.formation]
+      .some((value) => typeof value === 'string' && value.trim() !== '' && value.toUpperCase() !== 'UNKNOWN');
+    const formationGeometryAssessment = candidate.formationGeometry || hasSpecificFormationClaim
+      ? assessFormationGeometry(candidate.formationGeometry)
+      : null;
+    if (formationGeometryAssessment) {
+      if (!formationGeometryAssessment?.classifiable) {
+        const issueCodes = formationGeometryAssessment?.issues.join(',') || 'MISSING_GEOMETRY';
         warnings.push(
-          `FORMATION_GEOMETRY_INVALID: eligible counts ${geometry.eligibleLeft}x${geometry.eligibleRight} do not match atSnapDistribution "${geometry.atSnapDistribution}". Formation normalized to UNKNOWN until recounted.`
+          `FORMATION_GEOMETRY_INVALID [${issueCodes}]: at-snap eligible census is incomplete or contradictory. Formation normalized to UNKNOWN until recounted.`
         );
         normalizedUpdates.formationFamily = 'UNKNOWN';
         normalizedUpdates.formation = 'UNKNOWN';
@@ -90,7 +119,7 @@ export class SemanticValidator {
             ...nextEvidence.formationFamily,
             value: 'UNKNOWN',
             confidence: 'UNKNOWN',
-            uncertaintyReason: 'Formation geometry count/distribution mismatch'
+            uncertaintyReason: `Formation geometry invalid: ${issueCodes}`
           };
         }
         if (nextEvidence?.formation) {
@@ -98,10 +127,11 @@ export class SemanticValidator {
             ...nextEvidence.formation,
             value: 'UNKNOWN',
             confidence: 'UNKNOWN',
-            uncertaintyReason: 'Formation geometry count/distribution mismatch'
+            uncertaintyReason: `Formation geometry invalid: ${issueCodes}`
           };
         }
-      } else {
+      } else if (candidate.formationGeometry) {
+        const geometry = candidate.formationGeometry;
         const formationCheck = reconcileFormationClassification({
           geometry,
           claimedFamily: candidate.formationFamily,
@@ -113,7 +143,21 @@ export class SemanticValidator {
         const canonicalFormation = canonicalFormationNameFromGeometry(geometry);
         if (canonicalFamily !== 'UNKNOWN') {
           normalizedUpdates.formationFamily = canonicalFamily;
-          if (canonicalFormation !== 'UNKNOWN') normalizedUpdates.formation = canonicalFormation;
+          // Preserve coach nomenclature (Spread, Trey, Trio, Ace, I-Form...) when it is
+          // compatible with the numeric census, instead of erasing it into the generic family.
+          const claimUpper = String(candidate.formationFamily || '').toUpperCase().trim();
+          const canonUpper = canonicalFamily.toUpperCase();
+          const keepNomenclature =
+            !formationCheck.conflict &&
+            claimUpper !== '' &&
+            claimUpper !== 'UNKNOWN' &&
+            !claimUpper.includes(canonUpper) &&
+            !canonUpper.includes(claimUpper) &&
+            isCompatibleFormationNomenclature(claimUpper, canonicalFamily, String(geometry.atSnapDistribution || '').toUpperCase());
+          const resolvedFormation = canonicalFormation !== 'UNKNOWN' && keepNomenclature
+            ? `${canonicalFormation} · ${claimUpper}`
+            : canonicalFormation;
+          if (resolvedFormation !== 'UNKNOWN') normalizedUpdates.formation = resolvedFormation;
           if (nextEvidence?.formationFamily) {
             nextEvidence.formationFamily = {
               ...nextEvidence.formationFamily,
@@ -127,7 +171,7 @@ export class SemanticValidator {
           if (nextEvidence?.formation) {
             nextEvidence.formation = {
               ...nextEvidence.formation,
-              value: canonicalFormation,
+              value: resolvedFormation,
               confidence: formationCheck.confidence,
               uncertaintyReason: formationCheck.conflict
                 ? 'Normalized from at-snap numeric formation geometry'
@@ -151,15 +195,28 @@ export class SemanticValidator {
         };
       }
     }
-    if (candidate.formationGeometry?.emptyBackfield === true && candidate.backfield !== 'EMPTY') {
+    if (
+      formationGeometryAssessment?.classifiable &&
+      candidate.formationGeometry?.emptyBackfield === true &&
+      candidate.backfield !== 'EMPTY'
+    ) {
       normalizedUpdates.backfield = 'EMPTY';
       warnings.push('BACKFIELD_NORMALIZATION: formation geometry shows no eligible back in the backfield; backfield normalized to EMPTY.');
+    } else if (
+      formationGeometryAssessment?.classifiable &&
+      candidate.formationGeometry?.emptyBackfield === false &&
+      candidate.backfield === 'EMPTY'
+    ) {
+      normalizedUpdates.backfield = 'UNKNOWN';
+      warnings.push('BACKFIELD_GEOMETRY_CONFLICT: a counted back remains in the backfield; EMPTY normalized to UNKNOWN.');
     }
 
-    // 1. RUN playType cannot have a specific PassConcept (e.g. DAGGER)
-    if (playType === 'RUN' && passConcept !== 'UNKNOWN') {
+    // Concept consistency follows the Tactical Analyst's independent media judgment,
+    // never the Film Tagger's playType estimate.
+    // 1. RUN cannot have a specific PassConcept (e.g. DAGGER)
+    if ((playType === 'RUN' || playType === 'SPECIAL_TEAMS') && passConcept !== 'UNKNOWN') {
       warnings.push(
-        `SEMANTIC_CONFLICT: playType is RUN but passConcept was "${passConcept}". Normalized passConcept to UNKNOWN.`
+        `SEMANTIC_CONFLICT: Tactical playType is ${playType} but passConcept was "${passConcept}". Normalized passConcept to UNKNOWN.`
       );
       normalizedUpdates.passConcept = 'UNKNOWN';
       if (nextEvidence?.passConcept) {
@@ -167,13 +224,13 @@ export class SemanticValidator {
           ...nextEvidence.passConcept,
           value: 'UNKNOWN',
           confidence: 'UNKNOWN',
-          uncertaintyReason: 'Normalized to UNKNOWN because playType is RUN'
+          uncertaintyReason: `Normalized to UNKNOWN because Tactical playType is ${playType}`
         };
       }
     }
 
-    if (playType === 'RUN' && candidate.protection && candidate.protection !== 'UNKNOWN') {
-      warnings.push(`SEMANTIC_CONFLICT: playType is RUN but pass protection was "${candidate.protection}". Normalized protection to UNKNOWN.`);
+    if ((playType === 'RUN' || playType === 'SPECIAL_TEAMS') && candidate.protection && candidate.protection !== 'UNKNOWN') {
+      warnings.push(`SEMANTIC_CONFLICT: Tactical playType is ${playType} but pass protection was "${candidate.protection}". Normalized protection to UNKNOWN.`);
       normalizedUpdates.protection = 'UNKNOWN';
       if (nextEvidence?.protection) {
         nextEvidence.protection = {
@@ -185,10 +242,14 @@ export class SemanticValidator {
       }
     }
 
-    // 2. Pure PASS playType cannot have a specific RunFamily (unless RPO)
-    if (playType === 'PASS' && runFamily !== 'UNKNOWN') {
+    // 2. PASS/SCREEN cannot have a specific RunFamily; RPO can contain either concept.
+    if (
+      (playType === 'PASS' || playType === 'SCREEN' || playType === 'SPECIAL_TEAMS') &&
+      runFamily !== 'UNKNOWN' &&
+      runFamily !== 'NONE'
+    ) {
       warnings.push(
-        `SEMANTIC_CONFLICT: playType is PASS but runFamily was "${runFamily}". Normalized runFamily to UNKNOWN.`
+        `SEMANTIC_CONFLICT: Tactical playType is ${playType} but runFamily was "${runFamily}". Normalized runFamily to UNKNOWN.`
       );
       normalizedUpdates.runFamily = 'UNKNOWN';
       if (nextEvidence?.runConcept) {
@@ -196,8 +257,38 @@ export class SemanticValidator {
           ...nextEvidence.runConcept,
           value: 'UNKNOWN',
           confidence: 'UNKNOWN',
-          uncertaintyReason: 'Normalized to UNKNOWN because playType is PASS'
+          uncertaintyReason: `Normalized to UNKNOWN because Tactical playType is ${playType}`
         };
+      }
+    }
+
+    if (playType === 'RUN' && runFamily === 'NONE') {
+      warnings.push('SEMANTIC_CONFLICT: Tactical playType is RUN but runFamily is NONE. Normalized runFamily to UNKNOWN.');
+      normalizedUpdates.runFamily = 'UNKNOWN';
+      if (nextEvidence?.runConcept) {
+        nextEvidence.runConcept = {
+          ...nextEvidence.runConcept,
+          value: 'UNKNOWN',
+          confidence: 'UNKNOWN',
+          uncertaintyReason: 'A RUN play cannot have runFamily NONE; a specific family or UNKNOWN is required.'
+        };
+      }
+    }
+
+    if (playType === 'UNKNOWN') {
+      if (runFamily !== 'UNKNOWN' && runFamily !== 'NONE') {
+        warnings.push(`SEMANTIC_CONFLICT: Tactical playType is UNKNOWN but runFamily was "${runFamily}". Normalized runFamily to UNKNOWN.`);
+        normalizedUpdates.runFamily = 'UNKNOWN';
+        if (nextEvidence?.runConcept) {
+          nextEvidence.runConcept = { ...nextEvidence.runConcept, value: 'UNKNOWN', confidence: 'UNKNOWN', uncertaintyReason: 'A specific concept requires a resolved Tactical play type.' };
+        }
+      }
+      if (passConcept !== 'UNKNOWN') {
+        warnings.push(`SEMANTIC_CONFLICT: Tactical playType is UNKNOWN but passConcept was "${passConcept}". Normalized passConcept to UNKNOWN.`);
+        normalizedUpdates.passConcept = 'UNKNOWN';
+        if (nextEvidence?.passConcept) {
+          nextEvidence.passConcept = { ...nextEvidence.passConcept, value: 'UNKNOWN', confidence: 'UNKNOWN', uncertaintyReason: 'A specific concept requires a resolved Tactical play type.' };
+        }
       }
     }
 

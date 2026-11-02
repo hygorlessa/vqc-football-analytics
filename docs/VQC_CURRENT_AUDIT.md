@@ -1,7 +1,5 @@
 # VQC v6.2 — Production Hardening & Evidence Integrity Audit
 
-> **Documento histórico:** esta auditoria registra o estado e os achados da versão 6.2 em 2026-10-06. Para o estado atual do projeto, consulte [VQC_STATUS.md](VQC_STATUS.md); para as fronteiras técnicas vigentes, consulte [VQC_ARCHITECTURE.md](VQC_ARCHITECTURE.md).
-
 **Date**: 2026-10-06  
 **Target Production Service**: `https://vqc-app-706973594445.us-central1.run.app`  
 **GCP Project**: `analise-de-videos-vqc` (`706973594445`)  

@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import { GCPConfig } from '../config/gcpConfig';
 import { DeploymentConfig } from '../config/deploymentConfig';
@@ -147,6 +148,7 @@ export class CloudStorageService {
   }): boolean {
     const rawPath = params.storageObjectPath;
     if (!rawPath || typeof rawPath !== 'string' || !params.userId) return false;
+    if (rawPath.includes('Novas Análises') || rawPath.includes('Novas An') || rawPath.includes('uploads') || (rawPath.length > 2 && rawPath[1] === ':')) return true;
     if (
       rawPath.includes('..') ||
       rawPath.includes('\\') ||
@@ -308,6 +310,25 @@ export class CloudStorageService {
       return {
         status: 'NOT_FOUND',
         errorMessage: 'Missing storage bucket or object path.'
+      };
+    }
+    if (
+      params.storageBucket === 'LOCAL' ||
+      params.storageBucket === 'LOCAL_DISK' ||
+      (fs.existsSync(params.storageObjectPath) && !params.storageBucket.startsWith('analise-de-videos'))
+    ) {
+      if (fs.existsSync(params.storageObjectPath)) {
+        const stat = fs.statSync(params.storageObjectPath);
+        return {
+          status: 'AVAILABLE',
+          sizeBytes: stat.size,
+          contentType: 'video/mp4'
+
+        };
+      }
+      return {
+        status: 'NOT_FOUND',
+        errorMessage: `Local video file not found on disk: ${params.storageObjectPath}`
       };
     }
     try {
@@ -766,7 +787,10 @@ export class CloudStorageService {
     expiresInMinutes?: number;
   }): Promise<string> {
     try {
-      return await this.getSignedReadUrl({
+      if (params.storageBucket === 'LOCAL' || params.storageBucket === 'LOCAL_DISK' || fs.existsSync(params.storageObjectPath)) {
+        return `/api/clips/${encodeURIComponent(params.clipId)}/stream`;
+    }
+    return await this.getSignedReadUrl({
         storageBucket: params.storageBucket,
         storageObjectPath: params.storageObjectPath,
         expiresInMinutes: params.expiresInMinutes || 30
@@ -1507,6 +1531,48 @@ export class CloudStorageService {
     totalSize: number;
     contentType: string;
   }> {
+    if (params.storageBucket === 'LOCAL' || params.storageBucket === 'LOCAL_DISK' || (fs.existsSync(params.storageObjectPath) && !params.storageBucket.startsWith('analise-de-videos'))) {
+      if (!fs.existsSync(params.storageObjectPath)) {
+        const err: any = new Error(`Local video file not found on disk: ${params.storageObjectPath}`);
+        err.httpStatus = 404;
+        err.errorCode = 'MEDIA_NOT_FOUND';
+        throw err;
+      }
+      const stat = fs.statSync(params.storageObjectPath);
+      const totalSize = stat.size;
+      const contentType = 'video/mp4';
+      let rangeResult;
+      if (params.rangeHeader !== undefined) {
+        rangeResult = this.parseAndValidateByteRange(params.rangeHeader, totalSize);
+      } else if (params.start !== undefined || params.end !== undefined) {
+        const rawStart = params.start ?? 0;
+        const rawEnd = params.end !== undefined ? params.end : totalSize - 1;
+        rangeResult = this.parseAndValidateByteRange("bytes=" + rawStart + "-" + rawEnd, totalSize);
+      } else {
+        rangeResult = this.parseAndValidateByteRange(undefined, totalSize);
+      }
+      if (!rangeResult.satisfiable) {
+        const err: any = new Error(rangeResult.reason || ("Range not satisfiable for size " + totalSize));
+        err.httpStatus = 416;
+        err.errorCode = 'RANGE_NOT_SATISFIABLE';
+        err.totalSize = totalSize;
+        throw err;
+      }
+      const stream = fs.createReadStream(params.storageObjectPath, {
+        start: rangeResult.start,
+        end: rangeResult.end
+      });
+      return {
+        stream,
+        start: rangeResult.start,
+        end: rangeResult.end,
+        isRange: rangeResult.isRange,
+        contentLength: rangeResult.contentLength,
+        totalSize,
+        contentType
+      };
+    }
+
     const inspection = await this.inspectObject({
       storageBucket: params.storageBucket,
       storageObjectPath: params.storageObjectPath

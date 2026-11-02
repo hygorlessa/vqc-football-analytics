@@ -159,11 +159,14 @@ describe('VQC 7.3 Phase B & C — Agent Quality, Taxonomy, Benchmark & Counterfa
     });
 
     it('validates left vs right orientation protocol strictly relative to offense facing defense', () => {
-      const tripsLeft = makeGeometry({ atSnapDistribution: '3X1', eligibleLeft: 3, eligibleRight: 1 });
-      const tripsRight = makeGeometry({ atSnapDistribution: '1X3', eligibleLeft: 1, eligibleRight: 3 });
+      const tripsLeft = makeGeometry({ atSnapDistribution: '3X1', eligibleLeft: 3, eligibleRight: 1, tripsSide: 'LEFT' });
+      const tripsRight = makeGeometry({ atSnapDistribution: '1X3', eligibleLeft: 1, eligibleRight: 3, tripsSide: 'RIGHT' });
 
       assert.match(canonicalFormationNameFromGeometry(tripsLeft), /TRIPS LEFT/);
       assert.match(canonicalFormationNameFromGeometry(tripsRight), /TRIPS RIGHT/);
+      // The trips side is never inferred: an unconfirmed or contradictory side stays plain TRIPS.
+      assert.equal(canonicalFormationNameFromGeometry({ ...tripsLeft, tripsSide: 'UNKNOWN' }), 'TRIPS');
+      assert.equal(canonicalFormationNameFromGeometry({ ...tripsLeft, tripsSide: 'RIGHT' }), 'TRIPS');
     });
 
     it('enforces correct abstinence (UNKNOWN) when counts and distribution disagree', () => {

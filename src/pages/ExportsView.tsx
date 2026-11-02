@@ -143,6 +143,39 @@ export const ExportsView: React.FC = () => {
           </button>
         </div>
 
+        {/* Scout Playcards & Pranchas Táticas (Opção 4) */}
+        <div className="bg-slate-900 border border-emerald-800/80 rounded-lg p-5 space-y-4 shadow-xl">
+          <div className="flex justify-between items-start">
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-emerald-950 rounded-lg border border-emerald-700 text-emerald-400">
+                <Printer className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">
+                  Scout Playcards & Pranchas Táticas
+                </h3>
+                <span className="text-[11px] text-emerald-400 font-semibold">
+                  PNG em Alta Definição (1600x900) & PDF para Impressão
+                </span>
+              </div>
+            </div>
+
+            <span className="text-[10px] bg-cyan-950 text-cyan-300 border border-cyan-800 px-2 py-0.5 rounded font-bold">
+              Opção 4
+            </span>
+          </div>
+
+          <p className="text-xs text-slate-300">
+            Gere pranchas táticas de estudo com o campinho 2D em alta resolução, rotas completas, alinhamentos da defesa adversária, defensores em conflito e notas de execução prontas para impressão ou reunião de vídeo.
+          </p>
+
+          <div className="text-[11px] text-slate-400 space-y-1 bg-slate-950 p-2.5 rounded border border-slate-800">
+            <div>✓ Disponível com 1 clique direto no Campinho 2D (botão 🖨️ Playcard)</div>
+            <div>✓ Exportação PNG ultra-nítida com dossiê lateral e chaves de leitura</div>
+            <div>✓ Impressão limpa em PDF formatada para pranchetas de treino</div>
+          </div>
+        </div>
+
         {/* Printable Executive Dossier */}
         <div className="bg-slate-900 border border-slate-800 rounded-lg p-5 space-y-4">
           <div className="flex items-center gap-3">

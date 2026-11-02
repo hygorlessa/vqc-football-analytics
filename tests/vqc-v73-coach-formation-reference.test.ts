@@ -12,7 +12,7 @@ describe('Coach formation reference without rewriting AI conclusions',()=>{
   assert.equal(old.qcStatus,'CONTESTED');assert.equal(old.analyticsWeight,0);
  });
  it('handles right, 2x2 and unknown safely',()=>{
-  for(const [label,distribution] of [['TRIPS RIGHT','1X3'],['DOUBLES 2X2','2X2'],['UNKNOWN','UNKNOWN']]){
+  for(const [label,distribution] of [['TRIPS RIGHT','1X3'],['TRIPS LEFT 3X0','3X0'],['TRIPS RIGHT 0X3','0X3'],['DOUBLES 2X2','2X2'],['UNKNOWN','UNKNOWN']]){
    const v=assessCoachFormationReference(s(),req(label));assert.equal(v.ok,true);if(v.ok)assert.equal(v.data.atSnapDistribution,distribution);
   }
  });

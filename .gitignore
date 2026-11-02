@@ -16,3 +16,4 @@ data/
 .tmp/
 scripts/track-player-interactive.py
 /tools/staging-s1/dist/
+.superpowers/

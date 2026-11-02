@@ -119,7 +119,7 @@ function makeSnap(overrides: Partial<SnapMaster> = {}): SnapMaster {
 
 describe('VQC v6.2 Production Hardening & Evidence Integrity Suite', () => {
   // TEST 1 — UNANALYZED SNAP PURITY (Section 37)
-  it('Test 1 (Section 37): createUnanalyzedSnap initializes all football fields to UNKNOWN/null with zero fabricated defaults and 15-dimension evidence map', () => {
+  it('Test 1 (Section 37): createUnanalyzedSnap initializes all football fields to UNKNOWN/null with zero fabricated defaults and 16-dimension evidence map', () => {
     const snap = createUnanalyzedSnap({
       snapId: 'SNAP-PURITY-01',
       gameId: 'GAME-01',
@@ -791,7 +791,7 @@ describe('VQC v6.2 Production Hardening & Evidence Integrity Suite', () => {
     assert.ok(wbV5.SheetNames.includes('FIELD_CONFIDENCE'));
 
     const fieldConfRows = XLSX.utils.sheet_to_json<Record<string, any>>(wbV5.Sheets['FIELD_CONFIDENCE']);
-    assert.equal(fieldConfRows.length, 15, 'Expected 15 field-confidence rows for 1 snap');
+    assert.equal(fieldConfRows.length, 16, 'Expected 16 field-confidence rows for 1 snap');
   });
 
   // TEST 13 — VQC v6.2.1 COMPLETE TERMINAL SNAP VERIFICATION
