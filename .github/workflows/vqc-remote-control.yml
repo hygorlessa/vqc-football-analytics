@@ -55,6 +55,12 @@ jobs:
           python --version
           echo VQC_REMOTE_HEALTH_COMPLETE
 
+      - name: Bounded local Windows inventory (aggregate output only)
+        if: steps.request.outputs.task == 'local-audit'
+        shell: cmd
+        timeout-minutes: 3
+        run: node .vqc-remote\local-audit.cjs
+
       - name: Download pinned VQC source without Git (runner temporary directory)
         if: steps.request.outputs.task == 'lint' || steps.request.outputs.task == 'verify' || steps.request.outputs.task == 'build' || steps.request.outputs.task == 'core'
         shell: cmd
