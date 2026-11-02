@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const downloads = String.raw\`C:\\Users\\hygor\\Downloads\`;
+const downloads = 'C:\\Users\\hygor\\Downloads';
 const projectRoot = path.join(downloads, 'vqc');
 const reportPath = path.join(projectRoot, '_consolidacao', 'lote-20261028-233239', 'verificacao-sha256.csv');
 const maxReportBytes = 64 * 1024 * 1024;
@@ -20,7 +20,7 @@ function statState(target) {
   }
 }
 function normalize(value) {
-  return String(value || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').trim().toLowerCase().replace(/[ _-]+/g, ' ');
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/[ _-]+/g, ' ');
 }
 function parseCsv(input, delimiter) {
   const rows = [];
@@ -38,11 +38,11 @@ function parseCsv(input, delimiter) {
     }
     if (ch === '"' && field.length === 0) quoted = true;
     else if (ch === delimiter) { row.push(field); field = ''; }
-    else if (ch === '\\r' || ch === '\\n') {
+    else if (ch === '\r' || ch === '\n') {
       row.push(field); field = '';
       if (row.some((value) => value.length > 0)) rows.push(row);
       row = [];
-      if (ch === '\\r' && input[i + 1] === '\\n') i += 1;
+      if (ch === '\r' && input[i + 1] === '\n') i += 1;
       if (rows.length > maxCsvRows) throw new Error('ROW_LIMIT');
     } else field += ch;
   }
@@ -79,7 +79,7 @@ function inspectReport() {
     return result;
   }
   try {
-    const firstLine = raw.split(/\\r?\\n/, 1)[0] || '';
+    const firstLine = raw.split(/\r?\n/, 1)[0] || '';
     const commas = (firstLine.match(/,/g) || []).length;
     const semicolons = (firstLine.match(/;/g) || []).length;
     const rows = parseCsv(raw, semicolons > commas ? ';' : ',');
@@ -103,12 +103,13 @@ function scanForGraph(root) {
   if (rootState !== 'DIRECTORY') return { state: rootState, count: 0, denied: 0, limited: false };
   const blocked = /(^|[ ._-])(gold|holdout|media|video|videos|footage|film|recording|recordings|raw|drone|all[ -]?22)([ ._-]|$)/i;
   const queue = [{ target: root, depth: 0 }];
+  let cursor = 0;
   let visited = 0;
   let count = 0;
   let denied = 0;
   let limited = false;
-  while (queue.length) {
-    const current = queue.shift();
+  while (cursor < queue.length) {
+    const current = queue[cursor++];
     if (visited >= 20000) { limited = true; break; }
     visited += 1;
     let entries;
@@ -138,7 +139,7 @@ function gitMarker(clonePath) {
   return gitState === 'DIRECTORY' || gitState === 'FILE' ? 'YES' : gitState === 'MISSING' ? 'NO' : 'UNKNOWN';
 }
 function safeOutput(key, value) {
-  process.stdout.write(key + '=' + String(value) + '\\n');
+  process.stdout.write(key + '=' + String(value) + '\n');
 }
 
 try {
