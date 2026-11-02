@@ -7,7 +7,7 @@ const requestPath = path.join(__dirname, 'request.json');
 const raw = fs.readFileSync(requestPath, 'utf8');
 const request = JSON.parse(raw);
 
-const allowedTasks = new Set(['health', 'lint', 'verify', 'build', 'core']);
+const allowedTasks = new Set(['health', 'local-audit', 'lint', 'verify', 'build', 'core']);
 const allowedKeys = new Set(['version', 'request_id', 'task', 'source_sha']);
 const keys = Object.keys(request);
 
@@ -24,7 +24,7 @@ if (typeof request.request_id !== 'string' ||
 if (!allowedTasks.has(request.task)) {
   throw new Error('VQC_REMOTE_TASK_NOT_ALLOWLISTED');
 }
-if (request.task === 'health') {
+if (request.task === 'health' || request.task === 'local-audit') {
   if (request.source_sha !== null) {
     throw new Error('VQC_REMOTE_HEALTH_REQUIRES_NULL_SHA');
   }
@@ -40,7 +40,7 @@ const approvedSourceShas = new Set([
   '23b8ddf7d004c2bbaf58ef7b2ed5bad4225587b1',
   '21302006d90eb18d8abeb7d33ba0e7d19bea68f3'
 ]);
-if (request.task !== 'health' && !approvedSourceShas.has(request.source_sha)) {
+if (request.task !== 'health' && request.task !== 'local-audit' && !approvedSourceShas.has(request.source_sha)) {
   throw new Error('VQC_REMOTE_SOURCE_NOT_APPROVED');
 }
 if (!process.env.GITHUB_OUTPUT) {
