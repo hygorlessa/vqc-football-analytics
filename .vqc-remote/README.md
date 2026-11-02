@@ -5,9 +5,10 @@ This branch is isolated from `main` and the VQC feature branch. Do not merge it 
 
 ## Remote request contract
 Updating **only** `.vqc-remote/request.json` triggers the workflow.
-Schema: `{"version":1,"request_id":"alphanumeric-id","task":"health|lint|verify|build|core","source_sha":null|"40-hex immutable SHA"}`.
+Schema: `{"version":1,"request_id":"alphanumeric-id","task":"health|local-audit|lint|verify|build|core","source_sha":null|"40-hex immutable SHA"}`.
 
 - `health`: read tool versions, no checkout of VQC source, no build or deployment, `source_sha: null`.
+- `local-audit`: read only the known consolidation CSV for status totals; check two known clone locations for directory/`.git` markers and `docs/superpowers` presence; search for `graph.html` by filename under two fixed Downloads roots, depth 5 and a 50,000-entry cap. It never prints paths, filenames, hashes, row contents, or file contents. It skips hidden directories, `_centralizado`, `_consolidacao`, `node_modules`, and directories whose names indicate media, video, film, GOLD, HOLDOUT, raw footage, recordings, or drone footage. It does not read VQC source or media. `source_sha: null`.
 - `lint`: download and extract the exact reviewed source commit SHA into the runner temporary directory without needing Git, install locked dependencies with lifecycle scripts disabled, execute `npm run lint`.
 - `verify`: same approved immutable snapshot and locked install, then `npm run lint`, `npm test`, and `npm run build`; no deploys or paid services. These tests do not validate private footage or tactical accuracy.
 - `build`: same reviewed source and locked install, then `npm run build` only, with no deployment.
@@ -15,7 +16,7 @@ Schema: `{"version":1,"request_id":"alphanumeric-id","task":"health|lint|verify|
 
 Permitted source commit hashes are explicitly listed in `.vqc-remote/validate-request.cjs` and require separate code review before addition. No arbitrary user-provided commands; no production environment, Gemini, GCP/GCS operations, Firebase credentials, media, GOLD, HOLDOUT, privileged Windows operations, installations outside the workspace, or writes to the VQC source branch. Never put credentials or private file paths into the request.
 
-For future tasks, review the static workflow and extend its explicit allowlist. Keep `shell: cmd` while PowerShell execution policy blocks script files. Logs are visible to repository collaborators through GitHub Actions.
+For future tasks, review the static workflow and extend its explicit allowlist. The local audit is a fixed read-only exception with aggregate-only logs; it does not add arbitrary path or command input. Keep `shell: cmd` while PowerShell execution policy blocks script files. Logs are visible to repository collaborators through GitHub Actions.
 
 ## Security boundary
 Self-hosted GitHub runners execute repository workflow code on a personal machine. This pilot is **not a security sandbox**. Only trusted repository collaborators should have workflow write access. Do not run untrusted pull requests on this runner. For broad development workloads, move the runner to a dedicated VM or machine and use a dedicated restricted account; keep credentials, GOLD and HOLDOUT outside the runner's reach. Do not add the runner label to other workflows without a separate safety review.
