@@ -13,6 +13,7 @@ import { sendRouteError } from '../errors/routeErrorResponse';
 import { TendencyEngine } from '../analytics/tendencyEngine';
 import {OptionalDownDistanceCoachSchema,deriveOptionalSnapSituation} from '../football/optionalSnapSituationP7G1016';
 import { GamePlanEngine } from '../analytics/gamePlanEngine';
+import { CopilotEngine } from '../analytics/copilotEngine';
 import { ExcelExportService } from '../exports/excelService';
 import {resolveLocale} from '../../shared/i18n';
 import {
@@ -2446,6 +2447,28 @@ router.get('/vulnerabilities', async (req: Request, res: Response) => {
     res.json(vulnerabilities);
   } catch (err: any) {
     res.status(500).json({ error: 'Failed to fetch vulnerabilities' });
+  }
+});
+
+// Coach Copilot: deterministic, owner-scoped answers over the caller's own snaps,
+// tendencies and vulnerabilities. No model call, no cross-tenant data.
+router.post('/copilot/ask', async (req: Request, res: Response) => {
+  const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+  const opponent = typeof req.body?.opponent === 'string' ? req.body.opponent.trim() : '';
+  if (!question || question.length > 500 || opponent.length > 120) {
+    return res.status(400).json({ error: 'Invalid copilot question or opponent' });
+  }
+  try {
+    const uid = req.user!.uid;
+    const [snaps, tendencies, vulnerabilities] = await Promise.all([
+      FirestoreRepository.getSnaps(uid),
+      FirestoreRepository.getTendencies(uid),
+      FirestoreRepository.getVulnerabilities(uid)
+    ]);
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json(CopilotEngine.ask(question, opponent, snaps, tendencies, vulnerabilities));
+  } catch (err: any) {
+    return res.status(500).json({ error: 'Failed to answer copilot question' });
   }
 });
 

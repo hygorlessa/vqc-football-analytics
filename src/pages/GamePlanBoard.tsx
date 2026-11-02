@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import {useLocale} from '../i18n/LocaleContext';
+import { useTeamContext } from '../teams/TeamContext';
 import { FormationCounterCardView } from '../components/FormationCounterCardView';
 import { FormationCounterCard, DefensiveFront, CoverageCall } from '../../server/types/football';
 
@@ -28,9 +29,11 @@ export const GamePlanBoard: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'cards' | 'situational' | 'designer' | 'formation-matrix'>('formation-matrix');
   const [customPlays, setCustomPlays] = useState<any[]>([]);
 
-  // Formation Counter Matrix State
-  const [teamId, setTeamId] = useState<string>('locomotiva_2026');
-  const [opponent, setOpponent] = useState<string>('Georgia Tech');
+  // Formation Counter Matrix State: always scoped to the signed-in coach's active team.
+  const { activeTeam } = useTeamContext();
+  const teamId = activeTeam?.teamId ?? '';
+  const [opponents, setOpponents] = useState<string[]>([]);
+  const [opponent, setOpponent] = useState<string>('');
   const [matrixCards, setMatrixCards] = useState<FormationCounterCard[]>([]);
   const [activePlaybookId, setActivePlaybookId] = useState<string | null>(null);
   const [matrixLoading, setMatrixLoading] = useState<boolean>(false);
@@ -84,8 +87,26 @@ export const GamePlanBoard: React.FC = () => {
   };
 
   useEffect(() => {
+    let cancelled = false;
+    api.getOpponents()
+      .then((list) => {
+        if (cancelled) return;
+        const names = [...new Set(list.map((o) => o.name).filter(Boolean))].sort();
+        setOpponents(names);
+        setOpponent((current) => (current && names.includes(current) ? current : names[0] ?? ''));
+      })
+      .catch(() => { if (!cancelled) setOpponents([]); });
+    return () => { cancelled = true; };
+  }, [teamId]);
+
+  useEffect(() => {
     loadGamePlan();
-    loadMatrix(teamId, opponent);
+    if (teamId && opponent) {
+      loadMatrix(teamId, opponent);
+    } else {
+      setMatrixCards([]);
+      setActivePlaybookId(null);
+    }
   }, [teamId, opponent]);
 
   const loadGamePlan = async () => {
@@ -171,7 +192,7 @@ export const GamePlanBoard: React.FC = () => {
             }`}
           >
             <Compass className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Matriz de FormaÃ§Ãµes ({matrixCards.length})</span>
+            <span>Matriz de Formações ({matrixCards.length})</span>
           </button>
           <button
             onClick={() => setActiveTab('cards')}
@@ -204,7 +225,7 @@ export const GamePlanBoard: React.FC = () => {
             }`}
           >
             <Edit3 className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Prancheta TÃ¡tica ({customPlays.length})</span>
+            <span>Prancheta Tática ({customPlays.length})</span>
           </button>
         </div>
       </div>
@@ -215,22 +236,24 @@ export const GamePlanBoard: React.FC = () => {
           {/* Controls Bar: Opponent & Team selection */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-slate-900/80 border border-slate-800 p-4 rounded-xl">
             <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-400 font-semibold uppercase">AdversÃ¡rio:</span>
+              <span className="text-xs text-slate-400 font-semibold uppercase">Adversário:</span>
               <select
                 value={opponent}
                 onChange={(e) => setOpponent(e.target.value)}
+                disabled={opponents.length === 0}
                 className="bg-slate-800 border border-slate-700 text-white text-xs rounded-lg px-3 py-2 outline-none focus:ring-1 focus:ring-indigo-500 font-sans"
               >
-                <option value="Georgia Tech">Georgia Tech</option>
-                <option value="Ohio State">Ohio State</option>
-                <option value="Spartans">Spartans</option>
+                {opponents.length === 0 && <option value="">{tr('Nenhum adversário cadastrado')}</option>}
+                {opponents.map((name) => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
               </select>
             </div>
 
             {/* KPI Summary Cards */}
             <div className="flex flex-wrap items-center gap-4 text-xs font-sans">
               <div className="bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700">
-                <span className="text-slate-400 block text-[10px] uppercase">FormaÃ§Ãµes Ãšnicas</span>
+                <span className="text-slate-400 block text-[10px] uppercase">Formações Únicas</span>
                 <span className="text-white font-extrabold text-sm">{matrixCards.length}</span>
               </div>
               <div className="bg-slate-800/80 px-3 py-1.5 rounded-lg border border-slate-700">
@@ -250,18 +273,18 @@ export const GamePlanBoard: React.FC = () => {
 
           {matrixError && (
             <div className="p-4 rounded-lg bg-rose-950 border border-rose-700 text-rose-200 text-xs font-sans">
-              âŒ {matrixError}
+              ❌ {matrixError}
             </div>
           )}
 
           {matrixLoading ? (
             <div className="py-16 text-center text-slate-400 text-xs">
               <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-indigo-400" />
-              Calculando tendÃªncias por formaÃ§Ã£o e cheques de playbook...
+              Calculando tendências por formação e cheques de playbook...
             </div>
           ) : matrixCards.length === 0 ? (
             <div className="py-16 text-center text-slate-500 text-xs bg-slate-900/40 rounded-xl border border-slate-800">
-              Nenhum snap auditado encontrado para o adversÃ¡rio "{opponent}".
+              Nenhum snap auditado encontrado para o adversário "{opponent}".
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 font-sans">
@@ -287,7 +310,7 @@ export const GamePlanBoard: React.FC = () => {
                   Ajustar Cheque Defensivo
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  FormaÃ§Ã£o: <span className="text-indigo-400 font-semibold">{editingCard.personnel} {editingCard.formationFamily} {editingCard.strength}</span>
+                  Formação: <span className="text-indigo-400 font-semibold">{editingCard.personnel} {editingCard.formationFamily} {editingCard.strength}</span>
                 </p>
               </div>
               <button
@@ -311,7 +334,7 @@ export const GamePlanBoard: React.FC = () => {
                   <option value="TITE">TITE / MINT (4i nos dois B-Gaps)</option>
                   <option value="BEAR">BEAR (Covering Centers & Guards)</option>
                   <option value="ODD">ODD (3-4 Base)</option>
-                  <option value="EVEN">EVEN (4-Man Front SimÃ©trico)</option>
+                  <option value="EVEN">EVEN (4-Man Front Simétrico)</option>
                 </select>
               </div>
 
