@@ -105,32 +105,58 @@ function scanForGraph(root) {
   const queue = [{ target: root, depth: 0 }];
   let cursor = 0;
   let visited = 0;
+  let entriesVisited = 0;
   let count = 0;
   let denied = 0;
   let limited = false;
   while (cursor < queue.length) {
     const current = queue[cursor++];
-    if (visited >= 20000) { limited = true; break; }
+    if (visited >= 20000 || entriesVisited >= 50000) { limited = true; break; }
     visited += 1;
-    let entries;
-    try { entries = fs.readdirSync(current.target, { withFileTypes: true }); }
-    catch (error) { if (inaccessible(error)) denied += 1; continue; }
-    for (const entry of entries) {
-      if (entry.isDirectory()) {
-        if (current.depth < 5 && !entry.name.startsWith('.') &&
-            entry.name.toLowerCase() !== 'node_modules' &&
-            entry.name.toLowerCase() !== '_centralizado' &&
-            entry.name.toLowerCase() !== '_consolidacao' &&
-            !blocked.test(entry.name)) {
-          queue.push({ target: path.join(current.target, entry.name), depth: current.depth + 1 });
+    let directory;
+    try {
+      directory = fs.opendirSync(current.target);
+      let entry;
+      while ((entry = directory.readSync()) !== null) {
+        entriesVisited += 1;
+        if (entriesVisited > 50000) { limited = true; break; }
+        if (entry.isDirectory()) {
+          if (current.depth < 5 && !entry.name.startsWith('.') &&
+              entry.name.toLowerCase() !== 'node_modules' &&
+              entry.name.toLowerCase() !== '_centralizado' &&
+              entry.name.toLowerCase() !== '_consolidacao' &&
+              !blocked.test(entry.name)) {
+            queue.push({ target: path.join(current.target, entry.name), depth: current.depth + 1 });
+          }
+        } else if (entry.isFile() && entry.name.toLowerCase() === 'graph.html') {
+          count += 1;
         }
-      } else if (entry.isFile() && entry.name.toLowerCase() === 'graph.html') {
-        count += 1;
+        if (count >= 1000) { limited = true; break; }
+      }
+    } catch (error) {
+      if (inaccessible(error)) denied += 1;
+    } finally {
+      if (directory) {
+        try { directory.closeSync(); } catch (_) {}
       }
     }
-    if (count >= 1000) { limited = true; break; }
+    if (limited) break;
   }
   return { state: 'SCANNED', count, denied, limited };
+}
+function locateDirectory(candidates) {
+  let uncertain = false;
+  for (const target of candidates) {
+    const state = statState(target);
+    if (state === 'DIRECTORY') return { target, state: 'YES' };
+    if (state === 'ACCESS_DENIED' || state === 'UNAVAILABLE' || state === 'OTHER') uncertain = true;
+  }
+  return { target: null, state: uncertain ? 'UNKNOWN' : 'NO' };
+}
+function gitMarker(clone) {
+  if (!clone.target) return 'NOT_APPLICABLE';
+  const gitState = statState(path.join(clone.target, '.git'));
+  return gitState === 'DIRECTORY' || gitState === 'FILE' ? 'YES' : gitState === 'MISSING' ? 'NO' : 'UNKNOWN';
 }
 function gitMarker(clonePath) {
   const state = statState(clonePath);
@@ -150,10 +176,13 @@ try {
   ];
   const p8Candidates = [path.join(projectRoot, 'vqc-football-analytics'), path.join(downloads, 'vqc-football-analytics')];
   const v73Candidates = [path.join(projectRoot, 'VQC-7.2.1-GitHub'), path.join(downloads, 'VQC-7.2.1-GitHub')];
-  const firstExisting = (candidates) => candidates.find((target) => statState(target) === 'DIRECTORY');
-  const p8Clone = firstExisting(p8Candidates);
-  const v73Clone = firstExisting(v73Candidates);
-  const superpowers = [p8Clone, v73Clone].filter(Boolean).some((target) => statState(path.join(target, 'docs', 'superpowers')) === 'DIRECTORY');
+  const p8Clone = locateDirectory([path.join(projectRoot, 'vqc-football-analytics'), path.join(downloads, 'vqc-football-analytics')]);
+  const v73Clone = locateDirectory([path.join(projectRoot, 'VQC-7.2.1-GitHub'), path.join(downloads, 'VQC-7.2.1-GitHub')]);
+  const superpowersPaths = [p8Clone, v73Clone].map((clone) => clone.target
+    ? statState(path.join(clone.target, 'docs', 'superpowers'))
+    : clone.state === 'NO' ? 'MISSING' : 'UNKNOWN');
+  const superpowers = superpowersPaths.includes('DIRECTORY') ? 'YES'
+    : superpowersPaths.every((state) => state === 'MISSING') ? 'NO' : 'UNKNOWN';
   const rootsScanned = graphRoots.filter((item) => item.state === 'SCANNED').length;
   const rootsDenied = graphRoots.filter((item) => item.state === 'ACCESS_DENIED').length + graphRoots.reduce((sum, item) => sum + item.denied, 0);
 
@@ -166,11 +195,11 @@ try {
   safeOutput('REPORT_FAILURES', report.failures);
   safeOutput('REPORT_REMOVALS', report.removals);
   safeOutput('REPORT_UNKNOWN_STATUS', report.unknown);
-  safeOutput('P8_CLONE_PRESENT', p8Clone ? 'YES' : 'NO');
-  safeOutput('P8_GIT_METADATA', p8Clone ? gitMarker(p8Clone) : 'UNKNOWN');
-  safeOutput('V73_CLONE_PRESENT', v73Clone ? 'YES' : 'NO');
-  safeOutput('V73_GIT_METADATA', v73Clone ? gitMarker(v73Clone) : 'UNKNOWN');
-  safeOutput('SUPERPOWERS_DOCS_PRESENT', superpowers ? 'YES' : 'NO');
+  safeOutput('P8_CLONE_PRESENT', p8Clone.state);
+  safeOutput('P8_GIT_METADATA', gitMarker(p8Clone));
+  safeOutput('V73_CLONE_PRESENT', v73Clone.state);
+  safeOutput('V73_GIT_METADATA', gitMarker(v73Clone));
+  safeOutput('SUPERPOWERS_DOCS_PRESENT', superpowers);
   safeOutput('GRAPH_SEARCH_ROOTS_SCANNED', rootsScanned);
   safeOutput('GRAPH_SEARCH_ROOTS_DENIED', rootsDenied);
   safeOutput('GRAPH_HTML_COUNT', graphRoots.reduce((sum, item) => sum + item.count, 0));
