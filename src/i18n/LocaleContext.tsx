@@ -33,6 +33,11 @@ export function LocaleProvider({ children, fixedInitialLocale }: { children?: Re
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
 }
 
+/** For presentational components that can render without a LocaleProvider (test harnesses, previews): null outside it. */
+export function useOptionalLocale(): LocaleContextValue | null {
+  return useContext(LocaleContext) ?? null;
+}
+
 export function useLocale(): LocaleContextValue {
   const value = useContext(LocaleContext);
   if (!value) throw new Error('useLocale requires LocaleProvider');
