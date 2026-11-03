@@ -2434,7 +2434,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                   <span>• {effectiveBackfield}</span>
                   <span>{tr('• Força:')} <strong className="text-white">{effectiveStrength}</strong></span>
                   {motion && motion !== 'NONE' && motion !== 'UNKNOWN' && (
-                    <span className="text-amber-400 font-semibold">• Movimento: {motion}</span>
+                    <span className="text-amber-400 font-semibold">{fill(tr('• Movimento: {motion}'), { motion })}</span>
                   )}
                 </div>
               </div>
@@ -2477,7 +2477,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                     {activeCoverage}
                   </span>
                   <span className="rounded bg-rose-950/60 border border-rose-500/30 px-1.5 py-0.2 text-rose-300 font-mono">
-                    Box: {displayBoxCount} Homens
+                    {fill(tr('Box: {count} Homens'), { count: displayBoxCount })}
                   </span>
                   <span className="text-slate-400">
                     • 3-Tech: <strong className="text-white">{effectiveStrength} B-Gap</strong>
@@ -2489,7 +2489,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
             {/* Status Indicador de Alinhamento */}
             <div className="text-right">
               <span className="text-[9px] uppercase tracking-wider text-slate-500 block">Status Front</span>
-              <span className="text-[11px] font-bold text-emerald-400">Auditado T=0</span>
+              <span className="text-[11px] font-bold text-emerald-400">{tr('Auditado T=0')}</span>
             </div>
           </div>
         </div>
@@ -2503,7 +2503,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-cyan-400 font-bold flex items-center gap-1.5">
               <Activity className="h-3.5 w-3.5 animate-pulse text-cyan-400" />
-              <span>Tracking Temporal:</span>
+              <span>{tr('Tracking Temporal:')}</span>
             </span>
             <div className="flex items-center gap-1 bg-slate-950 rounded-lg p-0.5 border border-slate-800">
               <button
@@ -2591,7 +2591,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           <div className="flex flex-wrap items-center gap-2">
             {/* Conceito Tático Identificado */}
             <div className="flex items-center gap-1 text-[10px] bg-slate-950/80 border border-slate-800 px-2 py-0.5 rounded">
-              <span className="text-slate-400">Conceito:</span>
+              <span className="text-slate-400">{tr('Conceito:')}</span>
               <span className="font-bold text-white">
                 {effectivePlayType === 'RUN' ? effectiveRunFamily : effectivePassConcept}
               </span>
@@ -2704,7 +2704,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
               title={tr('Exibir ou ocultar zonas de cobertura defensiva')}
             >
               <Layers className="h-3 w-3 text-purple-400" />
-              <span>Zonas {showCoverageZones ? 'ON' : 'OFF'}</span>
+              <span>{fill(tr('Zonas {state}'), { state: showCoverageZones ? 'ON' : 'OFF' })}</span>
             </button>
 
             {/* Toggle do Heatmap de Conflito Defensivo (Opção 3) */}
@@ -2785,7 +2785,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
             </span>
           </div>
           <span className="text-[9px] text-emerald-400/80">
-            {Object.keys(customPositions).length} atletas movidos • {Object.keys(customRoutes).length} rotas ajustadas
+            {fill(tr('{moved} atletas movidos • {routes} rotas ajustadas'), { moved: Object.keys(customPositions).length, routes: Object.keys(customRoutes).length })}
           </span>
         </div>
       )}
@@ -3488,7 +3488,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
 
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-slate-300">
                     <div className="bg-slate-900/80 p-2 rounded border border-slate-800">
-                      <span className="text-[10px] text-slate-500 block">Esquema:</span>
+                      <span className="text-[10px] text-slate-500 block">{tr('Esquema:')}</span>
                       <strong className="text-amber-300">{effectivePlayType === 'RUN' ? effectiveRunFamily : effectivePassConcept}</strong>
                     </div>
                     <div className="bg-slate-900/80 p-2 rounded border border-slate-800">
@@ -3599,7 +3599,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
 
                 <div className="rounded bg-slate-950 p-2.5 border border-slate-800 text-[11px] text-slate-400 space-y-1 font-mono">
                   <div><strong className="text-slate-300">{tr('Formação:')}</strong> {selectedPreset !== 'AUTO_AI' ? selectedPreset : (formation || 'Auto AI')}</div>
-                  <div><strong className="text-slate-300">Conceito:</strong> {effectivePlayType === 'RUN' ? effectiveRunFamily : effectivePassConcept}</div>
+                  <div><strong className="text-slate-300">{tr('Conceito:')}</strong> {effectivePlayType === 'RUN' ? effectiveRunFamily : effectivePassConcept}</div>
                   <div><strong className="text-slate-300">{tr('Modificações:')}</strong> {fill(tr('{moved} atletas movidos, {routes} rotas ajustadas'), { moved: Object.keys(customPositions).length, routes: Object.keys(customRoutes).length })}</div>
                 </div>
               </div>
@@ -3741,7 +3741,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                 {/* 4. Como Explorar & O que Não Assumir */}
                 <div className="space-y-2">
                   <div className="rounded-xl border border-emerald-950/80 bg-emerald-950/30 p-3 space-y-1">
-                    <span className="text-[10px] font-bold text-emerald-400 uppercase">🎯 Como Explorar no Game Plan:</span>
+                    <span className="text-[10px] font-bold text-emerald-400 uppercase">{tr('🎯 Como Explorar no Game Plan:')}</span>
                     <p className="text-xs text-emerald-200">{activeScoutProfile.exploitNote}</p>
                   </div>
                   <div className="rounded-xl border border-rose-950/80 bg-rose-950/30 p-3 space-y-1">
@@ -3960,7 +3960,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                     {selectedPlayer.profile && (
                       <span className="rounded bg-emerald-950 border border-emerald-800 px-1.5 py-0.5 text-[9px] font-mono text-emerald-300 flex items-center gap-1">
                         <UserCheck className="h-2.5 w-2.5" />
-                        Scout Verificado
+                        {tr('Scout Verificado')}
                       </span>
                     )}
                   </div>
@@ -3983,7 +3983,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                     className="flex items-center gap-1.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white px-2.5 py-1 text-[11px] font-bold shadow-md shadow-cyan-950 transition"
                   >
                     <UserCheck className="h-3.5 w-3.5" />
-                    <span>Scouting Completo</span>
+                    <span>{tr('Scouting Completo')}</span>
                   </button>
                 )}
                 <button
@@ -4130,9 +4130,9 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                 </div>
                 <p className="text-[11px] text-slate-300 mt-0.5">
                   Front: <strong className="text-cyan-400">{activeFront}</strong> • {tr('Força:')}{' '}
-                  <strong className="text-cyan-400">{effectiveStrength}</strong> • Caixa:{' '}
-                  <strong className="text-white">{gapMatrixAnalysis.offenseBlockers} Bloqueadores</strong> vs{' '}
-                  <strong className="text-white">{gapMatrixAnalysis.defenseDefenders} Defensores</strong> (Ratio:{' '}
+                  <strong className="text-cyan-400">{effectiveStrength}</strong> • {tr('Caixa:')}{' '}
+                  <strong className="text-white">{fill(tr('{count} Bloqueadores'), { count: gapMatrixAnalysis.offenseBlockers })}</strong> vs{' '}
+                  <strong className="text-white">{fill(tr('{count} Defensores'), { count: gapMatrixAnalysis.defenseDefenders })}</strong> (Ratio:{' '}
                   <span className={gapMatrixAnalysis.boxRatio > 0 ? 'text-emerald-400 font-bold' : gapMatrixAnalysis.boxRatio < 0 ? 'text-rose-400 font-bold' : 'text-amber-400 font-bold'}>
                     {gapMatrixAnalysis.boxRatio > 0 ? `+${gapMatrixAnalysis.boxRatio}` : gapMatrixAnalysis.boxRatio}
                   </span>)
@@ -4238,9 +4238,9 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                 <tr>
                   <th className="px-2.5 py-1.5 font-bold">Gap</th>
                   <th className="px-2.5 py-1.5 font-bold">{tr('Atribuição Defensiva')}</th>
-                  <th className="px-2.5 py-1.5 font-bold">Bloqueadores Ofensivos</th>
+                  <th className="px-2.5 py-1.5 font-bold">{tr('Bloqueadores Ofensivos')}</th>
                   <th className="px-2.5 py-1.5 font-bold text-center">{tr('Balanço')}</th>
-                  <th className="px-2.5 py-1.5 font-bold">Conceito Recomendado</th>
+                  <th className="px-2.5 py-1.5 font-bold">{tr('Conceito Recomendado')}</th>
                   <th className="px-2.5 py-1.5 font-bold">{tr('Foco Tático')}</th>
                 </tr>
               </thead>
@@ -4323,7 +4323,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           {motion && motion !== 'NONE' && motion !== 'UNKNOWN' && (
             <div className="flex items-center gap-1.5 text-cyan-300">
               <span className="h-2 w-2 rounded-full bg-cyan-300" />
-              <span>Movimento: {motion}</span>
+              <span>{fill(tr('Movimento: {motion}'), { motion })}</span>
             </div>
           )}
         </div>

@@ -441,5 +441,21 @@ export const tacticalSourcePairs: Array<readonly [string, string, string]> = [
   ['Loaded Box ({n} Bloqueador) — Desvantagem Numérica / Alerta RPO', 'Loaded Box ({n} Blocker) — Numerical Disadvantage / RPO Alert', 'Loaded Box ({n} Bloqueador) — Desventaja Numérica / Alerta RPO'],
   ['VANTAGEM NUMÉRICA NO BOX: A defesa cedeu uma caixa leve com apenas {defenders} homens contra {blockers} bloqueadores ofensivos. Ataque imediatamente o {gap} ({label}) com {run}.', 'NUMBERS ADVANTAGE IN THE BOX: the defense gave up a light box with only {defenders} men against {blockers} offensive blockers. Attack the {gap} ({label}) immediately with {run}.', 'VENTAJA NUMÉRICA EN EL BOX: la defensa cedió un box ligero con solo {defenders} hombres contra {blockers} bloqueadores ofensivos. Ataque de inmediato el {gap} ({label}) con {run}.'],
   ['BOX EQUILIBRADO (HAT-ON-A-HAT): Combate mano-a-mano de {blockers} x {defenders}. Explore a técnica favorável no {gap} ({label}) e evite penetração no {worst}.', 'BALANCED BOX (HAT-ON-A-HAT): {blockers} x {defenders} man-to-man fight. Exploit the favorable technique at the {gap} ({label}) and avoid penetration at the {worst}.', 'BOX EQUILIBRADO (HAT-ON-A-HAT): combate mano a mano de {blockers} x {defenders}. Explote la técnica favorable en el {gap} ({label}) y evite la penetración en el {worst}.'],
-  ['CAIXA CARREGADA (LOADED BOX): Defesa posicionou {defenders} defensores contra {blockers} bloqueadores. Priorize passes rápidos RPO ou ataque o perímetro no {gap}.', 'LOADED BOX: the defense put {defenders} defenders against {blockers} blockers. Prioritize quick RPO passes or attack the perimeter at the {gap}.', 'BOX CARGADO (LOADED BOX): la defensa posicionó {defenders} defensores contra {blockers} bloqueadores. Priorice pases rápidos RPO o ataque el perímetro en el {gap}.']
+  ['CAIXA CARREGADA (LOADED BOX): Defesa posicionou {defenders} defensores contra {blockers} bloqueadores. Priorize passes rápidos RPO ou ataque o perímetro no {gap}.', 'LOADED BOX: the defense put {defenders} defenders against {blockers} blockers. Prioritize quick RPO passes or attack the perimeter at the {gap}.', 'BOX CARGADO (LOADED BOX): la defensa posicionó {defenders} defensores contra {blockers} bloqueadores. Priorice pases rápidos RPO o ataque el perímetro en el {gap}.'],
+  ['• Movimento: {motion}', '• Motion: {motion}', '• Movimiento: {motion}'],
+  ['Movimento: {motion}', 'Motion: {motion}', 'Movimiento: {motion}'],
+  ['Box: {count} Homens', 'Box: {count} Men', 'Box: {count} Hombres'],
+  ['Auditado T=0', 'Audited T=0', 'Auditado T=0'],
+  ['Zonas {state}', 'Zones {state}', 'Zonas {state}'],
+  ['{moved} atletas movidos • {routes} rotas ajustadas', '{moved} athletes moved • {routes} routes adjusted', '{moved} atletas movidos • {routes} rutas ajustadas'],
+  ['Esquema:', 'Scheme:', 'Esquema:'],
+  ['🎯 Como Explorar no Game Plan:', '🎯 How to Exploit in the Game Plan:', '🎯 Cómo Explotarlo en el Game Plan:'],
+  ['Scout Verificado', 'Scout Verified', 'Scout Verificado'],
+  ['Scouting Completo', 'Full Scouting', 'Scouting Completo'],
+  ['Caixa:', 'Box:', 'Box:'],
+  ['{count} Bloqueadores', '{count} Blockers', '{count} Bloqueadores'],
+  ['{count} Defensores', '{count} Defenders', '{count} Defensores'],
+  ['Bloqueadores Ofensivos', 'Offensive Blockers', 'Bloqueadores Ofensivos'],
+  ['Conceito Recomendado', 'Recommended Concept', 'Concepto Recomendado'],
+  ['Tracking Temporal:', 'Temporal Tracking:', 'Seguimiento Temporal:']
 ];
