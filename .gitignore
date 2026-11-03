@@ -16,3 +16,8 @@ data/
 .tmp/
 scripts/track-player-interactive.py
 /tools/staging-s1/dist/
+.superpowers/
+
+# Machine-local seed with the operator's own films (never commit; see server/db/localSeed.ts)
+vqc-local-seed*.json
+*.local-seed.json

@@ -54,6 +54,12 @@ describe('VQC 7.3: one-frame multimodal benchmark without QC promotion',()=>{
     assert.equal(parseSingleFramePrediction(JSON.stringify({...prediction,tripsSide:'RIGHT'})),null);
     assert.equal(parseSingleFramePrediction('{"formation":"TRIPS LEFT"}'),null);
   });
+  it('parses explicit two-back Trips surfaces without collapsing them into 3x1',()=>{
+    const left={...prediction,formation:'TRIPS LEFT 3X0' as const,distribution:'3X0' as const};
+    const right={...prediction,formation:'TRIPS RIGHT 0X3' as const,distribution:'0X3' as const,tripsSide:'RIGHT' as const};
+    assert.deepEqual(parseSingleFramePrediction(JSON.stringify(left)),left);
+    assert.deepEqual(parseSingleFramePrediction(JSON.stringify(right)),right);
+  });
   it('keeps one-frame abstentions and failed parsing indeterminate',()=>{
     assert.equal(compareSingleFramePrediction(null,ref).verdict,'INDETERMINATE');
     assert.equal(compareSingleFramePrediction({...prediction,formation:'UNKNOWN',distribution:'UNKNOWN',tripsSide:'UNKNOWN'},ref).verdict,'INDETERMINATE');

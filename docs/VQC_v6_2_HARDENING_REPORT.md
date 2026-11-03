@@ -1,12 +1,12 @@
-# VQC v7.0.0 — Production Hardening, Reliability & Evidence Integrity Report
+# VQC v7.2.0 — Production Hardening, Evidence Integrity & External Football Curriculum Report
 
-**Generated:** 2026-10-08  
-**Application Version:** `7.0.0` (`/api/health` verified)  
-**Application Service:** `vqc-app` (Revision `vqc-app-00008-w8c`)  
-**Container Image Digest:** `us-central1-docker.pkg.dev/analise-de-videos-vqc/cloud-run-source-deploy/vqc-app@sha256:8c4ae73bb9de575c432f6fb3f34df9c4ebd06aeb75e1fc370bc5971ed9b5f344`  
-**Cloud Build ID:** `a15e6bd0-6e90-4c6e-846e-e819032f9c4e`  
-**Production Origin:** `https://vqc-app-706973594445.us-central1.run.app`  
-**Google Cloud Project:** `analise-de-videos-vqc` (Project Number `706973594445`, Region `us-central1`)  
+**Generated:** 2026-10-08
+**Application Version:** `7.2.0` (`/api/health` & site title verified)
+**Application Service:** `vqc-app` (Revision `vqc-app-00010-nlz`)
+**Container Image Digest:** `us-central1-docker.pkg.dev/analise-de-videos-vqc/cloud-run-source-deploy/vqc-app@sha256:a50df4cccfd836b53fd7e2c3da051501208ab922b54b60248275ddcfcbd8a27c`
+**Cloud Build ID:** `86b346f0-66db-49e2-b87b-2ba012301f04`
+**Production Origin:** `https://vqc-app-706973594445.us-central1.run.app`
+**Google Cloud Project:** `analise-de-videos-vqc` (Project Number `706973594445`, Region `us-central1`)
 **Private Storage Bucket:** `gs://analise-de-videos-vqc`
 
 ---
@@ -177,6 +177,26 @@ Previously, `Games.tsx` conflated **Terminal Audit Completion** (`auditedSnaps`)
 | **Field-Level Confidence Discipline** | Never auto-promote `HIGH -> CONFIRMED` without `COACH_OVERRIDE`; return `'UNKNOWN'` when a mapped tactical dimension lacks `classificationEvidence` | Updated `getFieldConfidence()` in `server/types/football.ts` to return `'UNKNOWN'` when field evidence is absent and cap `BACKFILLED`/`LEGACY_UNVERIFIED` at `'LOW'` | `Test 22` in `tests/vqc-v62-hardening.test.ts` |
 | **Game Plan AI-Evidence-Verified Gating** | `GamePlanEngine` must only derive cards from AI Evidence-Verified snaps (excluding `COACH_VALIDATED_MANUAL`, `LEGACY_UNVERIFIED`, and `auditVerified === false`) | Updated `GamePlanEngine.isEligibleAuditedSnap()` in `server/analytics/gamePlanEngine.ts` | `Test 23` in `tests/vqc-v62-hardening.test.ts` |
 | **27-Clip Complete Audit & Exact Accounting Partition** | Every clip maps to a snap (`mappedClips = 27`, `unmappedClips = 0`), failed snaps never block subsequent pending snaps in `selectNextBatchTargets`, and `verified + manual + failed + pending === totalSnaps` | Updated `isPendingAuditSnapRecord()`, `computeGameAuditSummary()`, and `selectNextBatchTargets()` so `auditedSnaps + manualOverrideSnaps + failedSnaps + pendingQCSnaps === totalSnaps` with zero disappearing snaps | `Test 23 (VQC v7.0.0)` in `tests/vqc-v62-hardening.test.ts` (`30/30` tests passing) |
-| **Single Canonical Release Package** | Produce only `vqc-v7.0.0-complete-source.zip` with embedded `RELEASE_MANIFEST.json` and remove older release zip aliases | Updated `package.json` (`"version": "7.0.0"`), `/api/health` (`"7.0.0"`), and `scripts/package-release.ts` | `npm run package:release` (`vqc-v7.0.0-complete-source.zip`) |
+| **Single Canonical Release Package** | Produce only `vqc-v7.1.1-complete-source.zip` with embedded `RELEASE_MANIFEST.json` and remove older release zip aliases | Updated `package.json` (`"version": "7.1.1"`), `/api/health` (`"7.1.1"`), and `scripts/package-release.ts` | `npm run package:release` (`vqc-v7.1.1-complete-source.zip`) |
 
+---
 
+## 15. VQC v7.1.1 — Foundational Football Memory Expansion & Dynamic Site Version
+
+| Module / Component | Summary | Verification |
+|---|---|---|
+| `server/prompts/footballFoundationalReference.ts` | Paraphrased, compact foundational football memory blocks (`VQC_BOOK_FOUNDATION_CORE`, `VQC_BOOK_FORMATION_MEMORY`, `VQC_BOOK_OFFENSE_MEMORY`, `VQC_BOOK_DEFENSE_MEMORY`, `VQC_BOOK_SPECIAL_TEAMS_MEMORY`, `VQC_BOOK_QC_MEMORY`, `VQC_BOOK_SCOUT_MEMORY`) distilled from *Football For Dummies, 7th Edition* (Howie Long with John Czarnecki, 2023) with strict 4-tier evidence precedence | `tests/vqc-v711-book-foundation.test.ts` (`5/5` passing) |
+| `server/prompts/formationVerifier.ts` & `server/ai/semanticValidator.ts` | Deterministic receiver census (`3x1`/`1x3` Trips, `Trips Bunch`, `Trips Stack`, `2x2` Doubles, `Empty 3x2`) and backfield geometry (`Pistol` vs `Offset Shotgun`) ensuring `3x1` never collapses into generic `Spread` / `2x2 Spread` | `tests/vqc-v711-book-foundation.test.ts` |
+| `filmTagger.ts`, `tacticalAnalyst.ts`, `qcValidator.ts`, `advanceScout.ts` | All 6 VQC agents receive their scoped foundational memory blocks while preserving visual-observations-first and data-first non-fabrication discipline | `tests/vqc-v711-book-foundation.test.ts` (`35/35` total tests passing) |
+| `index.html`, `Navigation.tsx`, `LoginView.tsx`, `Dashboard.tsx`, `App.tsx` | Unified `APP_VERSION = '7.2.0'` displayed in the browser site title (`VQC v7.2.0 — Virtual Quality Control & Advance Scout`), Sidebar (`VQC v7.2.0`), Login Screen (`VQC v7.2.0 — Command Center`), Dashboard header (`VQC v7.2.0 Command Center`), and `/api/health` | Verified on live Cloud Run revision `vqc-app-00010-nlz` |
+
+---
+
+## 16. VQC v7.2.0 — External Football Curriculum & Multisource Benchmark Memory
+
+| Hard Gate / Module | Implementation Summary | Verification |
+|---|---|---|
+| `server/prompts/externalFootballCurriculum.ts` | Registers all 6 external sources (`NFL_BIG_DATA_BOWL_2025`, `FOOTBALL_PLAYER_TRACKING_DATASET`, `MUVY`, `VIDEONET`, `SPORTR`, `SPORTS_1M`) with reliability tier, licensing policy, `rawMediaBundled: false`, 5-tier global precedence (`VQC_EXTERNAL_CURRICULUM_PRECEDENCE`), and Big Data Bowl 2025 field-to-VQC mapper (`mapBigDataBowlPlayToVqcCurriculumPrior`) | `tests/vqc-v720-external-curriculum.test.ts` (Hard Gates 5–8) |
+| `server/prompts/formationVerifier.ts` & `server/ai/semanticValidator.ts` | Enforces 8-scenario non-regression rules: `3x1=Trips`, `2x2=Doubles`, `Empty 3x2`, `Bunch`, `Stack`, `motion-changing-distribution` (with motion double-count deduplication), `occlusion/crop` confidence gating, and `ENDZONE` film protection | `tests/vqc-v720-external-curriculum.test.ts` (Hard Gates 9–10, `39/39` total tests passing) |
+| `scripts/build-external-curriculum.ts` (`npm run curriculum:build`) | Local external-curriculum inventory and provenance manifest builder (`rawThirdPartyMediaBundled: false`, `userAnalyzedVqcFilmExcluded: true`) without downloading or redistributing third-party media | `npm run curriculum:build` + `tests/vqc-v720-external-curriculum.test.ts` |
+| `docs/VQC_V7_2_0_EXTERNAL_CURRICULUM.md` & `docs/VQC_V7_2_0_SOURCE_ACQUISITION_AND_RIGHTS.md` | Full source curriculum, cross-source fusion architecture, and licensing/rights documentation | Included in `vqc-v7.2.0-complete-source.zip` |

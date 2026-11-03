@@ -1,0 +1,210 @@
+import React from 'react';
+
+export type MascotMood = 'idle' | 'thinking' | 'talking' | 'celebrating';
+
+interface PixelFootballMascotProps {
+  mood?: MascotMood;
+  size?: 'sm' | 'md' | 'lg' | 'xl';
+  className?: string;
+  onClick?: () => void;
+}
+
+export const PixelFootballMascot: React.FC<PixelFootballMascotProps> = ({
+  mood = 'idle',
+  size = 'md',
+  className = '',
+  onClick
+}) => {
+  const sizeMap = {
+    sm: 36,
+    md: 52,
+    lg: 72,
+    xl: 96
+  };
+
+  const dim = sizeMap[size];
+
+  return (
+    <div
+      onClick={onClick}
+      className={`relative inline-flex items-center justify-center select-none cursor-pointer group transition-transform ${className}`}
+      style={{ width: dim, height: dim }}
+      title="Coach Pigskin — VQC Tactical Copilot"
+    >
+      <style>{`
+        @keyframes vqc-mascot-float {
+          0%, 100% { transform: translateY(0px) rotate(0deg); }
+          50% { transform: translateY(-4px) rotate(1deg); }
+        }
+        @keyframes vqc-mascot-celebrate {
+          0%, 100% { transform: translateY(0px) scale(1); }
+          30% { transform: translateY(-8px) scale(1.08) rotate(-3deg); }
+          60% { transform: translateY(-2px) scale(0.96) rotate(3deg); }
+        }
+        @keyframes vqc-mascot-thinking {
+          0%, 100% { transform: rotate(-2deg); }
+          50% { transform: rotate(3deg); }
+        }
+        @keyframes vqc-mascot-blink {
+          0%, 92%, 100% { transform: scaleY(1); }
+          96% { transform: scaleY(0.1); }
+        }
+        @keyframes vqc-mascot-talk {
+          0%, 100% { transform: scaleY(0.4); }
+          50% { transform: scaleY(1.4); }
+        }
+        @keyframes vqc-mascot-led {
+          0%, 100% { opacity: 0.3; }
+          50% { opacity: 1; filter: drop-shadow(0 0 6px #06b6d4); }
+        }
+        .vqc-float { animation: vqc-mascot-float 3s ease-in-out infinite; }
+        .vqc-celebrate { animation: vqc-mascot-celebrate 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) infinite; }
+        .vqc-thinking { animation: vqc-mascot-thinking 1.2s ease-in-out infinite; }
+        .vqc-blink { animation: vqc-mascot-blink 4s infinite; transform-origin: center; }
+        .vqc-mouth-talk { animation: vqc-mascot-talk 0.3s ease-in-out infinite; transform-origin: center; }
+        .vqc-mic-led { animation: vqc-mascot-led 1s ease-in-out infinite; }
+      `}</style>
+
+      {/* SVG Retro Pixel Art Football (24x24 pixel grid) */}
+      <svg
+        viewBox="0 0 24 24"
+        width={dim}
+        height={dim}
+        shapeRendering="crispEdges"
+        className={`filter drop-shadow-[0_4px_12px_rgba(6,182,212,0.3)] transition-transform ${
+          mood === 'celebrating'
+            ? 'vqc-celebrate'
+            : mood === 'thinking'
+            ? 'vqc-thinking'
+            : 'vqc-float'
+        }`}
+      >
+        {/* --- SHADOW --- */}
+        <rect x="5" y="21" width="14" height="1" fill="#020617" opacity="0.6" />
+        <rect x="7" y="22" width="10" height="1" fill="#020617" opacity="0.4" />
+
+        {/* --- FOOTBALL OUTLINE (Black/Dark Brown) --- */}
+        <rect x="8" y="4" width="8" height="1" fill="#271306" />
+        <rect x="5" y="5" width="3" height="1" fill="#271306" />
+        <rect x="16" y="5" width="3" height="1" fill="#271306" />
+        <rect x="3" y="6" width="2" height="2" fill="#271306" />
+        <rect x="19" y="6" width="2" height="2" fill="#271306" />
+        <rect x="2" y="8" width="1" height="8" fill="#271306" />
+        <rect x="21" y="8" width="1" height="8" fill="#271306" />
+        <rect x="3" y="16" width="2" height="2" fill="#271306" />
+        <rect x="19" y="16" width="2" height="2" fill="#271306" />
+        <rect x="5" y="18" width="3" height="1" fill="#271306" />
+        <rect x="16" y="18" width="3" height="1" fill="#271306" />
+        <rect x="8" y="19" width="8" height="1" fill="#271306" />
+
+        {/* --- FOOTBALL BODY BASE (Leather Brown) --- */}
+        <rect x="8" y="5" width="8" height="1" fill="#8B4513" />
+        <rect x="5" y="6" width="14" height="2" fill="#9A5018" />
+        <rect x="3" y="8" width="18" height="8" fill="#8B4513" />
+        <rect x="5" y="16" width="14" height="2" fill="#783A0E" />
+        <rect x="8" y="18" width="8" height="1" fill="#6B3410" />
+
+        {/* --- HIGHLIGHT (Top specular shine) --- */}
+        <rect x="9" y="5" width="6" height="1" fill="#BA6828" />
+        <rect x="8" y="6" width="2" height="1" fill="#BA6828" />
+
+        {/* --- WHITE LEATHER STRIPES (Left & Right ends) --- */}
+        {/* Left Stripe */}
+        <rect x="5" y="7" width="1" height="10" fill="#FFFFFF" />
+        <rect x="6" y="8" width="1" height="8" fill="#E2E8F0" />
+        {/* Right Stripe */}
+        <rect x="18" y="7" width="1" height="10" fill="#FFFFFF" />
+        <rect x="17" y="8" width="1" height="8" fill="#E2E8F0" />
+
+        {/* --- WHITE STITCHED LACES --- */}
+        {/* Horizontal Center Seam */}
+        <rect x="9" y="7" width="6" height="1" fill="#FFFFFF" />
+        {/* Vertical Cross Stitches */}
+        <rect x="10" y="6" width="1" height="3" fill="#FFFFFF" />
+        <rect x="12" y="6" width="1" height="3" fill="#FFFFFF" />
+        <rect x="14" y="6" width="1" height="3" fill="#FFFFFF" />
+
+        {/* --- COACH HEADSET --- */}
+        {/* Headband Over Top */}
+        <rect x="7" y="2" width="10" height="1" fill="#0F172A" />
+        <rect x="6" y="3" width="1" height="2" fill="#334155" />
+        <rect x="17" y="3" width="1" height="2" fill="#334155" />
+        <rect x="8" y="1" width="8" height="1" fill="#0284C7" />
+
+        {/* Left Ear Muff (Headphone Cup) */}
+        <rect x="1" y="9" width="2" height="6" fill="#0F172A" />
+        <rect x="1" y="10" width="1" height="4" fill="#0284C7" />
+        <rect x="2" y="10" width="1" height="4" fill="#38BDF8" />
+
+        {/* Right Ear Muff */}
+        <rect x="21" y="9" width="2" height="6" fill="#0F172A" />
+        <rect x="22" y="10" width="1" height="4" fill="#0284C7" />
+        <rect x="21" y="10" width="1" height="4" fill="#38BDF8" />
+
+        {/* Microphone Boom Arm (Curves from left ear towards mouth) */}
+        <rect x="2" y="15" width="2" height="1" fill="#475569" />
+        <rect x="4" y="16" width="3" height="1" fill="#475569" />
+        <rect x="7" y="16" width="1" height="2" fill="#475569" />
+
+        {/* Glowing Tactical Cyan LED on Mic Tip */}
+        <rect x="8" y="17" width="2" height="1" fill="#06B6D4" className="vqc-mic-led" />
+        <rect x="8" y="16" width="1" height="1" fill="#A5F3FC" />
+
+        {/* --- MASCOT EYES --- */}
+        {mood === 'celebrating' ? (
+          /* Happy "^ ^" eyes */
+          <g>
+            <rect x="8" y="11" width="1" height="1" fill="#FFFFFF" />
+            <rect x="9" y="10" width="2" height="1" fill="#FFFFFF" />
+            <rect x="11" y="11" width="1" height="1" fill="#FFFFFF" />
+
+            <rect x="13" y="11" width="1" height="1" fill="#FFFFFF" />
+            <rect x="14" y="10" width="2" height="1" fill="#FFFFFF" />
+            <rect x="16" y="11" width="1" height="1" fill="#FFFFFF" />
+          </g>
+        ) : (
+          /* Normal / Thinking Eyes with Blinking */
+          <g className="vqc-blink">
+            {/* Left Eye */}
+            <rect x="8" y="11" width="3" height="3" fill="#FFFFFF" />
+            <rect x="9" y="12" width="2" height="2" fill="#0F172A" />
+            <rect x="10" y="12" width="1" height="1" fill="#38BDF8" />
+
+            {/* Right Eye */}
+            <rect x="13" y="11" width="3" height="3" fill="#FFFFFF" />
+            <rect x="14" y="12" width="2" height="2" fill="#0F172A" />
+            <rect x="15" y="12" width="1" height="1" fill="#38BDF8" />
+
+            {/* Glasses / Coach Shades Rim (Optional sleek top frame) */}
+            <rect x="7" y="10" width="10" height="1" fill="#047857" opacity="0.8" />
+          </g>
+        )}
+
+        {/* --- MASCOT MOUTH --- */}
+        {mood === 'talking' ? (
+          <g className="vqc-mouth-talk">
+            <rect x="11" y="15" width="2" height="2" fill="#1E293B" />
+            <rect x="11" y="16" width="2" height="1" fill="#F43F5E" />
+          </g>
+        ) : mood === 'celebrating' ? (
+          <g>
+            <rect x="10" y="14" width="4" height="2" fill="#1E293B" />
+            <rect x="11" y="15" width="2" height="1" fill="#F43F5E" />
+          </g>
+        ) : (
+          /* Smirk / Confident Coach Smile */
+          <g>
+            <rect x="11" y="15" width="3" height="1" fill="#271306" />
+            <rect x="13" y="14" width="1" height="1" fill="#271306" />
+          </g>
+        )}
+      </svg>
+
+      {/* Online indicator badge */}
+      <span className="absolute -bottom-0.5 -right-0.5 flex h-3 w-3">
+        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+        <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 border border-slate-900 shadow"></span>
+      </span>
+    </div>
+  );
+};

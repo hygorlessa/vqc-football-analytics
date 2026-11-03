@@ -1,0 +1,341 @@
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  X,
+  Send,
+  Sparkles,
+  PlayCircle,
+  HelpCircle,
+  TrendingUp,
+  Shield,
+  RotateCcw,
+  Zap,
+  Target
+} from 'lucide-react';
+import { PixelFootballMascot, MascotMood } from './PixelFootballMascot';
+import { SnapMaster, TendencyRecord, VulnerabilityRecord } from '../../../server/types/football';
+import { CopilotResponse } from '../../../server/analytics/copilotEngine';
+import { api } from '../../api/client';
+
+export interface ChatMessage {
+  id: string;
+  sender: 'user' | 'copilot';
+  text: string;
+  responsePayload?: CopilotResponse;
+  timestamp: string;
+}
+
+interface CoachCopilotDrawerProps {
+  isOpen: boolean;
+  onClose: () => void;
+  opponent: string;
+  snaps: SnapMaster[];
+  tendencies: TendencyRecord[];
+  vulnerabilities: VulnerabilityRecord[];
+  onSelectSnap?: (snapId: string) => void;
+}
+
+export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
+  isOpen,
+  onClose,
+  opponent,
+  snaps,
+  tendencies,
+  vulnerabilities,
+  onSelectSnap
+}) => {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [inputQuery, setInputQuery] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [mascotMood, setMascotMood] = useState<MascotMood>('idle');
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  // Initialize welcome message when drawer opens
+  useEffect(() => {
+    if (messages.length === 0 && isOpen) {
+      setMessages([
+        {
+          id: 'welcome-1',
+          sender: 'copilot',
+          text: `Fala, Coach! Estou conectado ao dossiê tático de **${opponent}**. Pergunte qualquer tendência situacional, cobertura ou vulnerabilidade e eu te mostro os lances comprovados!`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }
+      ]);
+    }
+  }, [isOpen, opponent]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, loading]);
+
+  const handleSend = async (queryToSend?: string) => {
+    const q = (queryToSend || inputQuery).trim();
+    if (!q || loading) return;
+
+    const userMsg: ChatMessage = {
+      id: `msg-${Date.now()}`,
+      sender: 'user',
+      text: q,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
+
+    setMessages((prev) => [...prev, userMsg]);
+    setInputQuery('');
+    setLoading(true);
+    setMascotMood('thinking');
+
+    try {
+      const res = await api.askCopilot(q, opponent);
+
+      setMascotMood('talking');
+      setTimeout(() => {
+        setMascotMood(res.mascotMood || 'idle');
+      }, 2500);
+
+      const copilotMsg: ChatMessage = {
+        id: `msg-copilot-${Date.now()}`,
+        sender: 'copilot',
+        text: res.answerText,
+        responsePayload: res,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+
+      setMessages((prev) => [...prev, copilotMsg]);
+    } catch (err: any) {
+      console.error('Failed to query Copilot:', err);
+      setMascotMood('idle');
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `msg-err-${Date.now()}`,
+          sender: 'copilot',
+          text: `Coach, tive um problema ao acessar os registros de ${opponent}. Pode tentar novamente?`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleClearHistory = () => {
+    setMessages([
+      {
+        id: `welcome-${Date.now()}`,
+        sender: 'copilot',
+        text: `Memória reiniciada! Como posso te ajudar na preparação contra **${opponent}**?`,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      }
+    ]);
+    setMascotMood('idle');
+  };
+
+  const quickPrompts = [
+    { label: '⚡ Principais Tendências', query: 'quais as principais tendências observadas?' },
+    { label: '🎯 3ª Descida Longa', query: 'qual a cobertura em 3ª descida longa?' },
+    { label: '🛡️ Resposta vs Trips (3x1)', query: 'como eles reagem contra formações Trips?' },
+    { label: '💥 Tendência de Blitz / Rush', query: 'eles costumam mandar blitz com frequência?' },
+    { label: '🎯 Onde Atacar (Vulnerabilidade)', query: 'onde estão as maiores vulnerabilidades do adversário?' }
+  ];
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-y-0 right-0 w-full sm:w-[480px] bg-slate-950/95 backdrop-blur-xl border-l border-slate-800 z-50 flex flex-col shadow-2xl transition-all duration-300 font-mono">
+      {/* Header */}
+      <div className="p-4 border-b border-slate-800/80 bg-gradient-to-r from-slate-900 to-slate-950 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <PixelFootballMascot mood={mascotMood} size="md" />
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-black text-white uppercase tracking-wider">
+                Coach Pigskin
+              </h2>
+              <span className="px-1.5 py-0.2 bg-cyan-950/80 border border-cyan-800 text-[9px] text-cyan-400 font-bold rounded">
+                COPILOT
+              </span>
+            </div>
+            <p className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
+              <Target className="w-3 h-3 text-emerald-400" />
+              Scout Grounding: <span className="text-slate-200 font-bold">{opponent}</span>
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-1">
+          <button
+            onClick={handleClearHistory}
+            title="Limpar Conversa"
+            className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded transition"
+          >
+            <RotateCcw className="w-4 h-4" />
+          </button>
+          <button
+            onClick={onClose}
+            title="Fechar Copiloto"
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-rose-950/40 rounded transition"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Quick Prompts Bar */}
+      <div className="px-4 py-2 border-b border-slate-800/60 bg-slate-900/40 flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px]">
+        {quickPrompts.map((p, idx) => (
+          <button
+            key={idx}
+            disabled={loading}
+            onClick={() => handleSend(p.query)}
+            className="whitespace-nowrap px-2.5 py-1 rounded bg-slate-900 border border-slate-700/80 text-slate-300 hover:text-cyan-300 hover:border-cyan-600 transition flex items-center gap-1 shadow-sm active:scale-95 disabled:opacity-50"
+          >
+            <span>{p.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* Chat Messages Stream */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {messages.map((m) => (
+          <div
+            key={m.id}
+            className={`flex flex-col ${m.sender === 'user' ? 'items-end' : 'items-start'}`}
+          >
+            <div
+              className={`max-w-[92%] rounded-xl p-3 text-xs leading-relaxed ${
+                m.sender === 'user'
+                  ? 'bg-gradient-to-r from-cyan-600 to-emerald-600 text-white font-medium shadow-md'
+                  : 'bg-slate-900/90 border border-slate-800 text-slate-200 shadow-xl'
+              }`}
+            >
+              {/* Message text */}
+              <div className="whitespace-pre-wrap">{m.text}</div>
+
+              {/* Copilot Rich Payload (Key Metric + Breakdown + Snap Citations) */}
+              {m.responsePayload && (
+                <div className="mt-3 pt-3 border-t border-slate-800/80 space-y-3">
+                  {/* Key Metric Badge */}
+                  {m.responsePayload.keyMetric && (
+                    <div className="p-2.5 rounded bg-slate-950/80 border border-cyan-900/50 flex items-center justify-between">
+                      <div>
+                        <div className="text-[10px] text-cyan-400 font-bold uppercase tracking-wider">
+                          {m.responsePayload.keyMetric.metric}
+                        </div>
+                        <div className="text-sm font-black text-white mt-0.5">
+                          {m.responsePayload.keyMetric.value}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-xs font-black text-emerald-400">
+                          {m.responsePayload.keyMetric.rate}
+                        </div>
+                        <div className="text-[9px] text-slate-400">
+                          {m.responsePayload.keyMetric.lift} lift ({m.responsePayload.keyMetric.sample} snaps)
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Tactical Breakdown Points */}
+                  {m.responsePayload.tacticalBreakdown && m.responsePayload.tacticalBreakdown.length > 0 && (
+                    <div className="space-y-1.5 text-[11px] text-slate-300">
+                      <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1">
+                        <Shield className="w-3 h-3 text-cyan-400" /> Detalhes Táticos:
+                      </div>
+                      {m.responsePayload.tacticalBreakdown.map((pt, i) => (
+                        <div key={i} className="pl-2 border-l-2 border-cyan-700/60 leading-normal">
+                          {pt}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Supporting Snap Citations (Clickable!) */}
+                  {m.responsePayload.supportingSnapIds && m.responsePayload.supportingSnapIds.length > 0 && (
+                    <div className="pt-1">
+                      <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1.5 flex items-center gap-1">
+                        <PlayCircle className="w-3 h-3 text-emerald-400" />
+                        Evidências Validadas ({m.responsePayload.supportingSnapIds.length} snaps):
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {m.responsePayload.supportingSnapIds.map((snapId) => (
+                          <button
+                            key={snapId}
+                            onClick={() => onSelectSnap?.(snapId)}
+                            className="px-2 py-0.5 rounded bg-slate-950 border border-emerald-800/80 text-emerald-400 hover:bg-emerald-950 hover:border-emerald-600 text-[10px] font-bold flex items-center gap-1 transition shadow-sm active:scale-95"
+                            title={`Auditar e visualizar snap ${snapId}`}
+                          >
+                            <PlayCircle className="w-3 h-3" />
+                            <span>{snapId}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Follow-up Suggestions */}
+                  {m.responsePayload.suggestedQuestions && m.responsePayload.suggestedQuestions.length > 0 && (
+                    <div className="pt-1 border-t border-slate-800/40">
+                      <div className="text-[9px] text-slate-500 uppercase tracking-wider mb-1">
+                        Sugestões de Aprofundamento:
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        {m.responsePayload.suggestedQuestions.map((sug, idx) => (
+                          <button
+                            key={idx}
+                            onClick={() => handleSend(sug)}
+                            className="text-left text-[10px] text-cyan-400/90 hover:text-cyan-200 hover:underline flex items-center gap-1"
+                          >
+                            <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                            <span>{sug}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <span className="text-[9px] text-slate-500 mt-1 px-1">{m.timestamp}</span>
+          </div>
+        ))}
+
+        {loading && (
+          <div className="flex items-center gap-2 p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-300 animate-pulse">
+            <PixelFootballMascot mood="thinking" size="sm" />
+            <span className="text-[11px] text-cyan-400 font-bold">
+              Consultando {snaps.length} snaps e tendências de {opponent}...
+            </span>
+          </div>
+        )}
+
+        <div ref={chatEndRef} />
+      </div>
+
+      {/* Input Form */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleSend();
+        }}
+        className="p-3 border-t border-slate-800/80 bg-slate-900/60 flex items-center gap-2"
+      >
+        <input
+          type="text"
+          value={inputQuery}
+          onChange={(e) => setInputQuery(e.target.value)}
+          placeholder={`Pergunte ao Copiloto sobre ${opponent}...`}
+          disabled={loading}
+          className="flex-1 bg-slate-950 border border-slate-700/80 focus:border-cyan-500 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none transition"
+        />
+        <button
+          type="submit"
+          disabled={!inputQuery.trim() || loading}
+          className="p-2 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed shadow-md flex items-center justify-center active:scale-95"
+        >
+          <Send className="w-4 h-4" />
+        </button>
+      </form>
+    </div>
+  );
+};

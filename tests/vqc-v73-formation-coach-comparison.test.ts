@@ -14,7 +14,11 @@ const ref=(delta:Partial<CoachFormationReference>={})=>({
  createdAt:'2026-10-12T18:00:00Z',note:'Confirmed',...delta
 } as CoachFormationReference);
 const geo=(dist:string,left:number,right:number,side:string)=>({
- atSnapDistribution:dist,eligibleLeft:left,eligibleRight:right,tripsSide:side,evidenceFrameIndices:[2,3]
+ classificationMoment:'AT_SNAP',preMotionDistribution:'UNKNOWN',atSnapDistribution:dist,
+ eligibleLeft:left,eligibleRight:right,backfieldEligibleCount:5-left-right,
+ attachedEligibleLeft:null,attachedEligibleRight:null,detachedEligibleLeft:null,detachedEligibleRight:null,
+ emptyBackfield:5-left-right===0,tripsSide:side,bunchSide:'NONE',stackSide:'NONE',nubSide:'NONE',
+ presentation:'NORMAL',evidenceFrameIndices:[2,3],confidence:'HIGH',notes:[]
 });
 const run=(agent:AnalysisRunRecord['agentName'],payload:unknown,delta:Partial<AnalysisRunRecord>={})=>({
  runId:'RUN-1_'+agent,analysisRunId:'RUN-1',agentName:agent,ownerId:'user1',

@@ -349,7 +349,7 @@ export class ExcelExportService {
       { Table: 'AUTO_TENDENCY_ENGINE', Field: 'Lift', Type: 'Decimal', Required: 'Yes', Description: 'Conditional Rate / Baseline Rate' },
       { Table: 'AUTO_TENDENCY_ENGINE', Field: 'Score', Type: 'Integer', Required: 'Yes', Description: 'V5 Pattern Score (0-100)' },
       { Table: 'AUTO_GAME_PLAN', Field: 'VPS', Type: 'Integer', Required: 'Yes', Description: 'Vulnerability Priority Score (0-20)' },
-      { Table: 'FIELD_CONFIDENCE', Field: 'Field_Confidence', Type: 'Enum', Required: 'Yes', Description: 'Independent 15-dimension confidence' }
+      { Table: 'FIELD_CONFIDENCE', Field: 'Field_Confidence', Type: 'Enum', Required: 'Yes', Description: 'Independent 16-dimension confidence' }
     ];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dictData), 'DATA_DICTIONARY');
 

@@ -12,6 +12,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import {
+  APP_VERSION,
   SnapMaster,
   TendencyRecord,
   VulnerabilityRecord,

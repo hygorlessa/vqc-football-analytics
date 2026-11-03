@@ -21,8 +21,9 @@ type LocaleContextValue = {
 
 const LocaleContext = createContext<LocaleContextValue | undefined>(undefined);
 
-export function LocaleProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocale] = useState<VqcLocale>(initialLocale);
+/** `fixedInitialLocale` is for tests and previews that must render a specific language; the app omits it. */
+export function LocaleProvider({ children, fixedInitialLocale }: { children?: React.ReactNode; fixedInitialLocale?: VqcLocale }) {
+  const [locale, setLocale] = useState<VqcLocale>(() => fixedInitialLocale ?? initialLocale());
   useEffect(() => {
     document.documentElement.lang = locale;
     try { window.localStorage.setItem(STORAGE_KEY, locale); } catch { /* nonpersistent fallback */ }
@@ -30,6 +31,11 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const t = useCallback((source: string) => translate(locale, source), [locale]);
   const value = useMemo(() => ({ locale, setLocale, t }), [locale, t]);
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
+}
+
+/** For presentational components that can render without a LocaleProvider (test harnesses, previews): null outside it. */
+export function useOptionalLocale(): LocaleContextValue | null {
+  return useContext(LocaleContext) ?? null;
 }
 
 export function useLocale(): LocaleContextValue {

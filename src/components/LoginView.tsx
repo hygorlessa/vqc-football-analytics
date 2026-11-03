@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ShieldCheck, Lock, Mail, User as UserIcon, AlertCircle, RefreshCw } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import {LanguageSelector,useLocale} from '../i18n/LocaleContext';
+import { APP_VERSION } from '../../server/types/football';
 
 export const LoginView: React.FC = () => {
   const {t}=useLocale();
@@ -60,7 +61,7 @@ export const LoginView: React.FC = () => {
           </div>
           <div>
             <h1 className="text-base font-black tracking-wider text-white uppercase">
-              VQC v6.0 — Command Center
+              VQC v{APP_VERSION} — Command Center
             </h1>
             <p className="text-[11px] text-cyan-400">
               Virtual Quality Control & Advance Scout

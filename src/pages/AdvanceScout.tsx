@@ -12,17 +12,23 @@ import {
 } from 'lucide-react';
 import { SnapMaster, TendencyRecord, VulnerabilityRecord, PlayerProfile } from '../../server/types/football';
 import { api } from '../api/client';
+import { PixelFootballMascot } from '../components/copilot/PixelFootballMascot';
+import { CoachCopilotDrawer } from '../components/copilot/CoachCopilotDrawer';
+import { TacticalField2D } from '../components/field/TacticalField2D';
 import {useLocale} from '../i18n/LocaleContext';
+import { useTeamContext } from '../teams/TeamContext';
 import {projectScoutPresentationP7G1041} from '../../server/football/scoutPresentationProvenanceP7G1041';
 
 export const AdvanceScout: React.FC = () => {
   const {t: tr}=useLocale();
+  const { activeTeam } = useTeamContext();
   const [snaps, setSnaps] = useState<SnapMaster[]>([]);
   const [tendencies, setTendencies] = useState<TendencyRecord[]>([]);
   const [vulnerabilities, setVulnerabilities] = useState<VulnerabilityRecord[]>([]);
   const [players, setPlayers] = useState<PlayerProfile[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedOpponent, setSelectedOpponent] = useState<string>('Georgia Tech');
+  const [copilotOpen, setCopilotOpen] = useState<boolean>(false);
 
   useEffect(() => {
     loadScoutData();
@@ -68,6 +74,23 @@ export const AdvanceScout: React.FC = () => {
   const oppVulnerabilities = vulnerabilities.filter((v) => v.priority === 'PRIMARY GAME PLAN TARGET' || v.priority === 'STRONG TARGET');
   const oppPlayers = players.filter((p) => p.team === selectedOpponent);
 
+  // The 2D field only presents what validated snaps of this opponent support.
+  // With no validated snaps it is an explicit illustration, never "AI-identified".
+  const mostFrequent = (values: Array<string | null | undefined>): string | undefined => {
+    const counts = new Map<string, number>();
+    for (const v of values) {
+      const value = typeof v === 'string' ? v.trim() : '';
+      if (!value || value.toUpperCase() === 'UNKNOWN') continue;
+      counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  };
+  const fieldIllustrative = oppSnaps.length === 0;
+  const fieldFormation = mostFrequent(oppSnaps.map((s) => s.formation));
+  const fieldPlayType = mostFrequent(oppSnaps.map((s) => s.playType));
+  const fieldRunFamily = mostFrequent(oppSnaps.filter((s) => s.playType === 'RUN').map((s) => s.runFamily));
+  const fieldPassConcept = mostFrequent(oppSnaps.filter((s) => s.playType === 'PASS').map((s) => s.passConcept));
+
   // Group base structures
   const baseCoverage = oppTendencies.find((t) => t.primaryDimension.includes('Coverage'))?.primaryValue || 'COVER 3 SKY';
   const baseFront = oppTendencies.find((t) => t.primaryDimension.includes('Front'))?.primaryValue || 'OVER';
@@ -90,7 +113,20 @@ export const AdvanceScout: React.FC = () => {
         </div>
 
         {/* Opponent Selector */}
-        <select
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setCopilotOpen(true)}
+            className="flex items-center gap-2 px-3 py-1.5 bg-gradient-to-r from-cyan-950/90 to-slate-900 border border-cyan-600/80 hover:border-cyan-400 text-cyan-300 rounded-lg text-xs font-bold shadow-lg transition active:scale-95 group"
+            title="Abrir Copiloto Tático Conversacional"
+          >
+            <PixelFootballMascot size="sm" mood={copilotOpen ? 'celebrating' : 'idle'} />
+            <div className="text-left hidden sm:block">
+              <span className="block text-[10px] uppercase tracking-wider text-white">Coach Pigskin</span>
+              <span className="block text-[9px] text-cyan-400 font-normal">Pergunte ao Scouting →</span>
+            </div>
+          </button>
+          <select
           value={selectedOpponent}
           onChange={(e) => setSelectedOpponent(e.target.value)}
           className="bg-slate-900 border border-slate-700 rounded px-3 py-1.5 text-xs text-cyan-300 font-bold"
@@ -98,6 +134,7 @@ export const AdvanceScout: React.FC = () => {
           <option value="Georgia Tech">Georgia Tech</option>
           <option value="Ohio State">Ohio State</option>
         </select>
+        </div>
       </div>
 
       {/* P7-G10.41: Provisional field-level provenance preview.
@@ -168,6 +205,31 @@ export const AdvanceScout: React.FC = () => {
                 Prefers disciplined 4-man rush with creeper sim pressures on 3rd & medium.
               </p>
             </div>
+          </div>
+
+          {/* Campinho Tático 2D — Estrutura e Legenda Integrada */}
+          <div className="pt-2">
+            <TacticalField2D
+              baseFront={baseFront}
+              baseCoverage={baseCoverage}
+              baseOffensivePersonnel={mostFrequent(oppSnaps.map((s) => s.offensivePersonnel)) ?? '11P'}
+              baseDefensivePersonnel={mostFrequent(oppSnaps.map((s) => s.defensivePersonnel)) ?? '4-2-5 NICKEL'}
+              defenseTeam={selectedOpponent}
+              offenseTeam={activeTeam?.name}
+              customRoster={players}
+              formation={fieldFormation}
+              formationFamily={mostFrequent(oppSnaps.map((s) => s.formationFamily))}
+              backfield={mostFrequent(oppSnaps.map((s) => s.backfield))}
+              strength={mostFrequent(oppSnaps.map((s) => s.strength))}
+              playType={fieldPlayType}
+              passConcept={fieldPassConcept}
+              runFamily={fieldRunFamily}
+              illustrative={fieldIllustrative}
+              title="Campinho Tático 2D — Estrutura Base & Trajetórias"
+              subtitle={fieldIllustrative
+                ? 'Exemplo ilustrativo: ainda não há snaps validados deste adversário, então nada aqui vem de vídeo ou IA'
+                : `Formação mais frequente nos ${oppSnaps.length} snaps validados, com rotas e caminhos de corrida projetados`}
+            />
           </div>
         </div>
 
@@ -289,6 +351,34 @@ export const AdvanceScout: React.FC = () => {
           </ul>
         </div>
       </div>
+      {/* Floating Mascot Launcher */}
+      {!copilotOpen && (
+        <button
+          type="button"
+          onClick={() => setCopilotOpen(true)}
+          className="fixed bottom-6 right-6 p-3 bg-slate-900/95 hover:bg-slate-800/95 border-2 border-cyan-500 hover:border-cyan-400 rounded-2xl shadow-[0_0_30px_rgba(6,182,212,0.4)] flex items-center gap-3 transition-all hover:scale-105 active:scale-95 z-40 group select-none backdrop-blur-md"
+          title="Fale com Coach Pigskin"
+        >
+          <PixelFootballMascot size="md" mood="idle" />
+          <div className="text-left pr-2 hidden sm:block">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-black text-white uppercase tracking-wider">Coach Pigskin</span>
+              <span className="px-1 py-0.2 bg-cyan-950 border border-cyan-800 text-[8px] text-cyan-300 font-bold rounded">AI</span>
+            </div>
+            <span className="text-[10px] text-cyan-400 block font-normal">Tire dúvidas com o Copiloto</span>
+          </div>
+        </button>
+      )}
+
+      {/* Copilot Drawer */}
+      <CoachCopilotDrawer
+        isOpen={copilotOpen}
+        onClose={() => setCopilotOpen(false)}
+        opponent={selectedOpponent}
+        snaps={oppSnaps}
+        tendencies={oppTendencies}
+        vulnerabilities={oppVulnerabilities}
+      />
     </div>
   );
 };

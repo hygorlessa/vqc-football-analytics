@@ -4,6 +4,12 @@
 
 > Este documento é uma fotografia de engenharia, não uma auditoria live da implantação em nuvem. Consulte git log, GitHub Actions e a versão do código antes de atribuir resultados novos. `package.json` identifica 7.3.0; `metadata.json` e `RELEASE_MANIFEST.json` ainda identificam o pacote 7.2.1; 7.3.3 e 7.3.4 são linhas de desenvolvimento não publicadas.
 
+## Identidade visual por equipe (2026-10-31, implementação local)
+
+- A interface autenticada usa a cor principal da equipe ativa como paleta primária; cores secundária e de destaque podem ser definidas pelo master em Configurações da equipe.
+- A paleta é persistida no documento da equipe e acompanha a troca de equipe ativa. Equipes legadas sem cores adicionais usam a principal como fallback.
+- Implementação registrada localmente; compilação, testes e validação visual ainda não foram executados.
+
 ## Estado atual: VQC 7.3.3 + infraestrutura experimental 7.3.4
 
 | Capacidade | Estado verificável | Limite |
@@ -24,6 +30,22 @@
 | Supervisor multiatleta | Fusão MIL + Flow com política V1/V2 explícita | Experimental; não gera motion/shift nem aprovação tática; replay de decisões não prova acurácia |
 | Dataset multiclipes | Registry, intake, ledger, âncora e benchmark estratificado | DEVELOPMENT e artefatos privados fora do Git; grupos correlacionados não podem cruzar splits |
 | Controle de linhagem/integridade | Contratos, manifestos e SHA-256 nos scripts offline | Hash íntegro prova bytes, não verdade tática nem ausência de viés humano |
+
+## Censo de formação role-agnostic (2026-10-24, local)
+
+- `server/football/formationRules.ts` agora audita o censo completo antes de uma formação ser promovida: momento AT_SNAP, frames citados, contagens esquerda/direita, backfield, estado Empty, subtotais attached/detached e lado de Trips.
+- Personnel permanece independente do alinhamento. Um TE attached e um RB flexed contam no lado em que estão alinhados; o primeiro dígito de 21P/20P nunca é copiado para `backfieldEligibleCount`.
+- O contrato padrão exige cinco eligíveis não-QB contabilizados uma vez. Total diferente, censo ausente, dupla contagem ou conflito de lado passa a `UNKNOWN`/`CONTESTED`; superfícies jumbo/eligibilidade especial ainda não modeladas também falham fechadas.
+- Trips agora preserva as superfícies `3X1/1X3` e `3X0/0X3`; portanto 21P com dois backs ainda no backfield pode continuar Trips quando os três eligíveis externos estão no mesmo lado.
+- Film Tagger, Formation Verifier, Tactical Analyst e QC usam o currículo `VQC-7.3.5-ROLE-AGNOSTIC-CENSUS-01-*`; Verifier e QC usam decisões determinísticas que comparam distribuição e lado, sem aceitar apenas igualdade da família ampla.
+- Testes sintéticos adversariais cobrem 21P Trips com RB deslocado + TE attached, 21P two-back 2x1 e 3x0/0x3, 20P/12P, Empty, seis eligíveis por dupla contagem, censo/geometry ausentes, side/component conflicts, frame inválido e divergência esquerda/direita entre agentes.
+- **Limite:** isso testa contrato, reconciliação e fail-closed. Não prova que o modelo enxerga corretamente TE/RB em vídeo real. Acurácia visual continua exigindo DEVELOPMENT autorizado, labels cegos de treinador e o benchmark de formação existente; HOLDOUT não foi acessado.
+
+## Citações temporais do Tactical Analyst (2026-10-31, implementação local)
+
+- O prompt do agente foi atualizado para VQC-8.0.1 e exige que intervalos citados usem dois marcos canônicos em ordem cronológica.
+- O pipeline descarta citações com marcos fora da lista ou ordem inválida antes de usá-las na proteção de afirmações temporais; a rejeição fica registrada como aviso de linhagem.
+- Citações continuam provisórias, declaradas pelo próprio modelo; não comprovam identidade, movimento ou esquema tático. Nenhuma execução com vídeo ou serviço pago foi feita nesta alteração.
 
 ## Compatibilidade Firestore / gRPC — atualização de infraestrutura (2026-10-20)
 
@@ -47,7 +69,15 @@
 - [CI completo verde e auditoria zerada](https://github.com/hygorlessa/vqc-football-analytics/actions/runs/39530923682); [Auth e Firestore Emulator verdes](https://github.com/hygorlessa/vqc-football-analytics/actions/runs/39530923685). O CI permanente passa a falhar se surgirem advisories novos e verifica versões, origem e hash do tarball.
 - **Não equivale a release homologada**: CI sintético não valida ambiente real, IAM/regras, planilhas com dados privados nem infraestrutura de produção. O PR segue draft; nenhum deploy, GOLD, HOLDOUT ou gate esportivo foi executado. Detalhes em `docs/VQC_DEPENDENCY_SECURITY_AUDIT_2026-10-20.md`.
 
+Atualização local em 2026-10-24: `npm ci`/`npm audit` passaram a reportar **2 advisories altos** publicados para `zod <4.6.6` (direto) e `body-parser <1.20.9` (transitivo), ambos com correção disponível. O estado “0 alertas” acima descreve a data da campanha e não o inventário atual. A atualização de dependências permanece um lote separado desta mudança tática.
+
 ## Última verificação conhecida
+
+Em 2026-10-24, após o hardening e a revisão independente do censo de formação, `npm test` passou com
+**356 testes** (345 aprovados e 11 opt-in omitidos), `npm run lint` e
+`npm run build` concluíram. `npm ci` concluiu com os dois advisories descritos
+acima. Nenhum Vertex/GCP, Firestore live, mídia privada, GOLD ou HOLDOUT foi
+usado. Esta evidência é de software/sintética, não homologação esportiva.
 
 No snapshot local de pré-publicação, `npm test` passou com **287 testes**
 (280 aprovados e 7 testes de navegador omitidos pelo comando padrão), os testes
@@ -93,3 +123,10 @@ Documentação detalhada:
 - docs/VQC_7_3_2_PHASE2A_2B_HANDOFF.md
 - docs/VQC_7_3_2_INDEPENDENT_TRACKING.md
 - docs/VQC_V7_3_MULTIMODAL_TACTICAL_INTELLIGENCE.md
+## Consolidação da raiz no checkout Git (2026-10-31, local)
+
+- A raiz consolidada foi incorporada ao checkout Git como união aditiva: 164 arquivos divergentes ou ausentes foram copiados; arquivos exclusivos do checkout foram mantidos.
+- O pacote agora reúne o censo 7.3.5, ferramentas P7A, superfícies de equipe/playbook/copilot e os recursos offline/S2 que já estavam no checkout.
+- Regras Firestore, lockfile, manifestos de release, metadados de pacote, Dockerfile, Cloud Build, README, `.env.example` e wrapper S2 foram mantidos na versão Git. As regras permanecem restritas a leituras do proprietário até revisão específica do acesso por equipe.
+- `.env`, dados locais, dependências instaladas, builds e árvores de trabalho paralelas não foram copiados. Os arquivos sobrescritos têm uma cópia de segurança local ignorada pelo Git.
+- `git diff --check` passou após a integração. Testes, lint, build, deploy e chamadas de nuvem não foram executados; não houve commit nem push.

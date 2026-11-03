@@ -17,10 +17,27 @@ import { SpecialTeamsView } from './pages/SpecialTeamsView';
 import { OpponentsView } from './pages/OpponentsView';
 import { ExportsView } from './pages/ExportsView';
 import { SettingsView } from './pages/SettingsView';
+import { TeamSettings } from './pages/TeamSettings';
+import { PlaybookStudio } from './pages/PlaybookStudio';
 import { LoginView } from './components/LoginView';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { api } from './api/client';
-import { isPendingAuditSnapRecord } from '../server/types/football';
+import { APP_VERSION, isPendingAuditSnapRecord } from '../server/types/football';
+import { TeamContextProvider, extractInviteToken, useTeamContext } from './teams/TeamContext';
+import { TeamAccess } from './pages/TeamAccess';
+import { TeamThemeScope } from './teams/TeamTheme';
+
+const TeamAccessGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { teams, loading, error, reloadTeams } = useTeamContext();
+  const [dismissedInvite, setDismissedInvite] = useState(false);
+  const hasInvite = Boolean(extractInviteToken(window.location.search));
+  if (loading) return <div className="flex min-h-screen items-center justify-center bg-[#060D1F] text-sm text-slate-400">Carregando suas equipes…</div>;
+  if (error) return <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#060D1F] text-slate-300"><p>{error}</p><button onClick={() => void reloadTeams()} className="rounded border border-slate-700 px-4 py-2">Tentar novamente</button></div>;
+  if (!teams.length || (hasInvite && !dismissedInvite)) {
+    return <TeamAccess onContinue={() => setDismissedInvite(true)} />;
+  }
+  return <>{children}</>;
+};
 
 function AuthenticatedWorkspace() {
   const { user, loading } = useAuth();
@@ -29,6 +46,10 @@ function AuthenticatedWorkspace() {
   const [filmRoomGameId, setFilmRoomGameId] = useState<string | null>(null);
   const [pendingQCCount, setPendingQCCount] = useState<number>(0);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.title = `VQC v${APP_VERSION} — Virtual Quality Control & Advance Scout`;
+  }, []);
 
   useEffect(() => {
     if (user) {
@@ -75,6 +96,9 @@ function AuthenticatedWorkspace() {
   };
 
   return (
+    <TeamContextProvider>
+      <TeamAccessGate>
+      <TeamThemeScope>
     <div className="flex h-[100dvh] min-h-0 w-full flex-col overflow-hidden bg-[#060D1F] font-sans text-slate-100 lg:flex-row">
       {/* Sidebar Navigation */}
       <Navigation
@@ -126,15 +150,20 @@ function AuthenticatedWorkspace() {
             {activeTab === 'tendencies' && <TendencyEngineView />}
             {activeTab === 'vulnerabilities' && <VulnerabilitiesView />}
             {activeTab === 'game-plan' && <GamePlanBoard />}
+            {activeTab === 'playbook' && <PlaybookStudio />}
             {activeTab === 'players' && <PlayerProfilesView />}
             {activeTab === 'special-teams' && <SpecialTeamsView />}
             {activeTab === 'opponents' && <OpponentsView />}
             {activeTab === 'exports' && <ExportsView />}
             {activeTab === 'settings' && <SettingsView />}
+            {activeTab === 'team-settings' && <TeamSettings />}
           </>
         )}
       </main>
     </div>
+      </TeamThemeScope>
+      </TeamAccessGate>
+    </TeamContextProvider>
   );
 }
 

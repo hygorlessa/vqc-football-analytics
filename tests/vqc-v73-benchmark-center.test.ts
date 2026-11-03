@@ -16,7 +16,11 @@ const ref=(id:string,partition:'DEVELOPMENT'|'HOLDOUT'='DEVELOPMENT',extra:Parti
  benchmarkPartition:partition,createdAt:'2026-10-12T12:00:00Z',note:'',...extra
 } as CoachFormationReference);
 const geom=(dist:string,left:number,right:number,side:string)=>({
- atSnapDistribution:dist,eligibleLeft:left,eligibleRight:right,tripsSide:side,evidenceFrameIndices:[2]
+ classificationMoment:'AT_SNAP',preMotionDistribution:'UNKNOWN',atSnapDistribution:dist,
+ eligibleLeft:left,eligibleRight:right,backfieldEligibleCount:5-left-right,
+ attachedEligibleLeft:null,attachedEligibleRight:null,detachedEligibleLeft:null,detachedEligibleRight:null,
+ emptyBackfield:5-left-right===0,tripsSide:side,bunchSide:'NONE',stackSide:'NONE',nubSide:'NONE',
+ presentation:'NORMAL',evidenceFrameIndices:[2],confidence:'HIGH',notes:[]
 });
 const run=(id:string,agent:AnalysisRunRecord['agentName'],g:unknown,other:Partial<AnalysisRunRecord>={})=>({
  runId:id+'-'+agent,snapId:id,gameId:'G',ownerId:'u',analysisRunId:'RUN1',evidenceVersion:1,

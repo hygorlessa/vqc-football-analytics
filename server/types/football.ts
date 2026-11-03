@@ -1,3 +1,5 @@
+export const APP_VERSION = '7.3.0';
+
 export type ConfidenceLevel = 'CONFIRMED' | 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN';
 
 export const CONFIDENCE_VALUES: Record<ConfidenceLevel, number> = {
@@ -125,6 +127,8 @@ export type PassProtection =
   | 'CHECK-RELEASE'
   | 'UNKNOWN';
 
+export type PlayType = 'RUN' | 'PASS' | 'RPO' | 'SCREEN' | 'SPECIAL_TEAMS' | 'UNKNOWN';
+
 export type RunFamily =
   | 'INSIDE ZONE'
   | 'OUTSIDE / WIDE ZONE'
@@ -234,6 +238,7 @@ export type MediaVerificationLevel = 'MEDIA_METADATA_VERIFIED' | 'MEDIA_DEEP_VER
 
 export type ReceiverDistribution =
   | '0X4' | '4X0' | '0X5' | '5X0'
+  | '0X3' | '3X0'
   | '1X1' | '1X2' | '2X1' | '1X3' | '3X1'
   | '2X2' | '2X3' | '3X2' | '1X4' | '4X1'
   | 'UNKNOWN';
@@ -323,6 +328,7 @@ export type ClassificationDimensionKey =
   | 'formation'
   | 'motion'
   | 'playType'
+  | 'tacticalPlayType'
   | 'runConcept'
   | 'passConcept'
   | 'protection'
@@ -340,6 +346,7 @@ export const CLASSIFICATION_DIMENSION_KEYS: ClassificationDimensionKey[] = [
   'formation',
   'motion',
   'playType',
+  'tacticalPlayType',
   'runConcept',
   'passConcept',
   'protection',
@@ -416,6 +423,16 @@ export interface AnalysisRunRecord {
   visualEvidence?: VisualEvidenceLineage;
 }
 
+export const CANONICAL_MILESTONE_OFFSETS_SECONDS = [0.0, 0.25, 0.50, 0.75, 1.0, 1.5, 2.0, 3.0] as const;
+
+export interface FrameDeltaCitation {
+  startFrameOffsetSeconds: number;
+  endFrameOffsetSeconds: number;
+  observedEntity: string;
+  kinematicObservation: string;
+  evidenceStatus: 'PROVISIONAL_MODEL_CITED';
+}
+
 export interface EvidenceField<T> {
   value: T | null;
   confidence: ConfidenceLevel;
@@ -477,6 +494,7 @@ export interface TacticalAnalysis {
   modelId?: string;
   analysisType: 'DEFENSE_STRUCTURE' | 'RUN_SCHEME' | 'PASS_SCHEME' | 'PRESSURE';
   primaryHypothesis: string;
+  tacticalPlayType?: PlayType;
   primaryConfidence: ConfidenceLevel;
   alternativeHypothesis?: string;
   alternativeConfidence?: ConfidenceLevel;
@@ -494,6 +512,7 @@ export interface TacticalAnalysis {
   analyst: string;
   qcStatus: QCStatus;
   qcComment?: string;
+  frameDeltaCitations?: FrameDeltaCitation[];
   createdAt: string;
 }
 
@@ -598,7 +617,10 @@ export interface SnapMaster {
   strength: 'FIELD' | 'BOUNDARY' | 'LEFT' | 'RIGHT' | 'UNKNOWN';
   motion: string;
   shift: string;
-  playType: 'RUN' | 'PASS' | 'RPO' | 'SCREEN' | 'SPECIAL_TEAMS' | 'UNKNOWN';
+  /** Film Tagger's broad play-type estimate. */
+  playType: PlayType;
+  /** Tactical Analyst's independent judgment of the executed play type. */
+  tacticalPlayType?: PlayType;
   runFamily: RunFamily;
   runConceptDetailed?: string;
   passConcept: PassConcept;
@@ -640,6 +662,7 @@ export interface SnapMaster {
   processingLeaseEpoch?: number;
   retryDiagnostics?: SnapRetryDiagnostics;
   auditVerified?: boolean;
+  frameDeltaCitations?: FrameDeltaCitation[];
   legacyEvidenceUnverified?: boolean;
   auditCompletionSource?: AuditCompletionSource;
   isInconsistent?: boolean;
@@ -675,6 +698,8 @@ export function mapSnapFieldToDimensionKey(fieldName: string): ClassificationDim
       return 'motion';
     case 'playType':
       return 'playType';
+    case 'tacticalPlayType':
+      return 'tacticalPlayType';
     case 'runFamily':
     case 'runConcept':
     case 'runConceptDetailed':
@@ -726,6 +751,8 @@ export function getSnapFieldValueByDimension(
       return snap.motion || 'UNKNOWN';
     case 'playType':
       return snap.playType || 'UNKNOWN';
+    case 'tacticalPlayType':
+      return snap.tacticalPlayType || 'UNKNOWN';
     case 'runConcept':
       return snap.runFamily || 'UNKNOWN';
     case 'passConcept':
@@ -750,7 +777,7 @@ export function getSnapFieldValueByDimension(
 }
 
 /**
- * Builds a complete 15-dimension classificationEvidence map for a SnapMaster record.
+ * Builds a complete 16-dimension classificationEvidence map for a SnapMaster record.
  * Never fabricates values or inflates UNKNOWN values above UNKNOWN confidence.
  */
 export function buildClassificationEvidenceMap(
@@ -787,6 +814,7 @@ export function buildClassificationEvidenceMap(
 
         if (
           key === 'runConcept' ||
+          key === 'tacticalPlayType' ||
           key === 'passConcept' ||
           key === 'protection' ||
           key === 'coverage' ||
@@ -809,6 +837,10 @@ export function buildClassificationEvidenceMap(
     const effectiveProvenance: FieldProvenance =
       currentVal === 'UNKNOWN'
         ? 'UNANALYZED'
+        : key === 'tacticalPlayType'
+        ? defaultProvenance === 'TACTICAL_ANALYST'
+          ? 'TACTICAL_ANALYST'
+          : 'LEGACY_UNVERIFIED'
         : isLegacyFallback
         ? 'LEGACY_UNVERIFIED'
         : defaultProvenance === 'UNANALYZED'
@@ -994,6 +1026,7 @@ export function createUnanalyzedSnap(params: {
     motion: 'UNKNOWN',
     shift: 'UNKNOWN',
     playType: 'UNKNOWN',
+    tacticalPlayType: 'UNKNOWN',
     runFamily: 'UNKNOWN',
     passConcept: 'UNKNOWN',
     protection: 'UNKNOWN',
@@ -1486,7 +1519,7 @@ export interface EngineConfig {
   topGamePlanPatterns: number; // default 15
   includeExploratoryMedium?: boolean; // default true
   geminiFastModel: string; // default gemini-2.5-flash
-  geminiDeepModel: string; // default gemini-2.5-pro
+  geminiDeepModel: string; // default gemini-3.1-pro-preview (the model the paid Vertex gates accept)
   geminiVideoModel: string; // default gemini-2.5-flash
 }
 
@@ -1545,4 +1578,162 @@ export interface ClipRecord {
   uploadedBytes?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Multi-Tenant Scouting & Formation Counter-Matrix Domain Types
+// ---------------------------------------------------------------------------
+
+export type TeamStaffRole =
+  | 'HEAD_COACH'
+  | 'COORDINATOR'
+  | 'POSITION_COACH'
+  | 'SCOUT'
+  | 'PLAYER';
+
+export interface TeamMembership {
+  membershipId: string;
+  teamId: string;
+  userId: string;
+  email: string;
+  role: TeamStaffRole;
+  unit?: 'OFFENSE' | 'DEFENSE' | 'SPECIAL_TEAMS';
+  status: 'ACTIVE' | 'INVITED' | 'SUSPENDED';
+  joinedAt: string;
+}
+
+export interface Team {
+  teamId: string;
+  orgId?: string;
+  name: string;
+  masterUserId?: string;
+  primaryColor?: string;
+  secondaryColor?: string;
+  accentColor?: string;
+  programLevel: 'PRO' | 'COLLEGE' | 'HIGH_SCHOOL' | 'AMATEUR';
+  season: string;
+  activeDefensivePlaybookId?: string;
+  activeOffensivePlaybookId?: string;
+  createdAt: string;
+}
+
+export interface TeamInvitation {
+  invitationId: string;
+  teamId: string;
+  tokenHash: string;
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt?: string;
+  useCount: number;
+}
+
+export interface TeamOwnershipTransfer {
+  transferId: string;
+  teamId: string;
+  fromUserId: string;
+  toUserId: string;
+  createdAt: string;
+  expiresAt: string;
+  acceptedAt?: string;
+  revokedAt?: string;
+}
+
+export interface PlaybookCall {
+  callId: string;
+  teamId: string;
+  playbookId: string;
+  name: string;
+  unit: 'DEFENSE' | 'OFFENSE';
+  baseFront: DefensiveFront;
+  baseCoverage: CoverageCall;
+  secondaryCoverage?: CoverageCall;
+  blitzPackage?: {
+    pressureType: PressureType;
+    rusherPositions: string[];
+  };
+  gapAssignments: {
+    A_L: string;
+    B_L: string;
+    C_L: string;
+    D_L?: string;
+    A_R: string;
+    B_R: string;
+    C_R: string;
+    D_R?: string;
+  };
+}
+
+export interface FormationCounterRule {
+  ruleId: string;
+  teamId: string;
+  playbookId: string;
+  opponentFormationFamily: string;
+  personnelGroup?: OffensivePersonnel;
+  backfieldAlignment?: string;
+  strengthSide?: 'FIELD' | 'BOUNDARY' | 'LEFT' | 'RIGHT';
+
+  // Assigned Answers
+  primaryDefensiveCallId: string;
+  coverageCheck: CoverageCall;
+  runFitAlertNotes: string;
+  priorityOrder: number;
+}
+
+export interface TeamPlaybook {
+  playbookId: string;
+  teamId: string;
+  name: string;
+  unit: 'DEFENSE' | 'OFFENSE';
+  isDefault: boolean;
+  calls: PlaybookCall[];
+  counterRules: FormationCounterRule[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface FormationCounterCard {
+  cardId: string;
+  formationKey: string;
+  personnel: string;
+  formationFamily: string;
+  backfield: string;
+  strength: string;
+  snapCount: number;
+  frequencyPct: number;
+  sampleSizeAlert: boolean;
+  runPassRatio: { runPct: number; passPct: number };
+  runLift: number;
+  topRunConcept: { name: string; pct: number; avgYards: number };
+  topPassConcept: { name: string; pct: number; avgYards: number };
+  primaryTarget?: string;
+  primaryCarrier?: string;
+
+  // Installed Team Answer
+  teamCallName: string;
+  checkedFront: DefensiveFront;
+  checkedCoverage: CoverageCall;
+  boxAdvantageStatus: 'LIGHT_BOX' | 'NEUTRAL_BOX' | 'LOADED_BOX';
+  coachingCheckNote: string;
+  identifiedVulnerabilities: string[];
+  supportingSnapIds: string[];
+}
+
+export interface ScoutPacket {
+  packetId: string;
+  teamId: string;
+  opponent: string;
+  generatedAt: string;
+  totalAuditedSnaps: number;
+  runPassRatioOverall: { runPct: number; passPct: number };
+  topFormations: FormationCounterCard[];
+  keyPlayers: {
+    number?: number;
+    name?: string;
+    role: string;
+    threatSummary: string;
+    targetSharePct?: number;
+    carrySharePct?: number;
+  }[];
+  coachingNotes: string[];
 }

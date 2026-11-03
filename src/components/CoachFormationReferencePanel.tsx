@@ -36,7 +36,7 @@ export const CoachFormationReferencePanel:React.FC<{snap:SnapMaster}>=({snap})=>
   <div className="flex flex-wrap items-end gap-3">
    <label className="text-slate-300">Formação
     <select aria-label="Formação confirmada pelo treinador" className="block bg-slate-950 border border-slate-700 rounded p-2" value={formation} onChange={e=>setFormation(e.target.value as CoachFormationInput['formation'])}>
-     {(['TRIPS LEFT','TRIPS RIGHT','DOUBLES 2X2','UNKNOWN'] as const).map(v=><option key={v} value={v}>{v}</option>)}
+     {(['TRIPS LEFT','TRIPS RIGHT','TRIPS LEFT 3X0','TRIPS RIGHT 0X3','DOUBLES 2X2','UNKNOWN'] as const).map(v=><option key={v} value={v}>{v}</option>)}
     </select>
    </label>
    <button type="button" onClick={()=>void save()} disabled={saving||snap.segmentationStatus!=='COACH_CONFIRMED'} className="rounded border border-emerald-700 bg-emerald-900 px-3 py-2 disabled:opacity-40">

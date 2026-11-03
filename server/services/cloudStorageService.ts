@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import { GCPConfig } from '../config/gcpConfig';
 import { DeploymentConfig } from '../config/deploymentConfig';
@@ -172,6 +173,34 @@ export class CloudStorageService {
     return true;
   }
 
+  /** Buckets that mean "a file on this machine" (development seed clips); never a real GCS bucket. */
+  public static isLocalMediaBucket(storageBucket: string | undefined | null): boolean {
+    return storageBucket === 'LOCAL' || storageBucket === 'LOCAL_DISK';
+  }
+
+  /**
+   * Local-disk media is a development convenience, off by default: it needs VQC_LOCAL_MEDIA_ROOT, is never
+   * served in production, and only resolves files that really live inside that root (symlinks and `..` included).
+   * Returns the resolved path, or null when the file must not be served.
+   */
+  public static resolveLocalMediaPath(
+    storageBucket: string | undefined | null,
+    storageObjectPath: string | undefined | null
+  ): string | null {
+    if (!this.isLocalMediaBucket(storageBucket) || !storageObjectPath) return null;
+    const root = process.env.VQC_LOCAL_MEDIA_ROOT;
+    if (!root || process.env.NODE_ENV === 'production') return null;
+    try {
+      const realRoot = fs.realpathSync(path.resolve(root));
+      const realFile = fs.realpathSync(path.resolve(storageObjectPath));
+      const relative = path.relative(realRoot, realFile);
+      if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return null;
+      return fs.statSync(realFile).isFile() ? realFile : null;
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Evaluates whether a video file's container MIME type and codec are compatible with HTML5 <video> playback.
    */
@@ -308,6 +337,20 @@ export class CloudStorageService {
       return {
         status: 'NOT_FOUND',
         errorMessage: 'Missing storage bucket or object path.'
+      };
+    }
+    if (this.isLocalMediaBucket(params.storageBucket)) {
+      const localPath = this.resolveLocalMediaPath(params.storageBucket, params.storageObjectPath);
+      if (localPath) {
+        return {
+          status: 'AVAILABLE',
+          sizeBytes: fs.statSync(localPath).size,
+          contentType: 'video/mp4'
+        };
+      }
+      return {
+        status: 'NOT_FOUND',
+        errorMessage: 'Local development media is not available.'
       };
     }
     try {
@@ -766,6 +809,9 @@ export class CloudStorageService {
     expiresInMinutes?: number;
   }): Promise<string> {
     try {
+      if (this.isLocalMediaBucket(params.storageBucket)) {
+        return `/api/clips/${encodeURIComponent(params.clipId)}/stream`;
+      }
       return await this.getSignedReadUrl({
         storageBucket: params.storageBucket,
         storageObjectPath: params.storageObjectPath,
@@ -1507,6 +1553,49 @@ export class CloudStorageService {
     totalSize: number;
     contentType: string;
   }> {
+    if (this.isLocalMediaBucket(params.storageBucket)) {
+      const localPath = this.resolveLocalMediaPath(params.storageBucket, params.storageObjectPath);
+      if (!localPath) {
+        const err: any = new Error('Local development media is not available.');
+        err.httpStatus = 404;
+        err.errorCode = 'MEDIA_NOT_FOUND';
+        throw err;
+      }
+      const stat = fs.statSync(localPath);
+      const totalSize = stat.size;
+      const contentType = 'video/mp4';
+      let rangeResult;
+      if (params.rangeHeader !== undefined) {
+        rangeResult = this.parseAndValidateByteRange(params.rangeHeader, totalSize);
+      } else if (params.start !== undefined || params.end !== undefined) {
+        const rawStart = params.start ?? 0;
+        const rawEnd = params.end !== undefined ? params.end : totalSize - 1;
+        rangeResult = this.parseAndValidateByteRange("bytes=" + rawStart + "-" + rawEnd, totalSize);
+      } else {
+        rangeResult = this.parseAndValidateByteRange(undefined, totalSize);
+      }
+      if (!rangeResult.satisfiable) {
+        const err: any = new Error(rangeResult.reason || ("Range not satisfiable for size " + totalSize));
+        err.httpStatus = 416;
+        err.errorCode = 'RANGE_NOT_SATISFIABLE';
+        err.totalSize = totalSize;
+        throw err;
+      }
+      const stream = fs.createReadStream(localPath, {
+        start: rangeResult.start,
+        end: rangeResult.end
+      });
+      return {
+        stream,
+        start: rangeResult.start,
+        end: rangeResult.end,
+        isRange: rangeResult.isRange,
+        contentLength: rangeResult.contentLength,
+        totalSize,
+        contentType
+      };
+    }
+
     const inspection = await this.inspectObject({
       storageBucket: params.storageBucket,
       storageObjectPath: params.storageObjectPath

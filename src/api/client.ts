@@ -18,8 +18,22 @@ import {
   GameAuditJob,
   GameAuditVerificationSummary,
   SnapStageVerification,
-  FormationVerificationRecord
+  FormationVerificationRecord,
+  Team,
+  TeamMembership,
+  TeamOwnershipTransfer,
+  TeamStaffRole,
+  TeamPlaybook,
+  FormationCounterRule,
+  FormationCounterCard,
+  ScoutPacket
 } from '../../server/types/football';
+import type { FormationTemplate, PlayDiagram, PlayInstall } from '../../server/playbooks/playDiagram';
+import type {
+  FormationTemplateInput,
+  PlayDiagramInput,
+  PlayInstallInput
+} from '../../server/playbooks/playbookSchemas';
 import {
   StorageConfigStatus,
   MediaPlaybackStatus,
@@ -146,6 +160,14 @@ export async function fetchJson<T>(url: string, options?: RequestInit): Promise<
     }
     throw err;
   }
+  const contentType = res.headers.get('content-type') ?? '';
+  if (!/(?:application\/json|\+json)(?:\s*;|$)/i.test(contentType)) {
+    const responseText = (await res.text()).replace(/\s+/g, ' ').trim().slice(0, 180);
+    throw new Error(
+      `API Error [${res.status}]: expected JSON from ${url}, received ${contentType || 'an unknown content type'}` +
+      (responseText ? ` (${responseText})` : '')
+    );
+  }
   return res.json();
 }
 
@@ -266,6 +288,8 @@ export const api = {
     }),
   getFormationBenchmark:(opponent?:string)=>fetchJson<import('../../server/analytics/formationBenchmark').FormationBenchmark>(
     '/api/benchmark/formation'+(opponent?'?'+new URLSearchParams({opponent}):'')),
+  getTacticalSchemeBenchmark:(opponent?:string)=>fetchJson<import('../../server/analytics/tacticalSchemeBenchmark').TacticalBenchmarkReport>(
+    '/api/benchmark/tactical-schemes'+(opponent?'?'+new URLSearchParams({opponent}):'')),
   getCoachFormationComparison:(snapId:string)=>
     fetchJson<import('../../server/analytics/formationCoachComparison').FormationCoachComparison>(
       `/api/snaps/${encodeURIComponent(snapId)}/coach-formation-comparison`),
@@ -290,6 +314,12 @@ export const api = {
       `/api/snaps/${encodeURIComponent(snapId)}/formation-ontology-annotations`,
       {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),
   // Games
+  askCopilot: (question: string, opponent?: string) =>
+    fetchJson<import('../../server/analytics/copilotEngine').CopilotResponse>('/api/copilot/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, opponent })
+    }),
   getGames: () => fetchJson<GameRecord[]>('/api/games'),
   getGame: (id: string) => fetchJson<GameRecord>(`/api/games/${id}`),
   createGame: (data: import('../../server/schemas/mutationDtoSchemas').CreateGameCoachInput) =>
@@ -561,5 +591,116 @@ export const api = {
 
   // DB Controls (Opt-in Demo Seed or Clear)
   resetDemoData: () => fetchJson<{ message: string }>('/api/db/reset-demo', { method: 'POST' }),
-  clearData: () => fetchJson<{ message: string }>('/api/db/clear', { method: 'POST' })
+  clearData: () => fetchJson<{ message: string }>('/api/db/clear', { method: 'POST' }),
+
+  // Multi-Tenant Teams, Playbooks & Formation Matrix
+  getMyTeams: () => fetchJson<Array<{ team: Team; membership: TeamMembership }>>('/api/me/teams'),
+  createTeam: (data: { name: string; primaryColor: string; programLevel?: Team['programLevel']; season?: string }) =>
+    fetchJson<Team>('/api/teams', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    }),
+  updateTeam: (teamId: string, data: {
+    name?: string;
+    primaryColor?: string;
+    secondaryColor?: string;
+    accentColor?: string;
+  }) =>
+    fetchJson<Team>(`/api/teams/${encodeURIComponent(teamId)}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+    }),
+  claimTeamMaster: (teamId: string) =>
+    fetchJson<Team>(`/api/teams/${encodeURIComponent(teamId)}/master-claim`, { method: 'POST' }),
+  getTeam: (teamId: string) => fetchJson<Team>('/api/teams/' + encodeURIComponent(teamId)),
+  getTeamMemberships: (teamId: string) =>
+    fetchJson<TeamMembership[]>('/api/teams/' + encodeURIComponent(teamId) + '/memberships'),
+  updateTeamStaffRole: (
+    teamId: string,
+    data: { targetUserId: string; role: TeamStaffRole; unit?: 'OFFENSE' | 'DEFENSE' | 'SPECIAL_TEAMS' }
+  ) =>
+    fetchJson<TeamMembership>('/api/teams/' + encodeURIComponent(teamId) + '/memberships/roles', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...data, teamId })
+    }),
+  getTeamInvitation: (teamId: string) =>
+    fetchJson<null | { invitationId: string; createdAt: string; expiresAt: string; useCount: number }>(`/api/teams/${encodeURIComponent(teamId)}/invitations`),
+  createTeamInvitation: (teamId: string) =>
+    fetchJson<{ token: string; invitePath: string; createdAt: string; expiresAt: string }>(`/api/teams/${encodeURIComponent(teamId)}/invitations`, { method: 'POST' }),
+  revokeTeamInvitation: (teamId: string) =>
+    fetchJson<{ revoked: boolean }>(`/api/teams/${encodeURIComponent(teamId)}/invitations`, { method: 'DELETE' }),
+  acceptTeamInvitation: (token: string) =>
+    fetchJson<{ team: Team; membership: TeamMembership }>(`/api/team-invitations/${encodeURIComponent(token)}/accept`, { method: 'POST' }),
+  createOwnershipTransfer: (teamId: string, targetUserId: string) =>
+    fetchJson<TeamOwnershipTransfer>(`/api/teams/${encodeURIComponent(teamId)}/ownership-transfers`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetUserId })
+    }),
+  getMyOwnershipTransfers: () =>
+    fetchJson<Array<{ transfer: TeamOwnershipTransfer; team: Team }>>('/api/me/ownership-transfers'),
+  acceptOwnershipTransfer: (transferId: string) =>
+    fetchJson<Team>(`/api/ownership-transfers/${encodeURIComponent(transferId)}/accept`, { method: 'POST' }),
+  getTeamPlaybooks: (teamId: string, unit?: 'OFFENSE' | 'DEFENSE') =>
+    fetchJson<TeamPlaybook[]>(
+      unit ? '/api/teams/' + teamId + '/playbooks?unit=' + unit : '/api/teams/' + teamId + '/playbooks'
+    ),
+  saveTeamPlaybook: (
+    teamId: string,
+    playbook: Partial<TeamPlaybook> & { name: string; unit: 'OFFENSE' | 'DEFENSE' }
+  ) =>
+    fetchJson<TeamPlaybook>('/api/teams/' + teamId + '/playbooks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...playbook, teamId })
+    }),
+  getPlayDiagrams: (teamId: string) =>
+    fetchJson<PlayDiagram[]>(`/api/teams/${encodeURIComponent(teamId)}/play-diagrams`),
+  getPlayDiagramRevision: (teamId: string, diagramId: string, revision: number) =>
+    fetchJson<PlayDiagram>(`/api/teams/${encodeURIComponent(teamId)}/play-diagrams/${encodeURIComponent(diagramId)}/revisions/${revision}`),
+  savePlayDiagram: (data: PlayDiagramInput, diagramId?: string) =>
+    fetchJson<PlayDiagram>(
+      `/api/teams/${encodeURIComponent(data.teamId)}/play-diagrams${diagramId ? '/' + encodeURIComponent(diagramId) : ''}`,
+      { method: diagramId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
+    ),
+  getFormationTemplates: (teamId: string) =>
+    fetchJson<FormationTemplate[]>(`/api/teams/${encodeURIComponent(teamId)}/formation-templates`),
+  saveFormationTemplate: (data: FormationTemplateInput, templateId?: string) =>
+    fetchJson<FormationTemplate>(
+      `/api/teams/${encodeURIComponent(data.teamId)}/formation-templates${templateId ? '/' + encodeURIComponent(templateId) : ''}`,
+      { method: templateId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
+    ),
+  getPlayInstalls: (teamId: string) =>
+    fetchJson<PlayInstall[]>(`/api/teams/${encodeURIComponent(teamId)}/play-installs`),
+  savePlayInstall: (data: PlayInstallInput, installId?: string) =>
+    fetchJson<PlayInstall>(
+      `/api/teams/${encodeURIComponent(data.teamId)}/play-installs${installId ? '/' + encodeURIComponent(installId) : ''}`,
+      { method: installId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
+    ),
+  getFormationCounterMatrix: (teamId: string, opponent: string) =>
+    fetchJson<{
+      teamId: string;
+      opponent: string;
+      totalAuditedSnaps: number;
+      activePlaybookId: string | null;
+      cards: FormationCounterCard[];
+    }>('/api/teams/' + teamId + '/formation-matrix?opponent=' + encodeURIComponent(opponent)),
+  saveFormationCounterRules: (
+    teamId: string,
+    playbookId: string,
+    rules: FormationCounterRule[]
+  ) =>
+    fetchJson<{ success: boolean; count: number; rules: FormationCounterRule[] }>(
+      '/api/teams/' + teamId + '/formation-matrix/rules',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teamId, playbookId, rules })
+      }
+    ),
+  getScoutPacket: (teamId: string, opponent: string) =>
+    fetchJson<ScoutPacket>('/api/teams/' + teamId + '/scout-packet/' + encodeURIComponent(opponent)),
+  getSnapStreamUrl: (teamId: string, snapId: string) =>
+    fetchJson<{ streamUrl: string | null; snapId: string }>(
+      '/api/teams/' + teamId + '/snaps/' + snapId + '/stream-url'
+    )
 };

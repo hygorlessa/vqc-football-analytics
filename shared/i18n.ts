@@ -3,6 +3,9 @@
  * Never translate canonical football terminology, stored classifications,
  * database keys, sheet names, evidence identifiers, or user-authored content.
  */
+import { playbookSourcePairs } from './i18nPlaybook';
+import { tacticalSourcePairs } from './i18nTactical';
+
 export const supportedLocales = ['en-US', 'pt-BR', 'es-MX'] as const;
 export type VqcLocale = typeof supportedLocales[number];
 
@@ -47,6 +50,7 @@ const pairs: Array<readonly [string, string, string]> = [
   ['Opponents', 'Adversários', 'Rivales'],
   ['Exports (V4 / V5)', 'Exportações (V4 / V5)', 'Exportaciones (V4 / V5)'],
   ['Config & Rules', 'Configurações e regras', 'Configuración y reglas'],
+  ['Team & Staff RBAC', 'Equipe e comissão (RBAC)', 'Equipo y cuerpo técnico (RBAC)'],
   ['Main navigation', 'Navegação principal', 'Navegación principal'],
   ['All sections', 'Todas as seções', 'Todas las secciones'],
   ['Open all sections', 'Abrir todas as seções', 'Abrir todas las secciones'],
@@ -327,6 +331,8 @@ const pairs: Array<readonly [string, string, string]> = [
 const portugueseSourcePairs: Array<readonly [string,string,string]> = [
   ["Comparação de saídas originais da IA com referências humanas — sem executar modelos ou alterar scouting.","Compare original AI outputs with human references — without running models or altering scouting.","Compara resultados originales de IA con referencias humanas — sin ejecutar modelos ni modificar el scouting."],
   ["Atualizar resultados","Refresh results","Actualizar resultados"],
+  ["Nenhum adversário cadastrado","No opponents registered","Ningún rival registrado"],
+  ["Matriz de Contragolpe & Game Plan Board","Counter Matrix & Game Plan Board","Matriz de contraataque y Game Plan Board"],
   ["Adversário","Opponent","Rival"],
   ["Todos","All","Todos"],
   ["Conjunto de avaliação","Evaluation set","Conjunto de evaluación"],
@@ -384,15 +390,21 @@ const portugueseSourcePairs: Array<readonly [string,string,string]> = [
   ["Consulta de metadados indisponível. Confira o backend.","Metadata query unavailable. Check the backend.","Consulta de metadatos no disponible. Revisa el backend."],
   ["Teste não realizado. Verifique os logs do servidor.","Test not run. Check server logs.","No se ejecutó la prueba. Revisa los registros del servidor."],
 ];
+const allPortugueseSourcePairs = [...portugueseSourcePairs, ...playbookSourcePairs, ...tacticalSourcePairs];
 const nativeSourceTranslations = {
-  'en-US': new Map(portugueseSourcePairs.map(([pt,en]) => [pt,en])),
-  'es-MX': new Map(portugueseSourcePairs.map(([pt,,mx]) => [pt,mx]))
+  'en-US': new Map(allPortugueseSourcePairs.map(([pt,en]) => [pt,en])),
+  'es-MX': new Map(allPortugueseSourcePairs.map(([pt,,mx]) => [pt,mx]))
 };
 
 const translations = {
   'pt-BR': new Map(pairs.map(([key, pt]) => [key, pt])),
   'es-MX': new Map(pairs.map(([key, , es]) => [key, es]))
 };
+
+/** Fills {placeholders} after translation; unknown placeholders are left untouched. User-authored values are inserted verbatim. */
+export function fill(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
+}
 
 export function translate(locale: VqcLocale, source: string): string {
   if (locale === 'en-US') return nativeSourceTranslations['en-US'].get(source) ?? source;

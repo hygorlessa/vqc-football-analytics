@@ -20,7 +20,8 @@ import {
   Monitor,
   PanelsTopLeft,
   Maximize2,
-  Minimize2
+  Minimize2,
+  Compass
 } from 'lucide-react';
 import {
   SnapMaster,
@@ -43,6 +44,7 @@ import { CoachFormationReferencePanel } from '../components/CoachFormationRefere
 import { partitionQCReviews } from '../utils/auditPresentation';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
 import { VideoUploadZone } from '../components/VideoUploadZone';
+import { TacticalField2D } from '../components/field/TacticalField2D';
 
 interface Props {
   selectedGameId?: string;
@@ -56,6 +58,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const [activeTab, setActiveTab] = useState<'breakdown' | 'tagger' | 'tactical' | 'qc' | 'lineage' | 'revisions'>('breakdown');
   // Presentation only. Mode switching must NOT remount FilmPlayer or reload media.
   const [viewMode,setViewMode] = useState<'normal'|'theater'|'focus'>('normal');
+  const [showTacticalField, setShowTacticalField] = useState<boolean>(true);
   useEffect(()=>{
     if(viewMode!=='focus')return;
     const onEscape=(e:KeyboardEvent)=>{
@@ -82,6 +85,11 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const [reclassifyField, setReclassifyField] = useState<'coverage' | 'front'>('coverage');
   const [reclassifyNewValue, setReclassifyNewValue] = useState<string>('COVER 6 / QQH');
   const [reclassifyReason, setReclassifyReason] = useState<string>('');
+
+  // Sincronização do Vídeo com o Campinho Tático 2D (Opção 1)
+  const [videoCurrentTime, setVideoCurrentTime] = useState<number | null>(null);
+  const [videoIsPlaying, setVideoIsPlaying] = useState<boolean>(false);
+  const [requestedSeekTime, setRequestedSeekTime] = useState<number | null>(null);
 
   useEffect(() => {
     loadSnaps();
@@ -625,6 +633,10 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           className={`flex min-h-11 items-center gap-2 rounded border px-3 py-2 ${viewMode==='theater'?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-700 bg-slate-800 text-slate-300'}`}>
           <PanelsTopLeft className="h-4 w-4"/> Teatro
         </button>
+        <button type="button" aria-pressed={showTacticalField} onClick={()=>setShowTacticalField(!showTacticalField)}
+          className={`flex min-h-11 items-center gap-2 rounded border px-3 py-2 ${showTacticalField?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-700 bg-slate-800 text-slate-300'}`}>
+          <Compass className="h-4 w-4"/> Campinho 2D
+        </button>
         <button type="button" aria-pressed={viewMode==='focus'} onClick={()=>setViewMode(mode=>mode==='focus'?'normal':'focus')}
           className={`flex min-h-11 items-center gap-2 rounded border px-3 py-2 ${viewMode==='focus'?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-700 bg-slate-800 text-slate-300'}`}>
           {viewMode==='focus'?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}
@@ -703,6 +715,39 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               <div><span className="text-slate-500">Rotation:</span> {selectedSnap.rotation}</div>
             </div>
           </div>
+
+          {/* Campinho Tático 2D Sincronizado com o Snap Selecionado */}
+          {showTacticalField && selectedSnap && (
+            <div className="mx-2 mb-3 min-w-0 sm:mx-3">
+              <TacticalField2D
+                key={selectedSnap.snapId}
+                snapId={selectedSnap.snapId}
+                formation={selectedSnap.formation}
+                formationFamily={selectedSnap.formationFamily}
+                backfield={selectedSnap.backfield}
+                strength={selectedSnap.strength}
+                boxCount={selectedSnap.boxCount}
+                motion={selectedSnap.motion}
+                baseFront={selectedSnap.front}
+                baseCoverage={selectedSnap.coverage}
+                baseOffensivePersonnel={selectedSnap.offensivePersonnel}
+                baseDefensivePersonnel={selectedSnap.defensivePersonnel}
+                playType={selectedSnap.playType}
+                runFamily={selectedSnap.runFamily}
+                passConcept={selectedSnap.passConcept}
+                pressureType={selectedSnap.pressureType}
+                offenseTeam={selectedSnap.offenseTeam || undefined}
+                defenseTeam={selectedSnap.defenseTeam || selectedSnap.opponent || undefined}
+                snapMomentSeconds={selectedSnap.snapMomentSeconds}
+                clipDuration={selectedSnap.clipEndSeconds}
+                videoCurrentTime={videoCurrentTime}
+                videoIsPlaying={videoIsPlaying}
+                onSeekVideo={(time) => setRequestedSeekTime(time)}
+                title={`Campinho Tático 2D — Snap ${selectedSnap.snapId} (${selectedSnap.downBucket} & ${selectedSnap.distance ?? '?'})`}
+                subtitle={`Alinhamento do Snap: ${selectedSnap.formation || 'Formação Não Confirmada'} vs ${selectedSnap.front || 'Front Base'} (${selectedSnap.coverage || 'Cobertura Base'})`}
+              />
+            </div>
+          )}
         </div>
 
         {/* Full-width analysis directly beneath film, shared page scroll on desktop. */}

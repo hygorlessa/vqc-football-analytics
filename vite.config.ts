@@ -10,6 +10,9 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+      // Keep the renderer and component tree on one React runtime when this
+      // workspace contains linked or neighboring VQC checkouts.
+      dedupe: ['react', 'react-dom'],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
