@@ -23,11 +23,11 @@ test('PR #73 security hardening', async (t) => {
     for (const hostile of [
       'vqc-film/users/beta/uploads/x.mp4',
       'uploads/x.mp4',
-      'C:\\Users\\hygor\\Downloads\\Novas Análises\\Wide - Clip 013.mp4',
+      'C:\\Users\\someone\\Videos\\clip.mp4',
       'C:/Windows/win.ini',
       '/etc/passwd',
       'vqc-film/users/alpha/../beta/uploads/x.mp4',
-      'Novas Análises/x.mp4'
+      'my-videos/x.mp4'
     ]) assert.equal(owned(hostile), false, hostile);
   });
 
