@@ -11,7 +11,7 @@ import {
   type PlaySide,
   type PlayUnit
 } from '../../../server/playbooks/playDiagram';
-import { getDefaultFieldPosition, getFieldZoneTerritory } from './playFieldMarkings';
+import { getZoneAnchoredFieldPosition, getFieldZoneTerritory } from './playFieldMarkings';
 
 export interface PlayEditorState {
   diagram: PlayDiagram;
@@ -123,7 +123,7 @@ export function playDiagramReducer(state: PlayEditorState, action: PlayEditorAct
       ? territory
         ? { ...state.diagram.fieldPosition, side: territory }
         : state.diagram.fieldPosition
-      : getDefaultFieldPosition(action.fieldZone);
+      : getZoneAnchoredFieldPosition(action.fieldZone);
     return record(state, { ...state.diagram, fieldZone: action.fieldZone, fieldPosition });
   }
   if (action.type === 'SET_FIELD_HASH_PROFILE') {

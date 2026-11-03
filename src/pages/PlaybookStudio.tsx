@@ -9,7 +9,7 @@ import { PlayLibrary } from '../components/playbook/PlayLibrary';
 import { InstallBuilder } from '../components/playbook/InstallBuilder';
 import { LegacyPlayImport } from '../components/playbook/LegacyPlayImportDialog';
 import { playDiagramReducer, createEmptyPlay, type PlayEditorState } from '../components/playbook/playDiagramState';
-import { getDefaultFieldPosition } from '../components/playbook/playFieldMarkings';
+import { getZoneAnchoredFieldPosition } from '../components/playbook/playFieldMarkings';
 import type { FormationTemplate, PlayDiagram, PlayInstall, PlayUnit, PlaySide } from '../../server/playbooks/playDiagram';
 import type { FormationTemplateInput, PlayDiagramInput, PlayInstallInput } from '../../server/playbooks/playbookSchemas';
 
@@ -62,7 +62,7 @@ export const PlaybookStudio: React.FC = () => {
 
   const edit = (diagram: PlayDiagram) => {
     const copy = structuredClone(diagram);
-    copy.fieldPosition ??= getDefaultFieldPosition(copy.fieldZone ?? 'UNKNOWN');
+    copy.fieldPosition ??= getZoneAnchoredFieldPosition(copy.fieldZone ?? 'UNKNOWN');
     setEditor({ diagram: copy, past: [], future: [] });
   };
   const create = () => setEditor(createEmptyPlay(teamId.trim(), unit));
@@ -137,7 +137,7 @@ export const PlaybookStudio: React.FC = () => {
 
   const duplicate = (diagram: PlayDiagram) => {
     const copy = structuredClone(diagram);
-    copy.fieldPosition ??= getDefaultFieldPosition(copy.fieldZone ?? 'UNKNOWN');
+    copy.fieldPosition ??= getZoneAnchoredFieldPosition(copy.fieldZone ?? 'UNKNOWN');
     setEditor({
       diagram: {
         ...copy,
