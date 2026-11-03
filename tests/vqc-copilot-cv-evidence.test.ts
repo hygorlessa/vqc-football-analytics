@@ -6,7 +6,8 @@ import type { CvCandidateRecord } from '../server/analytics/cvCandidateContract'
 import { SEED_SNAPS } from '../server/db/seedData';
 import { buildClassificationEvidenceMap } from '../server/types/football';
 
-const snaps = SEED_SNAPS.map((s) => ({ ...s, classificationEvidence: s.classificationEvidence || buildClassificationEvidenceMap(s, 'FILM_TAGGER') }));
+// The Copilot only counts audited snaps; the demo seed stands for audited snaps in these tests.
+const snaps = SEED_SNAPS.map((s) => ({ ...s, auditVerified: true, classificationEvidence: s.classificationEvidence || buildClassificationEvidenceMap(s, 'FILM_TAGGER') }));
 const opponent = 'Georgia Tech';
 const eligible = CopilotEngine.getEligibleSnaps(snaps, opponent);
 const foreign = snaps.find((s) => s.opponent !== opponent);
