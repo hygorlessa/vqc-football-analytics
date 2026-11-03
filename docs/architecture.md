@@ -47,6 +47,8 @@ The Tactical Analyst agent (`GeminiAIService.runTacticalAnalyst`) processes dyna
 - Split-field match coverage safety rotations and leverage adjustments (e.g. Cover 4 MOD, 2-Read / Palms, Cover 3 Match).
 - Pass protection schemes and slide calls (e.g. FULL SLIDE, HALF-SLIDE, BOB, 5-MAN).
 
+Continuous video is **opt-in**: it is attached only when `VQC_ENABLE_DYNAMIC_TACTICAL=true` (exact value; sampling `VQC_TACTICAL_VIDEO_FPS`, integer 1-24, default 4) and the snap has a `gs://` sub-clip. It adds paid Vertex input on top of the canonical frames, so enabling it needs the owner's cost authorization. By default the analyst reads the canonical timestamped frames alone and abstains on temporal behavior they cannot establish.
+
 ### Milestone Text Anchoring & Frame-Delta Citations
 To preserve the **Zero-Fabrication Invariant** while enabling kinematic analysis:
 - **Canonical Milestone Anchors**: `CANONICAL_MILESTONE_OFFSETS_SECONDS` (`[0.0, 0.25, 0.50, 0.75, 1.0, 1.5, 2.0, 3.0]` seconds relative to snap).
