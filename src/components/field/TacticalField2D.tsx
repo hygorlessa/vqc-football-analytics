@@ -43,6 +43,8 @@ import { getRosterForTeam, mapPositionsToRoster } from './tacticalRosters';
 import { useOptionalAuth } from '../../auth/AuthContext';
 import { fill } from '../../../shared/i18n';
 import { useOptionalLocale } from '../../i18n/LocaleContext';
+
+const identityTranslate = (source: string) => source;
 import { useOptionalTeamContext } from '../../teams/TeamContext';
 import {
   CUSTOM_DESIGNS_BASE,
@@ -508,7 +510,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
 
   // Prancheta local: escopo por usuário + equipe (a chave legada compartilhada só é lida na importação).
   // Opcionais: o componente também renderiza em harness/preview sem provedores; nesse caso nada é persistido.
-  const tr = useOptionalLocale()?.t ?? ((source: string) => source);
+  const tr = useOptionalLocale()?.t ?? identityTranslate;
   const user = useOptionalAuth()?.user ?? null;
   const activeTeam = useOptionalTeamContext()?.activeTeam ?? null;
   const designsKey = scopedStorageKey(CUSTOM_DESIGNS_BASE, user?.uid, activeTeam?.teamId);
@@ -2041,10 +2043,10 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         conflictName: 'Apex / Curl-Flat vs Seam / Out Conflict',
         coverageType: 'COVER 3 SKY',
         coachingRead: isTrips
-          ? 'Em 3x1 Trips, o Apex defender está dividido entre fechar a corrida/bubble screen do recebedor #2 e respeitar o Seam vertical do #3.'
-          : 'Apex defender em conflito espacial entre a contenção externa na corrida e a cobertura da janela intermediária de passe.',
+          ? tr('Em 3x1 Trips, o Apex defender está dividido entre fechar a corrida/bubble screen do recebedor #2 e respeitar o Seam vertical do #3.')
+          : tr('Apex defender em conflito espacial entre a contenção externa na corrida e a cobertura da janela intermediária de passe.'),
         voids: [
-          { name: 'Seam Void (Lado Forte)', x: isLeft ? 220 : 500, y: 115, rx: 45, ry: 24, label: 'SEAM VULNERÁVEL' },
+          { name: tr('Seam Void (Lado Forte)'), x: isLeft ? 220 : 500, y: 115, rx: 45, ry: 24, label: tr('SEAM VULNERÁVEL') },
           { name: 'Honey Hole / Sideline', x: isLeft ? 85 : 635, y: 145, rx: 38, ry: 20, label: 'OUT-CUT VOID' }
         ]
       };
@@ -2057,7 +2059,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         defenderLabel: isLeft ? 'CB1 (Squat Flat)' : 'CB2 (Squat Flat)',
         conflictName: 'High-Low Stretch (Smash / Flood Conflict)',
         coverageType: 'COVER 2',
-        coachingRead: 'O Cornerback em hard flat fica em conflito vertical (High-Low): se avançar no Hitch/Flat curto, cede o Corner route no Honey Hole na sideline antes do Safety chegar.',
+        coachingRead: tr('O Cornerback em hard flat fica em conflito vertical (High-Low): se avançar no Hitch/Flat curto, cede o Corner route no Honey Hole na sideline antes do Safety chegar.'),
         voids: [
           { name: 'Honey Hole Sideline (15-18 yds)', x: isLeft ? 95 : 625, y: 125, rx: 42, ry: 22, label: 'HONEY HOLE (15-18 YDS)' },
           { name: 'Middle Hole / Deep Hole', x: 360, y: 115, rx: 50, ry: 24, label: 'POST HOLE' }
@@ -2071,10 +2073,10 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         defenderLabel: 'SAM / Apex Defender',
         conflictName: 'Quarters Run-Pass Conflict (Palms / 2-Read)',
         coverageType: 'COVER 4',
-        coachingRead: 'Em Quarters, os safeties têm leitura de corrida pelo tackle. O Apex defender fica estressado na flat imediata, cedendo espaço livre no perímetro para passes rápidos.',
+        coachingRead: tr('Em Quarters, os safeties têm leitura de corrida pelo tackle. O Apex defender fica estressado na flat imediata, cedendo espaço livre no perímetro para passes rápidos.'),
         voids: [
-          { name: 'Quick Flat Perímetro', x: isLeft ? 120 : 600, y: 185, rx: 45, ry: 18, label: 'FLAT VAZIO' },
-          { name: 'Between Safeties Mid-Hole', x: 360, y: 135, rx: 45, ry: 22, label: 'DIG / INTERMEDIÁRIO' }
+          { name: tr('Quick Flat Perímetro'), x: isLeft ? 120 : 600, y: 185, rx: 45, ry: 18, label: tr('FLAT VAZIO') },
+          { name: 'Between Safeties Mid-Hole', x: 360, y: 135, rx: 45, ry: 22, label: tr('DIG / INTERMEDIÁRIO') }
         ]
       };
     }
@@ -2085,9 +2087,9 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         defenderLabel: 'FS (Post Safety)',
         conflictName: 'Single-High Isolation Conflict',
         coverageType: 'COVER 1 MAN',
-        coachingRead: 'Em Cover 1 Man, todos os recebedores estão no mano-a-mano. O Free Safety é o único em zona central e pode ser fixado com rotas cruzadas em direções opostas (Mesh/Dagger).',
+        coachingRead: tr('Em Cover 1 Man, todos os recebedores estão no mano-a-mano. O Free Safety é o único em zona central e pode ser fixado com rotas cruzadas em direções opostas (Mesh/Dagger).'),
         voids: [
-          { name: 'Isolamento Boundary', x: isLeft ? 625 : 95, y: 120, rx: 40, ry: 25, label: '1-ON-1 ISOLATION' }
+          { name: tr('Isolamento Boundary'), x: isLeft ? 625 : 95, y: 120, rx: 40, ry: 25, label: '1-ON-1 ISOLATION' }
         ]
       };
     }
@@ -2095,12 +2097,12 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     if (cov.includes('COVER 0') || cov.includes('BLITZ')) {
       return {
         conflictedDefenderId: 'CB1',
-        defenderLabel: 'Secundária em Mano-a-Mano sem Safety',
+        defenderLabel: tr('Secundária em Mano-a-Mano sem Safety'),
         conflictName: 'Zero-Safety All-Out Pressure',
         coverageType: 'COVER 0',
-        coachingRead: 'Sem nenhum safety profundo de ajuda. Qualquer rota rápida de desmarcar (Slant, Fade, Wheel) cria oportunidade de touchdown se a bola sair em menos de 2.0 segundos.',
+        coachingRead: tr('Sem nenhum safety profundo de ajuda. Qualquer rota rápida de desmarcar (Slant, Fade, Wheel) cria oportunidade de touchdown se a bola sair em menos de 2.0 segundos.'),
         voids: [
-          { name: 'Deep Middle Void (Sem Safety)', x: 360, y: 80, rx: 120, ry: 40, label: 'ZERO SAFETY ZONE' }
+          { name: tr('Deep Middle Void (Sem Safety)'), x: 360, y: 80, rx: 120, ry: 40, label: 'ZERO SAFETY ZONE' }
         ]
       };
     }
@@ -2110,12 +2112,12 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       defenderLabel: 'SAM (Apex Defender)',
       conflictName: 'Apex Overhang Conflict',
       coverageType: activeCoverage,
-      coachingRead: 'Defensor overhang responsável por balancear a contenção externa e a cobertura da primeira janela de passe.',
+      coachingRead: tr('Defensor overhang responsável por balancear a contenção externa e a cobertura da primeira janela de passe.'),
       voids: [
         { name: 'Perimeter Soft Spot', x: 500, y: 150, rx: 45, ry: 22, label: 'SOFT SPOT' }
       ]
     };
-  }, [activeCoverage, effectiveStrength, effectiveGeometry]);
+  }, [activeCoverage, effectiveStrength, effectiveGeometry, tr]);
 
   // Contagem de defensores no box
   const computedBoxCount = useMemo(() => {
@@ -2147,13 +2149,13 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     const boxRatio = offenseBlockers - defenseDefenders;
 
     let boxStatus: 'LIGHT_BOX' | 'NEUTRAL_BOX' | 'LOADED_BOX' = 'NEUTRAL_BOX';
-    let statusBadge = 'Hat-on-a-Hat (0) — Box Neutro Equilibrado';
+    let statusBadge = tr('Hat-on-a-Hat (0) — Box Neutro Equilibrado');
     if (boxRatio > 0) {
       boxStatus = 'LIGHT_BOX';
-      statusBadge = `Light Box (+${boxRatio} Bloqueador) — Corrida Altamente Favorável`;
+      statusBadge = fill(tr('Light Box (+{n} Bloqueador) — Corrida Altamente Favorável'), { n: boxRatio });
     } else if (boxRatio < 0) {
       boxStatus = 'LOADED_BOX';
-      statusBadge = `Loaded Box (${boxRatio} Bloqueador) — Desvantagem Numérica / Alerta RPO`;
+      statusBadge = fill(tr('Loaded Box ({n} Bloqueador) — Desvantagem Numérica / Alerta RPO'), { n: boxRatio });
     }
 
     // 2. Mapeamento dos 8 Gaps táticos baseados no Front defensivo e Lado de Força
@@ -2161,7 +2163,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       {
         id: 'D_L',
         label: 'D-L',
-        name: 'D-Gap Esquerdo',
+        name: tr('D-Gap Esquerdo'),
         x: 240,
         assignedBlockers: isLeft && (effectiveGeometry === 'TREY' || effectiveGeometry === 'SLOT' || effectiveGeometry === 'ACE') ? ['TE (Y)'] : ['WR Crack/Stalk'],
         assignedDefender: activeFront === 'UNDER'
@@ -2173,12 +2175,12 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         status: activeFront === 'TITE' ? 'OFFENSE_ADVANTAGE' : (isLeft ? 'NEUTRAL_BALANCED' : 'OFFENSE_ADVANTAGE'),
         color: activeFront === 'TITE' ? '#10b981' : (isLeft ? '#f59e0b' : '#10b981'),
         recommendedRun: isLeft ? 'Outside Zone / Pin & Pull' : 'Naked Bootleg / Reverse',
-        coachingKey: isLeft ? 'Ataque o perímetro com bloqueio de alcance no apex.' : 'Backside limpo; excelente para leitura de QB keeper.'
+        coachingKey: isLeft ? tr('Ataque o perímetro com bloqueio de alcance no apex.') : tr('Backside limpo; excelente para leitura de QB keeper.')
       },
       {
         id: 'C_L',
         label: 'C-L',
-        name: 'C-Gap Esquerdo',
+        name: tr('C-Gap Esquerdo'),
         x: 270,
         assignedBlockers: ['LT', ...(isLeft && (effectiveGeometry === 'TREY' || effectiveGeometry === 'ACE') ? ['TE (Y)'] : [])],
         assignedDefender: activeFront === 'UNDER'
@@ -2190,12 +2192,12 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         status: activeFront === 'TITE' ? 'OFFENSE_ADVANTAGE' : 'NEUTRAL_BALANCED',
         color: activeFront === 'TITE' ? '#10b981' : '#f59e0b',
         recommendedRun: activeFront === 'TITE' ? 'Outside Zone Stretch' : (isLeft ? 'Power G (Pull RG)' : 'Split Zone (TE Kickout)'),
-        coachingKey: activeFront === 'TITE' ? 'Tite fecha o miolo: escape para a borda no C-gap com vantagem!' : 'Kickout físico no DE para abrir o corredor off-tackle.'
+        coachingKey: activeFront === 'TITE' ? tr('Tite fecha o miolo: escape para a borda no C-gap com vantagem!') : tr('Kickout físico no DE para abrir o corredor off-tackle.')
       },
       {
         id: 'B_L',
         label: 'B-L',
-        name: 'B-Gap Esquerdo',
+        name: tr('B-Gap Esquerdo'),
         x: 306,
         assignedBlockers: ['LT', 'LG'],
         assignedDefender: activeFront === 'OVER'
@@ -2212,13 +2214,13 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         color: ((activeFront === 'OVER' && isLeft) || (activeFront === 'UNDER' && !isLeft) || activeFront === 'TITE') ? '#ef4444' : '#10b981',
         recommendedRun: ((activeFront === 'OVER' && isLeft) || (activeFront === 'UNDER' && !isLeft)) ? 'Trap / Wham no 3T' : 'Inside Zone B-Gap (Cutback)',
         coachingKey: ((activeFront === 'OVER' && isLeft) || (activeFront === 'UNDER' && !isLeft))
-          ? 'ALERTA DE PENETRAÇÃO: 3-Tech penetrador perigoso. Evite bater direto; use Guard Trap oposto.'
-          : 'B-GAP ABERTO: Sem DT no B-gap! LG sobe livre no Will LB. Ponto ideal de corrida.'
+          ? tr('ALERTA DE PENETRAÇÃO: 3-Tech penetrador perigoso. Evite bater direto; use Guard Trap oposto.')
+          : tr('B-GAP ABERTO: Sem DT no B-gap! LG sobe livre no Will LB. Ponto ideal de corrida.')
       },
       {
         id: 'A_L',
         label: 'A-L',
-        name: 'A-Gap Esquerdo',
+        name: tr('A-Gap Esquerdo'),
         x: 342,
         assignedBlockers: ['LG', 'C'],
         assignedDefender: activeFront === 'OVER'
@@ -2235,13 +2237,13 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         color: (activeFront === 'OVER' && isLeft) || (activeFront === 'UNDER' && !isLeft) ? '#10b981' : '#f59e0b',
         recommendedRun: (activeFront === 'OVER' && isLeft) || (activeFront === 'UNDER' && !isLeft) ? 'Inside Zone A-Gap / Iso' : 'Duo (Double Team C+LG)',
         coachingKey: (activeFront === 'OVER' && isLeft) || (activeFront === 'UNDER' && !isLeft)
-          ? 'A-GAP LIVRE DE DL: O Mike LB alinha a 5 jardas. Center e LG dobram e sobem com facilidade.'
-          : '1-Tech ocupa o A-gap: exige double team vigoroso entre Center e Guard.'
+          ? tr('A-GAP LIVRE DE DL: O Mike LB alinha a 5 jardas. Center e LG dobram e sobem com facilidade.')
+          : tr('1-Tech ocupa o A-gap: exige double team vigoroso entre Center e Guard.')
       },
       {
         id: 'A_R',
         label: 'A-R',
-        name: 'A-Gap Direito',
+        name: tr('A-Gap Direito'),
         x: 378,
         assignedBlockers: ['C', 'RG'],
         assignedDefender: activeFront === 'OVER'
@@ -2258,13 +2260,13 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         color: (!isLeft && activeFront === 'OVER') || (isLeft && activeFront === 'UNDER') ? '#10b981' : '#f59e0b',
         recommendedRun: (!isLeft && activeFront === 'OVER') || (isLeft && activeFront === 'UNDER') ? 'Inside Zone A-Gap / Iso' : 'Duo (Double Team C+RG)',
         coachingKey: (!isLeft && activeFront === 'OVER') || (isLeft && activeFront === 'UNDER')
-          ? 'A-GAP DIREITO DESIMPEDIDO: Center e RG sobem limpos ao segundo nível no Mike LB.'
-          : 'Nose Tackle alinhado em shade: bloqueio duplo no miolo para mover o ponto zero.'
+          ? tr('A-GAP DIREITO DESIMPEDIDO: Center e RG sobem limpos ao segundo nível no Mike LB.')
+          : tr('Nose Tackle alinhado em shade: bloqueio duplo no miolo para mover o ponto zero.')
       },
       {
         id: 'B_R',
         label: 'B-R',
-        name: 'B-Gap Direito',
+        name: tr('B-Gap Direito'),
         x: 414,
         assignedBlockers: ['RG', 'RT'],
         assignedDefender: activeFront === 'OVER'
@@ -2281,13 +2283,13 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         color: ((!isLeft && activeFront === 'OVER') || (isLeft && activeFront === 'UNDER') || activeFront === 'TITE') ? '#ef4444' : '#10b981',
         recommendedRun: ((!isLeft && activeFront === 'OVER') || (isLeft && activeFront === 'UNDER')) ? 'Trap / Wham no 3T' : 'Inside Zone B-Gap (Cutback)',
         coachingKey: ((!isLeft && activeFront === 'OVER') || (isLeft && activeFront === 'UNDER'))
-          ? 'ALERTA DE PENETRAÇÃO: 3-Tech penetrador agressivo no B-gap forte. Use Trap ou Outside Bounce.'
-          : 'B-GAP DIREITO ABERTO: RG e RT selam facilmente; ausência de 3-Tech no lado fraco.'
+          ? tr('ALERTA DE PENETRAÇÃO: 3-Tech penetrador agressivo no B-gap forte. Use Trap ou Outside Bounce.')
+          : tr('B-GAP DIREITO ABERTO: RG e RT selam facilmente; ausência de 3-Tech no lado fraco.')
       },
       {
         id: 'C_R',
         label: 'C-R',
-        name: 'C-Gap Direito',
+        name: tr('C-Gap Direito'),
         x: 450,
         assignedBlockers: ['RT', ...(!isLeft && (effectiveGeometry === 'TREY' || effectiveGeometry === 'ACE') ? ['TE (Y)'] : [])],
         assignedDefender: activeFront === 'UNDER'
@@ -2299,12 +2301,12 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         status: activeFront === 'TITE' ? 'OFFENSE_ADVANTAGE' : 'NEUTRAL_BALANCED',
         color: activeFront === 'TITE' ? '#10b981' : '#f59e0b',
         recommendedRun: activeFront === 'TITE' ? 'Outside Zone Stretch' : (!isLeft ? 'Power G (Pull LG)' : 'Split Zone (TE Kickout)'),
-        coachingKey: activeFront === 'TITE' ? 'Tite fecha o miolo: escape pelo C-gap com Outside Zone!' : 'Controle do Strong End com bloqueio de RT + TE acoplado.'
+        coachingKey: activeFront === 'TITE' ? tr('Tite fecha o miolo: escape pelo C-gap com Outside Zone!') : tr('Controle do Strong End com bloqueio de RT + TE acoplado.')
       },
       {
         id: 'D_R',
         label: 'D-R',
-        name: 'D-Gap Direito',
+        name: tr('D-Gap Direito'),
         x: 480,
         assignedBlockers: !isLeft && (effectiveGeometry === 'TREY' || effectiveGeometry === 'SLOT' || effectiveGeometry === 'ACE') ? ['TE (Y)'] : ['WR Crack/Stalk'],
         assignedDefender: activeFront === 'UNDER'
@@ -2316,7 +2318,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         status: activeFront === 'TITE' ? 'OFFENSE_ADVANTAGE' : (!isLeft ? 'NEUTRAL_BALANCED' : 'OFFENSE_ADVANTAGE'),
         color: activeFront === 'TITE' ? '#10b981' : (!isLeft ? '#f59e0b' : '#10b981'),
         recommendedRun: !isLeft ? 'Outside Zone / Toss' : 'Naked Bootleg / Reverse',
-        coachingKey: !isLeft ? 'Ataque o perímetro com bloqueio no apex defender.' : 'Backside livre para rolamento do quarterback.'
+        coachingKey: !isLeft ? tr('Ataque o perímetro com bloqueio no apex defender.') : tr('Backside livre para rolamento do quarterback.')
       }
     ];
 
@@ -2325,10 +2327,10 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     const worstAlley = [...gaps].sort((a, b) => a.advantageScore - b.advantageScore)[0];
 
     const overallAdvice = boxRatio > 0
-      ? `VANTAGEM NUMÉRICA NO BOX: A defesa cedeu uma caixa leve com apenas ${defenseDefenders} homens contra ${offenseBlockers} bloqueadores ofensivos. Ataque imediatamente o ${bestAlley.name} (${bestAlley.label}) com ${bestAlley.recommendedRun}.`
+      ? fill(tr('VANTAGEM NUMÉRICA NO BOX: A defesa cedeu uma caixa leve com apenas {defenders} homens contra {blockers} bloqueadores ofensivos. Ataque imediatamente o {gap} ({label}) com {run}.'), { defenders: defenseDefenders, blockers: offenseBlockers, gap: bestAlley.name, label: bestAlley.label, run: tr(bestAlley.recommendedRun) })
       : boxRatio === 0
-      ? `BOX EQUILIBRADO (HAT-ON-A-HAT): Combate mano-a-mano de ${offenseBlockers} x ${defenseDefenders}. Explore a técnica favorável no ${bestAlley.name} (${bestAlley.label}) e evite penetração no ${worstAlley.name}.`
-      : `CAIXA CARREGADA (LOADED BOX): Defesa posicionou ${defenseDefenders} defensores contra ${offenseBlockers} bloqueadores. Priorize passes rápidos RPO ou ataque o perímetro no ${bestAlley.name}.`;
+      ? fill(tr('BOX EQUILIBRADO (HAT-ON-A-HAT): Combate mano-a-mano de {blockers} x {defenders}. Explore a técnica favorável no {gap} ({label}) e evite penetração no {worst}.'), { blockers: offenseBlockers, defenders: defenseDefenders, gap: bestAlley.name, label: bestAlley.label, worst: worstAlley.name })
+      : fill(tr('CAIXA CARREGADA (LOADED BOX): Defesa posicionou {defenders} defensores contra {blockers} bloqueadores. Priorize passes rápidos RPO ou ataque o perímetro no {gap}.'), { defenders: defenseDefenders, blockers: offenseBlockers, gap: bestAlley.name });
 
     return {
       offenseBlockers,
@@ -2341,7 +2343,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       gaps,
       overallAdvice
     };
-  }, [effectiveStrength, activeFront, effectiveGeometry, effectiveBackfield, displayBoxCount, selectedPreset, formation]);
+  }, [effectiveStrength, activeFront, effectiveGeometry, effectiveBackfield, displayBoxCount, selectedPreset, formation, tr]);
 
   return (
     <div
@@ -2797,7 +2799,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
               <span>{conflictAnalysis.conflictName}:</span>
             </span>
             <span className="text-white">
-              Estressando <strong className="text-amber-300 underline underline-offset-2">{conflictAnalysis.defenderLabel}</strong>
+              {tr('Estressando')} <strong className="text-amber-300 underline underline-offset-2">{conflictAnalysis.defenderLabel}</strong>
             </span>
           </div>
           <p className="text-[10px] text-rose-300/90 hidden md:block max-w-xl truncate">
@@ -4143,7 +4145,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                 type="button"
                 onClick={() => {
                   setOverrideRunConcept(gapMatrixAnalysis.bestAlley.recommendedRun);
-                  setToastMessage(fill(tr('⚡ Corrida Aplicada: {run} no {gap}!'), { run: gapMatrixAnalysis.bestAlley.recommendedRun, gap: gapMatrixAnalysis.bestAlley.name }));
+                  setToastMessage(fill(tr('⚡ Corrida Aplicada: {run} no {gap}!'), { run: tr(gapMatrixAnalysis.bestAlley.recommendedRun), gap: gapMatrixAnalysis.bestAlley.name }));
                 }}
                 className="flex items-center gap-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 text-xs font-bold shadow-md shadow-emerald-950 transition"
                 title={tr('Aplicar o conceito ideal de corrida no melhor gap')}
@@ -4191,7 +4193,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                 </span>
               </div>
               <p className="text-white text-[12px] font-bold">
-                {gapMatrixAnalysis.bestAlley.name} • {gapMatrixAnalysis.bestAlley.recommendedRun}
+                {gapMatrixAnalysis.bestAlley.name} • {tr(gapMatrixAnalysis.bestAlley.recommendedRun)}
               </p>
               <p className="text-slate-300 text-[11px] leading-tight">
                 {gapMatrixAnalysis.bestAlley.coachingKey}
@@ -4291,7 +4293,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                         </span>
                       </td>
                       <td className="px-2.5 py-1.5 whitespace-nowrap text-white font-medium">
-                        {gap.recommendedRun}
+                        {tr(gap.recommendedRun)}
                       </td>
                       <td className="px-2.5 py-1.5 text-slate-400 text-[10px] max-w-xs truncate" title={gap.coachingKey}>
                         {gap.coachingKey}
