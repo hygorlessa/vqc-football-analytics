@@ -8,12 +8,18 @@ const FILES = [
   '../src/pages/PlaybookStudio.tsx',
   '../src/components/playbook/PlayLibrary.tsx',
   '../src/components/playbook/InstallBuilder.tsx',
-  '../src/components/playbook/LegacyPlayImportDialog.tsx'
+  '../src/components/playbook/LegacyPlayImportDialog.tsx',
+  '../src/pages/TeamAccess.tsx',
+  '../src/pages/TeamSettings.tsx',
+  '../src/components/playbook/PlayDiagramEditor.tsx'
 ];
 // Messages produced by legacyPlayImport.ts and the studio unit labels are translated at the call site with a non-literal argument.
 const TRANSLATED_BY_VARIABLE = [
   'O arquivo legado não contém uma lista de jogadas.', 'Não foi possível ler o arquivo de jogadas antigas.',
-  'Ataque', 'Defesa', 'Special teams'
+  'Ataque', 'Defesa', 'Special teams',
+  // editor: labels held in constants or tuples and translated with a variable at render time
+  'Não informado', 'College · 40 ft entre hashes', 'NFL · 18 ft 6 in entre hashes', 'High School · 53 ft 4 in entre hashes',
+  'Árvore de rotas', 'Quebras duplas', 'Rota', 'Movimento', 'Bloqueio', 'Contínuo', 'Tracejado', 'Zigue-zague', 'Seta', 'Nenhum'
 ];
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
