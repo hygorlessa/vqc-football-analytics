@@ -3,6 +3,8 @@
  * Never translate canonical football terminology, stored classifications,
  * database keys, sheet names, evidence identifiers, or user-authored content.
  */
+import { playbookSourcePairs } from './i18nPlaybook';
+
 export const supportedLocales = ['en-US', 'pt-BR', 'es-MX'] as const;
 export type VqcLocale = typeof supportedLocales[number];
 
@@ -387,15 +389,21 @@ const portugueseSourcePairs: Array<readonly [string,string,string]> = [
   ["Consulta de metadados indisponível. Confira o backend.","Metadata query unavailable. Check the backend.","Consulta de metadatos no disponible. Revisa el backend."],
   ["Teste não realizado. Verifique os logs do servidor.","Test not run. Check server logs.","No se ejecutó la prueba. Revisa los registros del servidor."],
 ];
+const allPortugueseSourcePairs = [...portugueseSourcePairs, ...playbookSourcePairs];
 const nativeSourceTranslations = {
-  'en-US': new Map(portugueseSourcePairs.map(([pt,en]) => [pt,en])),
-  'es-MX': new Map(portugueseSourcePairs.map(([pt,,mx]) => [pt,mx]))
+  'en-US': new Map(allPortugueseSourcePairs.map(([pt,en]) => [pt,en])),
+  'es-MX': new Map(allPortugueseSourcePairs.map(([pt,,mx]) => [pt,mx]))
 };
 
 const translations = {
   'pt-BR': new Map(pairs.map(([key, pt]) => [key, pt])),
   'es-MX': new Map(pairs.map(([key, , es]) => [key, es]))
 };
+
+/** Fills {placeholders} after translation; unknown placeholders are left untouched. User-authored values are inserted verbatim. */
+export function fill(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match));
+}
 
 export function translate(locale: VqcLocale, source: string): string {
   if (locale === 'en-US') return nativeSourceTranslations['en-US'].get(source) ?? source;

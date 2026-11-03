@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { api } from '../api/client';
 import { useTeamContext } from '../teams/TeamContext';
+import { fill } from '../../shared/i18n';
+import { useLocale } from '../i18n/LocaleContext';
 import { PlayDiagramEditor } from '../components/playbook/PlayDiagramEditor';
 import { PlayLibrary } from '../components/playbook/PlayLibrary';
 import { InstallBuilder } from '../components/playbook/InstallBuilder';
@@ -19,6 +21,7 @@ const units: Array<{ value: PlayUnit; label: string }> = [
 ];
 
 export const PlaybookStudio: React.FC = () => {
+  const { t: tr } = useLocale();
   const { teams, activeTeam, selectTeam } = useTeamContext();
   const teamId = activeTeam?.teamId ?? '';
   const [unit, setUnit] = useState<PlayUnit>('OFFENSE');
@@ -49,11 +52,11 @@ export const PlaybookStudio: React.FC = () => {
       setTemplates(nextTemplates);
       setInstalls(nextInstalls);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Não foi possível carregar os dados desta equipe.');
+      setError(reason instanceof Error ? reason.message : tr('Não foi possível carregar os dados desta equipe.'));
     } finally {
       setLoading(false);
     }
-  }, [teamId]);
+  }, [teamId, tr]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -69,7 +72,7 @@ export const PlaybookStudio: React.FC = () => {
     target: PlayDiagram | undefined = editor?.diagram
   ) => {
     if (!target) return;
-    if (!target.name.trim()) { setError('Dê um nome à jogada para salvar o rascunho.'); return; }
+    if (!target.name.trim()) { setError(tr('Dê um nome à jogada para salvar o rascunho.')); return; }
     setSaving(true);
     setError('');
     setNotice('');
@@ -80,11 +83,11 @@ export const PlaybookStudio: React.FC = () => {
       setDiagrams((current) => [saved, ...current.filter((item) => item.diagramId !== saved.diagramId)]);
       setEditor({ diagram: saved, past: [], future: [] });
       setRevisionConflict(false);
-      setNotice(status === 'READY' ? 'Jogada pronta salva com 11 posições nomeadas por lado.' : 'Rascunho salvo.');
+      setNotice(status === 'READY' ? tr('Jogada pronta salva com 11 posições nomeadas por lado.') : tr('Rascunho salvo.'));
     } catch (reason) {
       setRevisionConflict(Boolean(reason && typeof reason === 'object' && 'httpStatus' in reason &&
         (reason as { httpStatus?: number }).httpStatus === 409));
-      setError(reason instanceof Error ? reason.message : 'Não foi possível salvar. O desenho continua aberto.');
+      setError(reason instanceof Error ? reason.message : tr('Não foi possível salvar. O desenho continua aberto.'));
     } finally {
       setSaving(false);
     }
@@ -99,9 +102,9 @@ export const PlaybookStudio: React.FC = () => {
       };
       const saved = await api.saveFormationTemplate(payload);
       setTemplates((current) => [saved, ...current]);
-      setNotice(`Modelo “${saved.name}” salvo como referência revisada pela comissão.`);
+      setNotice(fill(tr('Modelo “{name}” salvo como referência revisada pela comissão.'), { name: saved.name }));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Não foi possível salvar o modelo.');
+      setError(reason instanceof Error ? reason.message : tr('Não foi possível salvar o modelo.'));
     }
   };
 
@@ -119,9 +122,9 @@ export const PlaybookStudio: React.FC = () => {
       const status = diagram.status === 'ARCHIVED' ? 'DRAFT' : 'ARCHIVED';
       const saved = await api.savePlayDiagram({ ...fields, status, expectedRevision: revision }, diagramId);
       setDiagrams((current) => current.map((item) => item.diagramId === saved.diagramId ? saved : item));
-      setNotice(status === 'ARCHIVED' ? 'Jogada arquivada. Installs que já a usam continuam preservados.' : 'Jogada restaurada à biblioteca ativa.');
+      setNotice(status === 'ARCHIVED' ? tr('Jogada arquivada. Installs que já a usam continuam preservados.') : tr('Jogada restaurada à biblioteca ativa.'));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Falha ao arquivar jogada.');
+      setError(reason instanceof Error ? reason.message : tr('Falha ao arquivar jogada.'));
     }
   };
 
@@ -129,7 +132,7 @@ export const PlaybookStudio: React.FC = () => {
     const { diagramId: _diagramId, revision: _revision, createdAt: _createdAt, updatedAt: _updatedAt, authorId: _authorId, ...fields } = source;
     const saved = await api.savePlayDiagram({ ...fields, expectedRevision: 0 } as PlayDiagramInput);
     setDiagrams((current) => [saved, ...current]);
-    setNotice(`“${saved.name}” foi importada como rascunho. Complete e confira os dois lados antes de torná-la pronta.`);
+    setNotice(fill(tr('“{name}” foi importada como rascunho. Complete e confira os dois lados antes de torná-la pronta.'), { name: saved.name }));
   };
 
   const duplicate = (diagram: PlayDiagram) => {
@@ -139,7 +142,7 @@ export const PlaybookStudio: React.FC = () => {
       diagram: {
         ...copy,
         diagramId: '',
-        name: `${diagram.name} cópia`,
+        name: fill(tr('{name} cópia'), { name: diagram.name }),
         status: 'DRAFT',
         revision: 0,
         createdAt: undefined,
@@ -194,12 +197,12 @@ export const PlaybookStudio: React.FC = () => {
           const copy = { ...editor.diagram, diagramId: '', revision: 0, status: 'DRAFT' as const };
           setEditor({ diagram: copy, past: [], future: [] });
           void saveDiagram('DRAFT', copy);
-        }} className="min-h-9 rounded border border-rose-700 px-3 text-xs">Salvar como cópia</button>}
+        }} className="min-h-9 rounded border border-rose-700 px-3 text-xs">{tr('Salvar como cópia')}</button>}
         {revisionConflict && <button onClick={async () => {
           const latest = await api.getPlayDiagrams(teamId.trim());
           const found = latest.find((item) => item.diagramId === editor.diagram.diagramId);
           if (found) { setDiagrams(latest); edit(found); setError(''); setRevisionConflict(false); }
-        }} className="min-h-9 rounded border border-slate-700 px-3 text-xs">Carregar versão atual</button>}
+        }} className="min-h-9 rounded border border-slate-700 px-3 text-xs">{tr('Carregar versão atual')}</button>}
       </div>}
       {notice && <div role="status" className="m-3 rounded-lg border border-emerald-800 bg-emerald-950/60 px-4 py-2 text-sm text-emerald-200">{notice}</div>}
       <PlayDiagramEditor
@@ -222,29 +225,29 @@ export const PlaybookStudio: React.FC = () => {
       {showLegacyImport && <LegacyPlayImport teamId={teamId.trim()} onImport={importLegacy} onClose={() => setShowLegacyImport(false)} />}
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-800 bg-[#0b1323] px-4 py-3">
         <div className="flex flex-wrap items-end gap-3">
-          {teams.length > 1 ? <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Equipe ativa
+          {teams.length > 1 ? <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tr('Equipe ativa')}
             <select value={teamId} onChange={(event) => selectTeam(event.target.value)} className="mt-1 block min-h-10 min-w-56 rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm text-white">
               {teams.map(({ team }) => <option key={team.teamId} value={team.teamId}>{team.name}</option>)}
             </select>
           </label> : <span className="text-sm font-semibold text-white">{activeTeam?.name}</span>}
-          <span className="inline-flex items-center gap-2 text-[11px] text-slate-500"><span className="h-4 w-4 rounded border border-white/20" style={{ backgroundColor: activeTeam?.primaryColor ?? '#1e293b' }} />Equipe compartilhada · acesso validado pelo servidor</span>
+          <span className="inline-flex items-center gap-2 text-[11px] text-slate-500"><span className="h-4 w-4 rounded border border-white/20" style={{ backgroundColor: activeTeam?.primaryColor ?? '#1e293b' }} />{tr('Equipe compartilhada · acesso validado pelo servidor')}</span>
         </div>
         <div className="flex gap-2">
           {(['PLAYS', 'INSTALLS'] as StudioSection[]).map((value) => (
             <button key={value} onClick={() => setSection(value)} aria-pressed={section === value}
               className={`min-h-10 rounded-lg px-4 text-xs font-bold ${section === value ? 'bg-indigo-900 text-indigo-100' : 'border border-slate-700 text-slate-400'}`}>
-              {value === 'PLAYS' ? 'Jogadas' : 'Installs'}
+              {value === 'PLAYS' ? tr('Jogadas') : tr('Installs')}
             </button>
           ))}
         </div>
       </div>
-      {error && <div role="alert" className="mx-4 mt-3 flex items-center gap-2 rounded-lg border border-rose-800 bg-rose-950/70 px-4 py-3 text-sm text-rose-200"><ShieldAlert className="h-4 w-4" />{error}<button className="ml-auto underline" onClick={() => void load()}>Tentar novamente</button></div>}
+      {error && <div role="alert" className="mx-4 mt-3 flex items-center gap-2 rounded-lg border border-rose-800 bg-rose-950/70 px-4 py-3 text-sm text-rose-200"><ShieldAlert className="h-4 w-4" />{error}<button className="ml-auto underline" onClick={() => void load()}>{tr('Tentar novamente')}</button></div>}
       {notice && <div role="status" className="mx-4 mt-3 rounded-lg border border-emerald-800 bg-emerald-950/60 px-4 py-2 text-sm text-emerald-200">{notice}</div>}
-      {loading ? <div className="m-auto text-sm text-slate-400">Carregando playbook…</div> : section === 'PLAYS' ? (
+      {loading ? <div className="m-auto text-sm text-slate-400">{tr('Carregando playbook…')}</div> : section === 'PLAYS' ? (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex flex-wrap gap-2 border-b border-slate-800 bg-slate-950 px-4 py-2">
             {units.map((item) => <button key={item.value} onClick={() => setUnit(item.value)} aria-pressed={unit === item.value}
-              className={`min-h-10 rounded-lg px-4 text-xs font-bold ${unit === item.value ? 'border border-cyan-700 bg-cyan-950/50 text-cyan-200' : 'text-slate-400'}`}>{item.label}</button>)}
+              className={`min-h-10 rounded-lg px-4 text-xs font-bold ${unit === item.value ? 'border border-cyan-700 bg-cyan-950/50 text-cyan-200' : 'text-slate-400'}`}>{tr(item.label)}</button>)}
           </div>
           <PlayLibrary diagrams={diagrams} unit={unit} query={query} onQueryChange={setQuery} onCreate={create}
             onEdit={edit} onArchive={(diagram) => void archive(diagram)} onDuplicate={duplicate}

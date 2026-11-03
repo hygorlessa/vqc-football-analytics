@@ -15,7 +15,7 @@
 - Player profiles enforce zero-fabrication; unverified traits or unconfirmed snaps must never invent jersey assignments `[tacticalRosters.ts:PlayerProfile]`.
 
 ## Side Effects
-- Reads and writes custom play designs to `localStorage` under `vqc_custom_play_designs` `[TacticalField2D.tsx:localStorage]`.
+- Reads and writes custom play designs to `localStorage` scoped per signed-in user and team (`vqc_custom_play_designs.v2:<uid>:<teamId>`, see `playbook/customPlayStore.ts`); without a user and an active team nothing is persisted. The legacy shared key `vqc_custom_play_designs` is never written, only read by the "Importar antigas" flow in Playbook Studio `[TacticalField2D.tsx:designsKey]`.
 - Dispatches custom DOM event `vqc:play-design-saved` on play save `[TacticalField2D.tsx:window.dispatchEvent]`.
 
 ## Verification
