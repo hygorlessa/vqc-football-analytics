@@ -14,15 +14,10 @@ import {
   PlaybookCall,
   FormationCounterRule
 } from '../types/football';
-import {
-  NOVAS_ANALISES_OPPONENT,
-  NOVAS_ANALISES_GAME,
-  NOVAS_ANALISES_CLIPS,
-  NOVAS_ANALISES_SNAPS,
-  NOVAS_ANALISES_OBSERVATIONS,
-  NOVAS_ANALISES_TACTICAL,
-  NOVAS_ANALISES_QC
-} from './novasAnalisesSeed';
+import { loadLocalSeed } from './localSeed';
+
+// Operator-local films and their analyses; empty unless VQC_LOCAL_SEED_FILE is set outside production.
+const LOCAL_SEED = loadLocalSeed();
 
 export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
   minComparableSample: 3,
@@ -58,7 +53,7 @@ export const SEED_OPPONENTS: OpponentRecord[] = [
     gamesCount: 1,
     totalSnaps: 6
   },
-  NOVAS_ANALISES_OPPONENT
+  ...LOCAL_SEED.opponents
 ];
 
 export const SEED_GAMES: GameRecord[] = [
@@ -92,7 +87,7 @@ export const SEED_GAMES: GameRecord[] = [
     pendingQCSnaps: 0,
     createdAt: '2026-09-13T10:00:00.000Z'
   },
-  NOVAS_ANALISES_GAME
+  ...LOCAL_SEED.games
 ];
 
 export const SEED_SNAPS: SnapMaster[] = [
@@ -1537,7 +1532,7 @@ export const SEED_SNAPS: SnapMaster[] = [
 ];
 
 export const SEED_RAW_OBSERVATIONS: RawObservation[] = [
-  ...NOVAS_ANALISES_OBSERVATIONS,
+  ...LOCAL_SEED.observations,
   {
     observationId: 'OBS-001',
     snapId: 'GT-S001',
@@ -1620,7 +1615,7 @@ export const SEED_RAW_OBSERVATIONS: RawObservation[] = [
 ];
 
 export const SEED_TACTICAL_ANALYSES: TacticalAnalysis[] = [
-  ...NOVAS_ANALISES_TACTICAL,
+  ...LOCAL_SEED.tactical,
   {
     analysisId: 'TAC-001',
     snapId: 'GT-S001',
@@ -1690,7 +1685,7 @@ export const SEED_TACTICAL_ANALYSES: TacticalAnalysis[] = [
 ];
 
 export const SEED_QC_REVIEWS: QCReview[] = [
-  ...NOVAS_ANALISES_QC,
+  ...LOCAL_SEED.qc,
   {
     reviewId: 'QC-001',
     snapId: 'GT-S001',
@@ -1878,7 +1873,7 @@ export const SEED_ST_SNAPS: STSnapRecord[] = [
 ];
 
 
-export const SEED_CLIPS: ClipRecord[] = NOVAS_ANALISES_CLIPS;
+export const SEED_CLIPS: ClipRecord[] = LOCAL_SEED.clips;
 
 
 export const SEED_COUNTER_RULES: FormationCounterRule[] = [
