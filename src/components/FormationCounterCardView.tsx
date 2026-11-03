@@ -1,5 +1,7 @@
 import React from 'react';
 import { FormationCounterCard } from '../../server/types/football';
+import { fill } from '../../shared/i18n';
+import { useLocale } from '../i18n/LocaleContext';
 
 interface FormationCounterCardViewProps {
   card: FormationCounterCard;
@@ -14,6 +16,7 @@ export const FormationCounterCardView: React.FC<FormationCounterCardViewProps> =
   onViewSnaps,
   onPlayClip
 }) => {
+  const { t: tr } = useLocale();
   const { runPct, passPct } = card.runPassRatio;
   const isLightBox = card.boxAdvantageStatus === 'LIGHT_BOX';
   const isLoadedBox = card.boxAdvantageStatus === 'LOADED_BOX';
@@ -55,26 +58,26 @@ export const FormationCounterCardView: React.FC<FormationCounterCardViewProps> =
 
         {card.sampleSizeAlert && (
           <div className="mb-3 px-2 py-1 rounded bg-amber-950/70 border border-amber-700/50 text-[11px] text-amber-300 flex items-center gap-1.5">
-            <span className="font-bold">⚠️ Amostra Reduzida (N &lt; 3):</span> Métricas calculadas por agregação hierárquica ({card.personnel} {card.formationFamily}).
+            <span className="font-bold">⚠️ {tr('Amostra Reduzida (N < 3):')}</span> {fill(tr('Métricas calculadas por agregação hierárquica ({label}).'), { label: `${card.personnel} ${card.formationFamily}` })}
           </div>
         )}
 
         {/* Tendency Split Bar */}
         <div className="mb-4">
           <div className="flex justify-between text-xs font-semibold mb-1">
-            <span className="text-emerald-400">Corrida: {runPct}% (Lift: {card.runLift}x)</span>
-            <span className="text-sky-400">Passe: {passPct}%</span>
+            <span className="text-emerald-400">{fill(tr('Corrida: {pct}% (Lift: {lift}x)'), { pct: runPct, lift: card.runLift })}</span>
+            <span className="text-sky-400">{fill(tr('Passe: {pct}%'), { pct: passPct })}</span>
           </div>
           <div className="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden flex">
             <div
               className="bg-emerald-500 h-full transition-all"
               style={{ width: `${runPct}%` }}
-              title={`Corrida: ${runPct}%`}
+              title={fill(tr('Corrida: {pct}%'), { pct: runPct })}
             />
             <div
               className="bg-sky-500 h-full transition-all"
               style={{ width: `${passPct}%` }}
-              title={`Passe: ${passPct}%`}
+              title={fill(tr('Passe: {pct}%'), { pct: passPct })}
             />
           </div>
         </div>
@@ -82,27 +85,27 @@ export const FormationCounterCardView: React.FC<FormationCounterCardViewProps> =
         {/* Primary Concepts & Key Threats */}
         <div className="grid grid-cols-2 gap-2 text-xs mb-4">
           <div className="bg-slate-800/80 rounded-lg p-2.5 border border-slate-700/50">
-            <span className="text-slate-400 block text-[10px] uppercase font-semibold">Top Corrida</span>
+            <span className="text-slate-400 block text-[10px] uppercase font-semibold">{tr('Top Corrida')}</span>
             <span className="text-slate-100 font-bold block truncate">{card.topRunConcept.name}</span>
             <span className="text-slate-400 text-[11px]">
-              {card.topRunConcept.pct}% das corridas ({card.topRunConcept.avgYards} yds)
+              {fill(tr('{pct}% das corridas ({yards} yds)'), { pct: card.topRunConcept.pct, yards: card.topRunConcept.avgYards })}
             </span>
             {card.primaryCarrier && (
               <span className="mt-1 inline-block text-[10px] text-emerald-400 font-semibold bg-emerald-950/60 px-1.5 py-0.5 rounded">
-                Alvo: {card.primaryCarrier}
+                {fill(tr('Alvo: {name}'), { name: card.primaryCarrier })}
               </span>
             )}
           </div>
 
           <div className="bg-slate-800/80 rounded-lg p-2.5 border border-slate-700/50">
-            <span className="text-slate-400 block text-[10px] uppercase font-semibold">Top Passe</span>
+            <span className="text-slate-400 block text-[10px] uppercase font-semibold">{tr('Top Passe')}</span>
             <span className="text-slate-100 font-bold block truncate">{card.topPassConcept.name}</span>
             <span className="text-slate-400 text-[11px]">
-              {card.topPassConcept.pct}% dos passes ({card.topPassConcept.avgYards} yds)
+              {fill(tr('{pct}% dos passes ({yards} yds)'), { pct: card.topPassConcept.pct, yards: card.topPassConcept.avgYards })}
             </span>
             {card.primaryTarget && (
               <span className="mt-1 inline-block text-[10px] text-sky-400 font-semibold bg-sky-950/60 px-1.5 py-0.5 rounded">
-                Alvo: {card.primaryTarget}
+                {fill(tr('Alvo: {name}'), { name: card.primaryTarget })}
               </span>
             )}
           </div>
@@ -112,7 +115,7 @@ export const FormationCounterCardView: React.FC<FormationCounterCardViewProps> =
         <div className="bg-slate-950/70 border border-slate-700 rounded-lg p-3 mb-3">
           <div className="flex items-center justify-between mb-2">
             <span className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-              Resposta Instalada da Defesa
+              {tr('Resposta Instalada da Defesa')}
             </span>
             <span className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${boxBadgeColor}`}>
               {card.boxAdvantageStatus}
@@ -125,7 +128,7 @@ export const FormationCounterCardView: React.FC<FormationCounterCardViewProps> =
 
           <div className="flex flex-wrap gap-2 text-xs text-slate-300 mb-2">
             <span className="bg-slate-800 px-2 py-0.5 rounded">Front: <strong>{card.checkedFront}</strong></span>
-            <span className="bg-slate-800 px-2 py-0.5 rounded">Cobertura: <strong>{card.checkedCoverage}</strong></span>
+            <span className="bg-slate-800 px-2 py-0.5 rounded">{tr('Cobertura:')} <strong>{card.checkedCoverage}</strong></span>
           </div>
 
           <p className="text-xs text-slate-400 italic">
@@ -155,7 +158,7 @@ export const FormationCounterCardView: React.FC<FormationCounterCardViewProps> =
           onClick={() => onViewSnaps?.(card.supportingSnapIds)}
           className="text-xs text-slate-400 hover:text-white underline decoration-slate-600 transition"
         >
-          {card.supportingSnapIds.length} snaps catalogados
+          {fill(tr('{count} snaps catalogados'), { count: card.supportingSnapIds.length })}
         </button>
 
         <div className="flex items-center gap-1.5">
@@ -164,9 +167,9 @@ export const FormationCounterCardView: React.FC<FormationCounterCardViewProps> =
               type="button"
               onClick={() => onPlayClip(card.supportingSnapIds[0])}
               className="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-xs transition"
-              title="Ver vídeo do snap principal"
+              title={tr('Ver vídeo do snap principal')}
             >
-              ▶ Vídeo
+              {tr('▶ Vídeo')}
             </button>
           )}
 
@@ -176,7 +179,7 @@ export const FormationCounterCardView: React.FC<FormationCounterCardViewProps> =
               onClick={() => onEditCheck(card)}
               className="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs font-semibold shadow transition"
             >
-              Ajustar Cheque
+              {tr('Ajustar Cheque')}
             </button>
           )}
         </div>

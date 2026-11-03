@@ -11,7 +11,8 @@ const FILES = [
   '../src/components/playbook/LegacyPlayImportDialog.tsx',
   '../src/pages/TeamAccess.tsx',
   '../src/pages/TeamSettings.tsx',
-  '../src/components/playbook/PlayDiagramEditor.tsx'
+  '../src/components/playbook/PlayDiagramEditor.tsx',
+  '../src/components/FormationCounterCardView.tsx'
 ];
 // Messages produced by legacyPlayImport.ts and the studio unit labels are translated at the call site with a non-literal argument.
 const TRANSLATED_BY_VARIABLE = [
