@@ -6,8 +6,10 @@ import { TendencyEngine } from '../server/analytics/tendencyEngine';
 import { buildClassificationEvidenceMap } from '../server/types/football';
 
 test('VQC Coach Copilot — Tactical Grounding & Evidence-First Verification Suite', async (t) => {
+  // The Copilot only counts audited, QC-validated snaps; the demo seed is treated as audited for these grounding tests.
   const preparedSnaps = SEED_SNAPS.map((s) => ({
     ...s,
+    auditVerified: true,
     classificationEvidence: s.classificationEvidence || buildClassificationEvidenceMap(s, 'FILM_TAGGER')
   }));
 
@@ -78,5 +80,27 @@ test('VQC Coach Copilot — Tactical Grounding & Evidence-First Verification Sui
       const snap = preparedSnaps.find((s) => s.snapId === snapId);
       assert.strictEqual(snap?.opponent, 'Georgia Tech', 'All cited snaps must belong strictly to Georgia Tech');
     }
+  });
+
+  await t.test('5. Only audited, QC-validated or reclassified snaps are eligible (same bar as the counter-matrix)', () => {
+    const base = preparedSnaps.find((s) => s.opponent === 'Georgia Tech')!;
+    const variant = (snapId: string, patch: Partial<typeof base>) => ({ ...base, snapId, ...patch });
+    const pool = [
+      variant('OK-VALIDATED', { qcStatus: 'VALIDATED', auditVerified: true, useInAnalytics: 'YES' }),
+      variant('OK-RECLASSIFIED', { qcStatus: 'RECLASSIFIED', auditVerified: true, useInAnalytics: 'YES' }),
+      variant('NO-UNAUDITED', { qcStatus: 'VALIDATED', auditVerified: false }),
+      variant('NO-AUDIT-MISSING', { qcStatus: 'VALIDATED', auditVerified: undefined }),
+      variant('NO-REVIEW-REQUIRED', { qcStatus: 'REVIEW_REQUIRED', auditVerified: true }),
+      variant('NO-AI-PENDING', { qcStatus: 'AI_PENDING' as typeof base.qcStatus, auditVerified: true }),
+      variant('NO-EXCLUDED-FROM-ANALYTICS', { qcStatus: 'VALIDATED', auditVerified: true, useInAnalytics: 'NO' }),
+      variant('NO-OTHER-OPPONENT', { opponent: 'Alabama', qcStatus: 'VALIDATED', auditVerified: true })
+    ];
+    assert.deepStrictEqual(
+      CopilotEngine.getEligibleSnaps(pool, 'Georgia Tech').map((s) => s.snapId).sort(),
+      ['OK-RECLASSIFIED', 'OK-VALIDATED']
+    );
+    const none = CopilotEngine.ask('como é a defesa deles?', 'Georgia Tech', pool.filter((s) => s.snapId.startsWith('NO-')), []);
+    assert.deepStrictEqual(none.supportingSnapIds, []);
+    assert.match(none.answerText, /N = 0/);
   });
 });

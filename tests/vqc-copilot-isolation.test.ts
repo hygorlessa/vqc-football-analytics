@@ -58,6 +58,7 @@ describe('VQC Copilot Engine Multi-Opponent Isolation', () => {
         filmTaggerConfidence: 'CONFIRMED',
         tacticalConfidence: 'HIGH',
         qcStatus: 'VALIDATED',
+        auditVerified: true,
         finalConfidence: 'HIGH',
         confidenceScore: 5,
         useInAnalytics: 'YES',
@@ -122,6 +123,7 @@ describe('VQC Copilot Engine Multi-Opponent Isolation', () => {
         filmTaggerConfidence: 'CONFIRMED',
         tacticalConfidence: 'HIGH',
         qcStatus: 'VALIDATED',
+        auditVerified: true,
         finalConfidence: 'HIGH',
         confidenceScore: 5,
         useInAnalytics: 'YES',
@@ -186,6 +188,7 @@ describe('VQC Copilot Engine Multi-Opponent Isolation', () => {
         filmTaggerConfidence: 'CONFIRMED',
         tacticalConfidence: 'HIGH',
         qcStatus: 'VALIDATED',
+        auditVerified: true,
         finalConfidence: 'HIGH',
         confidenceScore: 5,
         useInAnalytics: 'YES',
@@ -250,6 +253,7 @@ describe('VQC Copilot Engine Multi-Opponent Isolation', () => {
         filmTaggerConfidence: 'CONFIRMED',
         tacticalConfidence: 'HIGH',
         qcStatus: 'VALIDATED',
+        auditVerified: true,
         finalConfidence: 'HIGH',
         confidenceScore: 5,
         useInAnalytics: 'YES',
@@ -292,6 +296,7 @@ describe('VQC Copilot Engine Multi-Opponent Isolation', () => {
       repeatable: true,
       contextStable: true,
       qcStatus: 'VALIDATED',
+      auditVerified: true,
       scoutStatement: '11P + 3RD → COVER 3 SKY (8/11)'
     };
 
