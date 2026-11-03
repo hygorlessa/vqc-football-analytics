@@ -63,6 +63,14 @@ export interface AIExecutionOptions {
   analysisRunId?: string;
 }
 
+/**
+ * Continuous snap-clip video is billed as paid Vertex input on top of the canonical frames, so it is opt-in:
+ * only the exact value 'true' enables it. Any other value, or none, analyzes the canonical frames alone.
+ */
+export function isTacticalVideoEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.VQC_ENABLE_DYNAMIC_TACTICAL === 'true';
+}
+
 export class GeminiAIService {
   private static clientInstance: GoogleGenAI | null = null;
 
@@ -1130,11 +1138,10 @@ Return strictly JSON matching this schema. Numeric values and specific formation
     const hasTacticalVideo = Boolean(
       snap.snapClipGcsUri && snap.snapClipGcsUri.startsWith('gs://')
     );
-    // Use temporal video by default when the snap clip exists. An explicit false
-    // remains available for cost-controlled deployments; canonical frames are
-    // always included so video reasoning keeps the exact milestone evidence.
-    const includeTacticalVideo =
-      hasTacticalVideo && process.env.VQC_ENABLE_DYNAMIC_TACTICAL !== 'false';
+    // Temporal video is opt-in (VQC_ENABLE_DYNAMIC_TACTICAL=true): it raises paid Vertex input and needs the
+    // owner's cost authorization. Canonical frames are always included so video reasoning, when enabled, keeps
+    // the exact milestone evidence.
+    const includeTacticalVideo = hasTacticalVideo && isTacticalVideoEnabled();
 
     const mediaParts = this.buildMediaParts({
       snap,
