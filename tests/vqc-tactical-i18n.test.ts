@@ -62,6 +62,34 @@ test('tactical field catalog (pt-BR source, en-US, es-MX)', async (t) => {
     assert.ok(!es.includes('Campinho Tático 2D'));
   });
 
+  await t.test('the conflict and gap-matrix analysis never builds Portuguese text outside tr()/fill()', () => {
+    const start = SOURCE.indexOf('OPÇÃO 3: ANÁLISE DE CONFLITO DEFENSIVO');
+    const end = SOURCE.indexOf('aria-label={tr(\'Campinho Tático 2D e Estruturas de Jogo\')}');
+    assert.ok(start > 0 && end > start, 'analysis region not found');
+    const region = SOURCE.slice(start, end);
+    const offenders: string[] = [];
+    for (const m of region.matchAll(/(tr\()?'((?:[^'\\]|\\.)*)'/g)) {
+      const literal = m[2].replace(/\\'/g, "'");
+      if (!PORTUGUESE.test(literal) || /^[A-Z0-9 ._/+-]+$/.test(literal)) continue; // 'W-DE' is a position label, not "de"
+      if (m[1]) assert.ok(CATALOG.has(literal), `tr('${literal}') has no tactical catalog entry`);
+      else if (!CATALOG.has(literal)) offenders.push(literal);
+    }
+    assert.deepEqual(offenders, []);
+    assert.equal(/`[^`]*(?:Bloqueador|BOX|CAIXA|VANTAGEM)[^`]*`/.test(region), false, 'Portuguese template literal left in the analysis');
+    assert.match(region, /\[activeCoverage, effectiveStrength, effectiveGeometry, tr\]/);
+    assert.match(region, /displayBoxCount, selectedPreset, formation, tr\]/);
+  });
+
+  await t.test('analysis translations: placeholders resolve and recommended runs stay stored in Portuguese-safe form', () => {
+    const advice = translate('en-US', 'BOX EQUILIBRADO (HAT-ON-A-HAT): Combate mano-a-mano de {blockers} x {defenders}. Explore a técnica favorável no {gap} ({label}) e evite penetração no {worst}.');
+    assert.match(advice, /^BALANCED BOX/);
+    assert.deepEqual(placeholders(advice), ['blockers', 'defenders', 'gap', 'label', 'worst']);
+    assert.equal(translate('es-MX', 'D-Gap Esquerdo'), 'D-Gap Izquierdo');
+    assert.equal(translate('pt-BR', 'D-Gap Esquerdo'), 'D-Gap Esquerdo');
+    // The raw run concept feeds the run-family override, so only the displayed text is translated.
+    assert.match(SOURCE, /setOverrideRunConcept\(gapMatrixAnalysis\.bestAlley\.recommendedRun\)/);
+  });
+
   await t.test('every Portuguese coaching/alignment value in the field data has a catalog entry', () => {
     const missing: string[] = [];
     const keyed = /\b(?:alignment|responsibility|strategy|coachingBadge|conflictedDefender|target|instruction)\s*:\s*((?:'(?:[^'\\]|\\.)*'|\s|\?|:|isLeft|isBear|isStrong|isWeak)+)/g;
