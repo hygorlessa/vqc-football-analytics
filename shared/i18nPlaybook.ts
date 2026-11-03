@@ -350,5 +350,6 @@ export const playbookSourcePairs: Array<readonly [string, string, string]> = [
   ['{count} snaps catalogados', '{count} cataloged snaps', '{count} snaps catalogados'],
   ['Ver vídeo do snap principal', 'Watch the main snap video', 'Ver el video del snap principal'],
   ['▶ Vídeo', '▶ Video', '▶ Video'],
-  ['Ajustar Cheque', 'Adjust Check', 'Ajustar Chequeo']
+  ['Ajustar Cheque', 'Adjust Check', 'Ajustar Chequeo'],
+  ['Somente leitura: apenas treinador principal e coordenador editam o playbook.', 'Read-only: only the head coach and the coordinator edit the playbook.', 'Solo lectura: solo el entrenador principal y el coordinador editan el playbook.']
 ];
