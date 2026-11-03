@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import React from 'react';
+import { renderToString } from 'react-dom/server';
 import { translate } from '../shared/i18n';
+import { TacticalField2D } from '../src/components/field/TacticalField2D';
+import { LocaleProvider } from '../src/i18n/LocaleContext';
 import { playbookSourcePairs } from '../shared/i18nPlaybook';
 import { tacticalSourcePairs } from '../shared/i18nTactical';
 
@@ -36,6 +40,26 @@ test('tactical field catalog (pt-BR source, en-US, es-MX)', async (t) => {
       const literal = match[1].replace(/\\'/g, "'");
       assert.ok(own.has(literal) || /^[A-Za-z]/.test(literal) === false, `tr('${literal}') has no tactical catalog entry`);
     }
+  });
+
+  await t.test('no title / aria-label / placeholder attribute in the field is hard-coded Portuguese', () => {
+    const offenders: string[] = [];
+    for (const m of SOURCE.matchAll(/\b(?:title|aria-label|placeholder)="([^"{}]+)"/g)) {
+      if (PORTUGUESE.test(m[1])) offenders.push(m[1]);
+    }
+    assert.deepEqual(offenders, []);
+  });
+
+  await t.test('the field renders in English and Spanish when the locale says so', () => {
+    const field = (locale: 'en-US' | 'es-MX' | 'pt-BR') => renderToString(
+      React.createElement(LocaleProvider, { fixedInitialLocale: locale, children: React.createElement(TacticalField2D as React.ComponentType<Record<string, unknown>>, {}) }));
+    const en = field('en-US'), es = field('es-MX'), pt = field('pt-BR');
+    assert.match(pt, /Zonas de Cobertura/);
+    assert.match(en, /Coverage Zones/);
+    assert.ok(!en.includes('Zonas de Cobertura'));
+    assert.match(es, /Zonas de Cobertura/); // same word in Spanish
+    assert.match(es, /Campo Táctico 2D/);
+    assert.ok(!es.includes('Campinho Tático 2D'));
   });
 
   await t.test('every Portuguese coaching/alignment value in the field data has a catalog entry', () => {
