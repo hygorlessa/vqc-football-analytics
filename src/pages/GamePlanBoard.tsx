@@ -19,6 +19,8 @@ import {
 import { api } from '../api/client';
 import {useLocale} from '../i18n/LocaleContext';
 import { useTeamContext } from '../teams/TeamContext';
+import { useAuth } from '../auth/AuthContext';
+import { CUSTOM_DESIGNS_BASE, readScopedList, scopedStorageKey, writeScopedList } from '../components/playbook/customPlayStore';
 import { FormationCounterCardView } from '../components/FormationCounterCardView';
 import { FormationCounterCard, DefensiveFront, CoverageCall } from '../../server/types/football';
 
@@ -46,30 +48,21 @@ export const GamePlanBoard: React.FC = () => {
   const [overrideNotes, setOverrideNotes] = useState<string>('');
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
 
-  const loadCustomPlays = () => {
-    try {
-      const raw = localStorage.getItem('vqc_custom_play_designs');
-      if (raw) {
-        setCustomPlays(JSON.parse(raw));
-      }
-    } catch (e) {
-      console.warn('Failed to load custom plays:', e);
-    }
-  };
+  // Prancheta local escopada por usuário + equipe (a chave legada compartilhada só é lida na importação).
+  const { user } = useAuth();
+  const customPlaysKey = scopedStorageKey(CUSTOM_DESIGNS_BASE, user?.uid, teamId);
 
   useEffect(() => {
-    loadCustomPlays();
-    const handleUpdate = () => loadCustomPlays();
-    window.addEventListener('vqc:play-design-saved', handleUpdate);
-    return () => window.removeEventListener('vqc:play-design-saved', handleUpdate);
-  }, []);
+    const load = () => setCustomPlays(readScopedList<any>(localStorage, customPlaysKey));
+    load();
+    window.addEventListener('vqc:play-design-saved', load);
+    return () => window.removeEventListener('vqc:play-design-saved', load);
+  }, [customPlaysKey]);
 
   const handleDeleteCustomPlay = (id: string) => {
     const updated = customPlays.filter(p => p.id !== id);
     setCustomPlays(updated);
-    try {
-      localStorage.setItem('vqc_custom_play_designs', JSON.stringify(updated));
-    } catch {}
+    writeScopedList(localStorage, customPlaysKey, updated);
   };
 
   const loadMatrix = async (tId: string, opp: string) => {

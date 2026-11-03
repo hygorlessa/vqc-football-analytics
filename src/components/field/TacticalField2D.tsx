@@ -40,6 +40,15 @@ import {
 } from 'lucide-react';
 import type { DefensiveFront, CoverageCall, OffensivePersonnel, DefensivePersonnel, PlayerProfile } from '../../../server/types/football';
 import { getRosterForTeam, mapPositionsToRoster } from './tacticalRosters';
+import { useAuth } from '../../auth/AuthContext';
+import { useTeamContext } from '../../teams/TeamContext';
+import {
+  CUSTOM_DESIGNS_BASE,
+  SAVED_COUNTERS_BASE,
+  readScopedList,
+  scopedStorageKey,
+  writeScopedList
+} from '../playbook/customPlayStore';
 
 export interface TacticalField2DProps {
   /** Primary play type ('RUN' | 'PASS' | 'RPO' | 'SCREEN') */
@@ -495,17 +504,15 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
 
   const svgRef = useRef<SVGSVGElement | null>(null);
 
-  // Carregar jogadas salvas do localStorage
+  // Prancheta local: escopo por usuário + equipe (a chave legada compartilhada só é lida na importação).
+  const { user } = useAuth();
+  const { activeTeam } = useTeamContext();
+  const designsKey = scopedStorageKey(CUSTOM_DESIGNS_BASE, user?.uid, activeTeam?.teamId);
+  const countersKey = scopedStorageKey(SAVED_COUNTERS_BASE, user?.uid, activeTeam?.teamId);
+
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem('vqc_custom_play_designs');
-      if (raw) {
-        setSavedDesigns(JSON.parse(raw));
-      }
-    } catch (e) {
-      console.warn('Failed to parse vqc_custom_play_designs:', e);
-    }
-  }, []);
+    setSavedDesigns(readScopedList<SavedPlayDesign>(localStorage, designsKey));
+  }, [designsKey]);
 
   // Timer para mensagens toast
   useEffect(() => {
@@ -602,17 +609,15 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
 
     const updated = [newDesign, ...savedDesigns];
     setSavedDesigns(updated);
-    try {
-      localStorage.setItem('vqc_custom_play_designs', JSON.stringify(updated));
-      window.dispatchEvent(new CustomEvent('vqc:play-design-saved', { detail: newDesign }));
-    } catch (e) {
-      console.warn('Failed to save to localStorage:', e);
-    }
+    const persisted = writeScopedList(localStorage, designsKey, updated);
+    if (persisted) window.dispatchEvent(new CustomEvent('vqc:play-design-saved', { detail: newDesign }));
     onSaveDesign?.(newDesign);
     setSaveModalOpen(false);
     setNewPlayName('');
     setNewPlayNotes('');
-    setToastMessage(`✅ Jogada "${playName}" salva no Game Plan!`);
+    setToastMessage(persisted
+      ? `✅ Jogada "${playName}" salva no Game Plan!`
+      : `Jogada "${playName}" não foi salva: entre com uma conta e selecione uma equipe.`);
   };
 
   const handleLoadDesign = (design: SavedPlayDesign) => {
@@ -626,9 +631,8 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
   const handleDeleteDesign = (id: string) => {
     const updated = savedDesigns.filter(d => d.id !== id);
     setSavedDesigns(updated);
-    try {
-      localStorage.setItem('vqc_custom_play_designs', JSON.stringify(updated));
-    } catch {}
+    writeScopedList(localStorage, designsKey, updated);
+    window.dispatchEvent(new CustomEvent('vqc:play-design-saved'));
     setToastMessage('Jogada removida da prancheta');
   };
 
@@ -973,11 +977,11 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
 
     const nextList = [newDesign, ...savedDesigns];
     setSavedDesigns(nextList);
-    try {
-      localStorage.setItem('vqc_saved_play_designs', JSON.stringify(nextList));
-    } catch {}
+    const persisted = writeScopedList(localStorage, countersKey, nextList);
     onSaveDesign?.(newDesign);
-    setToastMessage(`⚡ Contra-Ataque IA salvo com sucesso no Game Plan!`);
+    setToastMessage(persisted
+      ? `⚡ Contra-Ataque IA salvo com sucesso no Game Plan!`
+      : 'Contra-Ataque IA não foi salvo: entre com uma conta e selecione uma equipe.');
   };
 
   // Inflexão inteligente de conceito tático da jogada
