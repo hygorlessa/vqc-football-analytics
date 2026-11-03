@@ -1152,7 +1152,7 @@ export class FirestoreRepository {
   }
   public static async addCoachTacticalReference(ownerId:string,reference:CoachTacticalReference):Promise<CoachTacticalReference>{
     if(reference.ownerId!==ownerId)throw new Error('Owner mismatch');
-    const docId=`ref_tac_${reference.snapId}_${Date.now()}`;
+    const docId=`ref_tac_${reference.snapId}_${crypto.randomUUID()}`;
     await this.db.collection('coachTacticalReferences').doc(docId).set(reference);
     return reference;
   }
@@ -1636,7 +1636,6 @@ export class FirestoreRepository {
     for (const c of SEED_CLIPS) {
       const clipId = `${ownerId}_${c.clipId}`;
       batch.set(this.db.collection('clips').doc(clipId), { ...c, clipId, ownerId });
-      batch.set(this.db.collection('clips').doc(c.clipId), { ...c, ownerId });
     }
 
     await batch.commit();

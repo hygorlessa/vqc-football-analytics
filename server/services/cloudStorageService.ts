@@ -148,7 +148,6 @@ export class CloudStorageService {
   }): boolean {
     const rawPath = params.storageObjectPath;
     if (!rawPath || typeof rawPath !== 'string' || !params.userId) return false;
-    if (rawPath.includes('Novas Análises') || rawPath.includes('Novas An') || rawPath.includes('uploads') || (rawPath.length > 2 && rawPath[1] === ':')) return true;
     if (
       rawPath.includes('..') ||
       rawPath.includes('\\') ||
@@ -172,6 +171,34 @@ export class CloudStorageService {
       }
     }
     return true;
+  }
+
+  /** Buckets that mean "a file on this machine" (development seed clips); never a real GCS bucket. */
+  public static isLocalMediaBucket(storageBucket: string | undefined | null): boolean {
+    return storageBucket === 'LOCAL' || storageBucket === 'LOCAL_DISK';
+  }
+
+  /**
+   * Local-disk media is a development convenience, off by default: it needs VQC_LOCAL_MEDIA_ROOT, is never
+   * served in production, and only resolves files that really live inside that root (symlinks and `..` included).
+   * Returns the resolved path, or null when the file must not be served.
+   */
+  public static resolveLocalMediaPath(
+    storageBucket: string | undefined | null,
+    storageObjectPath: string | undefined | null
+  ): string | null {
+    if (!this.isLocalMediaBucket(storageBucket) || !storageObjectPath) return null;
+    const root = process.env.VQC_LOCAL_MEDIA_ROOT;
+    if (!root || process.env.NODE_ENV === 'production') return null;
+    try {
+      const realRoot = fs.realpathSync(path.resolve(root));
+      const realFile = fs.realpathSync(path.resolve(storageObjectPath));
+      const relative = path.relative(realRoot, realFile);
+      if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return null;
+      return fs.statSync(realFile).isFile() ? realFile : null;
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -312,23 +339,18 @@ export class CloudStorageService {
         errorMessage: 'Missing storage bucket or object path.'
       };
     }
-    if (
-      params.storageBucket === 'LOCAL' ||
-      params.storageBucket === 'LOCAL_DISK' ||
-      (fs.existsSync(params.storageObjectPath) && !params.storageBucket.startsWith('analise-de-videos'))
-    ) {
-      if (fs.existsSync(params.storageObjectPath)) {
-        const stat = fs.statSync(params.storageObjectPath);
+    if (this.isLocalMediaBucket(params.storageBucket)) {
+      const localPath = this.resolveLocalMediaPath(params.storageBucket, params.storageObjectPath);
+      if (localPath) {
         return {
           status: 'AVAILABLE',
-          sizeBytes: stat.size,
+          sizeBytes: fs.statSync(localPath).size,
           contentType: 'video/mp4'
-
         };
       }
       return {
         status: 'NOT_FOUND',
-        errorMessage: `Local video file not found on disk: ${params.storageObjectPath}`
+        errorMessage: 'Local development media is not available.'
       };
     }
     try {
@@ -787,10 +809,10 @@ export class CloudStorageService {
     expiresInMinutes?: number;
   }): Promise<string> {
     try {
-      if (params.storageBucket === 'LOCAL' || params.storageBucket === 'LOCAL_DISK' || fs.existsSync(params.storageObjectPath)) {
+      if (this.isLocalMediaBucket(params.storageBucket)) {
         return `/api/clips/${encodeURIComponent(params.clipId)}/stream`;
-    }
-    return await this.getSignedReadUrl({
+      }
+      return await this.getSignedReadUrl({
         storageBucket: params.storageBucket,
         storageObjectPath: params.storageObjectPath,
         expiresInMinutes: params.expiresInMinutes || 30
@@ -1531,14 +1553,15 @@ export class CloudStorageService {
     totalSize: number;
     contentType: string;
   }> {
-    if (params.storageBucket === 'LOCAL' || params.storageBucket === 'LOCAL_DISK' || (fs.existsSync(params.storageObjectPath) && !params.storageBucket.startsWith('analise-de-videos'))) {
-      if (!fs.existsSync(params.storageObjectPath)) {
-        const err: any = new Error(`Local video file not found on disk: ${params.storageObjectPath}`);
+    if (this.isLocalMediaBucket(params.storageBucket)) {
+      const localPath = this.resolveLocalMediaPath(params.storageBucket, params.storageObjectPath);
+      if (!localPath) {
+        const err: any = new Error('Local development media is not available.');
         err.httpStatus = 404;
         err.errorCode = 'MEDIA_NOT_FOUND';
         throw err;
       }
-      const stat = fs.statSync(params.storageObjectPath);
+      const stat = fs.statSync(localPath);
       const totalSize = stat.size;
       const contentType = 'video/mp4';
       let rangeResult;
@@ -1558,7 +1581,7 @@ export class CloudStorageService {
         err.totalSize = totalSize;
         throw err;
       }
-      const stream = fs.createReadStream(params.storageObjectPath, {
+      const stream = fs.createReadStream(localPath, {
         start: rangeResult.start,
         end: rangeResult.end
       });

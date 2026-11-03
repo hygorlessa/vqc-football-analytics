@@ -46,7 +46,7 @@ import {verifyScoutDevelopmentReadAdmissionP7G1044} from '../football/scoutDevel
 import {verifyScoutReadinessAdmissionP7G1045} from '../football/scoutDevelopmentReadinessP7G1045';
 import { buildFormationCoachComparison } from '../analytics/formationCoachComparison';
 import { buildFormationBenchmark } from '../analytics/formationBenchmark';
-import { computeTacticalSchemeBenchmark, type CoachTacticalReference } from '../analytics/tacticalSchemeBenchmark';
+import { CoachTacticalReferenceInputSchema, computeTacticalSchemeBenchmark, type CoachTacticalReference } from '../analytics/tacticalSchemeBenchmark';
 import {SingleFrameBenchmarkInputSchema,checkSingleFrameEligibility,compareSingleFramePrediction,type SingleFrameBenchmarkRecord} from '../analytics/singleFrameBenchmark';
 import { CostSettingsSchema, buildAiCostReport } from '../analytics/costIntelligence';
 import { buildTacticalDossier } from '../analytics/tacticalDossier';
@@ -1212,15 +1212,17 @@ router.post('/snaps/:id/coach-tactical-references', async (req: Request, res: Re
   try {
     const uid = req.user!.uid, snap = await FirestoreRepository.getSnapById(uid, req.params.id);
     if (!snap) return res.status(404).json({ error: 'Snap not found' });
-    const { passConcept, coverage, protection, partition } = req.body;
+    const parsed = CoachTacticalReferenceInputSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid coach tactical reference payload', details: parsed.error.issues });
+    const { passConcept, coverage, protection, partition } = parsed.data;
     const record: CoachTacticalReference = {
       snapId: snap.snapId,
       gameId: snap.gameId,
       ownerId: uid,
       evidenceVersion: snap.evidenceVersion ?? 1,
-      passConcept: passConcept || null,
-      coverage: coverage || null,
-      protection: protection || null,
+      passConcept: (passConcept as CoachTacticalReference['passConcept']) || null,
+      coverage: (coverage as CoachTacticalReference['coverage']) || null,
+      protection: (protection as CoachTacticalReference['protection']) || null,
       partition: partition === 'HOLDOUT' ? 'HOLDOUT' : 'DEVELOPMENT',
       provenance: 'COACH_VERIFIED_INDEPENDENT',
       createdAt: new Date().toISOString()
@@ -2858,6 +2860,7 @@ router.get('/clips/:id/playback-url', async (req: Request, res: Response) => {
 
     const clip = clipLookup.clip;
     if (
+      !CloudStorageService.isLocalMediaBucket(clip.storageBucket) &&
       !CloudStorageService.isObjectPathOwnedByUser({
         storageObjectPath: clip.storageObjectPath,
         userId: uid
@@ -2892,23 +2895,25 @@ router.get('/clips/:id/stream', async (req: Request, res: Response) => {
     const clipLookup = await FirestoreRepository.getClipWithAccessCheck(uid, req.params.id);
     if (clipLookup.status === 'FOUND') {
       clip = clipLookup.clip;
+    } else if (clipLookup.status === 'FORBIDDEN') {
+      return res.status(403).json({
+        error: 'Access denied: clip belongs to another user.',
+        errorCode: 'MEDIA_ACCESS_DENIED'
+      });
     } else {
+      // Only a clip that does not exist in the store falls back to the static demo seed (same for every user).
       const seedMatch = SEED_CLIPS.find(c => c.clipId === req.params.id || `${uid}_${c.clipId}` === req.params.id);
-      if (seedMatch) {
-        clip = seedMatch;
-      } else if (clipLookup.status === 'FORBIDDEN') {
-        return res.status(403).json({
-          error: 'Access denied: clip belongs to another user.',
-          errorCode: 'MEDIA_ACCESS_DENIED'
-        });
-      } else {
+      if (!seedMatch) {
         return res.status(404).json({
           error: 'Clip not found',
           errorCode: 'CLIP_NOT_FOUND'
         });
       }
+      clip = seedMatch;
     }
-    const isLocalClip = clip.storageBucket === 'LOCAL' || clip.storageBucket === 'LOCAL_DISK' || (clip.storageObjectPath && (clip.storageObjectPath.includes(':') || clip.storageObjectPath.startsWith('/')));
+    // Local-disk media is confined to VQC_LOCAL_MEDIA_ROOT when it is served (CloudStorageService), so the
+    // user-namespace path rule below applies to every other clip, with no path-shape exemptions.
+    const isLocalClip = CloudStorageService.isLocalMediaBucket(clip.storageBucket);
     if (!isLocalClip && !CloudStorageService.isObjectPathOwnedByUser({ storageObjectPath: clip.storageObjectPath, userId: uid })) {
       return res.status(403).json({
         error: 'Access denied: clip object path violates user namespace.',
@@ -3106,8 +3111,10 @@ router.post(
 
 router.get('/teams/:teamId/memberships', requireAuth, requireTeamAuth(), async (req: Request, res: Response) => {
   try {
-      const memberships = await FirestoreRepository.getTeamMemberships(req.params.teamId);
-    res.json(memberships);
+    const memberships = await FirestoreRepository.getTeamMemberships(req.params.teamId);
+    // Only team managers see who is who; every other role gets the roster shape without e-mails or user ids.
+    const canSeeContacts = req.teamContext?.role === 'HEAD_COACH' || req.teamContext?.role === 'COORDINATOR';
+    res.json(canSeeContacts ? memberships : memberships.map((m) => ({ ...m, email: '', userId: '' })));
   } catch (err: any) {
     res.status(500).json({ error: 'Failed to fetch memberships' });
   }
@@ -3233,11 +3240,13 @@ router.post('/ownership-transfers/:transferId/accept', requireAuth, async (req, 
   }
 });
 
+// Spec (2026-10-30-team-identity-and-playbook-invites-design.md): head coach and coordinator edit; position coach
+// and scout read; no player portal in this scope. Do not widen without changing the spec.
 const PLAYBOOK_STUDIO_READ_ROLES: TeamMembership['role'][] = [
-  'HEAD_COACH', 'COORDINATOR', 'POSITION_COACH', 'SCOUT', 'PLAYER'
+  'HEAD_COACH', 'COORDINATOR', 'POSITION_COACH', 'SCOUT'
 ];
 const PLAYBOOK_STUDIO_WRITE_ROLES: TeamMembership['role'][] = [
-  'HEAD_COACH', 'COORDINATOR', 'POSITION_COACH'
+  'HEAD_COACH', 'COORDINATOR'
 ];
 
 function registerStudioCollection(
@@ -3411,26 +3420,34 @@ router.post(
   }
 );
 
+/**
+ * Team-scoped views read the team's snaps. The only fallback is the caller's own legacy snaps that were never
+ * assigned to any team (no `teamId`), per formation_counter_matrix_multi_team.md: snaps owned by the caller but
+ * tagged for another team, or personal snaps of a different team's film, must never appear under this team.
+ */
+async function teamSnapsWithLegacyFallback(teamId: string, uid: string, opponent: string): Promise<SnapMaster[]> {
+  const teamSnaps = await FirestoreRepository.getSnapsByTeamAndOpponent(teamId, opponent);
+  if (teamSnaps.length > 0) return teamSnaps;
+  const wanted = opponent.trim().toLowerCase();
+  return (await FirestoreRepository.getSnaps(uid)).filter(
+    (s) =>
+      !s.teamId &&
+      (!wanted ||
+        s.opponent?.toLowerCase() === wanted ||
+        s.defenseTeam?.toLowerCase() === wanted ||
+        s.offenseTeam?.toLowerCase() === wanted)
+  );
+}
+
 router.get(
   '/teams/:teamId/formation-matrix',
   requireAuth,
   requireTeamAuth(['HEAD_COACH', 'COORDINATOR', 'POSITION_COACH', 'SCOUT']),
   async (req: Request, res: Response) => {
     try {
-      const opponent = String(req.query.opponent || '');
-      let snaps = await FirestoreRepository.getSnapsByTeamAndOpponent(req.params.teamId, opponent);
-
-      if (snaps.length === 0) {
-        const ownerSnaps = await FirestoreRepository.getSnaps(req.user!.uid);
-        snaps = opponent
-          ? ownerSnaps.filter(
-              (s) =>
-                s.opponent?.toLowerCase() === opponent.toLowerCase() ||
-                s.defenseTeam?.toLowerCase() === opponent.toLowerCase() ||
-                s.offenseTeam?.toLowerCase() === opponent.toLowerCase()
-            )
-          : ownerSnaps;
-      }
+      const opponent = typeof req.query.opponent === 'string' ? req.query.opponent : '';
+      if (opponent.length > 120) return res.status(400).json({ error: 'Invalid opponent' });
+      const snaps = await teamSnapsWithLegacyFallback(req.params.teamId, req.user!.uid, opponent);
 
       const playbooks = await FirestoreRepository.getPlaybooks(req.params.teamId, 'DEFENSE');
       const activePlaybook = playbooks.find((p) => p.isDefault) || playbooks[0] || null;
@@ -3480,17 +3497,8 @@ router.get(
   async (req: Request, res: Response) => {
     try {
       const opponent = req.params.opponent;
-      let snaps = await FirestoreRepository.getSnapsByTeamAndOpponent(req.params.teamId, opponent);
-
-      if (snaps.length === 0) {
-        const ownerSnaps = await FirestoreRepository.getSnaps(req.user!.uid);
-        snaps = ownerSnaps.filter(
-          (s) =>
-            s.opponent?.toLowerCase() === opponent.toLowerCase() ||
-            s.defenseTeam?.toLowerCase() === opponent.toLowerCase() ||
-            s.offenseTeam?.toLowerCase() === opponent.toLowerCase()
-        );
-      }
+      if (opponent.length > 120) return res.status(400).json({ error: 'Invalid opponent' });
+      const snaps = await teamSnapsWithLegacyFallback(req.params.teamId, req.user!.uid, opponent);
 
       const playbooks = await FirestoreRepository.getPlaybooks(req.params.teamId, 'DEFENSE');
       const activePlaybook = playbooks.find((p) => p.isDefault) || playbooks[0] || null;
