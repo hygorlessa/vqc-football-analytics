@@ -16,6 +16,7 @@ export interface CvFileReadResult {
 }
 
 export function parseCvCandidateFile(text: string): CvFileReadResult {
+  // Error texts are Portuguese catalog keys: the drawer translates them with tr() when it renders.
   const empty = (error: string): CvFileReadResult => ({ records: [], rejected: [], truncated: 0, error });
   if (text.length > MAX_CV_FILE_CHARS) return empty('Arquivo grande demais para candidatos CV.');
   let parsed: unknown;
