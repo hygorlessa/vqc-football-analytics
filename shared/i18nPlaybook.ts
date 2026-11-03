@@ -382,5 +382,6 @@ export const playbookSourcePairs: Array<readonly [string, string, string]> = [
   ['Pergunte ao Copiloto sobre {opponent}...', 'Ask the Copilot about {opponent}...', 'Pregunta al Copiloto sobre {opponent}...'],
   ['Arquivo grande demais para candidatos CV.', 'File too large for CV candidates.', 'Archivo demasiado grande para candidatos CV.'],
   ['O arquivo não é um JSON válido.', 'The file is not valid JSON.', 'El archivo no es un JSON válido.'],
-  ['Esperado uma lista de candidatos ou um objeto com "candidates".', 'Expected a list of candidates or an object with "candidates".', 'Se esperaba una lista de candidatos o un objeto con "candidates".']
+  ['Esperado uma lista de candidatos ou um objeto com "candidates".', 'Expected a list of candidates or an object with "candidates".', 'Se esperaba una lista de candidatos o un objeto con "candidates".'],
+  ['Somente leitura: apenas treinador principal e coordenador editam o playbook.', 'Read-only: only the head coach and the coordinator edit the playbook.', 'Solo lectura: solo el entrenador principal y el coordinador editan el playbook.']
 ];
