@@ -62,6 +62,15 @@ test('tactical field catalog (pt-BR source, en-US, es-MX)', async (t) => {
     assert.ok(!es.includes('Campinho Tático 2D'));
   });
 
+  await t.test('no visible JSX text in the field is raw Portuguese (the attribute scan alone missed these)', () => {
+    const words = /\b(?:Movimento|Homens|Auditado|Conceito|Esquema|Bloqueadores|Defensores|Verificado|Completo|Recomendado|Zonas|Caixa|Como Explorar|Tracking Temporal|atletas movidos|rotas ajustadas)\b/;
+    const offenders = SOURCE.split('\n')
+      .map((line, index) => ({ line: line.trim(), number: index + 1 }))
+      .filter(({ line }) => words.test(line) && !/tr\(/.test(line) && !/^(\/\/|\/\*|\*|\{\/\*)/.test(line) && !/^\s*(?:\w+|'[^']*')\s*:/.test(line))
+      .map(({ line, number }) => `${number}: ${line.slice(0, 80)}`);
+    assert.deepEqual(offenders, []);
+  });
+
   await t.test('the conflict and gap-matrix analysis never builds Portuguese text outside tr()/fill()', () => {
     const start = SOURCE.indexOf('OPÇÃO 3: ANÁLISE DE CONFLITO DEFENSIVO');
     const end = SOURCE.indexOf('aria-label={tr(\'Campinho Tático 2D e Estruturas de Jogo\')}');
