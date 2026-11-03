@@ -241,6 +241,20 @@ describe('playbook route tools', () => {
     assert.match(markup, /data-playbook-field="true"/);
   });
 
+  it('does not draw an end zone or yard numbers for a zone alone: a red-zone play with no yard stays unplaced', () => {
+    for (const fieldZone of ['RED ZONE', 'GOAL LINE', 'BACKED UP', 'LOW RED ZONE'] as const) {
+      const diagram = createEmptyPlay('team-1', 'OFFENSE').diagram;
+      diagram.fieldZone = fieldZone;
+      diagram.fieldPosition = null;
+      const markup = renderToStaticMarkup(React.createElement(TacticalFieldSvg, { diagram, teamColor: '#123456', dispatch: () => undefined }));
+      assert.doesNotMatch(markup, /data-end-zone="true"/, fieldZone);
+    }
+    const placed = createEmptyPlay('team-1', 'OFFENSE').diagram;
+    placed.fieldZone = 'RED ZONE';
+    placed.fieldPosition = { side: 'DEFENSE', yardline: 15 };
+    assert.match(renderToStaticMarkup(React.createElement(TacticalFieldSvg, { diagram: placed, teamColor: '#123456', dispatch: () => undefined })), /data-end-zone="true"/);
+  });
+
   it('labels the offense at the bottom and the defense at the top for either play unit', () => {
     const offenseMarkup = renderToStaticMarkup(React.createElement(TacticalFieldSvg, { diagram: createEmptyPlay('team-1', 'OFFENSE').diagram, dispatch: () => undefined }));
     const defenseMarkup = renderToStaticMarkup(React.createElement(TacticalFieldSvg, { diagram: createEmptyPlay('team-1', 'DEFENSE').diagram, dispatch: () => undefined }));
