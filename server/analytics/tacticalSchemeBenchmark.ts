@@ -1,6 +1,20 @@
+import { z } from 'zod';
 import type { SnapMaster, PassConcept, CoverageCall, PassProtection } from '../types/football';
 
 export type BenchmarkPartition = 'DEVELOPMENT' | 'HOLDOUT';
+
+const ReferenceLabelSchema = z.string().trim().min(1).max(64).nullable().optional();
+
+/** Body of POST /snaps/:id/coach-tactical-references: unknown keys, empty references and oversized labels fail closed. */
+export const CoachTacticalReferenceInputSchema = z.object({
+  passConcept: ReferenceLabelSchema,
+  coverage: ReferenceLabelSchema,
+  protection: ReferenceLabelSchema,
+  partition: z.enum(['DEVELOPMENT', 'HOLDOUT']).optional()
+}).strict().refine(
+  (v) => Boolean(v.passConcept || v.coverage || v.protection),
+  { message: 'At least one of passConcept, coverage or protection is required.' }
+);
 
 export interface CoachTacticalReference {
   snapId: string;
