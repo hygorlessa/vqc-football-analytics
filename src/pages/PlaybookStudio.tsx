@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { api } from '../api/client';
 import { useTeamContext } from '../teams/TeamContext';
+import { canEditPlaybook } from '../components/playbook/playbookPermissions';
 import { fill } from '../../shared/i18n';
 import { useLocale } from '../i18n/LocaleContext';
 import { PlayDiagramEditor } from '../components/playbook/PlayDiagramEditor';
@@ -22,7 +23,8 @@ const units: Array<{ value: PlayUnit; label: string }> = [
 
 export const PlaybookStudio: React.FC = () => {
   const { t: tr } = useLocale();
-  const { teams, activeTeam, selectTeam } = useTeamContext();
+  const { teams, activeTeam, activeMembership, selectTeam } = useTeamContext();
+  const readOnly = !canEditPlaybook(activeMembership);
   const teamId = activeTeam?.teamId ?? '';
   const [unit, setUnit] = useState<PlayUnit>('OFFENSE');
   const [section, setSection] = useState<StudioSection>('PLAYS');
@@ -251,9 +253,9 @@ export const PlaybookStudio: React.FC = () => {
           </div>
           <PlayLibrary diagrams={diagrams} unit={unit} query={query} onQueryChange={setQuery} onCreate={create}
             onEdit={edit} onArchive={(diagram) => void archive(diagram)} onDuplicate={duplicate}
-            onImportLegacy={() => setShowLegacyImport(true)} />
+            onImportLegacy={() => setShowLegacyImport(true)} readOnly={readOnly} />
         </div>
-      ) : <InstallBuilder teamId={teamId.trim()} teamColor={activeTeam?.primaryColor} diagrams={diagrams} installs={installs} onSave={saveInstall} />}
+      ) : <InstallBuilder teamId={teamId.trim()} teamColor={activeTeam?.primaryColor} diagrams={diagrams} installs={installs} onSave={saveInstall} readOnly={readOnly} />}
     </div>
   );
 };

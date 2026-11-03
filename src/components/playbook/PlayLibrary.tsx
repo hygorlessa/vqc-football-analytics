@@ -16,10 +16,12 @@ interface Props {
   onDuplicate: (diagram: PlayDiagram) => void;
   onImportLegacy?: () => void;
   onAddToInstall?: (diagram: PlayDiagram) => void;
+  /** Roles that may read but not edit the playbook: nothing that creates, opens for editing, copies or archives a play is shown. */
+  readOnly?: boolean;
 }
 
 export const PlayLibrary: React.FC<Props> = ({
-  diagrams, unit, query, onQueryChange, onCreate, onEdit, onArchive, onDuplicate, onAddToInstall, onImportLegacy
+  diagrams, unit, query, onQueryChange, onCreate, onEdit, onArchive, onDuplicate, onAddToInstall, onImportLegacy, readOnly = false
 }) => {
   const { t: tr } = useLocale();
   const [showArchived, setShowArchived] = React.useState(false);
@@ -31,10 +33,11 @@ export const PlayLibrary: React.FC<Props> = ({
         <div className="flex gap-2">
           <button onClick={() => setShowArchived((value) => !value)} aria-pressed={showArchived}
             className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs text-slate-300">{showArchived ? tr('Ocultar arquivadas') : tr('Ver arquivadas')}</button>
-          {onImportLegacy && <button onClick={onImportLegacy} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs text-slate-300">{tr('Importar antigas')}</button>}
-          <button onClick={onCreate} className="flex min-h-11 items-center gap-2 rounded-lg bg-cyan-700 px-4 text-sm font-bold text-white"><Plus className="h-4 w-4" /> {tr('Nova jogada')}</button>
+          {onImportLegacy && !readOnly && <button onClick={onImportLegacy} className="min-h-11 rounded-lg border border-slate-700 px-3 text-xs text-slate-300">{tr('Importar antigas')}</button>}
+          {!readOnly && <button onClick={onCreate} className="flex min-h-11 items-center gap-2 rounded-lg bg-cyan-700 px-4 text-sm font-bold text-white"><Plus className="h-4 w-4" /> {tr('Nova jogada')}</button>}
         </div>
       </div>
+      {readOnly && <p role="note" className="border-b border-slate-800 bg-slate-900/60 px-5 py-2 text-xs text-slate-300">{tr('Somente leitura: apenas treinador principal e coordenador editam o playbook.')}</p>}
       <div className="border-b border-slate-800 px-5 py-3">
         <label className="relative block">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -46,8 +49,8 @@ export const PlayLibrary: React.FC<Props> = ({
         {!visible.length ? (
           <div className="mx-auto mt-12 max-w-md rounded-2xl border border-dashed border-slate-700 p-8 text-center">
             <h2 className="font-bold text-white">{tr('Ainda não há jogadas nesta lista')}</h2>
-            <p className="mt-2 text-sm text-slate-400">{tr('Crie um rascunho, escolha uma formação revisada para cada lado e complete os 11 jogadores.')}</p>
-            <button onClick={onCreate} className="mt-5 min-h-11 rounded-lg border border-cyan-700 px-4 text-sm text-cyan-200">{tr('Criar primeira jogada')}</button>
+            {!readOnly && <p className="mt-2 text-sm text-slate-400">{tr('Crie um rascunho, escolha uma formação revisada para cada lado e complete os 11 jogadores.')}</p>}
+            {!readOnly && <button onClick={onCreate} className="mt-5 min-h-11 rounded-lg border border-cyan-700 px-4 text-sm text-cyan-200">{tr('Criar primeira jogada')}</button>}
           </div>
         ) : (
           <div className="grid gap-3 xl:grid-cols-2 2xl:grid-cols-3">
@@ -66,12 +69,12 @@ export const PlayLibrary: React.FC<Props> = ({
                   </div>
                   {diagram.tags.length > 0 && <p className="mt-2 text-[11px] text-cyan-300">{diagram.tags.join(' · ')}</p>}
                   {diagram.notes && <p className="mt-2 line-clamp-2 text-xs text-slate-400">{diagram.notes}</p>}
-                  <div className="mt-4 flex flex-wrap gap-2">
+                  {!readOnly && <div className="mt-4 flex flex-wrap gap-2">
                     <button onClick={() => onEdit(diagram)} className="flex min-h-10 items-center gap-1.5 rounded border border-slate-700 px-3 text-xs text-slate-100"><Edit3 className="h-3.5 w-3.5" /> {tr('Abrir')}</button>
                     <button onClick={() => onDuplicate(diagram)} className="flex min-h-10 items-center gap-1.5 rounded border border-slate-700 px-3 text-xs text-slate-300"><Copy className="h-3.5 w-3.5" /> {tr('Duplicar')}</button>
                     {onAddToInstall && diagram.status === 'READY' && <button onClick={() => onAddToInstall(diagram)} className="min-h-10 rounded border border-indigo-800 px-3 text-xs text-indigo-200">{tr('Adicionar ao install')}</button>}
                     <button onClick={() => onArchive(diagram)} aria-label={fill(diagram.status === 'ARCHIVED' ? tr('Restaurar {name}') : tr('Arquivar {name}'), { name: diagram.name })} className="ml-auto flex min-h-10 items-center gap-1 rounded border border-slate-800 px-3 text-xs text-slate-400">{diagram.status === 'ARCHIVED' ? <ArchiveRestore className="h-3.5 w-3.5" /> : <Trash2 className="h-3.5 w-3.5" />} {diagram.status === 'ARCHIVED' ? tr('Restaurar') : tr('Arquivar')}</button>
-                  </div>
+                  </div>}
                 </div>
               </article>
             ))}
