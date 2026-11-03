@@ -33,4 +33,4 @@ American football coaches and quality control (QC) analysts face hours of labor-
 
 - **Zero-Fabrication Policy**: Unanalyzed or occluded snaps must retain `UNKNOWN` / `null`. Never guess.
 - **Tenant & Opponent Isolation**: Multi-tenant data segregation with isolated Knowledge Banks.
-- **Current Version**: 7.2.1.
+- **Current Version**: 7.4.0 (product line; see the versioning note in README.md).

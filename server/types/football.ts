@@ -1,4 +1,7 @@
-export const APP_VERSION = '7.3.0';
+import { version } from '../../package.json';
+
+/** The single product version: `package.json`. Contract and tool versions elsewhere are deliberately different (see README, Versioning). */
+export const APP_VERSION: string = version;
 
 export type ConfidenceLevel = 'CONFIRMED' | 'HIGH' | 'MEDIUM' | 'LOW' | 'UNKNOWN';
 

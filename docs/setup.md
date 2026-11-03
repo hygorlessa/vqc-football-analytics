@@ -5,7 +5,7 @@
 - **Adoption Date**: 2026-10-19
 - **Toolkit**: [Vibe Coding Toolkit](https://github.com/soumatheusgomes/vibe-coding-toolkit)
 - **Local Toolkit Copy**: `c:/Users/hygor/Downloads/vqc/vibe-coding-toolkit`
-- **Application Version**: 7.2.1 (`vqc-football-intelligence`)
+- **Application Version**: 7.4.0 (`vqc-football-intelligence`)
 - **Runtime Observed**: Node.js v24.21.0, npm 11.19.0, Git 2.55.0
 
 ## Verified Baseline Checks

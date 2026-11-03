@@ -104,7 +104,7 @@ congelados e mede diferença de decisão/cobertura, não ganho causal de precis�
 3. Generalização entre sessões/câmeras independentes e tratamento mensurável de oclusões, cruzamentos, perdas e trocas de identidade.
 4. PTS decodificado quando necessário; `FFMPEG_SEEK_REQUEST_NOT_VERIFIED_PTS` continua sendo apenas o seek solicitado.
 5. Avaliação separada de identidade e semântica tática. Pixel/NCE/IoU isolados não determinam motion, shift, formação ou função do atleta.
-6. Reconciliação formal das versões 7.2.1/7.3.0/7.3.3/7.3.4 antes de regenerar manifests e publicar uma release.
+6. ~~Reconciliação formal das versões 7.2.1/7.3.0/7.3.3/7.3.4~~ — feita em 2026-11-03: a versão do produto é uma só, 7.4.0 (`package.json`, lida por `APP_VERSION`; um teste impede divergência). 7.3.2–7.3.5 e 7.4.0-A/B são rótulos de ferramentas offline e contratos, não versões do produto (README, seção Versioning). **Ainda falta**, por decisão do dono: regenerar `RELEASE_MANIFEST.json` (`npm run package:release`) e publicar uma release; o manifesto atual descreve o pacote 7.2.1 de 08/10 e `release:verify` falha contra a árvore atual.
 
 ## Política de releases
 
