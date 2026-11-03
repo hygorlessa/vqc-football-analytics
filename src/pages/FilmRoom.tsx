@@ -736,8 +736,8 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                 runFamily={selectedSnap.runFamily}
                 passConcept={selectedSnap.passConcept}
                 pressureType={selectedSnap.pressureType}
-                offenseTeam={selectedSnap.offenseTeam || 'Ohio State'}
-                defenseTeam={selectedSnap.defenseTeam || selectedSnap.opponent || 'Georgia Tech'}
+                offenseTeam={selectedSnap.offenseTeam || undefined}
+                defenseTeam={selectedSnap.defenseTeam || selectedSnap.opponent || undefined}
                 snapMomentSeconds={selectedSnap.snapMomentSeconds}
                 clipDuration={selectedSnap.clipEndSeconds}
                 videoCurrentTime={videoCurrentTime}

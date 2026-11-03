@@ -39,7 +39,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import type { DefensiveFront, CoverageCall, OffensivePersonnel, DefensivePersonnel, PlayerProfile } from '../../../server/types/football';
-import { getRosterForTeam, mapPositionsToRoster } from './tacticalRosters';
+import { findProfileForCoachJersey } from './tacticalRosters';
 import { useOptionalAuth } from '../../auth/AuthContext';
 import { fill } from '../../../shared/i18n';
 import { useOptionalLocale } from '../../i18n/LocaleContext';
@@ -666,15 +666,6 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
   const [editJerseyInput, setEditJerseyInput] = useState<string>('');
   const [editNameInput, setEditNameInput] = useState<string>('');
 
-  // Roster consolidado e mapeamento para posições no campinho
-  const activeRoster = useMemo(() => {
-    return getRosterForTeam(defenseTeam || 'Georgia Tech', customRoster);
-  }, [defenseTeam, customRoster]);
-
-  const positionToRosterMap = useMemo(() => {
-    return mapPositionsToRoster(activeRoster);
-  }, [activeRoster]);
-
   const handleSaveCustomJersey = () => {
     if (!editingPlayer) return;
     const jNum = parseInt(editJerseyInput, 10);
@@ -867,7 +858,6 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         runFamily: 'OUTSIDE / WIDE ZONE',
         targetCoverage: 'COVER 3 SKY',
         conflictedDefender: isLeft ? 'SAM (Apex/Curl-Flat)' : 'SS (Sky Roll / Apex)',
-        defenderJersey: isLeft ? '#4 C. Wallace' : '#5 M. Robinson',
         targetVoid: isLeft ? 'Seam / Sideline Void Esquerdo' : 'Honey Hole / Sideline Direito (14-16 yds)',
         strategy: 'Estiramento em 3 Níveis (3-Level Stretch): Coloca o defensor Apex em conflito vertical imediato entre o flat e o seam intermediário.',
         readProgression: [
@@ -888,7 +878,6 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         runFamily: 'INSIDE ZONE',
         targetCoverage: cov.includes('TAMPA') ? 'TAMPA 2' : 'COVER 2',
         conflictedDefender: isLeft ? 'CB1 (Hard Flat)' : 'CB2 (Hard Flat)',
-        defenderJersey: isLeft ? '#24 J. Carter' : '#17 T. Powell',
         targetVoid: 'Honey Hole na Sideline (16-18 yds)',
         strategy: 'High-Low no Cornerback de Flat: Cria janela inalcançável entre o cushion do Safety e o CB na linha de scrimmage.',
         readProgression: [
@@ -909,7 +898,6 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         runFamily: 'POWER',
         targetCoverage: 'COVER 4 QUARTERS',
         conflictedDefender: 'Mike Linebacker / Match Safety',
-        defenderJersey: '#44 K. Efford',
         targetVoid: 'Cratera Intermediária (15 yds no meio do campo)',
         strategy: 'Infiltração Vertical com Corte Interno: O Seam limpa o Safety de 1/4 profundo, criando uma cratera para a Dig route.',
         readProgression: [
@@ -930,7 +918,6 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         runFamily: 'DRAW',
         targetCoverage: 'COVER 1 MAN-TO-MAN',
         conflictedDefender: 'Man Corners / Trail DBs',
-        defenderJersey: '#24 J. Carter & #17 T. Powell',
         targetVoid: 'Linha Lateral Rasa / Pós-Rub Separation',
         strategy: 'Cruzamento Duplo Raso com Atrito Natural: Os dois recebedores cruzam a 4 jardas, gerando bloqueio natural (rub) e separação imediata.',
         readProgression: [
@@ -951,7 +938,6 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       runFamily: 'INSIDE ZONE',
       targetCoverage: cov || 'BASE COVERAGE',
       conflictedDefender: 'Apex / Linebacker de Drop',
-      defenderJersey: '#44 K. Efford',
       targetVoid: 'Segundo Nível Diagonal',
       strategy: 'Travessia Horizontal Dinâmica: O Tight End corta horizontalmente sobre a cabeça dos LBs enquanto recebedores externos prendem os DBs.',
       readProgression: [
@@ -977,7 +963,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       front: activeFront || 'BASE',
       positions: customPositions,
       routes: customRoutes,
-      notes: `Recomendação Copilot: ${aiAutoCounter.strategy} Leitura chave: ${aiAutoCounter.conflictedDefender} (${aiAutoCounter.defenderJersey}).`,
+      notes: `Recomendação Copilot: ${aiAutoCounter.strategy} Leitura chave: ${aiAutoCounter.conflictedDefender}.`,
       snapId
     };
 
@@ -1372,11 +1358,16 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       );
     }
 
+    // Identity only comes from the coach: a roster athlete is attached to a field spot when the coach typed that
+    // jersey for the spot AND the team's real profiles hold exactly one athlete with that number. Positions are
+    // never matched to athletes by role or order (a box is not an identity).
     return list.map(p => {
-      const matchedProfile = positionToRosterMap[p.id];
       const custom = customJerseys[p.id];
-      const jerseyNo = custom ? custom.jerseyNo : matchedProfile?.jerseyNo;
-      const playerName = custom ? custom.playerName : matchedProfile?.playerName;
+      const matchedProfile = custom
+        ? findProfileForCoachJersey(customRoster, p.side === 'DEFENSE' ? defenseTeam : offenseTeam, custom.jerseyNo)
+        : undefined;
+      const jerseyNo = custom ? custom.jerseyNo : undefined;
+      const playerName = custom ? custom.playerName : undefined;
 
       return {
         ...p,
@@ -1386,7 +1377,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         profile: matchedProfile
       };
     });
-  }, [effectiveStrength, effectiveGeometry, effectiveBackfield, activeFront, activeCoverage, motion, positionToRosterMap, customJerseys]);
+  }, [effectiveStrength, effectiveGeometry, effectiveBackfield, activeFront, activeCoverage, motion, customJerseys, customRoster, offenseTeam, defenseTeam]);
 
   // -------------------------------------------------------------
   // MOTOR DE TRAJETÓRIAS E ROTAS TEMPORAIS (FASE 2)
@@ -3821,7 +3812,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                     value={editNameInput}
                     onChange={(e) => setEditNameInput(e.target.value)}
                     className="w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-white placeholder-slate-500 focus:border-cyan-500 focus:outline-none font-mono"
-                    placeholder="Ex: J. Carter"
+                    placeholder="Ex: A. Silva"
                   />
                 </div>
               </div>
@@ -4039,7 +4030,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                 </div>
                 <p className="text-[11px] text-slate-300 mt-0.5">
                   {tr('Contra:')} <strong className="text-rose-400">{aiAutoCounter.targetCoverage}</strong> • {tr('Alvo em Conflito:')}{' '}
-                  <strong className="text-amber-400">{tr(aiAutoCounter.conflictedDefender)} ({aiAutoCounter.defenderJersey})</strong>
+                  <strong className="text-amber-400">{tr(aiAutoCounter.conflictedDefender)}</strong>
                 </p>
               </div>
             </div>
