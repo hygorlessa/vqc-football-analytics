@@ -46,6 +46,19 @@ describe('play diagram editor state', () => {
     assert.deepEqual(state.diagram.fieldPosition, { side: 'ATTACK', yardline: 50 });
   });
 
+  it('never invents a yard line from a field zone: only Midfield (the 50) pins a position', () => {
+    for (const fieldZone of ['BACKED UP', 'OWN', 'PLUS TERRITORY', 'FRINGE ZONE', 'RED ZONE', 'HIGH RED ZONE', 'LOW RED ZONE', 'GOAL LINE'] as const) {
+      const state = playDiagramReducer(initial(), { type: 'SET_FIELD_ZONE', fieldZone });
+      assert.equal(state.diagram.fieldZone, fieldZone);
+      assert.equal(state.diagram.fieldPosition, null, `${fieldZone} must leave the ball position unset`);
+    }
+    const afterMidfield = playDiagramReducer(initial(), { type: 'SET_FIELD_ZONE', fieldZone: 'MIDFIELD' });
+    assert.deepEqual(afterMidfield.diagram.fieldPosition, { side: 'ATTACK', yardline: 50 });
+    // Leaving a zone keeps whatever the coach entered, and a coach-entered yard is never replaced by a zone guess.
+    const entered = playDiagramReducer(initial(), { type: 'SET_FIELD_POSITION', fieldPosition: { side: 'DEFENSE', yardline: 12 } });
+    assert.deepEqual(playDiagramReducer(entered, { type: 'SET_FIELD_ZONE', fieldZone: 'GOAL LINE' }).diagram.fieldPosition, { side: 'DEFENSE', yardline: 12 });
+  });
+
   it('stores field hash profile and exact ball spot as undoable play context', () => {
     const initial = createEmptyPlay('team-test', 'OFFENSE');
     const withSpot = playDiagramReducer(initial, { type: 'SET_FIELD_POSITION', fieldPosition: { side: 'ATTACK', yardline: 25 } });

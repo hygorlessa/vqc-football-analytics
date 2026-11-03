@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { PlayDiagram, PlayRoute, PlayRouteEnd, PlayRoutePattern } from '../../../server/playbooks/playDiagram';
 import type { PlayEditorAction } from './playDiagramState';
 import { buildZigzagPoints, type RouteDraft } from './playDiagramTools';
-import { getDefaultFieldPosition, getFieldHashPositions, getFieldNumberLabel, getYardLineOffsets, isMajorYardLine } from './playFieldMarkings';
+import { getZoneAnchoredFieldPosition, getFieldHashPositions, getFieldNumberLabel, getYardLineOffsets, isMajorYardLine } from './playFieldMarkings';
 import { getTacticalFieldViewport, getTeamColorText, projectPlayY, transformClientPoint, unprojectPlayY } from './playFieldViewport';
 
 interface Props {
@@ -34,7 +34,7 @@ export const TacticalFieldSvg: React.FC<Props> = ({
   selectedRouteId = null, routeToolArmed = false, routeDraft = null, onPlacementDone, onSelectPlayer, onSelectRoute, onDraftPoint
 }) => {
   const [dragging, setDragging] = useState<Dragging | null>(null);
-  const fieldPosition = diagram.fieldPosition ?? getDefaultFieldPosition(diagram.fieldZone ?? 'UNKNOWN');
+  const fieldPosition = diagram.fieldPosition ?? getZoneAnchoredFieldPosition(diagram.fieldZone ?? 'UNKNOWN');
   const viewport = getTacticalFieldViewport(fieldPosition);
   const fieldPoint = (event: React.MouseEvent<SVGSVGElement>) => {
     const screenTransform = event.currentTarget.getScreenCTM()?.inverse();

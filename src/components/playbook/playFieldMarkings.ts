@@ -25,21 +25,13 @@ export function getFieldZoneTerritory(zone: PlayFieldZone): PlayFieldPosition['s
   return null;
 }
 
-const DEFAULT_FIELD_POSITIONS: Partial<Record<PlayFieldZone, PlayFieldPosition>> = {
-  'BACKED UP': { side: 'ATTACK', yardline: 5 },
-  OWN: { side: 'ATTACK', yardline: 25 },
-  MIDFIELD: { side: 'ATTACK', yardline: 50 },
-  'PLUS TERRITORY': { side: 'DEFENSE', yardline: 45 },
-  'FRINGE ZONE': { side: 'DEFENSE', yardline: 25 },
-  'RED ZONE': { side: 'DEFENSE', yardline: 15 },
-  'HIGH RED ZONE': { side: 'DEFENSE', yardline: 15 },
-  'LOW RED ZONE': { side: 'DEFENSE', yardline: 5 },
-  'GOAL LINE': { side: 'DEFENSE', yardline: 1 }
-};
-
-export function getDefaultFieldPosition(zone: PlayFieldZone): PlayFieldPosition | null {
-  const position = DEFAULT_FIELD_POSITIONS[zone];
-  return position ? { ...position } : null;
+/**
+ * A field zone is a range of the field, not a spot, so it never implies a yard line the coach did not enter
+ * (spec: "never infer an exact ball position; unset location stays unset"). The one exception is Midfield, which
+ * is by definition the 50-yard line. Every other zone returns null and the editor asks for the yard instead.
+ */
+export function getZoneAnchoredFieldPosition(zone: PlayFieldZone): PlayFieldPosition | null {
+  return zone === 'MIDFIELD' ? { side: 'ATTACK', yardline: 50 } : null;
 }
 
 export function isFieldPositionCompatibleWithZone(zone: PlayFieldZone, position: PlayFieldPosition): boolean {
