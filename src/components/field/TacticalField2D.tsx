@@ -41,6 +41,8 @@ import {
 import type { DefensiveFront, CoverageCall, OffensivePersonnel, DefensivePersonnel, PlayerProfile } from '../../../server/types/football';
 import { getRosterForTeam, mapPositionsToRoster } from './tacticalRosters';
 import { useOptionalAuth } from '../../auth/AuthContext';
+import { fill } from '../../../shared/i18n';
+import { useOptionalLocale } from '../../i18n/LocaleContext';
 import { useOptionalTeamContext } from '../../teams/TeamContext';
 import {
   CUSTOM_DESIGNS_BASE,
@@ -317,15 +319,15 @@ export const TacticalField2D: React.FC<TacticalField2DProps> = ({
 
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 20px sans-serif';
-      const cardHeaderTitle = playcardTitle || `${selectedPreset !== 'AUTO_AI' ? selectedPreset : (formation || 'Formação')} • ${effectivePlayType === 'RUN' ? effectiveRunFamily : effectivePassConcept}`;
+      const cardHeaderTitle = playcardTitle || `${selectedPreset !== 'AUTO_AI' ? selectedPreset : (formation || tr('Formação'))} • ${effectivePlayType === 'RUN' ? effectiveRunFamily : effectivePassConcept}`;
       ctx.fillText(cardHeaderTitle, 40, 84);
 
       ctx.fillStyle = '#94a3b8';
       ctx.font = '14px monospace';
-      const oppText = playcardOpponent ? `OPONENTE: ${playcardOpponent.toUpperCase()}` : 'GAME PLAN SCOUT CARD';
+      const oppText = playcardOpponent ? fill(tr('OPONENTE: {name}'), { name: playcardOpponent.toUpperCase() }) : 'GAME PLAN SCOUT CARD';
       ctx.fillText(oppText, width - 360, 46);
 
-      const situationText = `COBERTURA: ${activeCoverage}  •  FRONT: ${activeFront}  •  BOX: ${displayBoxCount}H`;
+      const situationText = fill(tr('COBERTURA: {coverage}  •  FRONT: {front}  •  BOX: {count}H'), { coverage: activeCoverage, front: activeFront, count: displayBoxCount });
       ctx.fillText(situationText, width - 480, 84);
 
       // Imagem do Diagrama SVG
@@ -367,30 +369,30 @@ export const TacticalField2D: React.FC<TacticalField2DProps> = ({
         // Seção 1: Esquema Ofensivo
         ctx.fillStyle = '#e2e8f0';
         ctx.font = 'bold 15px sans-serif';
-        ctx.fillText('1. ESQUEMA OFENSIVO', dossierX + 25, dossierY + 80);
+        ctx.fillText(tr('1. ESQUEMA OFENSIVO'), dossierX + 25, dossierY + 80);
         ctx.fillStyle = '#94a3b8';
         ctx.font = '14px sans-serif';
-        ctx.fillText(`• Conceito: ${effectivePlayType === 'RUN' ? effectiveRunFamily : effectivePassConcept}`, dossierX + 35, dossierY + 110);
-        ctx.fillText(`• Formação: ${selectedPreset !== 'AUTO_AI' ? selectedPreset : (formation || 'Auto AI')}`, dossierX + 35, dossierY + 135);
-        ctx.fillText(`• Pessoal: ${baseOffensivePersonnel || '11P'} (${baseDefensivePersonnel || '4-2-5 Nickel'})`, dossierX + 35, dossierY + 160);
+        ctx.fillText(fill(tr('• Conceito: {concept}'), { concept: effectivePlayType === 'RUN' ? effectiveRunFamily : effectivePassConcept }), dossierX + 35, dossierY + 110);
+        ctx.fillText(fill(tr('• Formação: {formation}'), { formation: selectedPreset !== 'AUTO_AI' ? selectedPreset : (formation || 'Auto AI') }), dossierX + 35, dossierY + 135);
+        ctx.fillText(fill(tr('• Pessoal: {offense} ({defense})'), { offense: baseOffensivePersonnel || '11P', defense: baseDefensivePersonnel || '4-2-5 Nickel' }), dossierX + 35, dossierY + 160);
 
         // Seção 2: Apresentação Defensiva
         ctx.fillStyle = '#e2e8f0';
         ctx.font = 'bold 15px sans-serif';
-        ctx.fillText('2. APRESENTAÇÃO DEFENSIVA', dossierX + 25, dossierY + 205);
+        ctx.fillText(tr('2. APRESENTAÇÃO DEFENSIVA'), dossierX + 25, dossierY + 205);
         ctx.fillStyle = '#94a3b8';
         ctx.font = '14px sans-serif';
-        ctx.fillText(`• Cobertura: ${activeCoverage}`, dossierX + 35, dossierY + 235);
-        ctx.fillText(`• Front & Box: ${activeFront} (${displayBoxCount} no box)`, dossierX + 35, dossierY + 260);
-        ctx.fillText(`• 3-Technique: ${effectiveStrength} B-Gap`, dossierX + 35, dossierY + 285);
+        ctx.fillText(fill(tr('• Cobertura: {coverage}'), { coverage: activeCoverage }), dossierX + 35, dossierY + 235);
+        ctx.fillText(fill(tr('• Front & Box: {front} ({count} no box)'), { front: activeFront, count: displayBoxCount }), dossierX + 35, dossierY + 260);
+        ctx.fillText(fill(tr('• 3-Technique: {strength} B-Gap'), { strength: effectiveStrength }), dossierX + 35, dossierY + 285);
 
         // Seção 3: Defensor em Conflito
         ctx.fillStyle = '#f87171';
         ctx.font = 'bold 15px sans-serif';
-        ctx.fillText('3. DEFENSOR EM CONFLITO', dossierX + 25, dossierY + 330);
+        ctx.fillText(tr('3. DEFENSOR EM CONFLITO'), dossierX + 25, dossierY + 330);
         ctx.fillStyle = '#fca5a5';
         ctx.font = 'bold 14px sans-serif';
-        ctx.fillText(`Alvo: ${conflictAnalysis.defenderLabel}`, dossierX + 35, dossierY + 360);
+        ctx.fillText(fill(tr('Alvo: {name}'), { name: conflictAnalysis.defenderLabel }), dossierX + 35, dossierY + 360);
 
         ctx.fillStyle = '#cbd5e1';
         ctx.font = '13px sans-serif';
@@ -413,9 +415,9 @@ export const TacticalField2D: React.FC<TacticalField2DProps> = ({
         const notesY = Math.max(curY + 35, dossierY + 490);
         ctx.fillStyle = '#34d399';
         ctx.font = 'bold 15px sans-serif';
-        ctx.fillText('4. CHAVES DE EXECUÇÃO DO COACH', dossierX + 25, notesY);
+        ctx.fillText(tr('4. CHAVES DE EXECUÇÃO DO COACH'), dossierX + 25, notesY);
 
-        const notesText = playcardNotes || 'Atacar o espaço vago do apex defender se ele der o primeiro passo na contenção de corrida. Preservar disciplina de profundidade da rota.';
+        const notesText = playcardNotes || tr('Atacar o espaço vago do apex defender se ele der o primeiro passo na contenção de corrida. Preservar disciplina de profundidade da rota.');
         const noteWords = notesText.split(' ');
         let nLine = '';
         let nCurY = notesY + 28;
@@ -448,12 +450,12 @@ export const TacticalField2D: React.FC<TacticalField2DProps> = ({
         a.click();
         a.remove();
         setIsExportingPng(false);
-        setToastMessage('✅ Playcard PNG exportado em alta resolução (1600x900)!');
+        setToastMessage(tr('✅ Playcard PNG exportado em alta resolução (1600x900)!'));
       };
 
       img.onerror = () => {
         setIsExportingPng(false);
-        setToastMessage('Falha ao renderizar SVG para imagem');
+        setToastMessage(tr('Falha ao renderizar SVG para imagem'));
       };
       img.src = url;
     } catch (err) {
@@ -464,24 +466,24 @@ export const TacticalField2D: React.FC<TacticalField2DProps> = ({
 
   const handlePrintPdf = () => {
     window.print();
-    setToastMessage('Janela de impressão / Salvar como PDF ativada');
+    setToastMessage(tr('Janela de impressão / Salvar como PDF ativada'));
   };
 
   const handleCopyTacticalSummary = () => {
     const summary = `=== VQC SCOUT PLAYCARD ===
-JOGADA: ${playcardTitle || `${selectedPreset !== 'AUTO_AI' ? selectedPreset : (formation || 'Formação')} - ${effectivePlayType === 'RUN' ? effectiveRunFamily : effectivePassConcept}`}
-OPONENTE: ${playcardOpponent || 'Geral'}
-SITUAÇÃO: Cobertura ${activeCoverage} | Front ${activeFront} | Box: ${displayBoxCount} homens
-ESQUEMA: ${effectivePlayType} (${effectivePlayType === 'RUN' ? effectiveRunFamily : effectivePassConcept})
-DEFENSOR EM CONFLITO: ${conflictAnalysis.defenderLabel}
-LEITURA TÁTICA: ${conflictAnalysis.coachingRead}
-NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota e atacar o vazio tático.'}
+${fill(tr('JOGADA: {title}'), { title: playcardTitle || `${selectedPreset !== 'AUTO_AI' ? selectedPreset : (formation || tr('Formação'))} - ${effectivePlayType === 'RUN' ? effectiveRunFamily : effectivePassConcept}` })}
+${fill(tr('OPONENTE: {name}'), { name: playcardOpponent || tr('Geral') })}
+${fill(tr('SITUAÇÃO: Cobertura {coverage} | Front {front} | Box: {count} homens'), { coverage: activeCoverage, front: activeFront, count: displayBoxCount })}
+${fill(tr('ESQUEMA: {type} ({concept})'), { type: effectivePlayType, concept: effectivePlayType === 'RUN' ? effectiveRunFamily : effectivePassConcept })}
+${fill(tr('DEFENSOR EM CONFLITO: {name}'), { name: conflictAnalysis.defenderLabel })}
+${fill(tr('LEITURA TÁTICA: {read}'), { read: conflictAnalysis.coachingRead })}
+${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar disciplina de profundidade da rota e atacar o vazio tático.') })}
 ==========================`;
     try {
       navigator.clipboard.writeText(summary);
-      setToastMessage('📋 Resumo tático copiado para a área de transferência!');
+      setToastMessage(tr('📋 Resumo tático copiado para a área de transferência!'));
     } catch {
-      setToastMessage('Não foi possível copiar automaticamente');
+      setToastMessage(tr('Não foi possível copiar automaticamente'));
     }
   };
 
@@ -506,6 +508,7 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
 
   // Prancheta local: escopo por usuário + equipe (a chave legada compartilhada só é lida na importação).
   // Opcionais: o componente também renderiza em harness/preview sem provedores; nesse caso nada é persistido.
+  const tr = useOptionalLocale()?.t ?? ((source: string) => source);
   const user = useOptionalAuth()?.user ?? null;
   const activeTeam = useOptionalTeamContext()?.activeTeam ?? null;
   const designsKey = scopedStorageKey(CUSTOM_DESIGNS_BASE, user?.uid, activeTeam?.teamId);
@@ -587,7 +590,7 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
   const handleResetAlignment = () => {
     setCustomPositions({});
     setCustomRoutes({});
-    setToastMessage('Alinhamento resetado para os padrões da IA');
+    setToastMessage(tr('Alinhamento resetado para os padrões da IA'));
   };
 
   const handleSavePlayDesign = () => {
@@ -617,8 +620,8 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
     setNewPlayName('');
     setNewPlayNotes('');
     setToastMessage(persisted
-      ? `✅ Jogada "${playName}" salva no Game Plan!`
-      : `Jogada "${playName}" não foi salva: entre com uma conta e selecione uma equipe.`);
+      ? fill(tr('✅ Jogada "{name}" salva no Game Plan!'), { name: playName })
+      : fill(tr('Jogada "{name}" não foi salva: entre com uma conta e selecione uma equipe.'), { name: playName }));
   };
 
   const handleLoadDesign = (design: SavedPlayDesign) => {
@@ -626,7 +629,7 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
     setCustomRoutes(design.routes || {});
     setIsDesignerMode(true);
     setSavedDrawerOpen(false);
-    setToastMessage(`Prancheta "${design.name}" carregada no campo`);
+    setToastMessage(fill(tr('Prancheta "{name}" carregada no campo'), { name: design.name }));
   };
 
   const handleDeleteDesign = (id: string) => {
@@ -634,7 +637,7 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
     setSavedDesigns(updated);
     writeScopedList(localStorage, designsKey, updated);
     window.dispatchEvent(new CustomEvent('vqc:play-design-saved'));
-    setToastMessage('Jogada removida da prancheta');
+    setToastMessage(tr('Jogada removida da prancheta'));
   };
 
   // -------------------------------------------------------------
@@ -681,7 +684,7 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
       }
     }));
     setEditJerseyModalOpen(false);
-    setToastMessage(`Camisa do atleta ${editingPlayer.position} atualizada para #${jNum || '?'}`);
+    setToastMessage(fill(tr('Camisa do atleta {position} atualizada para #{number}'), { position: editingPlayer.position, number: jNum || '?' }));
   };
 
   const getPlayerDisplayText = (p: TacticalPlayer) => {
@@ -981,8 +984,8 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
     const persisted = writeScopedList(localStorage, countersKey, nextList);
     onSaveDesign?.(newDesign);
     setToastMessage(persisted
-      ? `⚡ Contra-Ataque IA salvo com sucesso no Game Plan!`
-      : 'Contra-Ataque IA não foi salvo: entre com uma conta e selecione uma equipe.');
+      ? tr('⚡ Contra-Ataque IA salvo com sucesso no Game Plan!')
+      : tr('Contra-Ataque IA não foi salvo: entre com uma conta e selecione uma equipe.'));
   };
 
   // Inflexão inteligente de conceito tático da jogada
@@ -1398,7 +1401,7 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
         list.push({
           id: p.id,
           type: 'PRE_SNAP_MOTION',
-          label: `Motion Pré-Snap (${effectiveStrength})`,
+          label: fill(tr('Motion Pré-Snap ({strength})'), { strength: effectiveStrength }),
           pathD: `M ${motionStart.x} ${motionStart.y} Q 360 250 ${motionTarget.x} ${motionTarget.y}`,
           target: motionTarget,
           color: '#34d399',
@@ -1513,7 +1516,7 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
               list.push({
                 id: p.id,
                 type: 'RUN_PATH',
-                label: effectiveRunFamily === 'UNKNOWN' ? 'Corrida (esquema não verificado)' : 'Inside Zone Cutback',
+                label: effectiveRunFamily === 'UNKNOWN' ? tr('Corrida (esquema não verificado)') : 'Inside Zone Cutback',
                 pathD: `M ${p.x} ${p.y} Q 360 230 ${izTarget.x} ${izTarget.y}`,
                 target: izTarget,
                 color: '#fbbf24',
@@ -2668,7 +2671,7 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
                       title="Salvar esta jogada desenhada no Game Plan"
                     >
                       <Save className="h-3 w-3 text-cyan-400" />
-                      <span>Salvar no Game Plan</span>
+                      <span>{tr('Salvar no Game Plan')}</span>
                     </button>
                   </>
                 )}
@@ -3947,10 +3950,10 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-bold text-white">
-                      {selectedPlayer.playerName || selectedPlayer.role}
+                      {selectedPlayer.playerName || tr(selectedPlayer.role)}
                     </span>
                     <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[9px] font-mono text-cyan-300 border border-slate-700">
-                      {selectedPlayer.position} • {selectedPlayer.alignment}
+                      {selectedPlayer.position} • {tr(selectedPlayer.alignment)}
                     </span>
                     {selectedPlayer.profile && (
                       <span className="rounded bg-emerald-950 border border-emerald-800 px-1.5 py-0.5 text-[9px] font-mono text-emerald-300 flex items-center gap-1">
@@ -3960,8 +3963,8 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
                     )}
                   </div>
                   <p className="text-[11px] text-slate-300 mt-0.5">
-                    <strong className="text-slate-400">Função:</strong> {selectedPlayer.role} •{' '}
-                    <strong className="text-slate-400">Atribuição:</strong> {selectedPlayer.responsibility}
+                    <strong className="text-slate-400">{tr('Função:')}</strong> {tr(selectedPlayer.role)} •{' '}
+                    <strong className="text-slate-400">{tr('Atribuição:')}</strong> {tr(selectedPlayer.responsibility)}
                   </p>
                 </div>
               </div>
@@ -4026,15 +4029,15 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs font-black text-amber-300 uppercase tracking-wide">
-                    Contra-Ataque Recomendado pela IA: {aiAutoCounter.conceptName}
+                    {fill(tr('Contra-Ataque Recomendado pela IA: {concept}'), { concept: aiAutoCounter.conceptName })}
                   </span>
                   <span className="rounded bg-amber-950 border border-amber-800 px-2 py-0.5 text-[9px] text-amber-300 font-bold">
-                    {aiAutoCounter.coachingBadge}
+                    {tr(aiAutoCounter.coachingBadge)}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-300 mt-0.5">
-                  Contra: <strong className="text-rose-400">{aiAutoCounter.targetCoverage}</strong> • Alvo em Conflito:{' '}
-                  <strong className="text-amber-400">{aiAutoCounter.conflictedDefender} ({aiAutoCounter.defenderJersey})</strong>
+                  {tr('Contra:')} <strong className="text-rose-400">{aiAutoCounter.targetCoverage}</strong> • {tr('Alvo em Conflito:')}{' '}
+                  <strong className="text-amber-400">{tr(aiAutoCounter.conflictedDefender)} ({aiAutoCounter.defenderJersey})</strong>
                 </p>
               </div>
             </div>
@@ -4044,18 +4047,18 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
                 type="button"
                 onClick={handleSaveAutoCounter}
                 className="flex items-center gap-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 text-xs font-bold shadow-md shadow-emerald-950 transition"
-                title="Salvar este contra-ataque no Game Plan Board"
+                title={tr('Salvar este contra-ataque no Game Plan Board')}
               >
                 <Save className="h-3.5 w-3.5" />
-                <span>Salvar no Game Plan</span>
+                <span>{tr('Salvar no Game Plan')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setAutoCounterActive(false)}
                 className="rounded border border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-300 px-2.5 py-1.5 text-xs transition"
-                title="Desativar e voltar ao alinhamento original"
+                title={tr('Desativar e voltar ao alinhamento original')}
               >
-                ✕ Voltar
+                {tr('✕ Voltar')}
               </button>
             </div>
           </div>
@@ -4066,10 +4069,10 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
             <div className="rounded-lg border border-slate-800 bg-slate-900/80 p-2.5 space-y-1">
               <div className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1">
                 <Lightbulb className="h-3 w-3 text-amber-400" />
-                <span>Estratégia do Conceito:</span>
+                <span>{tr('Estratégia do Conceito:')}</span>
               </div>
               <p className="text-slate-200 text-[11px] leading-relaxed">
-                {aiAutoCounter.strategy}
+                {tr(aiAutoCounter.strategy)}
               </p>
             </div>
 
@@ -4077,17 +4080,17 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
             <div className="rounded-lg border border-slate-800 bg-slate-900/80 p-2.5 space-y-2 md:col-span-2">
               <div className="text-[10px] font-bold text-cyan-400 uppercase flex items-center gap-1">
                 <Target className="h-3 w-3 text-cyan-400" />
-                <span>Progressão de Leitura do Quarterback (Gatilho Temporal):</span>
+                <span>{tr('Progressão de Leitura do Quarterback (Gatilho Temporal):')}</span>
               </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {aiAutoCounter.readProgression.map((prog) => (
                   <div key={prog.step} className="rounded bg-slate-950/80 p-2 border border-slate-800 space-y-0.5">
                     <div className="flex items-center justify-between text-[10px]">
-                      <span className="font-bold text-amber-300">Passo {prog.step}: {prog.target}</span>
+                      <span className="font-bold text-amber-300">{fill(tr('Passo {step}: {target}'), { step: prog.step, target: tr(prog.target) })}</span>
                       <span className="text-[9px] text-slate-500 font-mono">{prog.tempo}</span>
                     </div>
                     <p className="text-[10px] text-slate-400 leading-tight">
-                      {prog.instruction}
+                      {tr(prog.instruction)}
                     </p>
                   </div>
                 ))}

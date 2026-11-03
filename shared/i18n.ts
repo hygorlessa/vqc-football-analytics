@@ -4,6 +4,7 @@
  * database keys, sheet names, evidence identifiers, or user-authored content.
  */
 import { playbookSourcePairs } from './i18nPlaybook';
+import { tacticalSourcePairs } from './i18nTactical';
 
 export const supportedLocales = ['en-US', 'pt-BR', 'es-MX'] as const;
 export type VqcLocale = typeof supportedLocales[number];
@@ -389,7 +390,7 @@ const portugueseSourcePairs: Array<readonly [string,string,string]> = [
   ["Consulta de metadados indisponível. Confira o backend.","Metadata query unavailable. Check the backend.","Consulta de metadatos no disponible. Revisa el backend."],
   ["Teste não realizado. Verifique os logs do servidor.","Test not run. Check server logs.","No se ejecutó la prueba. Revisa los registros del servidor."],
 ];
-const allPortugueseSourcePairs = [...portugueseSourcePairs, ...playbookSourcePairs];
+const allPortugueseSourcePairs = [...portugueseSourcePairs, ...playbookSourcePairs, ...tacticalSourcePairs];
 const nativeSourceTranslations = {
   'en-US': new Map(allPortugueseSourcePairs.map(([pt,en]) => [pt,en])),
   'es-MX': new Map(allPortugueseSourcePairs.map(([pt,,mx]) => [pt,mx]))
