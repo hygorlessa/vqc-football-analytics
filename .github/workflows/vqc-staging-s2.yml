@@ -1,0 +1,64 @@
+name: VQC S2 Scoped Firestore CRUD Emulator
+on:
+  pull_request:
+    paths:
+      - server/staging/s2ScopedFirestore.ts
+      - tests/vqc-s2-contract.test.ts
+      - tests/vqc-s2-readonly.test.ts
+      - tests/vqc-s2-adc.test.ts
+      - tools/staging-s2/adc.ts
+      - tools/staging-s2/probe-readonly.ts
+      - tools/staging-s2/run.ts
+      - tests/vqc-s2-firestore-emulator.test.ts
+      - .github/workflows/vqc-staging-s2.yml
+      - firestore.rules
+      - package.json
+      - package-lock.json
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scoped-crud:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - name: Verify S2 configuration safety with pure offline tests
+        run: ./node_modules/.bin/tsx --test tests/vqc-s2-contract.test.ts tests/vqc-s2-readonly.test.ts tests/vqc-s2-adc.test.ts
+      - name: Validate CRUD, owner rules and error-path cleanup in local emulators
+        shell: bash
+        env:
+          CI: 'true'
+          GCP_PROJECT_ID: demo-vqc-s2-firestore
+          GOOGLE_CLOUD_PROJECT: demo-vqc-s2-firestore
+          VQC_RUN_S2_EMULATOR_TESTS: '1'
+          FIREBASE_CLI_DISABLE_UPDATE_CHECK: 'true'
+          GOOGLE_APPLICATION_CREDENTIALS: ''
+          GCP_SERVICE_ACCOUNT_KEY: ''
+          FIREBASE_TOKEN: ''
+        run: |
+          node -e '
+            const fs=require("fs"),path=require("path");
+            fs.writeFileSync(process.env.RUNNER_TEMP+"/s2-emulator.json",JSON.stringify({
+              firestore:{rules:path.resolve("firestore.rules")},
+              emulators:{
+                firestore:{host:"127.0.0.1",port:8085},
+                auth:{host:"127.0.0.1",port:9099},
+                ui:{enabled:false}
+              }
+            }));
+          '
+          npm exec --yes --package=firebase-tools@15.34.0 -- firebase emulators:exec \
+            --project demo-vqc-s2-firestore \
+            --config "$RUNNER_TEMP/s2-emulator.json" \
+            --only firestore,auth \
+            './node_modules/.bin/tsx --test tests/vqc-s2-firestore-emulator.test.ts'

@@ -19,13 +19,16 @@ import {
 } from 'lucide-react';
 import { GameRecord, OpponentRecord, GameAuditJob } from '../../server/types/football';
 import { api } from '../api/client';
+import {useLocale} from '../i18n/LocaleContext';
 import { VideoUploadZone } from '../components/VideoUploadZone';
+import { buildCreateGamePayload } from '../utils/gameCreationPayload';
 
 interface Props {
   onOpenFilmRoom: (gameId: string) => void;
 }
 
 export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
+  const {t: tr}=useLocale();
   const [games, setGames] = useState<GameRecord[]>([]);
   const [opponents, setOpponents] = useState<OpponentRecord[]>([]);
   const [auditJobsByGameId, setAuditJobsByGameId] = useState<Record<string, GameAuditJob | null>>({});
@@ -214,19 +217,14 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
     try {
       setCreatingGame(true);
       const filesToForward = [...stagedFiles];
-      const created = await api.createGame({
+      const created = await api.createGame(buildCreateGamePayload({
         opponent: newOpponent,
         season: newSeason,
         date: new Date().toISOString().split('T')[0],
-        location: newLocation,
-        targetTeam: newOpponent,
+        location: newLocation as 'Home' | 'Away' | 'Neutral',
         targetUnit: newUnit,
-        notes: newNotes,
-        totalClips: 0,
-        totalSnaps: 0,
-        validatedSnaps: 0,
-        pendingQCSnaps: 0
-      });
+        notes: newNotes
+      }));
 
       setShowCreateModal(false);
       await loadGames();
@@ -237,7 +235,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
 
       if (filesToForward.length > 0) {
         setStatusMessage(
-          `Game created! Automatically uploading ${filesToForward.length} staged video clip(s) directly to Cloud Storage...`
+          `Game created! Optionally select a camera angle and jersey colors for each of the ${filesToForward.length} clip(s), or upload without them.`
         );
       } else {
         setStatusMessage('New game folder created! Ready for direct GCS film upload.');
@@ -251,16 +249,16 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
   };
 
   return (
-    <div className="flex-1 p-6 bg-slate-950 text-slate-200 overflow-y-auto font-mono space-y-6">
+    <div className="min-w-0 flex-1 space-y-5 overflow-y-auto bg-slate-950 p-3 font-mono text-slate-200 sm:p-6">
       {/* Header */}
-      <div className="flex justify-between items-center bg-slate-900 border border-slate-800 p-4 rounded-lg">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-slate-900 border border-slate-800 p-4 rounded-lg">
         <div>
           <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
             <Film className="w-5 h-5 text-cyan-400" />
-            Game Film Repository & Upload
+            {tr("Game Film Repository & Upload")}
           </h1>
           <p className="text-xs text-slate-400 mt-0.5">
-            Organized opponent and self-scout film breakdowns with drag & drop video clip upload.
+            {tr("Organized opponent and self-scout film breakdowns with drag & drop video clip upload.")}
           </p>
         </div>
 
@@ -275,13 +273,13 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
             className="px-3.5 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs font-bold transition flex items-center gap-1.5 shadow"
           >
             <FolderPlus className="w-4 h-4" />
-            <span>Create New Game & Upload Clips</span>
+            <span>{tr("Create New Game & Upload Clips")}</span>
           </button>
         </div>
       </div>
 
       {/* Games List */}
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {games.map((g) => {
           const auditedSnaps = g.auditedSnaps ?? g.validatedSnaps;
           const auditRate =
@@ -315,7 +313,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                           title="All uploaded clips mapped to snaps and all 4 pipeline stages verified"
                         >
                           <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                          FULLY VERIFIED
+                          {tr("FULLY VERIFIED")}
                         </span>
                       )}
                     </h2>
@@ -343,7 +341,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                 <div className="space-y-2 bg-slate-950/60 border border-slate-800/80 rounded p-2.5">
                   <div className="space-y-1">
                     <div className="flex justify-between text-[11px] text-slate-300">
-                      <span>Terminal Audit Completion (All 4 Stages Verified)</span>
+                      <span>{tr("Terminal Audit Completion (All 4 Stages Verified)")}</span>
                       <span className="text-cyan-300 font-bold">
                         {auditedSnaps} of {g.totalSnaps} snaps
                       </span>
@@ -440,7 +438,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                             onClick={() => handleCompleteAudit(g.gameId, latestJob.jobId)}
                             className="px-2 py-0.5 rounded bg-cyan-900 hover:bg-cyan-800 text-white font-bold border border-cyan-600 shrink-0"
                           >
-                            Resume Active Job
+                            {tr("Resume Active Job")}
                           </button>
                         )}
                       </div>
@@ -457,7 +455,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                     title="Upload more video clips to this game"
                   >
                     <UploadCloud className="w-3.5 h-3.5" />
-                    <span>Upload Clips</span>
+                    <span>{tr("Upload Clips")}</span>
                   </button>
 
                   <button
@@ -467,7 +465,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                     title="Read-only reconciliation: verifies clip-to-snap film coverage and all 4 persisted stage artifacts without creating new snaps or re-running AI"
                   >
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Verify Audit</span>
+                    <span>{tr("Verify Audit")}</span>
                   </button>
 
                   <button
@@ -522,7 +520,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                     title="Recalculate tendencies"
                   >
                     <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Tendencies</span>
+                    <span>{tr("Tendencies")}</span>
                   </button>
                 </div>
 
@@ -531,7 +529,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                   className="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs font-bold flex items-center gap-1.5 transition shadow"
                 >
                   <Play className="w-3.5 h-3.5" />
-                  <span>Enter Film Room</span>
+                  <span>{tr("Enter Film Room")}</span>
                 </button>
               </div>
             </div>
@@ -546,14 +544,14 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
             <div className="flex justify-between items-center border-b border-slate-800 pb-2">
               <h3 className="font-bold text-white text-sm flex items-center gap-2">
                 <FolderPlus className="w-4 h-4 text-cyan-400" />
-                Create New Game & Upload Video Clips
+                {tr("Create New Game & Upload Video Clips")}
               </h3>
               <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-white">✕</button>
             </div>
 
             <div className="space-y-3">
               <div>
-                <label className="block text-slate-400 mb-1">Opponent Name:</label>
+                <label className="block text-slate-400 mb-1">{tr("Opponent Name:")}</label>
                 <input
                   type="text"
                   value={newOpponent}
@@ -563,9 +561,9 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-slate-400 mb-1">Season:</label>
+                  <label className="block text-slate-400 mb-1">{tr("Season:")}</label>
                   <input
                     type="text"
                     value={newSeason}
@@ -574,36 +572,36 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-400 mb-1">Location:</label>
+                  <label className="block text-slate-400 mb-1">{tr("Location:")}</label>
                   <select
                     value={newLocation}
                     onChange={(e) => setNewLocation(e.target.value)}
                     className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
                   >
-                    <option value="Home">Home</option>
-                    <option value="Away">Away</option>
-                    <option value="Neutral">Neutral</option>
+                    <option value="Home">{tr("Home")}</option>
+                    <option value="Away">{tr("Away")}</option>
+                    <option value="Neutral">{tr("Neutral")}</option>
                   </select>
                 </div>
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1">Scout Unit Focus:</label>
+                <label className="block text-slate-400 mb-1">{tr("Scout Unit Focus:")}</label>
                 <select
                   value={newUnit}
                   onChange={(e) => setNewUnit(e.target.value as any)}
                   className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
                 >
-                  <option value="DEFENSE">Opponent Defense (Self-Offense Game Plan)</option>
-                  <option value="OFFENSE">Opponent Offense (Self-Defense Game Plan)</option>
-                  <option value="SPECIAL_TEAMS">Special Teams Scout</option>
+                  <option value="DEFENSE">{tr("Opponent Defense (Self-Offense Game Plan)")}</option>
+                  <option value="OFFENSE">{tr("Opponent Offense (Self-Defense Game Plan)")}</option>
+                  <option value="SPECIAL_TEAMS">{tr("Special Teams Scout")}</option>
                 </select>
               </div>
 
               {/* VIDEO CLIP ATTACHMENT ZONE */}
               <div>
                 <label className="block text-slate-400 mb-1 font-bold text-white">
-                  Attach Video Clips (Optional - or upload inside Film Room):
+                  {tr("Attach Video Clips (Optional - or upload inside Film Room):")}
                 </label>
 
                 <div
@@ -620,10 +618,10 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                   />
                   <UploadCloud className="w-6 h-6 text-cyan-400 animate-pulse" />
                   <span className="text-xs text-white font-bold">
-                    Click to select MP4/MOV video files from your computer
+                    {tr("Click to select MP4/MOV video files from your computer")}
                   </span>
                   <span className="text-[10px] text-slate-400">
-                    Supports multiple video clips at once (All-22 cuts, endzone angles)
+                    {tr("Supports multiple video clips at once (All-22 cuts, endzone angles)")}
                   </span>
                 </div>
 
@@ -632,7 +630,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                   <div className="mt-2 space-y-1.5 max-h-32 overflow-y-auto bg-slate-950 p-2 rounded border border-slate-800">
                     <div className="flex justify-between items-center text-[10px] text-slate-400 border-b border-slate-800 pb-1">
                       <span>{stagedFiles.length} video file(s) selected:</span>
-                      <button onClick={() => setStagedFiles([])} className="text-rose-400 hover:underline">Clear</button>
+                      <button onClick={() => setStagedFiles([])} className="text-rose-400 hover:underline">{tr("Clear")}</button>
                     </div>
                     {stagedFiles.map((file, idx) => (
                       <div key={idx} className="flex justify-between items-center text-[11px] text-slate-300">
@@ -647,7 +645,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1">Game Notes:</label>
+                <label className="block text-slate-400 mb-1">{tr("Game Notes:")}</label>
                 <textarea
                   value={newNotes}
                   onChange={(e) => setNewNotes(e.target.value)}
@@ -663,7 +661,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                 onClick={() => setShowCreateModal(false)}
                 className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded"
               >
-                Cancel
+                {tr("Cancel")}
               </button>
               <button
                 onClick={handleCreateGame}
@@ -673,10 +671,10 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                 {creatingGame ? (
                   <>
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Creating & Uploading...</span>
+                    <span>{tr("Creating Game...")}</span>
                   </>
                 ) : (
-                  <span>Create Game & Open Film Room</span>
+                  <span>{tr("Create Game & Configure Upload")}</span>
                 )}
               </button>
             </div>
@@ -708,7 +706,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
               gameId={uploadTargetGame.gameId}
               opponent={uploadTargetGame.opponent}
               initialFiles={stagedFilesForUpload}
-              autoStart={stagedFilesForUpload.length > 0}
+              autoStart={false}
               onUploadSuccess={(_createdSnaps) => {
                 setStagedFilesForUpload([]);
                 setUploadTargetGame(null);
@@ -727,7 +725,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                 }}
                 className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded"
               >
-                Close
+                {tr("Close")}
               </button>
             </div>
           </div>

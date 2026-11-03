@@ -3,6 +3,7 @@ import path from 'path';
 import dotenv from 'dotenv';
 import { EventEmitter } from 'events';
 import apiRouter from './server/routes/api';
+import { assertVqcServerIsolation } from './server/config/environmentIsolation';
 
 dotenv.config();
 EventEmitter.defaultMaxListeners = 50;
@@ -11,6 +12,7 @@ const PORT = parseInt(process.env.PORT || '3000', 10);
 const isProd = process.env.NODE_ENV === 'production';
 
 export async function createApp() {
+  assertVqcServerIsolation();
   const app = express();
   app.disable('x-powered-by');
 

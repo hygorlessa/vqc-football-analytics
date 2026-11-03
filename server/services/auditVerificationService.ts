@@ -16,6 +16,7 @@ import { GCPConfig } from '../config/gcpConfig';
 import { FirestoreRepository } from '../db/firestoreRepository';
 import { GeminiAIService } from '../ai/geminiClient';
 import { VideoProcessingService } from './videoProcessingService';
+import {planLeaseAcquisition,validateLeaseOwner,type SnapLeaseFence} from '../football/snapLeaseFenceP7G1021';
 import {
   AuditCompletionSource,
   AuditPipelineStage,
@@ -398,56 +399,58 @@ export class AuditVerificationService {
   }
 
   /**
-   * Acquires or renews a per-snap Firestore processing lock using a transaction (20-minute lease).
+   * Acquire new fence, or renew only with the exact original token & epoch.
+   * Different workers (even with identical display names) cannot renew.
    */
   public static async acquireSnapLock(
-    ownerId: string,
-    snapId: string,
-    stage: AuditPipelineStage,
-    lockedBy: string
-  ): Promise<boolean> {
-    const db = GCPConfig.getFirestore();
-    const docRef = db.collection('snaps').doc(snapId);
-    const now = Date.now();
-
-    return db.runTransaction(async (tx) => {
-      const doc = await tx.get(docRef);
-      if (!doc.exists) return false;
-      const data = doc.data() as SnapMaster;
-      if (data.ownerId && data.ownerId !== ownerId) return false;
-
-      if (data.processingLock && data.processingLock.expiresAt) {
-        const exp = new Date(data.processingLock.expiresAt).getTime();
-        if (exp > now && data.processingLock.lockedBy !== lockedBy) {
-          return false;
-        }
-      }
-
-      tx.set(
-        docRef,
-        {
-          processingLock: {
-            lockedBy,
-            lockedAt: new Date(now).toISOString(),
-            expiresAt: new Date(now + LOCK_TTL_MS).toISOString(),
-            stage
-          }
+    ownerId:string,snapId:string,stage:AuditPipelineStage,lockedBy:string,
+    previous?:SnapLeaseFence
+  ):Promise<SnapLeaseFence|null>{
+    const db=GCPConfig.getFirestore(),ref=db.collection('snaps').doc(snapId);
+    const token=crypto.randomUUID();
+    return db.runTransaction(async tx=>{
+      const doc=await tx.get(ref);
+      if(!doc.exists)return null;
+      const current=doc.data() as SnapMaster;
+      const now=Date.now();
+      const proposed=planLeaseAcquisition(current,ownerId,lockedBy,now,previous);
+      if(!proposed.accepted)return null;
+      const fence=proposed.renewal?proposed.fence:{...proposed.fence,leaseToken:token};
+      tx.update(ref,{
+        processingLock:{
+          lockedBy:fence.lockedBy,leaseToken:fence.leaseToken,
+          fenceEpoch:fence.fenceEpoch,
+          stage,lockedAt:new Date(now).toISOString(),
+          expiresAt:new Date(now+LOCK_TTL_MS).toISOString()
         },
-        { merge: true }
-      );
+        processingLeaseEpoch:fence.fenceEpoch
+      });
+      return fence;
+    });
+  }
+
+  /** Never release a successor's lease or recreate a deleted snap. */
+  public static async releaseSnapLock(
+    ownerId:string,snapId:string,fence:SnapLeaseFence
+  ):Promise<boolean>{
+    const db=GCPConfig.getFirestore(),ref=db.collection('snaps').doc(snapId);
+    return db.runTransaction(async tx=>{
+      const doc=await tx.get(ref);
+      if(!doc.exists||!validateLeaseOwner(doc.data() as SnapMaster,ownerId,fence,Date.now()))
+        return false;
+      tx.update(ref,{processingLock:null});
       return true;
     });
   }
 
-  /**
-   * Releases a per-snap Firestore processing lock.
-   */
-  public static async releaseSnapLock(ownerId: string, snapId: string): Promise<void> {
-    const db = GCPConfig.getFirestore();
-    await db
-      .collection('snaps')
-      .doc(snapId)
-      .set({ processingLock: null }, { merge: true });
+  /** Check owned and unexpired lease before writing derived child artifacts. */
+  public static async assertSnapLease(
+    ownerId:string,snapId:string,fence:SnapLeaseFence
+  ):Promise<void>{
+    const snap=await GCPConfig.getFirestore().collection('snaps').doc(snapId).get();
+    if(!snap.exists||
+      !validateLeaseOwner(snap.data() as SnapMaster,ownerId,fence,Date.now()))
+      throw new Error('VQC_SNAP_LEASE_LOST');
   }
 
   /**
@@ -650,7 +653,7 @@ export class AuditVerificationService {
   public static async resumeSnapFromFirstMissingStage(
     ownerId: string,
     snapId: string,
-    lockOwner: string = `worker_${Date.now()}`
+    lockOwner: string = `worker_${crypto.randomUUID()}`
   ): Promise<{
     snap: SnapMaster;
     resumedFromStage: AuditPipelineStage;
@@ -729,8 +732,8 @@ export class AuditVerificationService {
     }
 
     const resumedFromStage = initialCheck.firstMissingStage;
-    const locked = await this.acquireSnapLock(ownerId, snapId, resumedFromStage, lockOwner);
-    if (!locked) {
+    let fence = await this.acquireSnapLock(ownerId, snapId, resumedFromStage, lockOwner);
+    if (!fence) {
       throw new Error(`Snap ${snapId} is currently locked by another active audit process.`);
     }
 
@@ -745,7 +748,9 @@ export class AuditVerificationService {
       if (!initialCheck.mediaComplete) {
         currentStage = 'MEDIA';
         forceDownstreamRun = true;
-        await this.acquireSnapLock(ownerId, snapId, 'MEDIA', lockOwner);
+        const nextMEDIAFence = await this.acquireSnapLock(ownerId, snapId, 'MEDIA', lockOwner, fence);
+        if(!nextMEDIAFence)throw new Error('VQC_SNAP_LEASE_LOST');
+        fence=nextMEDIAFence;
         if (!clip) {
           throw new Error(`Snap ${snapId} has no source ClipRecord for media extraction.`);
         }
@@ -758,7 +763,8 @@ export class AuditVerificationService {
             mediaError: null
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+        fence
         );
 
         const mediaResult = await VideoProcessingService.processSnapMedia({
@@ -794,7 +800,8 @@ export class AuditVerificationService {
             )
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+        fence
         ))!;
       }
 
@@ -802,7 +809,9 @@ export class AuditVerificationService {
       if (!initialCheck.filmTaggerComplete || forceDownstreamRun) {
         currentStage = 'FILM_TAGGER';
         forceDownstreamRun = true;
-        await this.acquireSnapLock(ownerId, snapId, 'FILM_TAGGER', lockOwner);
+        const nextFILMTAGGERFence = await this.acquireSnapLock(ownerId, snapId, 'FILM_TAGGER', lockOwner, fence);
+        if(!nextFILMTAGGERFence)throw new Error('VQC_SNAP_LEASE_LOST');
+        fence=nextFILMTAGGERFence;
         await FirestoreRepository.updateSnap(
           ownerId,
           snapId,
@@ -810,19 +819,17 @@ export class AuditVerificationService {
             aiAnalysisStatus: 'AI_PROCESSING'
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+        fence
         );
         const newRunId = `RUN-${crypto.randomUUID()}`;
         const tagResult = await GeminiAIService.runFilmTagger(snap, clip, {
           analysisRunId: newRunId
         });
-        await FirestoreRepository.addObservations(ownerId, tagResult.observations);
-        await FirestoreRepository.addAnalysisRun(ownerId, tagResult.analysisRunRecord);
-        await FirestoreRepository.addAnalysisRun(ownerId, tagResult.formationVerifierRunRecord);
-        observations = [
-          ...observations.filter((o) => o.source === 'COACH_OBSERVATION'),
-          ...tagResult.observations
-        ];
+        // Publication happens atomically with the SnapMaster stage
+        // transition below. Never publish child observations/run records
+        // before the lease-guarded Firestore transaction commits.
+        await this.assertSnapLease(ownerId,snapId,fence);
 
         const nextAiLineage = {
           ...(snap.aiLineage || {}),
@@ -848,8 +855,19 @@ export class AuditVerificationService {
             aiLineageHistory: nextHistory
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+          fence,
+          {
+            stage:'FILM_TAGGER',
+            analysisRunId:newRunId,
+            observations:tagResult.observations,
+            analysisRuns:[tagResult.analysisRunRecord,tagResult.formationVerifierRunRecord]
+          }
         ))!;
+        observations = [
+          ...observations.filter((o)=>o.source==='COACH_OBSERVATION'),
+          ...tagResult.observations
+        ];
       }
 
       const activeAiObservations = observations.filter(
@@ -865,7 +883,9 @@ export class AuditVerificationService {
       if (!initialCheck.tacticalAnalystComplete || forceDownstreamRun) {
         currentStage = 'TACTICAL_ANALYST';
         forceDownstreamRun = true;
-        await this.acquireSnapLock(ownerId, snapId, 'TACTICAL_ANALYST', lockOwner);
+        const nextTACTICALANALYSTFence = await this.acquireSnapLock(ownerId, snapId, 'TACTICAL_ANALYST', lockOwner, fence);
+        if(!nextTACTICALANALYSTFence)throw new Error('VQC_SNAP_LEASE_LOST');
+        fence=nextTACTICALANALYSTFence;
         await FirestoreRepository.updateSnap(
           ownerId,
           snapId,
@@ -873,7 +893,8 @@ export class AuditVerificationService {
             aiAnalysisStatus: 'AI_PROCESSING'
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+        fence
         );
         if (activeAiObservations.length === 0) {
           throw new Error(
@@ -887,9 +908,7 @@ export class AuditVerificationService {
         const tacResult = await GeminiAIService.runTacticalAnalyst(snap, activeAiObservations, {
           analysisRunId: activeRunId
         });
-        await FirestoreRepository.addTacticalAnalysis(ownerId, tacResult.tacticalAnalysis);
-        await FirestoreRepository.addAnalysisRun(ownerId, tacResult.analysisRunRecord);
-        tacticalAnalyses = [...tacticalAnalyses, tacResult.tacticalAnalysis];
+        await this.assertSnapLease(ownerId,snapId,fence);
 
         const nextAiLineage = {
           ...(snap.aiLineage || {}),
@@ -910,8 +929,16 @@ export class AuditVerificationService {
             aiLineageHistory: nextHistory
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+          fence,
+          {
+            stage:'TACTICAL_ANALYST',
+            analysisRunId:activeRunId,
+            tacticalAnalysis:tacResult.tacticalAnalysis,
+            analysisRuns:[tacResult.analysisRunRecord]
+          }
         ))!;
+        tacticalAnalyses = [...tacticalAnalyses,tacResult.tacticalAnalysis];
       }
 
       // STAGE 4: QC VALIDATOR
@@ -921,7 +948,9 @@ export class AuditVerificationService {
         !this.isTerminalAuditedStatus(snap.qcStatus)
       ) {
         currentStage = 'QC_VALIDATOR';
-        await this.acquireSnapLock(ownerId, snapId, 'QC_VALIDATOR', lockOwner);
+        const nextQCVALIDATORFence = await this.acquireSnapLock(ownerId, snapId, 'QC_VALIDATOR', lockOwner, fence);
+        if(!nextQCVALIDATORFence)throw new Error('VQC_SNAP_LEASE_LOST');
+        fence=nextQCVALIDATORFence;
         await FirestoreRepository.updateSnap(
           ownerId,
           snapId,
@@ -929,7 +958,8 @@ export class AuditVerificationService {
             aiAnalysisStatus: 'AI_PROCESSING'
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+        fence
         );
 
         const validTacticalCandidates = tacticalAnalyses.filter(
@@ -962,9 +992,7 @@ export class AuditVerificationService {
           clip,
           { analysisRunId: activeRunId }
         );
-        await FirestoreRepository.addQCReview(ownerId, qcResult.qcReview);
-        await FirestoreRepository.addAnalysisRun(ownerId, qcResult.analysisRunRecord);
-        qcReviews = [...qcReviews, qcResult.qcReview];
+        await this.assertSnapLease(ownerId,snapId,fence);
 
         const nextAiLineage = {
           ...(snap.aiLineage || {}),
@@ -994,12 +1022,18 @@ export class AuditVerificationService {
             }
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+          fence,
+          {
+            stage:'QC_VALIDATOR',
+            analysisRunId:activeRunId,
+            qcReview:qcResult.qcReview,
+            analysisRuns:[qcResult.analysisRunRecord]
+          }
         ))!;
+        qcReviews = [...qcReviews,qcResult.qcReview];
       }
 
-      await this.releaseSnapLock(ownerId, snapId);
-      await FirestoreRepository.recomputeGameCounts(ownerId, snap.gameId);
 
       let finalVerification = this.evaluateSnapAuditState({
         snap,
@@ -1023,40 +1057,47 @@ export class AuditVerificationService {
             inconsistencyReason: undefined
           },
           undefined,
-          'AI_PIPELINE'
+          'AI_PIPELINE',
+        fence
         ))!;
         finalVerification = this.evaluateSnapAuditState({ snap, clip, observations, tacticalAnalyses, qcReviews });
       }
 
+      if(!await this.releaseSnapLock(ownerId,snapId,fence))
+        throw new Error('VQC_SNAP_LEASE_LOST');
+      await FirestoreRepository.recomputeGameCounts(ownerId,snap.gameId);
       return {
         snap,
         resumedFromStage,
         verification: finalVerification
       };
     } catch (err: any) {
-      const errorMsg = err.message || String(err);
-      await FirestoreRepository.updateSnap(
-        ownerId,
-        snapId,
-        {
-          processingLock: null,
-          aiAnalysisStatus: currentStage === 'MEDIA' ? snap.aiAnalysisStatus : 'AI_FAILED',
-          mediaProcessingStatus:
-            currentStage === 'MEDIA' ? 'MEDIA_PROCESSING_FAILED' : snap.mediaProcessingStatus,
-          auditVerified: false,
-          auditCompletionSource: 'INCOMPLETE',
-          firstMissingStage: currentStage,
-          retryDiagnostics: {
-            retryCount: prevRetries + 1,
-            lastAttemptStage: currentStage,
-            lastAttemptAt: new Date().toISOString(),
-            lastError: errorMsg,
-            resumedFromStage
-          }
-        },
-        undefined,
-        'AI_PIPELINE'
-      );
+      const errorMsg = err?.errorCode === 'VERTEX_QUOTA_EXHAUSTED'
+        ? 'Vertex AI quota exhausted; resume manually when capacity is available.'
+        : err.message || String(err);
+      // A stale worker must not erase a successor lock nor overwrite status.
+      // Conditional pipeline update refuses if the lease was lost.
+      try {
+        await FirestoreRepository.updateSnap(
+          ownerId,snapId,{
+            aiAnalysisStatus: currentStage==='MEDIA'?snap.aiAnalysisStatus:
+              err?.errorCode==='VERTEX_QUOTA_EXHAUSTED'?'AI_PENDING':'AI_FAILED',
+            mediaProcessingStatus:currentStage==='MEDIA'?'MEDIA_PROCESSING_FAILED':
+              snap.mediaProcessingStatus,
+            auditVerified:false,auditCompletionSource:'INCOMPLETE',
+            firstMissingStage: currentStage,
+            retryDiagnostics:{
+              retryCount:prevRetries+1,lastAttemptStage:currentStage,
+              lastAttemptAt:new Date().toISOString(),
+              lastError:errorMsg,resumedFromStage
+            }
+          },undefined,'AI_PIPELINE',fence
+        );
+        await this.releaseSnapLock(ownerId,snapId,fence);
+      }catch(leaseError){
+        if(!(leaseError instanceof Error)||
+           leaseError.message!=='VQC_SNAP_LEASE_LOST')throw leaseError;
+      }
       await FirestoreRepository.recomputeGameCounts(ownerId, snap.gameId);
       throw err;
     }

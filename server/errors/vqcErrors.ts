@@ -114,6 +114,21 @@ export class VertexAIError extends VQCBaseError {
   }
 }
 
+/** Distinguish exhausted Vertex model capacity from internal application errors.
+ * The retry is always manual; no inferred reset time or automatic paid fallback.
+ */
+export class VertexQuotaExhaustedError extends VQCBaseError {
+  constructor(modelName: string, agent: string, snapId: string) {
+    super('Limite temporário de capacidade do Vertex AI. Aguarde a disponibilidade de quota antes de retomar manualmente a auditoria.',{
+      errorCode:'VERTEX_QUOTA_EXHAUSTED',
+      failedStage:agent,
+      retryable:true,
+      httpStatus:429,
+      context:{modelName,agent,snapId}
+    });
+  }
+}
+
 export class StructuredOutputError extends VQCBaseError {
   constructor(message: string, context?: Record<string, unknown>) {
     super(message, {

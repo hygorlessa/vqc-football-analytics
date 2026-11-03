@@ -1,0 +1,211 @@
+name: VQC Branch Verification
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Enforce zero npm advisories for all and production dependencies
+        shell: bash
+        run: |
+          npm audit --json > "$RUNNER_TEMP/vqc-audit-all.json" || true
+          npm audit --omit=dev --json > "$RUNNER_TEMP/vqc-audit-production.json" || true
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          const root = process.env.RUNNER_TEMP;
+          for (const [scope, filename] of [
+            ['ALL', 'vqc-audit-all.json'],
+            ['PRODUCTION', 'vqc-audit-production.json'],
+          ]) {
+            const report = JSON.parse(readFileSync(root + '/' + filename, 'utf8'));
+            if (typeof report.metadata?.vulnerabilities?.total !== 'number' || !report.vulnerabilities) {
+              console.error(scope + ': npm audit did not return a valid vulnerability report');
+              process.exitCode = 1;
+              continue;
+            }
+            console.log('VQC_NPM_AUDIT_COUNTS ' + JSON.stringify({
+              scope, counts: report.metadata.vulnerabilities,
+              dependencies: report.metadata.dependencies
+            }));
+            if (report.metadata.vulnerabilities.total > 0) {
+              console.error(scope + ': dependency security gate FAILED with ' +
+                report.metadata.vulnerabilities.total + ' affected packages');
+              process.exitCode = 1;
+            }
+            for (const [name, item] of Object.entries(report.vulnerabilities)) {
+              console.log('VQC_NPM_AUDIT_ENTRY ' + JSON.stringify({
+                scope, name, severity: item.severity, direct: item.isDirect,
+                range: item.range, fixAvailable: item.fixAvailable,
+                affectedNodes: item.nodes, effects: item.effects,
+                via: item.via.map(v => typeof v === 'string' ? {dependency: v} : {
+                  source: v.source, title: v.title, url: v.url,
+                  severity: v.severity, range: v.range, name: v.name
+                })
+              }));
+            }
+          }
+          JS
+      - name: Provide SHA-512 pinned FFmpeg and FFprobe without apt-get
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -s)" = Linux
+          test "$(uname -m)" = x86_64
+          # Before fetching tarballs, reject any dependency/provenance drift.
+          node scripts/vqc-verify-ci-media.cjs --lock-only
+          # npm ci checks the exact SHA-512 SRI of each registry tarball.
+          # Third-party postinstall is deliberately forbidden.
+          timeout 240s npm ci --prefix tools/vqc-ci-media --ignore-scripts --no-audit --no-fund --prefer-offline
+          node scripts/vqc-verify-ci-media.cjs --verify-binaries
+          bin_dir="$RUNNER_TEMP/vqc-media-bin"
+          mkdir -p "$bin_dir"
+          ln -s "$GITHUB_WORKSPACE/tools/vqc-ci-media/node_modules/@ffmpeg-installer/linux-x64/ffmpeg" "$bin_dir/ffmpeg"
+          ln -s "$GITHUB_WORKSPACE/tools/vqc-ci-media/node_modules/@ffprobe-installer/linux-x64/ffprobe" "$bin_dir/ffprobe"
+          test -x "$bin_dir/ffmpeg"
+          test -x "$bin_dir/ffprobe"
+          echo "$bin_dir" >> "$GITHUB_PATH"
+          export PATH="$bin_dir:$PATH"
+          command -v ffmpeg
+          command -v ffprobe
+          ffmpeg -hide_banner -version | head -n 1
+          ffprobe -hide_banner -version | head -n 1
+      - name: Verify SheetJS origin and exact SHA-512 integrity
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          import {readFileSync} from 'node:fs';
+          const lock=JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          const entry=lock.packages['node_modules/xlsx'];
+          const installed=JSON.parse(readFileSync('node_modules/xlsx/package.json', 'utf8'));
+          const expected={
+            version:'0.20.3',
+            resolved:'https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz',
+            integrity:'sha512-oLDq3jw7AcLqKWH2AhCpVTZl8mf6X2YReP+Neh0SJUzV/BdZYjth94tG5toiMB1PPrYtxOCfaoUCkvtuH+3AJA=='
+          };
+          if(entry?.version!==expected.version ||
+             entry?.resolved!==expected.resolved ||
+             entry?.integrity!==expected.integrity ||
+             installed.version!==expected.version ||
+             lock.packages[''].dependencies.xlsx!==expected.resolved) {
+            throw new Error('VQC SheetJS version, origin or integrity drift');
+          }
+          console.log('VQC_SHEETJS_TRUSTED_TARBALL ' + JSON.stringify(expected));
+          JS
+      - name: Verify SheetJS V4/V5 outputs against pre-upgrade semantic baselines
+        shell: bash
+        run: |
+          ./node_modules/.bin/tsx scripts/vqc-generate-xlsx-fixtures.ts "$RUNNER_TEMP/vqc-xlsx-fixtures"
+          python3 scripts/vqc-verify-xlsx-structure.py "$RUNNER_TEMP/vqc-xlsx-fixtures" tests/fixtures/vqc-xlsx-semantics-legacy.json
+      - name: Verify offline staging isolation gates and deployment preflight
+        run: |
+          ./node_modules/.bin/tsx --test tests/vqc-staging-isolation.test.ts
+          node --test tests/vqc-cloudbuild-target.test.cjs
+          ./node_modules/.bin/tsx scripts/validate-staging-build.ts
+      - run: npm run lint
+      - run: npm test
+      - name: P0.6 emulate bounded Docker security gate under staging Web build variables
+        shell: bash
+        env:
+          VITE_VQC_ENVIRONMENT: staging
+          VITE_FIREBASE_PROJECT_ID: analise-de-videos-vqc-staging
+          VITE_FIREBASE_AUTH_DOMAIN: analise-de-videos-vqc-staging.firebaseapp.com
+          VITE_FIREBASE_APP_ID: '1:86434161634:web:229c86037422f9e5f50fbb'
+          VITE_FIREBASE_STORAGE_BUCKET: analise-de-videos-vqc-staging.firebasestorage.app
+          VITE_FIREBASE_API_KEY: SYNTHETIC_TEST_ONLY_PUBLIC_FIREBASE_KEY
+        run: |
+          ./node_modules/.bin/tsx scripts/validate-staging-build.ts
+          env -u VITE_VQC_ENVIRONMENT \
+              -u VITE_FIREBASE_API_KEY \
+              -u VITE_FIREBASE_AUTH_DOMAIN \
+              -u VITE_FIREBASE_PROJECT_ID \
+              -u VITE_FIREBASE_STORAGE_BUCKET \
+              -u VITE_FIREBASE_APP_ID \
+              timeout 180s ./node_modules/.bin/tsx --test --test-concurrency=1 \
+                tests/vqc-staging-isolation.test.ts \
+                tests/vqc-cloudbuild-target.test.cjs \
+                tests/vqc-p0-private-media-error-redaction.test.ts \
+                tests/vqc-p0-auth-query-error-sanitization.test.ts \
+                tests/vqc-p06-staging-build-only.test.ts \
+                tests/vqc-p06-docker-staging-unit-env.test.ts
+      - name: Set up isolated Python for offline detector tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install OpenCV CPU test dependencies (no model downloads)
+        run: python -m pip install --disable-pip-version-check opencv-python-headless==4.12.0.88 numpy==2.2.6
+      - name: Test real offline OpenCV and development-only coach annotation security
+        run: python -m unittest discover -s tests -p 'test_offline_*.py' -v
+      - name: Install Chromium for opt-in browser tests
+        run: ./node_modules/.bin/playwright-core install --with-deps chromium
+      - name: Resolve Playwright Chromium executable
+        shell: bash
+        run: |
+          browser_path="$(node --input-type=module --eval 'import { chromium } from "playwright-core"; process.stdout.write(chromium.executablePath())')"
+          if [ ! -x "$browser_path" ]; then
+            echo "::error::Playwright Chromium executable missing: $browser_path"
+            exit 1
+          fi
+          printf 'E2E_BROWSER_EXECUTABLE=%s\n' "$browser_path" >> "$GITHUB_ENV"
+      - name: Test real offline annotation interfaces in Chromium
+        env:
+          VQC_RUN_LOCAL_BROWSER_TESTS: '1'
+          VQC_PYTHON_EXECUTABLE: python
+        run: ./node_modules/.bin/tsx --test --test-concurrency=1 tests/vqc-v734-multiclip-dataset.test.ts tests/vqc-v734-trajectory-gold.test.ts
+      - name: Test VQC mobile demo in Chromium (360px to desktop)
+        env:
+          VQC_RUN_MOBILE_BROWSER_TESTS: '1'
+        run: ./node_modules/.bin/tsx --test tests/vqc-p8-mobile-preview.test.ts
+      - name: Exercise real desktop Film Room in Chromium with synthetic local video
+        env:
+          VQC_RUN_DESKTOP_BROWSER_TESTS: '1'
+        run: ./node_modules/.bin/tsx --test tests/vqc-p84-desktop-filmroom-browser.test.ts
+      - name: Package standalone VQC mobile preview (fictional data only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: vqc-mobile-offline-preview-${{ github.sha }}
+          path: preview/mobile/index.html
+          if-no-files-found: error
+          retention-days: 14
+      - run: npm run build
+      - name: Build standalone read-only S1 staging client
+        run: npm run s1:client:build
+      - name: Verify no production project or private key in S1 bundle
+        shell: bash
+        run: |
+          test -f tools/staging-s1/dist/index.html
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const root='tools/staging-s1/dist/assets';
+          const js=fs.readdirSync(root).filter(f=>f.endsWith('.js'))
+            .map(f=>fs.readFileSync(path.join(root,f),'utf8')).join('');
+          if(!js.includes('analise-de-videos-vqc-staging') ||
+             js.includes('706973594445') ||
+             js.includes('1:706973594445:web:') ||
+             js.includes('BEGIN PRIVATE KEY')) {
+            throw Error('S1 bundle identity or private key safety check failed');
+          }
+          console.log('VQC_S1_BUNDLE_ISOLATION_OK');
+          JS
+          cp tools/staging-s1/serve.mjs tools/staging-s1/dist/serve.mjs
+      - name: Smoke-test downloadable S1 bundle in real Chromium (no credentials)
+        env:
+          VQC_RUN_S1_WEB_BROWSER_TESTS: '1'
+        run: ./node_modules/.bin/tsx --test tests/vqc-s1-web-client-browser.test.ts
+      - name: Upload ready-to-run S1 client (no deployments)
+        uses: actions/upload-artifact@v4
+        with:
+          name: vqc-s1-staging-client-${{ github.sha }}
+          path: tools/staging-s1/dist/
+          if-no-files-found: error
+          retention-days: 14

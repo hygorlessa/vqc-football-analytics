@@ -1,0 +1,35 @@
+name: VQC 7.4.0 Paired Detector Offline Tests
+
+on:
+  push:
+    branches:
+      - feature/vqc-7-4-0-visual-grounding-paired-detectors
+  pull_request:
+    paths:
+      - 'server/analytics/pairedVisualGroundingP740.ts'
+      - 'scripts/benchmark-detectors-paired-offline.ts'
+      - 'tests/vqc-v740-paired-visual-grounding.test.ts'
+      - '.github/workflows/vqc-7-4-0-offline.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  paired-offline:
+    name: paired-offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install pinned dependencies without changing the lockfile
+        run: npm ci
+      - name: Static TypeScript verification
+        run: npm run lint
+      - name: Paired visual grounding regression tests (synthetic only)
+        run: ./node_modules/.bin/tsx --test tests/vqc-v740-paired-visual-grounding.test.ts
+      - name: Build both client and server
+        run: npm run build

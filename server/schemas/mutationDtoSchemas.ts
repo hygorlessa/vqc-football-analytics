@@ -12,7 +12,10 @@ import {
   RunFamilySchema,
   PassConceptSchema,
   PressureTypeSchema,
-  BreakdownPointSchema
+  BreakdownPointSchema,
+  PlaybookCallSchema,
+  FormationCounterRuleSchema,
+  TeamStaffRoleSchema
 } from './footballSchemas';
 
 const TargetUnitSchema = z.enum(['OFFENSE', 'DEFENSE', 'SPECIAL_TEAMS']);
@@ -63,6 +66,8 @@ export const CreateGameCoachInputSchema = z
   })
   .strict();
 
+export type CreateGameCoachInput = z.input<typeof CreateGameCoachInputSchema>;
+
 export const UpdateGameCoachInputSchema = z
   .object({
     teamId: z.string().min(1).max(128).optional(),
@@ -101,7 +106,7 @@ export const CreateSnapCoachInputSchema = z
     quarter: z.number().int().min(1).max(6).nullable().optional(),
     clock: z.string().max(32).optional(),
     down: z.number().int().min(1).max(4).nullable().optional(),
-    distance: z.number().min(0).max(99).nullable().optional(),
+    distance: z.number().int().min(0).max(99).nullable().optional(),
     fieldZone: z.string().max(64).optional(),
     hash: HashSchema.optional(),
     yardLine: z.number().int().min(1).max(99).nullable().optional(),
@@ -125,10 +130,8 @@ export const UpdateSnapCoachInputSchema = z
     quarter: z.number().int().min(1).max(6).nullable().optional(),
     clock: z.string().max(32).optional(),
     down: z.number().int().min(1).max(4).nullable().optional(),
-    distance: z.number().min(0).max(99).nullable().optional(),
-    downBucket: z.string().max(32).optional(),
-    distanceBucket: z.string().max(64).optional(),
-    situationBucket: z.string().max(96).optional(),
+    distance: z.number().int().min(0).max(99).nullable().optional(),
+    // Situational buckets are server-derived, never coach-editable.
     fieldZone: z.string().max(64).optional(),
     hash: HashSchema.optional(),
     yardLine: z.number().int().min(1).max(99).nullable().optional(),
@@ -254,3 +257,71 @@ export const CreateSTSnapCoachInputSchema = z
   .strict();
 
 export const UpdateSTSnapCoachInputSchema = CreateSTSnapCoachInputSchema.partial().strict();
+
+// ---------------------------------------------------------------------------
+// Multi-Tenant Scouting & Playbook Mutation Schemas
+// ---------------------------------------------------------------------------
+
+export const CreatePlaybookInputSchema = z
+  .object({
+    teamId: z.string().min(1).max(128),
+    name: z.string().min(1).max(128),
+    unit: z.enum(['DEFENSE', 'OFFENSE']),
+    isDefault: z.boolean().default(false),
+    calls: z.array(PlaybookCallSchema).default([]),
+    counterRules: z.array(FormationCounterRuleSchema).default([])
+  })
+  .strict();
+
+export type CreatePlaybookInput = z.input<typeof CreatePlaybookInputSchema>;
+
+export const UpdateFormationRuleInputSchema = z
+  .object({
+    teamId: z.string().min(1).max(128),
+    playbookId: z.string().min(1).max(128),
+    rules: z.array(FormationCounterRuleSchema)
+  })
+  .strict();
+
+export type UpdateFormationRuleInput = z.input<typeof UpdateFormationRuleInputSchema>;
+
+export const UpdateTeamStaffRoleInputSchema = z
+  .object({
+    teamId: z.string().min(1).max(128),
+    targetUserId: z.string().min(1).max(128),
+    role: TeamStaffRoleSchema,
+    unit: z.enum(['OFFENSE', 'DEFENSE', 'SPECIAL_TEAMS']).optional()
+  })
+  .strict();
+
+export type UpdateTeamStaffRoleInput = z.input<typeof UpdateTeamStaffRoleInputSchema>;
+
+export const CreateTeamInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(128),
+    primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    programLevel: z.enum(['PRO', 'COLLEGE', 'HIGH_SCHOOL', 'AMATEUR']).default('AMATEUR'),
+    season: z.string().min(1).max(32).default('2026')
+  })
+  .strict();
+
+export type CreateTeamInput = z.input<typeof CreateTeamInputSchema>;
+
+export const UpdateTeamIdentityInputSchema = z
+  .object({
+    name: z.string().trim().min(1).max(128).optional(),
+    primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    secondaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional()
+  })
+  .strict()
+  .refine((value) => value.name !== undefined || value.primaryColor !== undefined ||
+    value.secondaryColor !== undefined || value.accentColor !== undefined);
+
+export type UpdateTeamIdentityInput = z.input<typeof UpdateTeamIdentityInputSchema>;
+
+export const CreateOwnershipTransferInputSchema = z.object({
+  targetUserId: z.string().min(1).max(128)
+}).strict();
+
+export type CreateOwnershipTransferInput = z.input<typeof CreateOwnershipTransferInputSchema>;

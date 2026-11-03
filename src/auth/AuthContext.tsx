@@ -10,6 +10,90 @@ import {
   updateProfile
 } from 'firebase/auth';
 import { initFirebaseAuth, getMissingFirebaseVars } from './firebaseClient';
+import { api, clearMediaBlobCache, MediaSessionLogoutResult } from '../api/client';
+
+export interface SignOutExecutionResult {
+  firebaseSignedOut: boolean;
+  remoteMediaRevoked: boolean;
+  revocationPersisted: boolean;
+  remoteLogoutStatus: MediaSessionLogoutResult['status'];
+  warning: string | null;
+}
+
+/**
+ * Executes remote media session revocation and local Firebase sign-out with a strict `try / catch / finally`
+ * guarantee:
+ * 1. Always clears the local media blob cache and executes `firebaseSignOut(auth)` in `finally`,
+ *    even if `/api/auth/logout` rejects due to a network error, backend outage, or persistence failure.
+ * 2. Explicitly preserves and reports remote revocation or persistence failure (`remoteMediaRevoked: false`,
+ *    `revocationPersisted: false`, `remoteLogoutStatus: 'PERSISTENCE_FAILED' | 'REMOTE_LOGOUT_FAILED'`, non-null `warning`)
+ *    without ever claiming that a server-side media session was revoked when persistence was not confirmed.
+ */
+export async function executeSignOutWithMediaCleanup(deps?: {
+  logoutMediaSession?: () => Promise<MediaSessionLogoutResult>;
+  getAuthInstance?: () => Promise<any>;
+  runFirebaseSignOut?: (authInstance: any) => Promise<void>;
+  clearLocalMediaCache?: () => void;
+}): Promise<SignOutExecutionResult> {
+  const logoutFn = deps?.logoutMediaSession ?? api.logoutMediaSession;
+  const getAuthFn = deps?.getAuthInstance ?? initFirebaseAuth;
+  const firebaseSignOutFn =
+    deps?.runFirebaseSignOut ?? ((authInstance: any) => firebaseSignOut(authInstance));
+  const clearCacheFn = deps?.clearLocalMediaCache ?? clearMediaBlobCache;
+
+  let logoutResult: MediaSessionLogoutResult = {
+    remoteRevoked: false,
+    revocationPersisted: false,
+    cookieCleared: false,
+    status: 'REMOTE_LOGOUT_FAILED'
+  };
+  let warning: string | null = null;
+  let firebaseSignedOut = false;
+
+  try {
+    logoutResult = await logoutFn();
+    if (
+      logoutResult.status === 'REMOTE_LOGOUT_FAILED' ||
+      logoutResult.status === 'PERSISTENCE_FAILED'
+    ) {
+      warning =
+        logoutResult.error ||
+        'Local sign-out completed, but persistent remote media session revocation could not be confirmed.';
+    }
+  } catch (err: any) {
+    logoutResult = {
+      remoteRevoked: false,
+      revocationPersisted: false,
+      cookieCleared: false,
+      status: 'REMOTE_LOGOUT_FAILED',
+      error: err?.message || 'Unexpected failure during remote media session logout.'
+    };
+    warning =
+      logoutResult.error ||
+      'Local sign-out completed, but remote media session revocation failed.';
+  } finally {
+    clearCacheFn();
+    const auth = await getAuthFn();
+    if (auth) {
+      await firebaseSignOutFn(auth);
+      firebaseSignedOut = true;
+    }
+  }
+
+  const confirmedRevoked = Boolean(
+    logoutResult.remoteRevoked &&
+      logoutResult.revocationPersisted &&
+      logoutResult.status === 'REVOKED'
+  );
+
+  return {
+    firebaseSignedOut,
+    remoteMediaRevoked: confirmedRevoked,
+    revocationPersisted: Boolean(logoutResult.revocationPersisted && confirmedRevoked),
+    remoteLogoutStatus: logoutResult.status,
+    warning
+  };
+}
 
 interface AuthContextValue {
   user: User | null;
@@ -46,6 +130,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         setIsConfigured(true);
         unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+          if (!currentUser) {
+            clearMediaBlobCache();
+          }
           setUser(currentUser);
           setLoading(false);
         });
@@ -86,9 +173,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signOut = async () => {
-    const auth = await initFirebaseAuth();
-    if (auth) {
-      await firebaseSignOut(auth);
+    setError(null);
+    const result = await executeSignOutWithMediaCleanup();
+    if (result.warning) {
+      setError(result.warning);
     }
   };
 
@@ -116,6 +204,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     </AuthContext.Provider>
   );
 };
+
+/** For presentational components that can render without a signed-in user (test harnesses, previews): null outside the provider. */
+export function useOptionalAuth(): AuthContextValue | null {
+  return useContext(AuthContext) ?? null;
+}
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);

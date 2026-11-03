@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
 import { ShieldCheck, Lock, Mail, User as UserIcon, AlertCircle, RefreshCw } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import {LanguageSelector,useLocale} from '../i18n/LocaleContext';
+import { APP_VERSION } from '../../server/types/football';
 
 export const LoginView: React.FC = () => {
+  const {t}=useLocale();
   const {
     isConfigured,
     missingVars,
@@ -48,8 +51,9 @@ export const LoginView: React.FC = () => {
   };
 
   return (
-    <div className="h-screen w-screen bg-[#060D1F] text-slate-100 flex items-center justify-center p-4 font-mono select-none">
-      <div className="max-w-md w-full bg-[#0B132B] border border-slate-800 rounded-xl p-6 space-y-6 shadow-2xl">
+    <div className="min-h-[100dvh] w-full overflow-y-auto bg-[#060D1F] p-3 pb-[env(safe-area-inset-bottom)] font-mono text-slate-100 flex items-center justify-center sm:p-4">
+      <div className="max-w-md w-full bg-[#0B132B] border border-slate-800 rounded-xl p-4 sm:p-6 space-y-6 shadow-2xl">
+        <div className="flex justify-end"><LanguageSelector compact /></div>
         {/* Brand Header */}
         <div className="flex items-center gap-3 border-b border-slate-800 pb-4">
           <div className="w-10 h-10 rounded bg-gradient-to-br from-cyan-500 to-emerald-600 flex items-center justify-center shadow-lg shadow-cyan-900/30">
@@ -57,7 +61,7 @@ export const LoginView: React.FC = () => {
           </div>
           <div>
             <h1 className="text-base font-black tracking-wider text-white uppercase">
-              VQC v6.0 — Command Center
+              VQC v{APP_VERSION} — Command Center
             </h1>
             <p className="text-[11px] text-cyan-400">
               Virtual Quality Control & Advance Scout
@@ -69,14 +73,14 @@ export const LoginView: React.FC = () => {
           <div className="p-4 rounded-lg bg-amber-950/60 border border-amber-800 space-y-3 text-xs text-amber-200">
             <div className="flex items-center gap-2 font-bold text-amber-400">
               <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>Firebase Authentication Not Configured</span>
+              <span>{t('Firebase Authentication Not Configured')}</span>
             </div>
             <p className="text-[11px] text-amber-300/90 leading-relaxed">
               Production VQC requires Firebase Authentication. Simulated fallback identities (such as{' '}
               <code>coach_vqc_default</code>) are disabled.
             </p>
             <div className="bg-slate-950 p-2.5 rounded border border-slate-800 text-[10px] space-y-1">
-              <span className="text-slate-400 block font-bold">Missing Environment Variables:</span>
+              <span className="text-slate-400 block font-bold">{t('Missing Environment Variables:')}</span>
               {missingVars.map((v) => (
                 <div key={v} className="text-cyan-400">• {v}</div>
               ))}
@@ -100,9 +104,7 @@ export const LoginView: React.FC = () => {
                     ? 'bg-cyan-950 text-cyan-300 border border-cyan-800'
                     : 'text-slate-400 hover:text-white'
                 }`}
-              >
-                Coach Sign In
-              </button>
+              >{t('Coach Sign In')}</button>
               <button
                 type="button"
                 onClick={() => {
@@ -114,9 +116,7 @@ export const LoginView: React.FC = () => {
                     ? 'bg-cyan-950 text-cyan-300 border border-cyan-800'
                     : 'text-slate-400 hover:text-white'
                 }`}
-              >
-                Register Staff Account
-              </button>
+              >{t('Register Staff Account')}</button>
             </div>
 
             {localError && (
@@ -129,7 +129,7 @@ export const LoginView: React.FC = () => {
             <form onSubmit={handleSubmit} className="space-y-4 text-xs">
               {mode === 'signup' && (
                 <div>
-                  <label className="block text-slate-400 mb-1">Coach Name / Role:</label>
+                  <label className="block text-slate-400 mb-1">{t('Coach Name / Role:')}</label>
                   <div className="relative">
                     <UserIcon className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
                     <input
@@ -144,7 +144,7 @@ export const LoginView: React.FC = () => {
               )}
 
               <div>
-                <label className="block text-slate-400 mb-1">Staff Email:</label>
+                <label className="block text-slate-400 mb-1">{t('Staff Email:')}</label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
                   <input
@@ -159,7 +159,7 @@ export const LoginView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1">Password:</label>
+                <label className="block text-slate-400 mb-1">{t('Password:')}</label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
                   <input
@@ -182,12 +182,12 @@ export const LoginView: React.FC = () => {
                 {submitting ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Authenticating...</span>
+                    <span>{t('Authenticating...')}</span>
                   </>
                 ) : (
                   <>
                     <ShieldCheck className="w-4 h-4" />
-                    <span>{mode === 'signin' ? 'Enter VQC Command Center' : 'Create Coaching Account'}</span>
+                    <span>{mode === 'signin' ? t('Enter VQC Command Center') : t('Create Coaching Account')}</span>
                   </>
                 )}
               </button>

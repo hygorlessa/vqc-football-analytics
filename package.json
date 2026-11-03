@@ -1,7 +1,7 @@
 {
   "name": "vqc-football-intelligence",
   "private": true,
-  "version": "7.2.1",
+  "version": "7.3.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -16,12 +16,33 @@
     "curriculum:build": "tsx scripts/build-external-football-curriculum.ts",
     "curriculum:normalize": "tsx scripts/normalize-external-football-curriculum.ts",
     "film:offline": "tsx scripts/prepare-offline-film.ts",
+    "film:validate": "node scripts/validate-offline-film.cjs",
     "test:offline": "node scripts/run-offline-tests.cjs",
     "release:verify": "node scripts/verify-release.cjs",
-    "benchmark:film": "tsx scripts/evaluate-curriculum-benchmark.ts"
+    "benchmark:film": "tsx scripts/evaluate-curriculum-benchmark.ts",
+    "track:offline": "tsx scripts/verify-temporal-tracking.ts",
+    "dense:offline": "tsx scripts/extract-dense-pre-snap.ts",
+    "detections:review": "tsx scripts/review-dense-detections.ts",
+    "detect:offline": "python scripts/detect-players-offline.py",
+    "tracks:offline": "tsx scripts/associate-players-offline.ts",
+    "test:detector:python": "python -m unittest discover -s tests -p test_offline_*.py",
+    "gold:annotate:offline": "python scripts/annotate-players-offline.py",
+    "benchmark:visual:offline": "tsx scripts/benchmark-visual-offline.ts",
+    "benchmark:detectors:paired": "tsx scripts/benchmark-detectors-paired-offline.ts",
+    "s1:client:dev": "vite --config tools/staging-s1/vite.config.ts",
+    "s1:client:build": "vite build --config tools/staging-s1/vite.config.ts",
+    "s2:firestore:dry-run": "tsx tools/staging-s2/run.ts --dry-run",
+    "s2:firestore:live": "tsx tools/staging-s2/run.ts --live",
+    "s2:firestore:read-only": "tsx tools/staging-s2/probe-readonly.ts",
+    "audit:vertex:readonly": "tsx tools/staging-vertex-audit/run-vertex-ledger-audit.ts",
+    "audit:vertex:wif": "tsx tools/staging-vertex-audit/run-vertex-ledger-wif.ts",
+    "audit:dev:readiness:wif": "tsx tools/staging-development-readiness/run-wif-readiness.ts",
+    "s2:client:dry-run": "tsx tools/staging-s2/client-cross-user.ts --dry-run",
+    "s2:client:live": "tsx tools/staging-s2/client-cross-user.ts --live",
+    "test:benchmark:tactical": "tsx scripts/benchmark-tactical-schemes.ts"
   },
   "dependencies": {
-    "@google-cloud/firestore": "^7.11.0",
+    "@google-cloud/firestore": "^9.3.1",
     "@google-cloud/storage": "^8.2.0",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
@@ -29,14 +50,14 @@
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "firebase": "^11.4.0",
-    "firebase-admin": "^13.2.0",
+    "firebase-admin": "^14.5.0",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "vite": "^8.3.0",
-    "xlsx": "^0.18.5",
-    "zod": "^4.6.5"
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
@@ -49,5 +70,8 @@
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "1.14.5"
   }
 }

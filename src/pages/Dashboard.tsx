@@ -12,6 +12,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import {
+  APP_VERSION,
   SnapMaster,
   TendencyRecord,
   VulnerabilityRecord,
@@ -21,6 +22,7 @@ import {
   isFailedSnapRecord
 } from '../../server/types/football';
 import { api } from '../api/client';
+import {useLocale} from '../i18n/LocaleContext';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
 
 interface Props {
@@ -29,6 +31,7 @@ interface Props {
 }
 
 export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) => {
+  const {t}=useLocale();
   const [games, setGames] = useState<GameRecord[]>([]);
   const [snaps, setSnaps] = useState<SnapMaster[]>([]);
   const [tendencies, setTendencies] = useState<TendencyRecord[]>([]);
@@ -62,9 +65,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
   if (loading) {
     return (
       <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
-        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
-        Loading VQC Intelligence Center...
-      </div>
+        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />{t("Loading VQC Intelligence Center...")}</div>
     );
   }
 
@@ -87,19 +88,15 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
   const primaryTargets = vulnerabilities.filter((v) => v.priority === 'PRIMARY GAME PLAN TARGET');
 
   return (
-    <div className="flex-1 p-6 bg-slate-950 text-slate-200 overflow-y-auto font-mono space-y-6">
+    <div className="min-w-0 flex-1 space-y-5 overflow-y-auto bg-slate-950 p-3 font-mono text-slate-200 sm:p-6">
       {/* Header Banner */}
-      <div className="flex justify-between items-center bg-gradient-to-r from-[#0B132B] to-[#1C2541] p-5 rounded-lg border border-slate-800 shadow-xl">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-gradient-to-r from-[#0B132B] to-[#1C2541] p-5 rounded-lg border border-slate-800 shadow-xl">
         <div>
           <h1 className="text-xl font-black tracking-wider text-white uppercase flex items-center gap-2.5">
-            <span>VQC Command Center</span>
-            <span className="text-[11px] px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800 font-normal">
-              College & Pro Film System
-            </span>
+            <span>{t("VQC Command Center")}</span>
+            <span className="text-[11px] px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800 font-normal">{t("College & Pro Film System")}</span>
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Evidence-First Analytics • Identifiable Denominators • Zero Fake Precision
-          </p>
+          <p className="text-xs text-slate-400 mt-1">{t("Evidence-First Analytics • Identifiable Denominators • Zero Fake Precision")}</p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -108,17 +105,17 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
             className="px-3.5 py-2 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white rounded text-xs font-bold transition flex items-center gap-1.5 shadow"
           >
             <Sparkles className="w-4 h-4" />
-            <span>Open Game Plan Board</span>
+            <span>{t("Open Game Plan Board")}</span>
           </button>
         </div>
       </div>
 
       {/* Top Level Metric Cards */}
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {/* Total Snaps, Terminal Audited & Full-Weight Validated (P1-4) */}
         <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-2">
           <div className="flex justify-between items-center text-slate-400 text-xs">
-            <span>TOTAL SNAPS</span>
+            <span>{t("TOTAL SNAPS")}</span>
             <Film className="w-4 h-4 text-cyan-400" />
           </div>
           <div className="text-2xl font-bold text-white flex items-baseline gap-2 flex-wrap">
@@ -138,7 +135,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
         {/* Strong Tendencies */}
         <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-2">
           <div className="flex justify-between items-center text-slate-400 text-xs">
-            <span>STRONG TENDENCIES</span>
+            <span>{t("STRONG TENDENCIES")}</span>
             <TrendingUp className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="text-2xl font-bold text-emerald-400">
@@ -152,7 +149,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
         {/* Actionable VPS Targets */}
         <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-2">
           <div className="flex justify-between items-center text-slate-400 text-xs">
-            <span>PRIMARY TARGETS (VPS 17-20)</span>
+            <span>{t("PRIMARY TARGETS (VPS 17-20)")}</span>
             <Target className="w-4 h-4 text-cyan-400" />
           </div>
           <div className="text-2xl font-bold text-cyan-300">
@@ -166,7 +163,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
         {/* Pending QC Queue */}
         <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-2">
           <div className="flex justify-between items-center text-slate-400 text-xs">
-            <span>PENDING QC REVIEW</span>
+            <span>{t("PENDING QC REVIEW")}</span>
             <ShieldCheck className="w-4 h-4 text-amber-400" />
           </div>
           <div className="text-2xl font-bold text-amber-400">
@@ -175,7 +172,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
           <div className="text-[11px] text-slate-400">
             {failedSnaps.length > 0
               ? `${failedSnaps.length} failed • ${contestedSnaps.length} contested`
-              : 'Disprove audit required before full weight'}
+              : t('Disprove audit required before full weight')}
           </div>
         </div>
       </div>
@@ -185,54 +182,46 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
         <div className="flex justify-between items-center border-b border-slate-800 pb-2">
           <div className="flex items-center gap-2">
             <Database className="w-4 h-4 text-cyan-400" />
-            <h2 className="text-xs font-bold text-white uppercase tracking-wider">
-              Data Quality & Evidence Discipline Dashboard
-            </h2>
+            <h2 className="text-xs font-bold text-white uppercase tracking-wider">{t("Data Quality & Evidence Discipline Dashboard")}</h2>
           </div>
           <span className="text-[10px] text-slate-500">
             Prevents apparent tactical insights from hiding poor data quality
           </span>
         </div>
 
-        <div className="grid grid-cols-4 gap-4 text-xs">
+        <div className="grid grid-cols-2 gap-3 text-xs xl:grid-cols-4">
           <div className="p-3 bg-slate-950 rounded border border-slate-800 space-y-1">
-            <span className="text-slate-500 block text-[10px]">COVERAGE IDENTIFIABLE:</span>
+            <span className="text-slate-500 block text-[10px]">{t("COVERAGE IDENTIFIABLE:")}</span>
             <div className="text-base font-bold text-white">
               {coverageIdentRate}%{' '}
               <span className="text-xs font-normal text-slate-400">
                 ({identifiableCoverage} / {snaps.length})
               </span>
             </div>
-            <p className="text-[10px] text-slate-500">
-              Only identifiable reps used in coverage denominators!
-            </p>
+            <p className="text-[10px] text-slate-500">{t("Only identifiable reps used in coverage denominators!")}</p>
           </div>
 
           <div className="p-3 bg-slate-950 rounded border border-slate-800 space-y-1">
-            <span className="text-slate-500 block text-[10px]">FRONT IDENTIFIABLE:</span>
+            <span className="text-slate-500 block text-[10px]">{t("FRONT IDENTIFIABLE:")}</span>
             <div className="text-base font-bold text-white">
               {frontIdentRate}%{' '}
               <span className="text-xs font-normal text-slate-400">
                 ({identifiableFront} / {snaps.length})
               </span>
             </div>
-            <p className="text-[10px] text-slate-500">
-              Endzone clips confirm fronts even when DBs are off-screen.
-            </p>
+            <p className="text-[10px] text-slate-500">{t("Endzone clips confirm fronts even when DBs are off-screen.")}</p>
           </div>
 
           <div className="p-3 bg-slate-950 rounded border border-slate-800 space-y-1">
-            <span className="text-slate-500 block text-[10px]">ANALYTICS WEIGHT LOGIC:</span>
+            <span className="text-slate-500 block text-[10px]">{t("ANALYTICS WEIGHT LOGIC:")}</span>
             <div className="text-base font-bold text-emerald-400">
               {validatedSnaps.length} <span className="text-xs text-slate-400">at 1.0 weight</span>
             </div>
-            <p className="text-[10px] text-slate-500">
-              Limited snaps receive 0.5 weight; Excluded receive 0.
-            </p>
+            <p className="text-[10px] text-slate-500">{t("Limited snaps receive 0.5 weight; Excluded receive 0.")}</p>
           </div>
 
           <div className="p-3 bg-slate-950 rounded border border-slate-800 space-y-1">
-            <span className="text-slate-500 block text-[10px]">DISPROVE CRITERIA:</span>
+            <span className="text-slate-500 block text-[10px]">{t("DISPROVE CRITERIA:")}</span>
             <div className="text-base font-bold text-cyan-400">
               6-Pillar Audit Active
             </div>
@@ -291,14 +280,11 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
         <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-3">
           <div className="flex justify-between items-center border-b border-slate-800 pb-2">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-              <TrendingUp className="w-4 h-4 text-emerald-400" />
-              High-Lift Tendencies
-            </h3>
+              <TrendingUp className="w-4 h-4 text-emerald-400" />{t("High-Lift Tendencies")}</h3>
             <button
               onClick={() => onNavigateToTab('tendencies')}
               className="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
-            >
-              All Tendencies <ArrowRight className="w-3.5 h-3.5" />
+            >{t("All Tendencies")}<ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 

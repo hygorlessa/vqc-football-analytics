@@ -16,7 +16,12 @@ import {
   Info,
   UploadCloud,
   Plus,
-  Film
+  Film,
+  Monitor,
+  PanelsTopLeft,
+  Maximize2,
+  Minimize2,
+  Compass
 } from 'lucide-react';
 import {
   SnapMaster,
@@ -32,9 +37,14 @@ import {
   SnapStageVerification
 } from '../../server/types/football';
 import { api } from '../api/client';
+import {useLocale} from '../i18n/LocaleContext';
 import { FilmPlayer } from '../components/FilmPlayer';
+import {CoachSnapSituationEditor} from '../components/CoachSnapSituationEditor';
+import { CoachFormationReferencePanel } from '../components/CoachFormationReferencePanel';
+import { partitionQCReviews } from '../utils/auditPresentation';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
 import { VideoUploadZone } from '../components/VideoUploadZone';
+import { TacticalField2D } from '../components/field/TacticalField2D';
 
 interface Props {
   selectedGameId?: string;
@@ -42,9 +52,21 @@ interface Props {
 }
 
 export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => {
+  const {t: tr}=useLocale();
   const [snaps, setSnaps] = useState<SnapMaster[]>([]);
   const [selectedSnapId, setSelectedSnapId] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'breakdown' | 'tagger' | 'tactical' | 'qc' | 'lineage' | 'revisions'>('breakdown');
+  // Presentation only. Mode switching must NOT remount FilmPlayer or reload media.
+  const [viewMode,setViewMode] = useState<'normal'|'theater'|'focus'>('normal');
+  const [showTacticalField, setShowTacticalField] = useState<boolean>(true);
+  useEffect(()=>{
+    if(viewMode!=='focus')return;
+    const onEscape=(e:KeyboardEvent)=>{
+      if(e.key==='Escape')setViewMode('normal');
+    };
+    window.addEventListener('keydown',onEscape);
+    return()=>window.removeEventListener('keydown',onEscape);
+  },[viewMode]);
   const [loading, setLoading] = useState<boolean>(true);
   const [runningAgent, setRunningAgent] = useState<string | null>(null);
 
@@ -63,6 +85,11 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const [reclassifyField, setReclassifyField] = useState<'coverage' | 'front'>('coverage');
   const [reclassifyNewValue, setReclassifyNewValue] = useState<string>('COVER 6 / QQH');
   const [reclassifyReason, setReclassifyReason] = useState<string>('');
+
+  // Sincronização do Vídeo com o Campinho Tático 2D (Opção 1)
+  const [videoCurrentTime, setVideoCurrentTime] = useState<number | null>(null);
+  const [videoIsPlaying, setVideoIsPlaying] = useState<boolean>(false);
+  const [requestedSeekTime, setRequestedSeekTime] = useState<number | null>(null);
 
   useEffect(() => {
     loadSnaps();
@@ -84,6 +111,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   };
 
   const selectedSnap = snaps.find((s) => s.snapId === selectedSnapId) || snaps[0];
+  const qcDisplay = partitionQCReviews(qcReviews, selectedSnap?.currentAnalysisRunId, selectedSnap?.evidenceVersion ?? 1);
 
   useEffect(() => {
     if (selectedSnap) {
@@ -111,6 +139,19 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   };
 
   const [agentError, setAgentError] = useState<string | null>(null);
+  const [quotaIssue, setQuotaIssue] = useState<{agent:string;model:string}|null>(null);
+  const reportAIError = (err:any, fallback:string) => {
+    if(err?.body?.errorCode === 'VERTEX_QUOTA_EXHAUSTED'){
+      setAgentError(null);
+      setQuotaIssue({
+        agent:err.body.failedStage||'VERTEX_AI',
+        model:err.body.modelName||'modelo configurado'
+      });
+      return;
+    }
+    setQuotaIssue(null);
+    setAgentError(err?.body?.error||err?.message||fallback);
+  };
 
   const handleRetryMedia = async () => {
     if (!selectedSnap) return;
@@ -130,6 +171,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const handleRunFilmTagger = async () => {
     if (!selectedSnap) return;
     try {
+      setQuotaIssue(null);
       setAgentError(null);
       setRunningAgent('Film Tagger + Formation Verifier (Vertex AI)');
       const res = await api.runFilmTagger(selectedSnap.snapId);
@@ -137,7 +179,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       loadSnapLineage(selectedSnap.snapId);
     } catch (err: any) {
       console.error('Film Tagger error:', err);
-      setAgentError(err.message || 'Film Tagger failed');
+      reportAIError(err,'Film Tagger failed');
     } finally {
       setRunningAgent(null);
     }
@@ -146,6 +188,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const handleRunTacticalAnalyst = async () => {
     if (!selectedSnap) return;
     try {
+      setQuotaIssue(null);
       setAgentError(null);
       setRunningAgent('Tactical Analyst (Vertex AI)');
       const res = await api.runTacticalAnalyst(selectedSnap.snapId);
@@ -153,7 +196,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       loadSnapLineage(selectedSnap.snapId);
     } catch (err: any) {
       console.error('Tactical Analyst error:', err);
-      setAgentError(err.message || 'Tactical Analyst failed');
+      reportAIError(err,'Tactical Analyst failed');
     } finally {
       setRunningAgent(null);
     }
@@ -162,6 +205,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const handleRunQCValidator = async () => {
     if (!selectedSnap) return;
     try {
+      setQuotaIssue(null);
       setAgentError(null);
       setRunningAgent('QC Validator (Vertex AI)');
       const res = await api.runQCValidator(selectedSnap.snapId);
@@ -169,7 +213,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       loadSnapLineage(selectedSnap.snapId);
     } catch (err: any) {
       console.error('QC Validator error:', err);
-      setAgentError(err.message || 'QC Validator failed');
+      reportAIError(err,'QC Validator failed');
     } finally {
       setRunningAgent(null);
     }
@@ -178,6 +222,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const handleRunFullPipeline = async () => {
     if (!selectedSnap) return;
     try {
+      setQuotaIssue(null);
       setAgentError(null);
       setRunningAgent('Full 4-Agent Pipeline (Vertex AI)');
       const res = await api.runFullPipeline(selectedSnap.snapId);
@@ -185,7 +230,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       loadSnapLineage(selectedSnap.snapId);
     } catch (err: any) {
       console.error('Full Pipeline error:', err);
-      setAgentError(err.message || 'Full Multi-Agent Pipeline failed');
+      reportAIError(err,'Full Multi-Agent Pipeline failed');
     } finally {
       setRunningAgent(null);
     }
@@ -194,6 +239,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const handleResumeAudit = async () => {
     if (!selectedSnap) return;
     try {
+      setQuotaIssue(null);
       setAgentError(null);
       setRunningAgent('Resuming from First Missing Stage');
       const res = await api.resumeSnapAudit(selectedSnap.snapId);
@@ -201,7 +247,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       loadSnapLineage(selectedSnap.snapId);
     } catch (err: any) {
       console.error('Resume Audit error:', err);
-      setAgentError(err.message || 'Resume audit failed');
+      reportAIError(err,'Resume audit failed');
     } finally {
       setRunningAgent(null);
     }
@@ -242,7 +288,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
     return (
       <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
         <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
-        Loading Film Room Snaps...
+        {tr("Loading Film Room Snaps...")}
       </div>
     );
   }
@@ -254,10 +300,10 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           <div className="text-center space-y-1">
             <h2 className="text-base font-bold text-white uppercase flex items-center justify-center gap-2">
               <Film className="w-5 h-5 text-cyan-400" />
-              Upload Video Clips for Analysis
+              {tr("Upload Video Clips for Analysis")}
             </h2>
             <p className="text-xs text-slate-400">
-              This game does not have any video clips yet. Drag and drop your MP4, MOV or WebM files below.
+              {tr("This game does not have any video clips yet. Drag and drop your MP4, MOV or WebM files below.")}
             </p>
           </div>
 
@@ -279,7 +325,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               onClick={onBackToGames}
               className="text-xs text-slate-500 hover:text-slate-300 underline"
             >
-              ← Back to Games Repository
+              {tr("← Back to Games Repository")}
             </button>
           </div>
         </div>
@@ -318,22 +364,27 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const isCoachValidatedManual = !allFourStagesVerified && isTerminalAudited;
 
   return (
-    <div className="flex-1 flex flex-col h-full bg-slate-950 overflow-hidden">
+    <div
+      data-testid="vqc-film-room-view"
+      data-view-mode={viewMode}
+      className={viewMode==='focus'
+        ? 'fixed inset-0 z-[60] flex h-[100dvh] w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto bg-slate-950'
+        : 'flex w-full min-w-0 flex-none flex-col overflow-visible bg-slate-950 lg:h-full lg:min-h-0 lg:flex-1 lg:overflow-x-hidden lg:overflow-y-auto'}>
       {/* Top Film Room Bar */}
-      <div className="h-12 border-b border-slate-800 px-4 bg-[#0B132B] flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-3">
+      <div className={`min-h-12 shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#0B132B] px-3 py-2 sm:px-4 ${viewMode==='focus'?'sticky top-0 z-30':''}`}>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           <button
             onClick={onBackToGames}
             className="text-slate-400 hover:text-white font-mono text-xs flex items-center gap-1"
           >
-            ← Games
+            {tr("← Games")}
           </button>
           <span className="text-slate-700">|</span>
           <span className="font-mono text-xs text-cyan-400 font-bold uppercase">
             {selectedSnap?.opponent || 'Opponent Scout'}
           </span>
           <span className="text-slate-700">•</span>
-          <span className="font-mono text-xs text-slate-300">
+          <span className="min-w-0 break-all font-mono text-xs text-slate-300">
             Snap {selectedSnap?.snapId} ({selectedSnap?.downBucket} & {selectedSnap?.distance ?? '?'})
           </span>
           <ConfidenceBadge level={selectedSnap?.finalConfidence || 'UNKNOWN'} size="sm" />
@@ -369,7 +420,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
         </div>
 
         {/* Multi-Agent Trigger & Upload Buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {runningAgent && (
             <span className="text-xs font-mono text-cyan-400 flex items-center gap-1.5 animate-pulse mr-2">
               <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -383,7 +434,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
             title="Upload additional video clips to this game"
           >
             <UploadCloud className="w-3.5 h-3.5" />
-            <span>Upload Clips</span>
+            <span>{tr("Upload Clips")}</span>
           </button>
 
           {!isEvidenceVerifiedComplete && (
@@ -417,7 +468,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
             }
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Run Full 4-Agent Audit</span>
+            <span>{tr("Run Full 4-Agent Audit")}</span>
           </button>
         </div>
       </div>
@@ -430,8 +481,8 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       )}
 
       {/* VQC 7.1 Evidence Artifact Verification Strip */}
-      <div className="bg-slate-900/90 border-b border-slate-800 px-4 py-1.5 flex items-center justify-between text-[11px] font-mono shrink-0">
-        <div className="flex items-center gap-2">
+      <div className="flex w-full min-w-0 flex-col gap-2 border-b border-slate-800 bg-slate-900/90 px-3 py-2 font-mono text-[11px] sm:px-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="text-slate-400 uppercase font-bold">Audit Lineage:</span>
           <span
             className={`px-2 py-0.5 rounded border flex items-center gap-1 ${
@@ -478,11 +529,11 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           {isEvidenceVerifiedComplete ? (
             <span className="text-emerald-400 flex items-center gap-1 font-bold">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              EVIDENCE-VERIFIED AUDITED ({selectedSnap?.qcStatus} • Weight {selectedSnap?.analyticsWeight})
+              4-STAGE ARTIFACTS VERIFIED ({selectedSnap?.qcStatus} • Weight {selectedSnap?.analyticsWeight})
             </span>
           ) : isCoachValidatedManual ? (
             <span className="text-cyan-300 flex items-center gap-1 font-bold">
@@ -497,7 +548,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           ) : (
             <span className="text-amber-400 flex items-center gap-1">
               <AlertTriangle className="w-3.5 h-3.5" />
-              Next Stage Required: <strong>{firstMissingStage}</strong>
+              {tr("Next Stage Required:")} <strong>{firstMissingStage}</strong>
             </span>
           )}
         </div>
@@ -532,16 +583,34 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               className="px-3 py-1.5 rounded bg-rose-800 hover:bg-rose-700 text-white border border-rose-500 text-xs font-bold flex items-center gap-1.5 shrink-0 ml-4 disabled:opacity-50"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Retry Processing</span>
+              <span>{tr("Retry Processing")}</span>
             </button>
           )}
         </div>
       )}
 
+      {quotaIssue && (
+        <div role="alert" className="bg-amber-950/90 border-b border-amber-700 px-4 py-3 text-xs font-mono text-amber-200 shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="flex min-w-0 flex-wrap items-center gap-2">
+              <AlertTriangle className="w-4 h-4"/> Limite temporário do Vertex AI (HTTP 429)
+            </strong>
+            <button type="button" onClick={()=>setQuotaIssue(null)} className="text-amber-300 hover:text-white">Fechar</button>
+          </div>
+          <p className="mt-1">
+            Etapa: {quotaIssue.agent.replaceAll('_',' ')} • Modelo: {quotaIssue.model}.
+            O vídeo e os frames permanecem disponíveis; esta etapa não foi validada.
+          </p>
+          <p className="mt-1">
+            Aguarde a disponibilidade da quota e depois use Resume ({firstMissingStage}) manualmente.
+            Não existe horário de liberação garantido. Evite executar Full Audit repetidamente: novas tentativas podem gerar custos.
+          </p>
+        </div>
+      )}
       {/* Explicit AI / Video Pipeline Error Banner */}
       {agentError && (
         <div className="bg-rose-950/90 border-b border-rose-800 px-4 py-2 text-xs font-mono text-rose-200 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
             <span>{agentError}</span>
           </div>
@@ -554,10 +623,31 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
         </div>
       )}
 
-      {/* Main Split Layout: Left Film Player & Snaps Strip, Right Analysis Panel */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* Left Side: Snaps Selector & Video Player */}
-        <div className="w-[52%] border-r border-slate-800 flex flex-col bg-slate-900/50 overflow-y-auto">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 bg-[#0B132B] px-3 py-2 font-mono text-xs sm:px-4" role="group" aria-label="Modo de exibição do vídeo">
+        <span className="mr-1 text-slate-400">Exibição:</span>
+        <button type="button" aria-pressed={viewMode==='normal'} onClick={()=>setViewMode('normal')}
+          className={`flex min-h-11 items-center gap-2 rounded border px-3 py-2 ${viewMode==='normal'?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-700 bg-slate-800 text-slate-300'}`}>
+          <Monitor className="h-4 w-4"/> Normal
+        </button>
+        <button type="button" aria-pressed={viewMode==='theater'} onClick={()=>setViewMode('theater')}
+          className={`flex min-h-11 items-center gap-2 rounded border px-3 py-2 ${viewMode==='theater'?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-700 bg-slate-800 text-slate-300'}`}>
+          <PanelsTopLeft className="h-4 w-4"/> Teatro
+        </button>
+        <button type="button" aria-pressed={showTacticalField} onClick={()=>setShowTacticalField(!showTacticalField)}
+          className={`flex min-h-11 items-center gap-2 rounded border px-3 py-2 ${showTacticalField?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-700 bg-slate-800 text-slate-300'}`}>
+          <Compass className="h-4 w-4"/> Campinho 2D
+        </button>
+        <button type="button" aria-pressed={viewMode==='focus'} onClick={()=>setViewMode(mode=>mode==='focus'?'normal':'focus')}
+          className={`flex min-h-11 items-center gap-2 rounded border px-3 py-2 ${viewMode==='focus'?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-700 bg-slate-800 text-slate-300'}`}>
+          {viewMode==='focus'?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}
+          {viewMode==='focus'?'Sair do foco':'Foco ampliado'}
+        </button>
+        <span className="text-[11px] text-slate-500">Uma única rolagem • análises abaixo do vídeo • Teatro amplia a mídia</span>
+      </div>
+      {/* One vertically scrolling workspace in Normal and Theater: no independent pane scrollbars. */}
+      <div data-testid="vqc-film-workspace" className="flex w-full min-w-0 flex-col overflow-visible lg:flex-none">
+        {/* Video and related coach metadata precede the full-width analysis tabs. */}
+        <div className="flex w-full min-w-0 flex-col border-b border-slate-800 bg-slate-900/50">
           {/* Snap Selector Strip */}
           <div className="p-2 border-b border-slate-800 bg-slate-950/80 flex items-center gap-1.5 overflow-x-auto shrink-0 scrollbar-thin">
             {snaps.map((s, idx) => {
@@ -587,11 +677,12 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           </div>
 
           {/* Film Room Video Player */}
-          <div className="p-3">
+          <div data-testid="vqc-film-player-shell" className={`mx-auto w-full min-w-0 p-2 sm:p-3 ${viewMode==='normal'?'max-w-[860px]':'max-w-none'}`}>
             <FilmPlayer
               snap={selectedSnap}
               onSnapUpdated={(updated) => {
                 setSnaps((prev) => prev.map((s) => (s.snapId === updated.snapId ? updated : s)));
+                void loadSnapLineage(updated.snapId);
               }}
               onSnapCreated={(created) => {
                 setSnaps((prev) => [...prev, created]);
@@ -600,27 +691,69 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
             />
           </div>
 
+          {/* Optional coach-down/distance metadata. Independent of AI progress. */}
+          <CoachSnapSituationEditor
+            key={selectedSnap.snapId}
+            snap={selectedSnap}
+            onSaved={(updated)=>{
+              setSnaps(prev=>prev.map(s=>s.snapId===updated.snapId?updated:s));
+            }}
+          />
+
           {/* Situational Snap Brief Banner */}
-          <div className="p-3 mx-3 mb-3 bg-slate-950/80 border border-slate-800 rounded font-mono text-xs space-y-1.5 text-slate-300">
-            <div className="flex justify-between items-center text-slate-400 border-b border-slate-800/80 pb-1 text-[11px]">
-              <span>GAME SITUATION BRIEF</span>
+          <div className="mx-2 mb-3 min-w-0 space-y-1.5 rounded border border-slate-800 bg-slate-950/80 p-3 font-mono text-xs text-slate-300 sm:mx-3">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-1 text-[11px] text-slate-400">
+              <span>{tr("GAME SITUATION BRIEF")}</span>
               <span className="text-cyan-400">
                 Yard {selectedSnap.yardLine ?? 'UNK'} • Hash {selectedSnap.hash} • Q{selectedSnap.quarter ?? '?'} {selectedSnap.clock}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-[11px]">
+            <div className="grid min-w-0 grid-cols-1 gap-2 text-[11px] sm:grid-cols-2">
               <div><span className="text-slate-500">Offense:</span> {selectedSnap.offensivePersonnel} • {selectedSnap.formation}</div>
               <div><span className="text-slate-500">Motion:</span> {selectedSnap.motion}</div>
               <div><span className="text-slate-500">Defense Front:</span> {selectedSnap.front} ({selectedSnap.boxCount ?? 'UNK'} in box)</div>
               <div><span className="text-slate-500">Rotation:</span> {selectedSnap.rotation}</div>
             </div>
           </div>
+
+          {/* Campinho Tático 2D Sincronizado com o Snap Selecionado */}
+          {showTacticalField && selectedSnap && (
+            <div className="mx-2 mb-3 min-w-0 sm:mx-3">
+              <TacticalField2D
+                key={selectedSnap.snapId}
+                snapId={selectedSnap.snapId}
+                formation={selectedSnap.formation}
+                formationFamily={selectedSnap.formationFamily}
+                backfield={selectedSnap.backfield}
+                strength={selectedSnap.strength}
+                boxCount={selectedSnap.boxCount}
+                motion={selectedSnap.motion}
+                baseFront={selectedSnap.front}
+                baseCoverage={selectedSnap.coverage}
+                baseOffensivePersonnel={selectedSnap.offensivePersonnel}
+                baseDefensivePersonnel={selectedSnap.defensivePersonnel}
+                playType={selectedSnap.playType}
+                runFamily={selectedSnap.runFamily}
+                passConcept={selectedSnap.passConcept}
+                pressureType={selectedSnap.pressureType}
+                offenseTeam={selectedSnap.offenseTeam || undefined}
+                defenseTeam={selectedSnap.defenseTeam || selectedSnap.opponent || undefined}
+                snapMomentSeconds={selectedSnap.snapMomentSeconds}
+                clipDuration={selectedSnap.clipEndSeconds}
+                videoCurrentTime={videoCurrentTime}
+                videoIsPlaying={videoIsPlaying}
+                onSeekVideo={(time) => setRequestedSeekTime(time)}
+                title={`Campinho Tático 2D — Snap ${selectedSnap.snapId} (${selectedSnap.downBucket} & ${selectedSnap.distance ?? '?'})`}
+                subtitle={`Alinhamento do Snap: ${selectedSnap.formation || 'Formação Não Confirmada'} vs ${selectedSnap.front || 'Front Base'} (${selectedSnap.coverage || 'Cobertura Base'})`}
+              />
+            </div>
+          )}
         </div>
 
-        {/* Right Side: Tabbed Tactical Analysis Workspace */}
-        <div className="flex-1 flex flex-col bg-slate-950 overflow-hidden">
+        {/* Full-width analysis directly beneath film, shared page scroll on desktop. */}
+        <div data-testid="vqc-film-analysis" className="flex w-full min-w-0 flex-none flex-col bg-slate-950">
           {/* Analysis Tabs */}
-          <div className="h-10 border-b border-slate-800 bg-slate-900/60 flex items-center px-2 shrink-0 font-mono text-xs">
+          <div className="flex min-h-11 w-full min-w-0 shrink-0 items-center gap-1 overflow-x-auto overscroll-x-contain whitespace-nowrap border-b border-slate-800 bg-slate-900/60 px-2 font-mono text-xs">
             <button
               onClick={() => setActiveTab('breakdown')}
               className={`px-3 py-1.5 rounded transition ${
@@ -689,7 +822,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           </div>
 
           {/* Tab Content Body */}
-          <div className="flex-1 p-4 overflow-y-auto space-y-4">
+          <div className="w-full min-w-0 flex-none space-y-4 overflow-visible break-words p-3 sm:p-4">
             {/* TAB 1: 4-PHASE AUDIT (Section 23-26, 76) */}
             {activeTab === 'breakdown' && (
               <div className="space-y-4 font-mono text-xs">
@@ -781,7 +914,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                     <div className="text-slate-300 text-[11px] space-y-1">
                       <div><span className="text-slate-500">Primary Breakdown:</span> {selectedSnap.primaryVulnerability || 'Standard execution.'}</div>
                       <div className="p-2 bg-slate-950 rounded border border-slate-800 text-slate-300 mt-2">
-                        <strong className="text-cyan-400 block mb-1">COACH / GAME PLAN NOTE:</strong>
+                        <strong className="text-cyan-400 block mb-1">{tr("COACH / GAME PLAN NOTE:")}</strong>
                         {selectedSnap.notes || 'No coaching notes registered yet.'}
                       </div>
                     </div>
@@ -795,7 +928,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                     className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-xs font-mono border border-slate-700 flex items-center gap-1.5"
                   >
                     <Edit3 className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>Reclassify Call (Audit Log)</span>
+                    <span>{tr("Reclassify Call (Audit Log)")}</span>
                   </button>
                   {selectedSnap.qcStatus !== 'VALIDATED' && (
                     <button
@@ -803,7 +936,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                       className="px-3 py-1.5 bg-emerald-950 hover:bg-emerald-900 text-emerald-300 rounded text-xs font-mono border border-emerald-700 flex items-center gap-1.5"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Validate Snap for Analytics</span>
+                      <span>{tr("Validate Snap for Analytics")}</span>
                     </button>
                   )}
                 </div>
@@ -823,7 +956,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                     disabled={!!runningAgent || !snapTimingConfirmed}
                     className="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs transition disabled:opacity-50"
                   >
-                    Re-Run Tagger
+                    {tr("Re-Run Tagger")}
                   </button>
                 </div>
 
@@ -847,7 +980,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                   </h4>
                   {observations.length === 0 ? (
                     <div className="p-4 bg-slate-900 rounded border border-slate-800 text-slate-500 text-center">
-                      No raw observations logged. Click "Re-Run Tagger" to extract facts.
+                      {tr("No raw observations logged. Click \"Re-Run Tagger\" to extract facts.")}
                     </div>
                   ) : (
                     observations.map((obs) => (
@@ -857,7 +990,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                       >
                         <div className="flex justify-between items-center text-[10px]">
                           <span className="text-cyan-400 font-bold">{obs.phase} • {obs.observationType}</span>
-                          <div className="flex items-center gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
                             <span className="text-slate-500">{obs.sourceAngle}</span>
                             <ConfidenceBadge level={obs.confidence} size="sm" />
                           </div>
@@ -888,13 +1021,13 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                     disabled={!!runningAgent}
                     className="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs transition disabled:opacity-50"
                   >
-                    Re-Run Analyst
+                    {tr("Re-Run Analyst")}
                   </button>
                 </div>
 
                 {tacticalAnalyses.length === 0 ? (
                   <div className="p-4 bg-slate-900 rounded border border-slate-800 text-slate-500 text-center">
-                    No tactical analysis registered yet.
+                    {tr("No tactical analysis registered yet.")}
                   </div>
                 ) : (
                   tacticalAnalyses.map((tac) => (
@@ -958,26 +1091,33 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                 <div className="flex justify-between items-center bg-slate-900 p-3 rounded border border-slate-800">
                   <div>
                     <h3 className="font-bold text-white text-sm">QC Validator (Disprove Audit)</h3>
-                    <p className="text-[11px] text-slate-400">Actively attempts to disprove conclusions and prevent confirmation bias.</p>
+                    <p className="text-[11px] text-slate-400">{tr("Actively attempts to disprove conclusions and prevent confirmation bias.")}</p>
                   </div>
                   <button
                     onClick={handleRunQCValidator}
                     disabled={!!runningAgent}
                     className="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs transition disabled:opacity-50"
                   >
-                    Re-Run QC
+                    {tr("Re-Run QC")}
                   </button>
                 </div>
 
-                {qcReviews.length === 0 ? (
+                <div className="rounded border border-cyan-900/70 bg-cyan-950/30 p-3 text-xs space-y-1">
+                  <strong className="text-cyan-300">QC DA EXECUÇÃO ATIVA</strong>
+                  <div className="text-slate-300">Run {selectedSnap?.currentAnalysisRunId || 'não identificado'} • Evidence version {selectedSnap?.evidenceVersion ?? 1}</div>
+                  <div>Resultado atual: <strong className="text-amber-300">{selectedSnap?.qcStatus}</strong> • Peso estatístico: {selectedSnap?.analyticsWeight ?? 0}</div>
+                  <div className="text-slate-400">Relatórios anteriores não substituem o resultado da execução ativa.</div>
+                </div>
+                {selectedSnap && <CoachFormationReferencePanel snap={selectedSnap} />}
+                {qcDisplay.current.length === 0 ? (
                   <div className="p-4 bg-slate-900 rounded border border-slate-800 text-slate-500 text-center">
-                    No QC review performed on this snap yet. Click "Re-Run QC".
+                    Nenhum QC da execução ativa foi encontrado. {qcDisplay.historical.length} registros históricos continuam disponíveis abaixo.
                   </div>
                 ) : (
-                  qcReviews.map((qc) => (
+                  qcDisplay.current.map((qc) => (
                     <div key={qc.reviewId} className="space-y-3">
                       {/* 6 QC Questions Grid */}
-                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      <div className="grid min-w-0 grid-cols-1 gap-2 text-[11px] sm:grid-cols-2">
                         <div className={`p-2 rounded border flex justify-between ${qc.evidenceConflict ? 'bg-rose-950 border-rose-600 text-rose-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}>
                           <span>1. Evidence Conflict</span>
                           <strong>{qc.evidenceConflict ? 'YES' : 'CLEAN'}</strong>
@@ -1021,6 +1161,20 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                     </div>
                   ))
                 )}
+                {qcDisplay.historical.length > 0 && (
+                  <details className="rounded border border-slate-800 bg-slate-950 p-3 text-xs">
+                    <summary className="cursor-pointer font-semibold text-amber-300">Histórico de QC ({qcDisplay.historical.length}) — não representa a execução ativa</summary>
+                    <div className="mt-3 space-y-2">
+                      {qcDisplay.historical.map(qc=>(
+                        <div key={qc.reviewId} className="rounded border border-slate-800 bg-slate-900 p-3 space-y-1">
+                          <div className="text-slate-400">Review {qc.reviewId} • Run {qc.analysisRunId || 'LEGACY'} • Version {qc.evidenceVersion ?? 'N/A'} • {qc.createdAt}</div>
+                          <div>Recomendação histórica: <strong>{qc.recommendedAction}</strong></div>
+                          <div className="text-slate-300">{qc.comment}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                )}
               </div>
             )}
 
@@ -1049,7 +1203,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                     <div className="grid grid-cols-1 gap-1.5 max-h-64 overflow-y-auto pr-1">
                       {evidenceEntries.map(([dimKey, item]) => (
                         <div key={dimKey} className="bg-slate-950 border border-slate-800/80 rounded px-2.5 py-1.5 flex items-center justify-between text-[11px]">
-                          <div className="flex items-center gap-2">
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
                             <span className="text-slate-400 w-36 truncate" title={dimKey}>{dimKey}</span>
                             <strong className={item.value === 'UNKNOWN' ? 'text-slate-500' : 'text-white'}>{String(item.value)}</strong>
                           </div>
@@ -1154,7 +1308,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                   <div>
                     <h3 className="font-bold text-white text-sm flex items-center gap-1.5">
                       <History className="w-4 h-4 text-cyan-400" />
-                      Tactical Revision Audit Log
+                      {tr("Tactical Revision Audit Log")}
                     </h3>
                     <p className="text-[11px] text-slate-400">
                       Never silently overwrites tactical history. Any human or agent reclassification is permanently logged.
@@ -1171,7 +1325,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                 <div className="space-y-2">
                   {revisions.length === 0 ? (
                     <div className="p-4 bg-slate-900 rounded border border-slate-800 text-slate-500 text-center">
-                      No revisions logged on this snap yet.
+                      {tr("No revisions logged on this snap yet.")}
                     </div>
                   ) : (
                     revisions.map((rev) => (
@@ -1209,10 +1363,10 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
 
       {/* RECLASSIFICATION MODAL */}
       {showReclassifyModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-lg max-w-md w-full p-5 space-y-4 font-mono text-xs shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-4">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md space-y-4 overflow-y-auto rounded-lg border border-slate-700 bg-slate-900 p-4 font-mono text-xs shadow-2xl sm:p-5">
             <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-              <h3 className="font-bold text-white text-sm">Reclassify Snap Call</h3>
+              <h3 className="font-bold text-white text-sm">{tr("Reclassify Snap Call")}</h3>
               <button onClick={() => setShowReclassifyModal(false)} className="text-slate-400 hover:text-white">✕</button>
             </div>
 
@@ -1283,7 +1437,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                 onClick={() => setShowReclassifyModal(false)}
                 className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded"
               >
-                Cancel
+                {tr("Cancel")}
               </button>
               <button
                 onClick={handleExecuteReclassify}
@@ -1299,8 +1453,8 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
 
       {/* UPLOAD CLIPS MODAL */}
       {showUploadModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-lg max-w-lg w-full p-5 space-y-4 font-mono text-xs shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-4">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-lg space-y-4 overflow-y-auto rounded-lg border border-slate-700 bg-slate-900 p-4 font-mono text-xs shadow-2xl sm:p-5">
             <div className="flex justify-between items-center border-b border-slate-800 pb-2">
               <h3 className="font-bold text-white text-sm flex items-center gap-2">
                 <UploadCloud className="w-4 h-4 text-cyan-400" />
@@ -1328,7 +1482,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                 onClick={() => setShowUploadModal(false)}
                 className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded"
               >
-                Cancel
+                {tr("Cancel")}
               </button>
             </div>
           </div>

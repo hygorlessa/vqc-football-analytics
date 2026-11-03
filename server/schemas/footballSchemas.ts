@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { Type, Schema } from '@google/genai';
+import { MotionEvidenceSchema } from '../analytics/temporalMotionEvidence';
 
 export const SCHEMA_VERSION = '7.1.0';
+
+export const PlayTypeSchema = z
+  .enum(['RUN', 'PASS', 'RPO', 'SCREEN', 'SPECIAL_TEAMS', 'UNKNOWN'])
+  .catch('UNKNOWN');
 
 export const ConfidenceLevelSchema = z
   .enum(['CONFIRMED', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'])
@@ -12,6 +17,7 @@ export const FilmAngleSchema = z
     'ALL-22 / SIDELINE',
     'SIDELINE',
     'ENDZONE',
+    'DRONE',
     'BROADCAST',
     'CROPPED',
     'SCREENSHOT',
@@ -203,29 +209,45 @@ const nonNullStringWithDefault = (fallback = 'UNKNOWN') =>
     .optional()
     .transform((v) => (v && v.trim().length > 0 ? v : fallback));
 
-export const ReceiverDistributionSchema = z.enum([
-  '0X4', '4X0', '0X5', '5X0',
-  '1X1', '1X2', '2X1', '1X3', '3X1',
-  '2X2', '2X3', '3X2', '1X4', '4X1',
-  'UNKNOWN'
-]).catch('UNKNOWN');
+const normalizeEnumText = (v: unknown) => (typeof v === 'string' ? v.toUpperCase().trim() : v);
 
-export const FormationSideSchema = z.enum(['LEFT', 'RIGHT', 'NONE', 'UNKNOWN']).catch('UNKNOWN');
-export const FormationPresentationSchema = z
-  .enum(['NORMAL', 'BUNCH', 'STACK', 'CONDENSED', 'TIGHT', 'NUB', 'UNKNOWN'])
-  .catch('UNKNOWN');
+export const ReceiverDistributionSchema = z.preprocess(
+  normalizeEnumText,
+  z.enum([
+    '0X4', '4X0', '0X5', '5X0',
+    '0X3', '3X0',
+    '1X1', '1X2', '2X1', '1X3', '3X1',
+    '2X2', '2X3', '3X2', '1X4', '4X1',
+    'UNKNOWN'
+  ]).catch('UNKNOWN')
+);
+
+export const FormationSideSchema = z.preprocess(
+  normalizeEnumText,
+  z.enum(['LEFT', 'RIGHT', 'NONE', 'UNKNOWN']).catch('UNKNOWN')
+);
+
+export const FormationPresentationSchema = z.preprocess(
+  (v) => {
+    if (typeof v !== 'string') return v;
+    const u = v.toUpperCase().trim();
+    if (u === 'STANDARD' || u === 'SPREAD' || u === 'OPEN') return 'NORMAL';
+    return u;
+  },
+  z.enum(['NORMAL', 'BUNCH', 'STACK', 'CONDENSED', 'TIGHT', 'NUB', 'UNKNOWN']).catch('UNKNOWN')
+);
 
 export const FormationGeometrySchema = z.object({
-  classificationMoment: z.literal('AT_SNAP').catch('AT_SNAP'),
+  classificationMoment: z.literal('AT_SNAP'),
   preMotionDistribution: ReceiverDistributionSchema.optional(),
   atSnapDistribution: ReceiverDistributionSchema,
   eligibleLeft: z.number().int().min(0).max(5).nullable().catch(null),
   eligibleRight: z.number().int().min(0).max(5).nullable().catch(null),
   backfieldEligibleCount: z.number().int().min(0).max(3).nullable().catch(null),
-  attachedEligibleLeft: z.number().int().min(0).max(3).nullable().catch(null),
-  attachedEligibleRight: z.number().int().min(0).max(3).nullable().catch(null),
-  detachedEligibleLeft: z.number().int().min(0).max(5).nullable().catch(null),
-  detachedEligibleRight: z.number().int().min(0).max(5).nullable().catch(null),
+  attachedEligibleLeft: z.number().int().min(0).max(3).nullable(),
+  attachedEligibleRight: z.number().int().min(0).max(3).nullable(),
+  detachedEligibleLeft: z.number().int().min(0).max(5).nullable(),
+  detachedEligibleRight: z.number().int().min(0).max(5).nullable(),
   emptyBackfield: z.boolean().nullable().catch(null),
   tripsSide: FormationSideSchema,
   bunchSide: FormationSideSchema,
@@ -272,6 +294,15 @@ export const FilmTaggerObservationSchema = z.object({
   timestampEnd: z.number().nullable().optional()
 });
 
+export const FrameDeltaCitationSchema = z.object({
+  startFrameOffsetSeconds: z.number(),
+  endFrameOffsetSeconds: z.number(),
+  observedEntity: z.string().min(1),
+  kinematicObservation: z.string().min(1),
+  evidenceStatus: z.literal('PROVISIONAL_MODEL_CITED').default('PROVISIONAL_MODEL_CITED')
+});
+export type FrameDeltaCitation = z.infer<typeof FrameDeltaCitationSchema>;
+
 export const FieldConfidenceMapSchema = z
   .record(z.string(), ConfidenceLevelSchema)
   .nullable()
@@ -285,6 +316,7 @@ export const FilmTaggerResponseSchema = z.object({
   formation: nonNullStringWithDefault('UNKNOWN'),
   backfield: nonNullStringWithDefault('UNKNOWN'),
   motion: nonNullStringWithDefault('UNKNOWN'),
+  motionEvidence: MotionEvidenceSchema.optional(),
   formationGeometry: FormationGeometrySchema,
   defensivePersonnel: DefensivePersonnelSchema,
   front: DefensiveFrontSchema,
@@ -292,9 +324,7 @@ export const FilmTaggerResponseSchema = z.object({
   dlTechniques: z.string().nullable().optional(),
   shellPre: SafetyShellSchema,
   rotation: nonNullStringWithDefault('UNKNOWN'),
-  playType: z
-    .enum(['RUN', 'PASS', 'RPO', 'SCREEN', 'SPECIAL_TEAMS', 'UNKNOWN'])
-    .catch('UNKNOWN'),
+  playType: PlayTypeSchema,
   runFamily: RunFamilySchema,
   passConcept: PassConceptSchema,
   protection: PassProtectionSchema,
@@ -309,6 +339,7 @@ export const FilmTaggerResponseSchema = z.object({
 });
 
 export const TacticalAnalystResponseSchema = z.object({
+  primaryPlayTypeHypothesis: PlayTypeSchema.default('UNKNOWN'),
   primaryCoverageHypothesis: CoverageCallSchema,
   primaryCoverageConfidence: ConfidenceLevelSchema,
   alternativeCoverageHypothesis: CoverageCallSchema.nullable().optional(),
@@ -326,11 +357,14 @@ export const TacticalAnalystResponseSchema = z.object({
   breakdownType: BreakdownPointSchema,
   breakdownPoint: z.string().nullable().optional(),
   gamePlanNote: z.string().nullable().optional(),
+  primaryProtectionHypothesis: PassProtectionSchema.nullable().optional(),
+  frameDeltaCitations: z.array(FrameDeltaCitationSchema).optional().default([]),
   fieldConfidence: FieldConfidenceMapSchema
 });
 
 export const QCValidatorResponseSchema = z.object({
   formationRecount: FormationGeometrySchema,
+  motionEvidence: MotionEvidenceSchema.optional(),
   evidenceConflict: z.boolean(),
   classificationConflict: z.boolean(),
   cameraLimitation: z.boolean(),
@@ -365,6 +399,23 @@ export const FilmTaggerVertexResponseSchema: Schema = {
     formation: { type: Type.STRING },
     backfield: { type: Type.STRING },
     motion: { type: Type.STRING },
+    motionEvidence: {
+      type: Type.OBJECT,
+      properties: {
+        verdict: { type: Type.STRING, enum: ['OBSERVED','NOT_OBSERVED','UNKNOWN'] },
+        motionType: { type: Type.STRING },
+        playerMarker: { type: Type.STRING },
+        startFrameIndex: { type: Type.INTEGER, nullable: true },
+        endFrameIndex: { type: Type.INTEGER, nullable: true },
+        startX: { type: Type.NUMBER, nullable: true },
+        startY: { type: Type.NUMBER, nullable: true },
+        endX: { type: Type.NUMBER, nullable: true },
+        endY: { type: Type.NUMBER, nullable: true },
+        rationale: { type: Type.STRING }
+      },
+      required: ['verdict','motionType','playerMarker','startFrameIndex','endFrameIndex',
+        'startX','startY','endX','endY','rationale']
+    },
     formationGeometry: {
       type: Type.OBJECT,
       properties: {
@@ -523,6 +574,7 @@ export const FormationVerifierVertexResponseSchema: Schema = {
 export const TacticalAnalystVertexResponseSchema: Schema = {
   type: Type.OBJECT,
   properties: {
+    primaryPlayTypeHypothesis: { type: Type.STRING, enum: ['RUN', 'PASS', 'RPO', 'SCREEN', 'SPECIAL_TEAMS', 'UNKNOWN'] },
     primaryCoverageHypothesis: { type: Type.STRING },
     primaryCoverageConfidence: { type: Type.STRING, enum: CONFIDENCE_ENUM },
     alternativeCoverageHypothesis: { type: Type.STRING, nullable: true },
@@ -531,6 +583,7 @@ export const TacticalAnalystVertexResponseSchema: Schema = {
     primaryFrontHypothesis: { type: Type.STRING },
     primaryRunConceptHypothesis: { type: Type.STRING, nullable: true },
     primaryPassConceptHypothesis: { type: Type.STRING, nullable: true },
+    primaryProtectionHypothesis: { type: Type.STRING, nullable: true },
     schemeWin: { type: Type.BOOLEAN },
     executionWin: { type: Type.BOOLEAN },
     opponentError: { type: Type.BOOLEAN },
@@ -544,15 +597,39 @@ export const TacticalAnalystVertexResponseSchema: Schema = {
       type: Type.OBJECT,
       nullable: true,
       properties: {
+        playType: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
         front: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
         coverage: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
         runConcept: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
         passConcept: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
+        protection: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true },
         breakdownType: { type: Type.STRING, enum: CONFIDENCE_ENUM, nullable: true }
+      }
+    },
+    frameDeltaCitations: {
+      type: Type.ARRAY,
+      nullable: true,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          startFrameOffsetSeconds: { type: Type.NUMBER },
+          endFrameOffsetSeconds: { type: Type.NUMBER },
+          observedEntity: { type: Type.STRING },
+          kinematicObservation: { type: Type.STRING },
+          evidenceStatus: { type: Type.STRING, enum: ['PROVISIONAL_MODEL_CITED'] }
+        },
+        required: [
+          'startFrameOffsetSeconds',
+          'endFrameOffsetSeconds',
+          'observedEntity',
+          'kinematicObservation',
+          'evidenceStatus'
+        ]
       }
     }
   },
   required: [
+    'primaryPlayTypeHypothesis',
     'primaryCoverageHypothesis',
     'primaryCoverageConfidence',
     'primaryFrontHypothesis',
@@ -568,6 +645,23 @@ export const TacticalAnalystVertexResponseSchema: Schema = {
 export const QCValidatorVertexResponseSchema: Schema = {
   type: Type.OBJECT,
   properties: {
+    motionEvidence: {
+      type: Type.OBJECT,
+      properties: {
+        verdict: { type: Type.STRING, enum: ['OBSERVED','NOT_OBSERVED','UNKNOWN'] },
+        motionType: { type: Type.STRING },
+        playerMarker: { type: Type.STRING },
+        startFrameIndex: { type: Type.INTEGER, nullable: true },
+        endFrameIndex: { type: Type.INTEGER, nullable: true },
+        startX: { type: Type.NUMBER, nullable: true },
+        startY: { type: Type.NUMBER, nullable: true },
+        endX: { type: Type.NUMBER, nullable: true },
+        endY: { type: Type.NUMBER, nullable: true },
+        rationale: { type: Type.STRING }
+      },
+      required: ['verdict','motionType','playerMarker','startFrameIndex','endFrameIndex',
+        'startX','startY','endX','endY','rationale']
+    },
     formationRecount: {
       type: Type.OBJECT,
       properties: {
@@ -639,3 +733,136 @@ export const QCValidatorVertexResponseSchema: Schema = {
   ]
 };
 
+
+// ---------------------------------------------------------------------------
+// Multi-Tenant Scouting & Formation Counter-Matrix Zod Schemas
+// ---------------------------------------------------------------------------
+
+export const TeamStaffRoleSchema = z.enum([
+  'HEAD_COACH',
+  'COORDINATOR',
+  'POSITION_COACH',
+  'SCOUT',
+  'PLAYER'
+]);
+
+export const TeamMembershipSchema = z.object({
+  membershipId: z.string(),
+  teamId: z.string(),
+  userId: z.string(),
+  email: z.string().email(),
+  role: TeamStaffRoleSchema,
+  unit: z.enum(['OFFENSE', 'DEFENSE', 'SPECIAL_TEAMS']).optional(),
+  status: z.enum(['ACTIVE', 'INVITED', 'SUSPENDED']),
+  joinedAt: z.string()
+});
+
+export const TeamSchema = z.object({
+  teamId: z.string(),
+  orgId: z.string().optional(),
+  name: z.string(),
+  programLevel: z.enum(['PRO', 'COLLEGE', 'HIGH_SCHOOL', 'AMATEUR']),
+  season: z.string(),
+  activeDefensivePlaybookId: z.string().optional(),
+  activeOffensivePlaybookId: z.string().optional(),
+  createdAt: z.string()
+});
+
+export const PlaybookCallSchema = z.object({
+  callId: z.string(),
+  teamId: z.string(),
+  playbookId: z.string(),
+  name: z.string(),
+  unit: z.enum(['DEFENSE', 'OFFENSE']),
+  baseFront: DefensiveFrontSchema,
+  baseCoverage: CoverageCallSchema,
+  secondaryCoverage: CoverageCallSchema.optional(),
+  blitzPackage: z
+    .object({
+      pressureType: PressureTypeSchema,
+      rusherPositions: z.array(z.string())
+    })
+    .optional(),
+  gapAssignments: z.object({
+    A_L: z.string(),
+    B_L: z.string(),
+    C_L: z.string(),
+    D_L: z.string().optional(),
+    A_R: z.string(),
+    B_R: z.string(),
+    C_R: z.string(),
+    D_R: z.string().optional()
+  })
+});
+
+export const FormationCounterRuleSchema = z.object({
+  ruleId: z.string(),
+  teamId: z.string(),
+  playbookId: z.string(),
+  opponentFormationFamily: z.string(),
+  personnelGroup: OffensivePersonnelSchema.optional(),
+  backfieldAlignment: z.string().optional(),
+  strengthSide: z.enum(['FIELD', 'BOUNDARY', 'LEFT', 'RIGHT']).optional(),
+  primaryDefensiveCallId: z.string(),
+  coverageCheck: CoverageCallSchema,
+  runFitAlertNotes: z.string(),
+  priorityOrder: z.number()
+});
+
+export const TeamPlaybookSchema = z.object({
+  playbookId: z.string(),
+  teamId: z.string(),
+  name: z.string(),
+  unit: z.enum(['DEFENSE', 'OFFENSE']),
+  isDefault: z.boolean(),
+  calls: z.array(PlaybookCallSchema),
+  counterRules: z.array(FormationCounterRuleSchema),
+  createdAt: z.string(),
+  updatedAt: z.string()
+});
+
+export const FormationCounterCardSchema = z.object({
+  cardId: z.string(),
+  formationKey: z.string(),
+  personnel: z.string(),
+  formationFamily: z.string(),
+  backfield: z.string(),
+  strength: z.string(),
+  snapCount: z.number(),
+  frequencyPct: z.number(),
+  sampleSizeAlert: z.boolean(),
+  runPassRatio: z.object({ runPct: z.number(), passPct: z.number() }),
+  runLift: z.number(),
+  topRunConcept: z.object({ name: z.string(), pct: z.number(), avgYards: z.number() }),
+  topPassConcept: z.object({ name: z.string(), pct: z.number(), avgYards: z.number() }),
+  primaryTarget: z.string().optional(),
+  primaryCarrier: z.string().optional(),
+  teamCallName: z.string(),
+  checkedFront: DefensiveFrontSchema,
+  checkedCoverage: CoverageCallSchema,
+  boxAdvantageStatus: z.enum(['LIGHT_BOX', 'NEUTRAL_BOX', 'LOADED_BOX']),
+  coachingCheckNote: z.string(),
+  identifiedVulnerabilities: z.array(z.string()),
+  supportingSnapIds: z.array(z.string())
+});
+
+export const ScoutPacketSchema = z.object({
+  packetId: z.string(),
+  teamId: z.string(),
+  opponent: z.string(),
+  generatedAt: z.string(),
+  totalAuditedSnaps: z.number(),
+  runPassRatioOverall: z.object({ runPct: z.number(), passPct: z.number() }),
+  topFormations: z.array(FormationCounterCardSchema),
+  keyPlayers: z.array(
+    z.object({
+      number: z.number().optional(),
+      name: z.string().optional(),
+      role: z.string(),
+      threatSummary: z.string(),
+      targetSharePct: z.number().optional(),
+      carrySharePct: z.number().optional()
+    })
+  ),
+  coachingNotes: z.array(z.string())
+});

@@ -6,9 +6,9 @@ server.js
 !.env.example
 .git
 data
-scripts
 docs
 infra
 *.zip
 .e2e-cache
 .tmp
+scripts/track-player-interactive.py

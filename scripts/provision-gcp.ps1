@@ -39,6 +39,12 @@ Write-Host "Service Name : vqc-app"
 Write-Host "Region       : $Region"
 Write-Host "GCS Bucket   : gs://$BucketName"
 
+if ($ProjectId -eq "analise-de-videos-vqc-staging") {
+  throw "VQC S0: staging Spark provisioning is blocked until billing and budget approval."
+}
+if ($env:VQC_AUTHORIZE_CLOUD_PROVISIONING -ne "YES") {
+  throw "VQC S0: explicitly authorize cloud provisioning before continuing."
+}
 gcloud config set project $ProjectId
 
 # 1. Enable Required APIs

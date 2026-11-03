@@ -1,0 +1,30 @@
+[
+  {
+    "origin": [
+      "https://analise-de-videos-vqc-staging.web.app",
+      "https://analise-de-videos-vqc-staging.firebaseapp.com",
+      "https://vqc-app-86434161634.southamerica-east1.run.app"
+    ],
+    "method": [
+      "GET",
+      "HEAD",
+      "POST",
+      "PUT",
+      "DELETE"
+    ],
+    "responseHeader": [
+      "Content-Type",
+      "Content-Length",
+      "Content-Range",
+      "Content-Disposition",
+      "Range",
+      "Origin",
+      "Authorization",
+      "Location",
+      "ETag",
+      "x-goog-resumable",
+      "x-goog-meta-*"
+    ],
+    "maxAgeSeconds": 3600
+  }
+]

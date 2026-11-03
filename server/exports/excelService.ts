@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import {translate, type VqcLocale} from '../../shared/i18n';
 import {
   SnapMaster,
   RawObservation,
@@ -15,6 +16,39 @@ import {
 } from '../types/football';
 
 export class ExcelExportService {
+  /**
+   * Translate only human-readable spreadsheet metadata. Never mutate facts,
+   * headers, sheet identifiers, football enums, player annotations or evidence.
+   */
+  private static localizePresentationSheets(wb: XLSX.WorkBook, locale: VqcLocale): void {
+    if (locale === 'en-US') return;
+    const translatedColumns: Record<string, readonly string[]> = {
+      VOCAB: ['Category', 'Description'],
+      README: ['Title', 'Notes'],
+      DATA_DICTIONARY: ['Description'],
+      DASHBOARD: ['Metric'],
+      ENGINE_CONFIG: ['Description']
+    };
+
+    for (const [sheetName, fields] of Object.entries(translatedColumns)) {
+      const sheet = wb.Sheets[sheetName];
+      if (!sheet || !sheet['!ref']) continue;
+      const range = XLSX.utils.decode_range(sheet['!ref']);
+      for (let column = range.s.c; column <= range.e.c; column++) {
+        const headerCell = sheet[XLSX.utils.encode_cell({ r: range.s.r, c: column })];
+        if (!headerCell || !fields.includes(String(headerCell.v))) continue;
+        for (let row = range.s.r + 1; row <= range.e.r; row++) {
+          const cell = sheet[XLSX.utils.encode_cell({ r: row, c: column })];
+          if (!cell || cell.t !== 's' || typeof cell.v !== 'string') continue;
+          const localized = translate(locale, cell.v);
+          if (localized === cell.v) continue;
+          cell.v = localized;
+          delete cell.w; // invalidate cached display value if present
+        }
+      }
+    }
+  }
+
   /**
    * Flatten SnapMaster for Excel export so nested objects do not serialize as [object Object]
    * and field-level confidences are exposed directly.
@@ -190,7 +224,7 @@ export class ExcelExportService {
     tendencies: TendencyRecord[];
     vulnerabilities: VulnerabilityRecord[];
     stSnaps: STSnapRecord[];
-  }): Buffer {
+  }, locale: VqcLocale = 'en-US'): Buffer {
     const wb = XLSX.utils.book_new();
 
     // 1. VOCAB Sheet
@@ -263,6 +297,7 @@ export class ExcelExportService {
     const dashboardKpis = ExcelExportService.buildHonestDashboardKpis(data);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dashboardKpis), 'DASHBOARD');
 
+    ExcelExportService.localizePresentationSheets(wb, locale);
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   }
 
@@ -280,7 +315,7 @@ export class ExcelExportService {
     stSnaps: STSnapRecord[];
     engineConfig: EngineConfig;
     ruleLibrary: RuleLibraryEntry[];
-  }): Buffer {
+  }, locale: VqcLocale = 'en-US'): Buffer {
     const wb = XLSX.utils.book_new();
 
     // 1-12 same as V4
@@ -314,7 +349,7 @@ export class ExcelExportService {
       { Table: 'AUTO_TENDENCY_ENGINE', Field: 'Lift', Type: 'Decimal', Required: 'Yes', Description: 'Conditional Rate / Baseline Rate' },
       { Table: 'AUTO_TENDENCY_ENGINE', Field: 'Score', Type: 'Integer', Required: 'Yes', Description: 'V5 Pattern Score (0-100)' },
       { Table: 'AUTO_GAME_PLAN', Field: 'VPS', Type: 'Integer', Required: 'Yes', Description: 'Vulnerability Priority Score (0-20)' },
-      { Table: 'FIELD_CONFIDENCE', Field: 'Field_Confidence', Type: 'Enum', Required: 'Yes', Description: 'Independent 15-dimension confidence' }
+      { Table: 'FIELD_CONFIDENCE', Field: 'Field_Confidence', Type: 'Enum', Required: 'Yes', Description: 'Independent 16-dimension confidence' }
     ];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dictData), 'DATA_DICTIONARY');
 
@@ -444,6 +479,7 @@ export class ExcelExportService {
     const fieldConfidenceRows = ExcelExportService.buildFieldConfidenceRows(data.snaps);
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(fieldConfidenceRows), 'FIELD_CONFIDENCE');
 
+    ExcelExportService.localizePresentationSheets(wb, locale);
     return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
   }
 }

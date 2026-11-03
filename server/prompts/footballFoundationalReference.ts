@@ -33,7 +33,7 @@ OFFENSIVE FORMATION FOUNDATIONS
 - Formation means the alignment of all 11 offensive players before the play, not merely the width of the receivers.
 - A formation does not itself prove run or pass; offenses can run or pass from nearly any legal alignment.
 - Single-back / Ace structures use one primary back and can distribute the remaining eligibles in many ways.
-- TRIPS is fundamentally a three-eligible-to-one-side structure with a lone eligible opposite. If the three-man side is tightly clustered, BUNCH is a presentation modifier of Trips, not a different numeric family.
+- TRIPS is fundamentally a three-eligible-to-one-side structure. It may be 3x1/1x3 with one outside eligible opposite, or 3x0/0x3 when two eligible backs remain in the backfield. If the three-man side is tightly clustered, BUNCH is a presentation modifier of Trips, not a different numeric family.
 - QUADS is a four-receiver-side concept when four eligible threats are clearly aligned to one side.
 - EMPTY means no eligible back remains in the backfield; it should be paired with the actual receiver distribution (for example 3x2 or 4x1) instead of used as a vague spacing label.
 - SPLIT BACKS means two backs are balanced behind/near the guards rather than one primary offset back.
@@ -103,7 +103,7 @@ export const VQC_BOOK_FORMATION_MEMORY = `
 FORMATION MEMORY — FOUNDATION REFERENCE
 - Formation classification starts with locating the Center/ball and full offensive surface.
 - A wide 3x1 is still Trips; eligible geometry outranks marketing terminology.
-- Count actual eligible threats at the SNAP. Three to one side with one opposite is Trips regardless of how wide the splits are.
+- Count actual eligible threats at the SNAP. Three to one side is Trips as 3x1/1x3; with two backs remaining, the same three-player surface is 3x0/0x3. Spacing does not change the family.
 - Bunch is a tight clustering of the three-man surface; it modifies Trips rather than replacing the 3x1 count.
 - Empty is a backfield condition plus a receiver distribution. Always state both when possible.
 - Backfield family (under center / shotgun / pistol / split backs / I) is a separate dimension from receiver distribution.

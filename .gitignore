@@ -4,6 +4,8 @@ dist/
 server.js
 coverage/
 .DS_Store
+**pycache**/
+*.py[cod]
 *.log
 .env
 .env.*
@@ -12,3 +14,10 @@ data/
 *.zip
 .e2e-cache/
 .tmp/
+scripts/track-player-interactive.py
+/tools/staging-s1/dist/
+.superpowers/
+
+# Machine-local seed with the operator's own films (never commit; see server/db/localSeed.ts)
+vqc-local-seed*.json
+*.local-seed.json

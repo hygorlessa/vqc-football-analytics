@@ -1,5 +1,5 @@
 import { api } from '../api/client';
-import { ClipRecord, MediaErrorMetadata, SnapMaster } from '../../server/types/football';
+import { ClipRecord, MediaErrorMetadata, SnapMaster, FilmIngestContext } from '../../server/types/football';
 
 export type UploadPhase =
   | 'SELECTING'
@@ -60,11 +60,28 @@ interface PersistedUploadSession {
  */
 export const DEFAULT_RESUMABLE_CHUNK_BYTES = 8 * 1024 * 1024;
 
+/** Browser File.type is often empty for drone MOV, MKV and AVI recordings.
+ * Keep the client MIME aligned with server upload admission, without
+ * declaring unknown containers to be MP4.
+ */
+export function resolveUploadMimeP03(filename:string,reportedMime:string):string {
+  const extension=filename.toLowerCase().match(/\.[a-z0-9]+$/)?.[0]||'';
+  const fallback:Record<string,string>={
+    '.mp4':'video/mp4','.m4v':'video/x-m4v','.mov':'video/quicktime',
+    '.webm':'video/webm','.avi':'video/avi','.mkv':'video/x-matroska'
+  };
+  const browserMime=reportedMime.trim().toLowerCase();
+  return browserMime && browserMime!=='application/octet-stream'
+    ? browserMime
+    : (fallback[extension]||'application/octet-stream');
+}
+
 export class DirectResumableUploader {
   private file: File;
   private gameId: string;
   private opponent?: string;
   private teamId?: string;
+  private filmIngestContext?: FilmIngestContext;
   private callbacks: ResumableUploaderCallbacks;
   private chunkSizeBytes: number;
 
@@ -85,13 +102,14 @@ export class DirectResumableUploader {
     file: File,
     gameId: string,
     callbacks: ResumableUploaderCallbacks,
-    options?: { opponent?: string; teamId?: string; chunkSizeBytes?: number }
+    options?: { opponent?: string; teamId?: string; chunkSizeBytes?: number; filmIngestContext?: FilmIngestContext }
   ) {
     this.file = file;
     this.gameId = gameId;
     this.callbacks = callbacks;
     this.opponent = options?.opponent;
     this.teamId = options?.teamId;
+    this.filmIngestContext = options?.filmIngestContext;
     this.chunkSizeBytes = options?.chunkSizeBytes || DEFAULT_RESUMABLE_CHUNK_BYTES;
   }
 
@@ -101,7 +119,9 @@ export class DirectResumableUploader {
   }
 
   private getSessionStorageKey(): string {
-    return `vqc_resumable_${this.gameId}_${this.file.name}_${this.file.size}_${this.file.lastModified || 0}`;
+    const context=this.filmIngestContext;
+    const signature=context?`${context.cameraAngle}_${context.offenseJerseyColor}_${context.defenseJerseyColor}`:'LEGACY';
+    return `vqc_resumable_${this.gameId}_${this.file.name}_${this.file.size}_${this.file.lastModified || 0}_${signature}`;
   }
 
   private savePersistedSession(): void {
@@ -227,10 +247,11 @@ export class DirectResumableUploader {
       const session = await api.initiateResumableUpload({
         gameId: this.gameId,
         originalFilename: this.file.name,
-        mimeType: this.file.type || 'video/mp4',
+        mimeType: resolveUploadMimeP03(this.file.name,this.file.type),
         sizeBytes: this.file.size,
         opponentId: this.opponent,
-        teamId: this.teamId
+        teamId: this.teamId,
+        ...(this.filmIngestContext?{filmIngestContext:this.filmIngestContext}:{})
       });
 
       this.clipId = session.clip.clipId;

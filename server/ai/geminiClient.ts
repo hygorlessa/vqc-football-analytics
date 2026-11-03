@@ -13,6 +13,8 @@ import {
 } from '../schemas/footballSchemas';
 import { FILM_TAGGER_SYSTEM_PROMPT, PROMPT_VERSION as TAGGER_PROMPT_VERSION } from '../prompts/filmTagger';
 import { FORMATION_VERIFIER_SYSTEM_PROMPT, FORMATION_VERIFIER_PROMPT_VERSION } from '../prompts/formationVerifier';
+import { isValidFrameDeltaCitation } from '../analytics/frameDeltaCitations';
+import { filmIngestHint } from '../analytics/filmIngestContext';
 import { TACTICAL_ANALYST_SYSTEM_PROMPT, PROMPT_VERSION as TACTICAL_PROMPT_VERSION } from '../prompts/tacticalAnalyst';
 import { QC_VALIDATOR_SYSTEM_PROMPT, PROMPT_VERSION as QC_PROMPT_VERSION } from '../prompts/qcValidator';
 import {
@@ -35,12 +37,23 @@ import {
 import { GCPConfig } from '../config/gcpConfig';
 import { SemanticValidator } from './semanticValidator';
 import {
-  canonicalFormationFamilyFromGeometry,
-  canonicalFormationNameFromGeometry,
-  geometryCountsMatchDistribution,
+  assessQcFormationRecount,
+  decideFormationVerification,
   reconcileFormationClassification
 } from '../football/formationRules';
 import { StructuredOutputError, VertexAIError } from '../errors/vqcErrors';
+import { asVertexInvocationError } from '../errors/vertexQuotaHandling';
+import { meteredVertexCall } from '../services/aiUsageMeter';
+import {derivePaidVertexStageRequestIdP7G1026} from '../services/paidVertexAdmissionP7G1026';
+import {deriveWindowedPaidVertexRequestIdP0,fingerprintPaidVertexSourceP0}
+  from '../services/paidVertexRequestIdentityP0';
+import { buildVertexExecutionProfileP7G1013 } from './vertexExecutionProfileP7G1013';
+import { probeVertexModelMetadata,type ModelMetadataReadiness } from './modelReadiness';
+import { MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS,verifyFlagshipSmokeOutput,type FlagshipInferenceSmokeResult } from './flagshipInferenceSmoke';
+import { parseVertexUsage } from '../analytics/costIntelligence';
+import {parseSingleFramePrediction,type SingleFramePrediction} from '../analytics/singleFrameBenchmark';
+import {validateMotionEvidence,cleanUnsupportedMotionObservations,suppressUnsupportedQcMotionNarrative,hasPositiveTemporalClaim,removeUnsupportedTemporalNotes} from '../analytics/temporalMotionEvidence';
+import {describeEvidenceFrameP7G1038} from './vertexSafeFrameLabelP7G1038';
 import { runtimeCurriculumContext } from '../curriculum/knowledgeRetrieval';
 import { ADVANCE_SCOUT_SYSTEM_PROMPT, SPECIAL_TEAMS_SYSTEM_PROMPT } from '../prompts/advanceScout';
 import { validateSpecialistResponse } from '../curriculum/specialistResponse';
@@ -50,13 +63,38 @@ export interface AIExecutionOptions {
   analysisRunId?: string;
 }
 
+/**
+ * Continuous snap-clip video is billed as paid Vertex input on top of the canonical frames, so it is opt-in:
+ * only the exact value 'true' enables it. Any other value, or none, analyzes the canonical frames alone.
+ */
+export function isTacticalVideoEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.VQC_ENABLE_DYNAMIC_TACTICAL === 'true';
+}
+
 export class GeminiAIService {
   private static clientInstance: GoogleGenAI | null = null;
+
+  private static getTacticalVideoFps(): number {
+    const configured = Number(process.env.VQC_TACTICAL_VIDEO_FPS ?? 4);
+    if (!Number.isInteger(configured) || configured < 1 || configured > 24) {
+      throw new StructuredOutputError(
+        'VQC_TACTICAL_VIDEO_FPS must be an integer from 1 through 24.',
+        { configuredValue: process.env.VQC_TACTICAL_VIDEO_FPS }
+      );
+    }
+    return configured;
+  }
+
+  public static setClientForTesting(fakeClient: any): void {
+    this.clientInstance = fakeClient;
+  }
 
   private static getVertexClient(): GoogleGenAI {
     if (!this.clientInstance) {
       const project = GCPConfig.getProjectId();
-      const location = GCPConfig.getVertexLocation();
+      // Gemini 3.1 Pro Preview is served through the Vertex global endpoint.
+      // Keep Firestore and GCS in their existing regions; only generative inference is global.
+      const location = process.env.VQC_VERTEX_INFERENCE_LOCATION || 'global';
 
       if (process.env.GOOGLE_APPLICATION_CREDENTIALS_JSON || process.env.GCP_SERVICE_ACCOUNT_KEY) {
         const raw =
@@ -81,56 +119,143 @@ export class GeminiAIService {
     return this.clientInstance;
   }
 
+  /** Read-only SDK models.get (GET): no generateContent, no video frames, no billable model tokens.
+   * Visibility is not a successful inference test.
+   */
+  public static inspectModelMetadata(model:string):Promise<ModelMetadataReadiness>{
+    return probeVertexModelMetadata(model,()=>this.getVertexClient().models.get({model}));
+  }
+
   /**
-   * Normalizes requested model names so legacy prototype strings ('gemini-3.8-flash')
-   * or options objects ({ modelOverride, analysisRunId }) map cleanly to real Vertex AI Gemini 2.5 models.
+   * EXACTLY ONE paid, bounded text-only request — called only from the
+   * explicitly cost-acknowledged, authenticated smoke-test API.
+   * No video, snapshots, full-game pipeline, fallback, loops or retries.
+   */
+  public static async runFlagshipInferenceSmoke(model:string,ownerId:string):Promise<FlagshipInferenceSmokeResult>{
+    // Prompt contract version 1, not a fabricated snap evidence version.
+    // A repeated smoke request in the same UTC window shares one provider
+    // idempotency key across instances; the persisted budget ledger rejects replay.
+    const requestId=deriveWindowedPaidVertexRequestIdP0({
+      ownerId,agent:'MODEL_SMOKE_TEST',modelName:model,
+      sourceSha256:fingerprintPaidVertexSourceP0({
+        contract:'VQC-FLAGSHIP-SMOKE-PROMPT-01',response:'vqc_smoke_test=OK'
+      }),atUtc:new Date()
+    });
+    const response=await meteredVertexCall(
+      ()=>this.getVertexClient().models.generateContent({
+        model,
+        contents:[{role:'user',parts:[{text:'Return ONLY the JSON object {"vqc_smoke_test":"OK"}. Do not include any other fields.'}]}],
+        config:{
+          responseMimeType:'application/json',
+          temperature:model.startsWith('gemini-3')?1:0,
+          ...buildVertexExecutionProfileP7G1013(model,'MODEL_SMOKE_TEST'),
+          maxOutputTokens:MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS
+        }
+      }),
+      {ownerId,gameId:null,snapId:null,analysisRunId:requestId,
+       agent:'MODEL_SMOKE_TEST',modelName:model,evidenceVersion:1,requestId}
+    );
+    const usage=parseVertexUsage(response.usageMetadata);
+    const verified=verifyFlagshipSmokeOutput(response.text);
+    return {status:verified?'INFERENCE_OK':'MODEL_RESPONDED_BUT_INVALID',
+      model,timestamp:new Date().toISOString(),inferenceRequestCompleted:true,
+      structuredOutputVerified:verified,
+      tokens:{
+        input:usage.inputTokens,output:usage.outputTokens,thinking:usage.thoughtsTokens??null,
+        total:usage.totalTokens,source:usage.usageSource
+      },
+      message:verified
+        ? 'Inferência de texto executada e JSON mínimo validado. Multimodalidade, quota sustentada e precisão tática ainda não foram verificadas.'
+        : 'O modelo respondeu, mas não produziu o JSON esperado. A chamada pode ter sido cobrada; confira o registro de tokens.'
+    };
+  }
+
+  /** ONE user-authorized image-only benchmark; no film replay or film agents.
+   * No human label or reference note enters the model prompt.
+   */
+  public static async runSingleFrameVision(params:{
+    ownerId:string;gameId:string;snapId:string;modelName:string;
+    frameIndex:number;frameUri:string;ingestHint:string;analysisRunId:string;
+    snap:SnapMaster;requestId:string;evidenceVersion:number
+  }):Promise<SingleFramePrediction|null>{
+    const prompt=`You are reviewing ONE real still image of an American football play near the snap.
+Describe ONLY what is unambiguously visible. Do not invent movement, blocking,
+routes, defensive coverage or team identity. You have no access to the coach's
+answer or notes. The visual team-side direction is not necessarily offense-left.
+Left/right MUST be determined from the offense's perspective facing the defense,
+never the viewer's screen. The QB/center and line direction are evidence.
+If the offense's perspective cannot be determined, return UNKNOWN.
+Only SIX formation categories are allowed: TRIPS LEFT (3X1, LEFT),
+TRIPS RIGHT (1X3, RIGHT), TRIPS LEFT 3X0 (3X0, LEFT),
+TRIPS RIGHT 0X3 (0X3, RIGHT), DOUBLES 2X2 (2X2, NONE), UNKNOWN (UNKNOWN, UNKNOWN).
+Do not count offensive linemen among receivers; avoid assuming TE attached
+or offensive personnel from a cropped camera image.
+Coach-declared camera/uniform metadata is UNVERIFIED and may be wrong:
+${params.ingestHint}
+Return ONLY an object with keys formation,distribution,tripsSide,visualEvidence,limitations.
+visualEvidence and limitations must be concise plain strings (<=500 chars).
+When evidence is unclear, abstain with UNKNOWN for all three categorical fields.`;
+    // Reuse these exact outgoing parts for the central media-boundary check.
+    const mediaParts:Part[]=[{fileData:{fileUri:params.frameUri,mimeType:'image/jpeg'}}];
+    const response=await meteredVertexCall(()=>this.getVertexClient().models.generateContent({
+      model:params.modelName,
+      contents:[{role:'user',parts:[
+        ...mediaParts,
+        {text:prompt}
+      ]}],
+      config:{responseMimeType:'application/json',temperature:params.modelName.startsWith('gemini-3')?1:0,
+        ...buildVertexExecutionProfileP7G1013(params.modelName,'SINGLE_FRAME_BENCHMARK'),
+        maxOutputTokens:1536}
+    }),{ownerId:params.ownerId,gameId:params.gameId,snapId:params.snapId,
+        analysisRunId:params.analysisRunId,agent:'SINGLE_FRAME_BENCHMARK',
+        modelName:params.modelName,evidenceVersion:params.evidenceVersion,
+        requestId:params.requestId,media:{snap:params.snap,parts:mediaParts}});
+    return parseSingleFramePrediction(response.text);
+  }
+
+  /**
+   * Model routing. Gemini 3.1 Pro Preview is the documented highest-reasoning
+   * Gemini Pro in the Vertex model catalog. Legacy persisted 2.5 Pro is migrated
+   * by FirestoreRepository once, but explicit overrides remain respected.
    */
   public static resolveVertexModel(
     requestedModelOrOptions: string | AIExecutionOptions | undefined,
     role: 'TAGGER' | 'FORMATION' | 'TACTICAL' | 'QC'
   ): string {
-    const requestedModel =
-      typeof requestedModelOrOptions === 'string'
-        ? requestedModelOrOptions.trim()
-        : typeof requestedModelOrOptions === 'object' &&
-          requestedModelOrOptions !== null &&
-          typeof requestedModelOrOptions.modelOverride === 'string'
-        ? requestedModelOrOptions.modelOverride.trim()
-        : undefined;
-
-    if (role === 'TAGGER') {
-      const envModel = process.env.VERTEX_TAGGER_MODEL || process.env.GEMINI_DEEP_MODEL || 'gemini-2.5-pro';
-      if (!requestedModel || requestedModel.startsWith('gemini-3')) {
-        return envModel;
-      }
-      return requestedModel;
-    } else if (role === 'FORMATION') {
-      const envModel = process.env.VERTEX_FORMATION_MODEL || process.env.VERTEX_PRO_MODEL || process.env.GEMINI_DEEP_MODEL || 'gemini-2.5-pro';
-      if (!requestedModel || requestedModel.startsWith('gemini-3')) return envModel;
-      return requestedModel;
-    } else {
-      const envModel = process.env.VERTEX_PRO_MODEL || 'gemini-2.5-pro';
-      if (!requestedModel || requestedModel.startsWith('gemini-3')) {
-        return envModel;
-      }
-      return requestedModel;
-    }
+    const requested = typeof requestedModelOrOptions === 'string'
+      ? requestedModelOrOptions.trim()
+      : requestedModelOrOptions?.modelOverride?.trim();
+    if (requested) return requested;
+    // VQC 7.3 default: legacy GEMINI_DEEP_MODEL / VERTEX_* envs must not
+    // silently downgrade specialist agents to 2.5. Explicit modelOverride
+    // and new VQC_VERTEX_FLAGSHIP_MODEL remain user-controlled.
+    return process.env.VQC_VERTEX_FLAGSHIP_MODEL || 'gemini-3.1-pro-preview';
   }
 
   /** Specialist AI reads only already-audited VQC records, never source benchmark records as opponent facts. */
   public static async runEvidenceSpecialist(
     agent: 'SCOUT' | 'SPECIAL_TEAMS',
     validatedBrief: unknown,
-    evidenceIds: string[]
+    evidenceIds: string[],
+    ownerId: string
   ): Promise<{ model: string; claims: ReturnType<typeof validateSpecialistResponse>['claims']; rejected: string[] }> {
     if (evidenceIds.length === 0) throw new Error('No validated VQC evidence available for specialist inference');
     if (evidenceIds.length > 2000) throw new Error('Too many specialist records for a single model request');
     const input = JSON.stringify(validatedBrief);
     if (input.length > 180_000) throw new Error('Specialist request exceeds maximum evidence context');
     const model = this.resolveVertexModel(undefined, 'TACTICAL');
+    // Snapshot the exact audited brief + cited evidence, not untrusted
+    // coach-supplied nonce or a random requestId on each retry.
+    const requestId=deriveWindowedPaidVertexRequestIdP0({
+      ownerId,agent,modelName:model,
+      sourceSha256:fingerprintPaidVertexSourceP0({
+        contract:'VQC-SPECIALIST-BRIEF-01',brief:validatedBrief,
+        evidenceIds:[...evidenceIds].sort()
+      }),atUtc:new Date()
+    });
     const client = this.getVertexClient();
     const system = agent === 'SCOUT' ? ADVANCE_SCOUT_SYSTEM_PROMPT : SPECIAL_TEAMS_SYSTEM_PROMPT;
-    const response = await client.models.generateContent({
+    const response = await meteredVertexCall(() => client.models.generateContent({
       model,
       contents: [{ role: 'user', parts: [{ text: `${system}\n\n${runtimeCurriculumContext(agent)}\n\n` +
         'Source of truth is ONLY the following audited VQC structured evidence.\n' + input +
@@ -138,8 +263,10 @@ export class GeminiAIService {
         '"evidenceIds":["existing-id"], "confidence":"HIGH|MEDIUM|LOW"}]}.\n' +
         'Only include cited record identifiers from the input; no new IDs. ' +
         'A tendency requires at least five distinct evidence IDs. Empty claims is valid.' }] }],
-      config: { responseMimeType: 'application/json', temperature: 0 }
-    });
+      config: { responseMimeType: 'application/json', temperature: model.startsWith('gemini-3') ? 1 : 0,
+        ...buildVertexExecutionProfileP7G1013(model,agent) }
+    }), {ownerId,gameId:null,snapId:null,analysisRunId:requestId,
+          agent,modelName:model,evidenceVersion:1,requestId});
     const text = response.text || '';
     if (!text) throw new StructuredOutputError('Specialist returned no JSON output', { agent });
     let parsed: unknown;
@@ -187,17 +314,24 @@ export class GeminiAIService {
     clip?: ClipRecord;
     includeVideo: boolean;
     includeFrames: boolean;
+    videoFps?: number;
   }): Part[] {
     const parts: Part[] = [];
 
     if (params.includeVideo) {
-      const videoGcsUri = params.snap.snapClipGcsUri || params.clip?.gcsUri;
-      if (videoGcsUri && videoGcsUri.startsWith('gs://')) {
+      // Never substitute the uploaded full-game clip for a missing snap
+      // subclip: a fallback bypasses the physical play window contract.
+      const videoGcsUri = params.snap.snapClipGcsUri;
+      if (!videoGcsUri || !videoGcsUri.startsWith('gs://')) {
+        throw new VertexAIError('VQC_P7G1038_VERIFIED_SNAP_SUBCLIP_REQUIRED',false);
+      }
+      if (videoGcsUri.startsWith('gs://')) {
         parts.push({
           fileData: {
             fileUri: videoGcsUri,
-            mimeType: params.clip?.mimeType || 'video/mp4'
-          }
+            mimeType: 'video/mp4'
+          },
+          videoMetadata: { fps: params.videoFps ?? 1 }
         });
       }
     }
@@ -212,7 +346,7 @@ export class GeminiAIService {
             }
           });
           parts.push({
-            text: `[Frame #${frame.index + 1} | Phase: ${frame.phase} | Offset from snap: ${frame.offsetFromSnapSeconds >= 0 ? '+' : ''}${frame.offsetFromSnapSeconds}s | Timestamp: ${frame.timestampSeconds}s | Label: ${frame.label}]`
+            text: describeEvidenceFrameP7G1038({frame,context:'PLAY'})
           });
         }
       }
@@ -238,7 +372,7 @@ export class GeminiAIService {
       if (!frame.gcsUri || !frame.gcsUri.startsWith('gs://')) continue;
       parts.push({ fileData: { fileUri: frame.gcsUri, mimeType: 'image/jpeg' } });
       parts.push({
-        text: `[FORMATION FRAME #${frame.index + 1} | Offset ${frame.offsetFromSnapSeconds >= 0 ? '+' : ''}${frame.offsetFromSnapSeconds}s | Timestamp ${frame.timestampSeconds}s | ${frame.label}]`
+        text: describeEvidenceFrameP7G1038({frame,context:'FORMATION'})
       });
     }
     return parts;
@@ -277,33 +411,33 @@ export class GeminiAIService {
       );
     }
 
-    const prompt = `Independently verify the offensive formation for Snap ${snap.snapId}.
+    const prompt = `${filmIngestHint(snap.filmIngestContext)}\n\nIndependently verify the offensive formation for Snap ${snap.snapId}.
 
 IMPORTANT INDEPENDENCE RULE: you are intentionally NOT being shown the Film Tagger's formation label or receiver count. Perform a fresh census from the images only. Do not infer from tendencies or prior plays.
 
 Return the alignment AT THE SNAP. First establish offense direction and the Center/ball axis. Count eligible formation threats offense-left and offense-right. The QB is excluded. A primary RB who remains in the backfield is excluded from receiver distribution; if flexed out at the snap, include that player on the appropriate side. If offense-left/right cannot be established, preserve the numeric structure you can prove and keep the side UNKNOWN.
 
-Critical regression rule: a 3x1 or 1x3 count is TRIPS even when the receivers are widely spread. BUNCH/STACK/CONDENSED are modifiers. A 2x2 count is DOUBLES / 2x2.
+Critical regression rule: a 3x1/1x3 count or a two-back 3x0/0x3 count is TRIPS even when the receivers are widely spread. BUNCH/STACK/CONDENSED are modifiers. A 2x2 count is DOUBLES / 2x2.
 
 If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN rather than guessing.`;
 
     let response: any;
     try {
-      response = await client.models.generateContent({
+      response = await meteredVertexCall(() => client.models.generateContent({
         model: modelName,
         contents: [{ role: 'user', parts: [...mediaParts, { text: `${FORMATION_VERIFIER_SYSTEM_PROMPT}\n\n${runtimeCurriculumContext('FORMATION')}\n\n${prompt}` }] }],
         config: {
           responseMimeType: 'application/json',
           responseSchema: FormationVerifierVertexResponseSchema,
-          temperature: 0
+          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...buildVertexExecutionProfileP7G1013(modelName,'FORMATION_VERIFIER')
         }
-      });
+      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+        analysisRunId:analysisRunId??null,agent:'FORMATION_VERIFIER',modelName,
+        evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
+          snap,analysisRunId,evidenceVersion,'FORMATION_VERIFIER'),media:{snap,parts:mediaParts}});
     } catch (apiErr: any) {
-      throw new VertexAIError(
-        `Vertex AI Formation Verifier invocation failed (${modelName}): ${apiErr.message || String(apiErr)}`,
-        true,
-        { snapId: snap.snapId, modelName }
-      );
+      throw asVertexInvocationError(apiErr,'FORMATION_VERIFIER',modelName,snap.snapId);
     }
 
     const rawOutput = response.text || '';
@@ -325,43 +459,46 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
     }
 
     const d = validated.data;
+    // Independent verifier recounts at-snap geometry, not a hypothetical causal
+    // history. Pre-motion distribution requires proof beyond conflicting labels.
+    d.geometry.preMotionDistribution='UNKNOWN';
+    const verifierNotes=removeUnsupportedTemporalNotes(d.geometry.notes);
+    d.geometry.notes=verifierNotes.notes;
+    const verifierIssues=removeUnsupportedTemporalNotes(d.issues);
+    d.issues=verifierIssues.notes;
+    if(verifierNotes.removed+verifierIssues.removed>0)
+      d.issues.push('FORMATION_VERIFIER_TEMPORAL_NOTES_WITHHELD: unverified movement assertions removed.');
+    if(hasPositiveTemporalClaim(d.explanation)){
+      d.issues=[...d.issues,
+        'FORMATION_VERIFIER_TEMPORAL_UNSUPPORTED: motion/shift narrative withheld pending independent tracking.'];
+      d.explanation='At-snap formation recount only. Any alleged pre-snap motion or transition is unverified.';
+    }
     const deterministic = reconcileFormationClassification({
       geometry: d.geometry,
       claimedFamily: d.correctedFormationFamily,
       claimedFormation: d.correctedFormation,
       claimedConfidence: d.geometry.confidence
     });
-    const geometryValid = geometryCountsMatchDistribution(d.geometry) ||
-      d.geometry.eligibleLeft === null || d.geometry.eligibleRight === null;
-    const canonicalFamily = canonicalFormationFamilyFromGeometry(d.geometry);
-    const canonicalFormation = canonicalFormationNameFromGeometry(d.geometry);
-    const taggerFamilyFromGeometry = canonicalFormationFamilyFromGeometry(claimedGeometry);
-
-    let status = d.status;
-    const issues = [...d.issues, ...deterministic.warnings];
-    if (!geometryValid) {
-      status = 'CONTESTED';
-      issues.push('Verifier eligible counts do not match its own atSnapDistribution.');
-    }
-    if (canonicalFamily === 'UNKNOWN' || d.geometry.confidence === 'LOW' || d.geometry.confidence === 'UNKNOWN') {
-      status = 'CONTESTED';
-    } else if (taggerFamilyFromGeometry !== 'UNKNOWN' && taggerFamilyFromGeometry !== canonicalFamily) {
-      status = d.geometry.confidence === 'HIGH' || d.geometry.confidence === 'CONFIRMED' ? 'CORRECTED' : 'CONTESTED';
-      issues.push(`Independent geometry disagrees with Film Tagger geometry: ${taggerFamilyFromGeometry} vs ${canonicalFamily}.`);
-    } else if (canonicalFamily !== 'UNKNOWN' && status === 'UNVERIFIED') {
-      status = 'VERIFIED';
+    const decision = decideFormationVerification({
+      verifierGeometry: d.geometry,
+      taggerGeometry: claimedGeometry,
+      modelStatus: d.status
+    });
+    const status = decision.status;
+    const issues = [...d.issues, ...deterministic.warnings, ...decision.issues];
+    if (decision.comparison.status !== 'AGREE') {
+      issues.push(
+        `Independent geometry comparison ${decision.comparison.status}: ${decision.comparison.reasons.join(', ') || 'unresolved census'}.`
+      );
     }
 
-    const finalFamily = status === 'CONTESTED' ? 'UNKNOWN' : canonicalFamily;
-    const finalFormation = status === 'CONTESTED' ? 'UNKNOWN' : canonicalFormation;
+    const finalFamily = status === 'CONTESTED' ? 'UNKNOWN' : decision.canonicalFamily;
+    const finalFormation = status === 'CONTESTED' ? 'UNKNOWN' : decision.canonicalFormation;
     const nowIso = new Date().toISOString();
 
     const verification: FormationVerificationRecord = {
       status,
-      agreesWithFilmTagger:
-        status === 'VERIFIED' &&
-        taggerFamilyFromGeometry !== 'UNKNOWN' &&
-        taggerFamilyFromGeometry === canonicalFamily,
+      agreesWithFilmTagger: decision.agreesWithTagger,
       correctedFormationFamily: finalFamily,
       correctedFormation: finalFormation,
       geometry: d.geometry,
@@ -525,7 +662,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
       );
     }
 
-    const prompt = `Analyze this real American Football snap film clip and the chronological high-density extracted frames:
+    const prompt = `${filmIngestHint(snap.filmIngestContext)}\n\nAnalyze this real American Football snap film clip and the chronological high-density extracted frames:
 Snap ID: ${snap.snapId}
 Clip Name: ${snap.clipFile}
 Camera Angle Hint: ${snap.filmAngle}
@@ -541,44 +678,71 @@ CRITICAL EVIDENCE-FIRST RULES:
 - If a detail is cut off by the camera angle or cannot be verified visually, you MUST output "UNKNOWN" for strings/enums or null for numeric counts.
 - NEVER guess or fabricate football alignments, personnel, coverages, or results when obscured.
 
+MANDATORY NFL / NCAA QUALITY CONTROL FILM READING PROTOCOL:
+1. UNIFORM & ALIGNMENT ANCHORING:
+   - Identify both teams by jersey color in an early observation.
+   - The OFFENSE is strictly the team whose 5 interior offensive linemen are set at the line of scrimmage protecting the Quarterback, with eligible receivers split out or attached.
+   - The DEFENSE is aligned across the neutral zone attacking or covering.
+   - Establish the Line of Scrimmage (yard line where ball is snapped) and the direction of advance.
+2. PRE-SNAP FORMATION & BACKFIELD:
+   - Is QB Under Center or in Shotgun (~4-7 yards deep)?
+   - Where is the Running Back? (Offset right, offset left, pistol, or empty).
+   - Count eligible receivers on the left vs right outside the offensive tackles (2x2 Doubles, 3x1 Trips, etc.).
+3. POST-SNAP PLAY TYPE (TRACK THE BALL IN QB HANDS):
+   - At the snap, look directly at the Quarterback's hands:
+   - Did the QB physically hand the ball off to the running back? If NOT, this is NOT an Inside Zone or Run play.
+   - If the QB takes a pass drop, holds the football, and scans downfield while the OL pass blocks: this is definitively a PASS play.
+4. PASS RUSH & POCKET COLLAPSE:
+   - Did defensive rushers penetrate the pocket?
+   - Did the QB get pressured, flushed, or forced to scramble?
+5. CRITICAL PLAY RESULT RESOLUTION (NO CONTRADICTIONS):
+   - DID THE QB PHYSICALLY THROW A FORWARD PASS? Look at the QB at the climax of the play:
+     * If the QB NEVER released the ball forward, DO NOT CLAIM A COMPLETION! (Receivers run routes on every pass play; never confuse a receiver standing downfield with a catch).
+     * If defensive rushers tackle the Quarterback behind the line of scrimmage while he is holding the ball:
+       - resultType: "SACK"
+       - playType: "PASS"
+       - yardsGained: MUST BE A NEGATIVE INTEGER (loss of yards from the line of scrimmage to the tackle point, e.g. -4 or -5).
+       - pressureType: "4-MAN" (or "5-MAN" as observed).
+   - Output ONE single consistent reality. Never output contradictory observations.
+
 Extract:
-1. Camera angle (ALL-22 / SIDELINE, SIDELINE, ENDZONE, BROADCAST, CROPPED, UNKNOWN) & film quality (CLEAN, MEDIUM, GRAINY, CUTOFF, OBSCURED, UNKNOWN).
-2. Perform a mandatory formation census AT THE SNAP: locate Center/ball axis, count eligible formation threats offense-left/offense-right, count eligible backs remaining in the backfield, record attached/detached counts, derive atSnapDistribution, then label family/name. A 3x1/1x3 count is TRIPS; a 2x2 count is DOUBLES / 2x2. BUNCH/STACK are presentation modifiers. "Spread" must never replace a visible numeric distribution. Also classify offensive personnel, backfield alignment and motion/shift when visually defensible.
+1. Observed camera angle (ALL-22 / SIDELINE, SIDELINE, ENDZONE, DRONE, BROADCAST, CROPPED, UNKNOWN); coach-declared view is only a hint & film quality (CLEAN, MEDIUM, GRAINY, CUTOFF, OBSCURED, UNKNOWN).
+2. Perform a mandatory formation census AT THE SNAP: locate Center/ball axis, count eligible formation threats offense-left/offense-right, count eligible backs remaining in the backfield, record attached/detached counts, derive atSnapDistribution, then label family/name. A 3x1/1x3 or two-back 3x0/0x3 count is TRIPS; a 2x2 count is DOUBLES / 2x2. BUNCH/STACK are presentation modifiers. "Spread" must never replace a visible numeric distribution. Also classify offensive personnel, backfield alignment and motion/shift when visually defensible.
 3. Defensive personnel, front structure, box count (integer or null if not fully visible), DL techniques (e.g. "2i, 3, 5, 9" or "0, 4i, 4i" or "UNKNOWN"), pre-snap safety shell, and safety rotation (e.g. "NONE", "SPIN TO 1-HIGH", "ROLL TO 2-HIGH", "BUZZ", "SKY", "CLOUD", "UNKNOWN").
 4. Play type, run family (if run/RPO, else "UNKNOWN"), pass concept (if pass/RPO, else "UNKNOWN"), protection, pressure type, pressure count (integer or null), result type (e.g. "COMPLETION", "INCOMPLETION", "RUSH", "SACK", "SCRAMBLE", "TOUCHDOWN", "INTERCEPTION", "UNKNOWN"), and yards gained (integer or null).
 5. Field-level confidence ("fieldConfidence") for each dimension you observed (CONFIRMED, HIGH, MEDIUM, LOW, UNKNOWN). Any field set to "UNKNOWN" must have "UNKNOWN" confidence.
 6. Structured phase-by-phase raw observations grounded in the video/frames.
 7. Explicit camera/visibility limitations.
 
-Return strictly JSON matching this schema:
+Return strictly JSON matching this schema. Numeric values and specific formations in this template are NOT predictions; use the video and UNKNOWN/null whenever evidence is missing. Never copy the example orientation:
 {
-  "filmAngle": "ALL-22 / SIDELINE"|"SIDELINE"|"ENDZONE"|"BROADCAST"|"CROPPED"|"SCREENSHOT"|"UNKNOWN",
+  "filmAngle": "ALL-22 / SIDELINE"|"SIDELINE"|"ENDZONE"|"DRONE"|"BROADCAST"|"CROPPED"|"SCREENSHOT"|"UNKNOWN",
   "filmQuality": "A — EXCELLENT"|"B — GOOD"|"C — LIMITED"|"D — POOR"|"F — UNUSABLE"|"CLEAN"|"MEDIUM"|"GRAINY"|"CUTOFF"|"USABLE"|"OBSCURED"|"TOO TIGHT"|"UNKNOWN",
   "offensivePersonnel": "00P"|"10P"|"11P"|"12P"|"13P"|"20P"|"21P"|"22P"|"EMPTY"|"UNKNOWN",
-  "formationFamily": "TRIPS"|"DOUBLES / 2x2"|"EMPTY"|"QUADS / 4x1"|"HEAVY"|"2-BACK"|"UNKNOWN",
-  "formation": "TRIPS RIGHT"|"TRIPS LEFT — BUNCH"|"DOUBLES / 2x2"|"EMPTY 3x2 RIGHT"|"UNKNOWN",
+  "formationFamily": "TRIPS"|"TREY"|"TRIO"|"BUNCH"|"STACK"|"DOUBLES / 2x2"|"SPREAD"|"ACE"|"SLOT"|"EMPTY"|"QUADS / 4x1"|"HEAVY"|"I-FORMATION"|"PRO"|"SPLIT-BACKS"|"2-BACK"|"UNKNOWN",
+  "formation": "<coach name derived from the census, e.g. TREY RIGHT, BUNCH LEFT, ACE TWINS, I-FORM PRO RIGHT, PISTOL DIAMOND, SPREAD 2x2>"|"UNKNOWN",
   "formationGeometry": {
     "classificationMoment": "AT_SNAP",
-    "preMotionDistribution": "2X2"|"3X1"|"1X3"|"3X2"|"2X3"|"UNKNOWN",
-    "atSnapDistribution": "3X1"|"1X3"|"2X2"|"3X2"|"2X3"|"4X1"|"1X4"|"4X0"|"0X4"|"UNKNOWN",
-    "eligibleLeft": 1,
-    "eligibleRight": 3,
-    "backfieldEligibleCount": 1,
-    "attachedEligibleLeft": 0,
-    "attachedEligibleRight": 1,
-    "detachedEligibleLeft": 1,
-    "detachedEligibleRight": 2,
-    "emptyBackfield": false,
-    "tripsSide": "RIGHT",
+    "preMotionDistribution": "2X2"|"3X1"|"1X3"|"3X0"|"0X3"|"3X2"|"2X3"|"UNKNOWN",
+    "atSnapDistribution": "3X1"|"1X3"|"3X0"|"0X3"|"2X2"|"3X2"|"2X3"|"4X1"|"1X4"|"4X0"|"0X4"|"UNKNOWN",
+    "eligibleLeft": null,
+    "eligibleRight": null,
+    "backfieldEligibleCount": null,
+    "attachedEligibleLeft": null,
+    "attachedEligibleRight": null,
+    "detachedEligibleLeft": null,
+    "detachedEligibleRight": null,
+    "emptyBackfield": null,
+    "tripsSide": "UNKNOWN",
     "bunchSide": "NONE",
     "stackSide": "NONE",
     "nubSide": "NONE",
     "presentation": "NORMAL",
     "evidenceFrameIndices": [1,2,3],
     "confidence": "HIGH",
-    "notes": ["At snap: 1 eligible left, 3 right"]
+    "notes": ["Describe the observed center axis, offensive direction and reason for left/right counts"]
   },
-  "backfield": "SHOTGUN"|"PISTOL"|"UNDER CENTER"|"EMPTY"|"OFFSET"|"I-BACKS"|"UNKNOWN",
+  "backfield": "SHOTGUN"|"SHOTGUN OFFSET LEFT"|"SHOTGUN OFFSET RIGHT"|"PISTOL"|"PISTOL DIAMOND"|"UNDER CENTER"|"I-BACKS"|"OFFSET I"|"SPLIT BACKS"|"EMPTY"|"UNKNOWN",
   "motion": "NONE"|"JET"|"ORBIT"|"FLY"|"SHORT"|"RETURN"|"TRADE"|"SHIFT"|"UNKNOWN",
   "defensivePersonnel": "4-3 BASE"|"3-4 BASE"|"4-2-5 NICKEL"|"3-3-5 NICKEL"|"4-1-6 DIME"|"GOAL LINE"|"UNKNOWN",
   "front": "OVER"|"UNDER"|"ODD"|"EVEN"|"TITE"|"MINT"|"BEAR"|"OKIE"|"PENNY"|"UNKNOWN",
@@ -637,7 +801,7 @@ Return strictly JSON matching this schema:
 
     let response: any;
     try {
-      response = await client.models.generateContent({
+      response = await meteredVertexCall(() => client.models.generateContent({
         model: modelName,
         contents: [
           {
@@ -651,15 +815,15 @@ Return strictly JSON matching this schema:
         config: {
           responseMimeType: 'application/json',
           responseSchema: FilmTaggerVertexResponseSchema,
-          temperature: 0
+          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...buildVertexExecutionProfileP7G1013(modelName,'FILM_TAGGER')
         }
-      });
+      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+        analysisRunId:analysisRunId??null,agent:'FILM_TAGGER',modelName,
+        evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
+          snap,analysisRunId,evidenceVersion,'FILM_TAGGER'),media:{snap,parts:mediaParts}});
     } catch (apiErr: any) {
-      throw new VertexAIError(
-        `Vertex AI Film Tagger invocation failed (${modelName}): ${apiErr.message || String(apiErr)}`,
-        true,
-        { snapId: snap.snapId, modelName }
-      );
+      throw asVertexInvocationError(apiErr,'FILM_TAGGER',modelName,snap.snapId);
     }
 
     const latencyMs = Date.now() - startedAtMs;
@@ -690,8 +854,22 @@ Return strictly JSON matching this schema:
     }
 
     const d = validated.data;
+    const originalMotion=d.motion;
+    const temporal=validateMotionEvidence(d.motionEvidence,snap.extractedFrames||[],snap.snapMomentSeconds);
+    const gated=cleanUnsupportedMotionObservations(d.observations,temporal);
+    // Only coaches can confirm motion. A self-cited AI trajectory is provisional.
+    // Do not promote invented shifts or formation transitions into game statistics.
+    d.motion='UNKNOWN';
+    d.fieldConfidence={...(d.fieldConfidence||{}),motion:'UNKNOWN'};
+    d.formationGeometry.preMotionDistribution='UNKNOWN';
+    const taggerNotes=removeUnsupportedTemporalNotes(d.formationGeometry.notes);
+    d.formationGeometry.notes=[...taggerNotes.notes,
+      'TEMPORAL_MOTION_GATE: '+temporal.status+'; no coach-confirmed transition.'];
+    const taggerLimitations=removeUnsupportedTemporalNotes(d.limitations);
+    d.limitations=[...taggerLimitations.notes,
+      'Motion '+originalMotion+' normalized to UNKNOWN ('+temporal.status+'). Removed '+gated.removed+' unsupported motion observations.'];
     const nowIso = new Date().toISOString();
-    const obs: RawObservation[] = d.observations.map((o) => ({
+    const obs: RawObservation[] = gated.observations.map((o) => ({
       observationId: `OBS-${crypto.randomUUID()}`,
       snapId: snap.snapId,
       gameId: snap.gameId,
@@ -892,8 +1070,8 @@ Return strictly JSON matching this schema:
   }
 
   /**
-   * Stage 2: Tactical Analyst (gemini-2.5-pro via Vertex AI)
-   * Receives the 12 extracted gs:// JPEG frames + structured RawObservations from Film Tagger.
+   * Stage 2: Tactical Analyst (configured flagship Gemini via Vertex AI)
+   * Receives the snap video when its gs:// clip exists, the 12 canonical frames, and unverified Film Tagger hypotheses.
    * Performs semantic validation and populates field-level confidence for coverage, front, run/pass concepts, and breakdownType.
    */
   public static async runTacticalAnalyst(
@@ -957,42 +1135,49 @@ Return strictly JSON matching this schema:
       );
     }
 
+    const hasTacticalVideo = Boolean(
+      snap.snapClipGcsUri && snap.snapClipGcsUri.startsWith('gs://')
+    );
+    // Temporal video is opt-in (VQC_ENABLE_DYNAMIC_TACTICAL=true): it raises paid Vertex input and needs the
+    // owner's cost authorization. Canonical frames are always included so video reasoning, when enabled, keeps
+    // the exact milestone evidence.
+    const includeTacticalVideo = hasTacticalVideo && isTacticalVideoEnabled();
+
     const mediaParts = this.buildMediaParts({
       snap,
-      includeVideo: false,
-      includeFrames: true
+      includeVideo: includeTacticalVideo,
+      includeFrames: true,
+      videoFps: includeTacticalVideo ? this.getTacticalVideoFps() : undefined
     });
 
-    const obsSummary =
-      effectiveObservations.length > 0
-        ? effectiveObservations
-            .map((o) => `[${o.phase}] (${o.unit} / ${o.confidence}) ${o.observationType}: ${o.observedFact}`)
-            .join('\n')
-        : 'No structured observations recorded.';
+    const videoStartBeforeSnapSeconds = Math.max(0, snap.snapMomentSeconds - snap.clipStartSeconds);
+    const videoEndAfterSnapSeconds = Math.max(0, snap.clipEndSeconds - snap.snapMomentSeconds);
+    const videoTimelineContext = includeTacticalVideo
+      ? `VIDEO TIME MAP: this attached snap sub-clip begins ${videoStartBeforeSnapSeconds.toFixed(2)} seconds before coach-confirmed T=0. The frame at video-relative time +${videoStartBeforeSnapSeconds.toFixed(2)} seconds is exactly the snap. The clip continues through T+${videoEndAfterSnapSeconds.toFixed(2)} seconds. Canonical frame labels use offsets from the same T=0; align both sources to this anchor and judge run/protection action only after it.`
+      : 'VIDEO TIME MAP: no continuous video part is attached; use canonical frame offsets from coach-confirmed T=0 and abstain on temporal behavior that the frames cannot establish.';
 
-    const prompt = `Synthesize tactical football interpretation for Snap ${snap.snapId} based on the extracted film frames and Film Tagger observations:
-Film Angle: ${snap.filmAngle} | Quality: ${snap.filmQuality}
-Situation: ${snap.downBucket} & ${snap.distance ?? 'UNKNOWN'} at yard ${snap.yardLine ?? 'UNKNOWN'} (${snap.situationBucket})
-Offense: Personnel=${snap.offensivePersonnel}, Formation=${snap.formationFamily} / ${snap.formation}, Motion=${snap.motion}, PlayType=${snap.playType}
-Verified Formation Geometry: ${JSON.stringify(snap.formationGeometry || null)}
-Formation Verification: ${snap.formationVerification?.status || 'UNVERIFIED'} — ${snap.formationVerification?.explanation || 'No independent verdict'}
-Defense: Personnel=${snap.defensivePersonnel}, Front=${snap.front}, Box=${snap.boxCount ?? 'UNKNOWN'}, Pre-Snap Shell=${snap.shellPre}, Rotation=${snap.rotation}
-
-Structured Film Tagger Observations:
-${obsSummary}
+    const prompt = `${filmIngestHint(snap.filmIngestContext)}\n\n${videoTimelineContext}\n\nPerform a blind tactical analysis for Snap ${snap.snapId} using the supplied video and timestamped canonical frames. Predictions and classifications from the Film Tagger and Formation Verifier are intentionally omitted in this evaluation. Do not guess or reconstruct those missing labels.
+Situation context only: ${snap.downBucket} & ${snap.distance ?? 'UNKNOWN'} at yard ${snap.yardLine ?? 'UNKNOWN'} (${snap.situationBucket})
+No formation geometry or defensive classification is supplied; derive a label only when the video directly supports it, otherwise use UNKNOWN.
 
 CRITICAL EVIDENCE-FIRST RULES:
-- Base your primary and alternative coverage/front/concept hypotheses strictly on the visual frames and observations.
-- Treat verified formationGeometry as authoritative pre-snap geometry. 3x1/1x3 = TRIPS; 2x2 = DOUBLES / 2x2. Never convert Trips into generic Spread terminology.
-- If formationVerification is CONTESTED/UNVERIFIED, do not make a formation-dependent tactical claim.
-- If the camera angle (e.g. ENDZONE or CROPPED) does not show the secondary, primaryCoverageHypothesis MUST be "UNKNOWN" or confidence MUST be "LOW" / "UNKNOWN".
-- Enforce football semantic consistency:
-  * Do not pair a Pass Concept with playType=RUN, or a Run Family with playType=PASS.
-  * Do not claim a 2-High / Split-Safety coverage (e.g. COVER 6 / QQH, COVER 4, COVER 2) from a 0-HIGH shell unless post-snap safety rotation is observed.
+- Base classifications on the video and frames. No upstream agent predictions or observations are provided in this blind evaluation.
+- Treat verified formationGeometry as authoritative pre-snap geometry. 3x1/1x3 and two-back 3x0/0x3 = TRIPS; 2x2 = DOUBLES / 2x2. Never convert Trips into generic Spread terminology.
+- If formationVerification is CONTESTED/UNVERIFIED or geometry is UNKNOWN, do not make a formation-dependent tactical claim.
+- If the camera does not show the secondary and its route response, primaryCoverageHypothesis MUST be UNKNOWN. A LOW confidence label does not rescue an unsupported specific coverage call.
+- Enforce football semantic consistency using primaryPlayTypeHypothesis:
+  * Decide the executed play type from the snap/ball exchange and post-snap action. Record direct evidence or uncertainty; no prior source value is available for comparison.
+  * RUN requires a run play; PASS and SCREEN cannot have a run family; SCREEN is a pass subtype; RPO may have a visible run concept, pass concept, or both; SPECIAL_TEAMS has no offensive concept. Use UNKNOWN when the action is not visible.
+  * Do not assign both a specific run and pass concept to RUN or PASS. For RPO, both may be assigned only when both branches have direct evidence.
+  * Do not infer a named pass concept from the play result or formation. Require two visible route components or their relationship; if only one is visible, use UNKNOWN.
+  * For runs, require visible line movement and the back track. For protection, count blockers actually staying in and observe their behavior; never infer 6-MAN from alignment or a single frame.
+  * Do not infer schemeWin, executionWin, or opponentError from a completion alone; a visible structural conflict must support the claim.
+  * Two-high is a shell description, not a coverage call. Do not default to COVER 4 QUARTERS. Name COVER 4 only when visible post-snap safety/corner behavior distinguishes it from COVER 2, PALMS, and COVER 6. Name COVER 2 only with deep-half plus corner/flat evidence; COVER 3 only with a visible one-high rotation or three-deep/four-under distribution; COVER 6 only with asymmetric quarter/half behavior; PALMS only with a visible #2 read and corner/safety exchange. Otherwise output UNKNOWN.
 - Prefer "UNKNOWN" over any fabricated football classification.
 
 Return strictly JSON matching these exact enum options:
 {
+  "primaryPlayTypeHypothesis": "RUN"|"PASS"|"RPO"|"SCREEN"|"SPECIAL_TEAMS"|"UNKNOWN",
   "primaryCoverageHypothesis": "COVER 0"|"COVER 1"|"COVER 1 HOLE"|"COVER 1 RAT"|"COVER 2"|"TAMPA 2"|"COVER 3 SKY"|"COVER 3 CLOUD"|"COVER 3 BUZZ"|"COVER 3 MATCH / RIP-LIZ"|"COVER 4 QUARTERS"|"COVER 4 MOD"|"COVER 4 MEG"|"2-READ / PALMS"|"COVER 6 / QQH"|"UNKNOWN",
   "primaryCoverageConfidence": "CONFIRMED"|"HIGH"|"MEDIUM"|"LOW"|"UNKNOWN",
   "alternativeCoverageHypothesis": "COVER 0"|"COVER 1"|"COVER 1 HOLE"|"COVER 1 RAT"|"COVER 2"|"TAMPA 2"|"COVER 3 SKY"|"COVER 3 CLOUD"|"COVER 3 BUZZ"|"COVER 3 MATCH / RIP-LIZ"|"COVER 4 QUARTERS"|"COVER 4 MOD"|"COVER 4 MEG"|"2-READ / PALMS"|"COVER 6 / QQH"|"UNKNOWN",
@@ -1001,6 +1186,8 @@ Return strictly JSON matching these exact enum options:
   "primaryFrontHypothesis": "OVER"|"UNDER"|"ODD"|"EVEN"|"TITE"|"MINT"|"BEAR"|"OKIE"|"PENNY"|"UNKNOWN",
   "primaryRunConceptHypothesis": "INSIDE ZONE"|"OUTSIDE / WIDE ZONE"|"DUO"|"POWER"|"COUNTER"|"PIN & PULL"|"ZONE READ"|"DRAW"|"OTHER"|"UNKNOWN",
   "primaryPassConceptHypothesis": "MESH"|"DAGGER"|"SMASH"|"FLOOD / SAIL"|"Y-CROSS"|"SPACING"|"DRIVE"|"MILLS"|"VERTICALS"|"STICK"|"SNAG"|"LEVELS"|"SHALLOW"|"SPOT"|"CURL-FLAT"|"OTHER"|"UNKNOWN",
+  "primaryProtectionHypothesis": "5-MAN"|"FULL SLIDE"|"HALF-SLIDE"|"BOB"|"6-MAN"|"7-MAN"|"MAX PROTECT"|"CHECK-RELEASE"|"UNKNOWN",
+  "frameDeltaCitations": [],
   "schemeWin": false,
   "executionWin": false,
   "opponentError": false,
@@ -1011,17 +1198,20 @@ Return strictly JSON matching these exact enum options:
   "breakdownPoint": "...",
   "gamePlanNote": "...",
   "fieldConfidence": {
-    "front": "HIGH",
-    "coverage": "MEDIUM",
+    "playType": "UNKNOWN",
+    "front": "UNKNOWN",
+    "coverage": "UNKNOWN",
     "runConcept": "UNKNOWN",
-    "passConcept": "MEDIUM",
-    "breakdownType": "MEDIUM"
+    "passConcept": "UNKNOWN",
+    "protection": "UNKNOWN",
+    "breakdownType": "UNKNOWN"
   }
 }`;
 
     console.log(
       JSON.stringify({
         event: 'VERTEX_TACTICAL_ANALYST_START',
+        videoEvidenceIncluded: includeTacticalVideo,
         snapId: snap.snapId,
         evidenceVersion,
         analysisRunId,
@@ -1033,7 +1223,7 @@ Return strictly JSON matching these exact enum options:
 
     let response: any;
     try {
-      response = await client.models.generateContent({
+      response = await meteredVertexCall(() => client.models.generateContent({
         model: modelName,
         contents: [
           {
@@ -1047,15 +1237,15 @@ Return strictly JSON matching these exact enum options:
         config: {
           responseMimeType: 'application/json',
           responseSchema: TacticalAnalystVertexResponseSchema,
-          temperature: 0
+          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...buildVertexExecutionProfileP7G1013(modelName,'TACTICAL_ANALYST')
         }
-      });
+      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+        analysisRunId:analysisRunId??null,agent:'TACTICAL_ANALYST',modelName,
+        evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
+          snap,analysisRunId,evidenceVersion,'TACTICAL_ANALYST'),media:{snap,parts:mediaParts}});
     } catch (apiErr: any) {
-      throw new VertexAIError(
-        `Vertex AI Tactical Analyst invocation failed (${modelName}): ${apiErr.message || String(apiErr)}`,
-        true,
-        { snapId: snap.snapId, modelName }
-      );
+      throw asVertexInvocationError(apiErr,'TACTICAL_ANALYST',modelName,snap.snapId);
     }
 
     const latencyMs = Date.now() - startedAtMs;
@@ -1086,22 +1276,54 @@ Return strictly JSON matching these exact enum options:
     }
 
     const d = val.data;
+    // A tactical story about why geometry changed must not be manufactured from
+    // contradictory formation labels. Preserve original raw output only in lineage.
+    const rawFrameDeltaCitations = d.frameDeltaCitations || [];
+    const validFrameDeltaCitations = rawFrameDeltaCitations.filter(isValidFrameDeltaCitation);
+    const invalidFrameDeltaCitationCount = rawFrameDeltaCitations.length - validFrameDeltaCitations.length;
+    const temporalCitationWarnings = invalidFrameDeltaCitationCount > 0
+      ? [`TACTICAL_TEMPORAL_CITATION_REJECTED: ${invalidFrameDeltaCitationCount} citation(s) did not use an ordered pair of canonical milestones.`]
+      : [];
+    d.frameDeltaCitations = validFrameDeltaCitations;
+    const hasValidCitation = validFrameDeltaCitations.length > 0;
+    if (temporalCitationWarnings.length > 0) {
+      d.uncertaintyReason = [d.uncertaintyReason, ...temporalCitationWarnings]
+        .filter(Boolean).join(' | ');
+    }
+    const temporalClaims=[d.observedAction,d.resultingConflict,d.breakdownPoint,d.gamePlanNote,d.expectedResponsibility,d.uncertaintyReason]
+      .filter((value):value is string=>typeof value==='string'&&hasPositiveTemporalClaim(value));
+    if(temporalClaims.length && !hasValidCitation){
+      if(d.expectedResponsibility&&hasPositiveTemporalClaim(d.expectedResponsibility))
+        d.expectedResponsibility='Responsibility involving an alleged pre-snap movement is unverified.';
+      if(d.uncertaintyReason&&hasPositiveTemporalClaim(d.uncertaintyReason))
+        d.uncertaintyReason='Original temporal explanation withheld for independent verification.';
+      d.observedAction=hasPositiveTemporalClaim(d.observedAction)
+        ? 'Temporal player movement cannot be established from independently verified frame tracking.'
+        : d.observedAction;
+      d.resultingConflict=hasPositiveTemporalClaim(d.resultingConflict)
+        ? 'Unverified temporal movement must not be used to infer a tactical mismatch.'
+        : d.resultingConflict;
+      if(d.breakdownPoint&&hasPositiveTemporalClaim(d.breakdownPoint))d.breakdownPoint='Temporal mechanism unverified';
+      if(d.gamePlanNote&&hasPositiveTemporalClaim(d.gamePlanNote))d.gamePlanNote='Review alleged motion on original film before tactical planning.';
+      d.uncertaintyReason=[d.uncertaintyReason,
+        'TACTICAL_TEMPORAL_CLAIM_UNVERIFIED: displacement not independently validated.'].filter(Boolean).join(' | ');
+    }
     const nowIso = new Date().toISOString();
     const obsIds = effectiveObservations.map((o) => o.observationId);
 
     const candidateUpdates: Partial<SnapMaster> = {
       evidenceVersion,
       currentAnalysisRunId: analysisRunId,
+      tacticalPlayType: d.primaryPlayTypeHypothesis || 'UNKNOWN',
       coverage: d.primaryCoverageHypothesis,
       front: d.primaryFrontHypothesis !== 'UNKNOWN' ? d.primaryFrontHypothesis : snap.front,
-      runFamily:
-        d.primaryRunConceptHypothesis && d.primaryRunConceptHypothesis !== 'UNKNOWN'
-          ? d.primaryRunConceptHypothesis
-          : snap.runFamily,
-      passConcept:
-        d.primaryPassConceptHypothesis && d.primaryPassConceptHypothesis !== 'UNKNOWN'
-          ? d.primaryPassConceptHypothesis
-          : snap.passConcept,
+      runFamily: d.primaryRunConceptHypothesis || 'UNKNOWN',
+      passConcept: d.primaryPassConceptHypothesis || 'UNKNOWN',
+      protection:
+        d.primaryProtectionHypothesis && d.primaryProtectionHypothesis !== 'UNKNOWN'
+          ? d.primaryProtectionHypothesis
+          : snap.protection,
+      frameDeltaCitations: d.frameDeltaCitations || [],
       tacticalConfidence: this.capAiConfidence(d.primaryCoverageConfidence),
       breakdownType: d.breakdownType,
       qcStatus: 'TACTICAL_ANALYSIS_COMPLETE',
@@ -1113,9 +1335,27 @@ Return strictly JSON matching these exact enum options:
       ...(snap.classificationEvidence || buildClassificationEvidenceMap(snap, 'FILM_TAGGER'))
     };
 
-    const tacFieldConf = d.fieldConfidence || {};
+    const tacFieldConf = { ...(d.fieldConfidence || {}) };
+    if (!d.primaryPlayTypeHypothesis || d.primaryPlayTypeHypothesis === 'UNKNOWN') tacFieldConf.playType = 'UNKNOWN';
+    if (d.primaryCoverageHypothesis === "UNKNOWN") d.primaryCoverageConfidence = "UNKNOWN";
+    if (d.primaryFrontHypothesis === "UNKNOWN") tacFieldConf.front = "UNKNOWN";
+    if (d.primaryCoverageHypothesis === "UNKNOWN") tacFieldConf.coverage = "UNKNOWN";
+    if (!d.primaryRunConceptHypothesis || d.primaryRunConceptHypothesis === "UNKNOWN") tacFieldConf.runConcept = "UNKNOWN";
+    if (!d.primaryPassConceptHypothesis || d.primaryPassConceptHypothesis === "UNKNOWN") tacFieldConf.passConcept = "UNKNOWN";
+    if (!d.primaryProtectionHypothesis || d.primaryProtectionHypothesis === "UNKNOWN") tacFieldConf.protection = "UNKNOWN";
+    if (!d.breakdownType || d.breakdownType === "UNKNOWN") tacFieldConf.breakdownType = "UNKNOWN";
+    d.fieldConfidence = tacFieldConf;
 
     // Update Tactical Analyst-owned dimensions in classificationEvidence
+    const tacticalPlayTypeValue = mergedSnap.tacticalPlayType || 'UNKNOWN';
+    updatedEvidence.tacticalPlayType = {
+      value: tacticalPlayTypeValue,
+      confidence: tacticalPlayTypeValue === 'UNKNOWN' ? 'UNKNOWN' : this.capAiConfidence(tacFieldConf.playType || 'MEDIUM'),
+      sourceObservationIds: tacticalPlayTypeValue === 'UNKNOWN' ? [] : obsIds,
+      provenance: 'TACTICAL_ANALYST',
+      uncertaintyReason: tacticalPlayTypeValue === 'UNKNOWN' ? d.uncertaintyReason ?? 'Tactical play type was not visually resolved.' : undefined,
+      updatedAt: nowIso
+    };
     const covVal = mergedSnap.coverage || 'UNKNOWN';
     updatedEvidence.coverage = {
       value: covVal,
@@ -1141,30 +1381,35 @@ Return strictly JSON matching these exact enum options:
       };
     }
 
-    if (mergedSnap.runFamily && mergedSnap.runFamily !== 'UNKNOWN') {
-      updatedEvidence.runConcept = {
-        value: mergedSnap.runFamily,
-        confidence: this.capAiConfidence(
-          tacFieldConf.runConcept || snap.classificationEvidence?.runConcept?.confidence || 'MEDIUM'
-        ),
+    const tacticalRunConcept = mergedSnap.runFamily || 'UNKNOWN';
+    updatedEvidence.runConcept = {
+      value: tacticalRunConcept,
+      confidence: tacticalRunConcept === 'UNKNOWN' ? 'UNKNOWN' : this.capAiConfidence(tacFieldConf.runConcept || 'MEDIUM'),
+      sourceObservationIds: tacticalRunConcept === 'UNKNOWN' ? [] : obsIds,
+      provenance: 'TACTICAL_ANALYST',
+      uncertaintyReason: tacticalRunConcept === 'UNKNOWN' ? d.uncertaintyReason ?? 'Run concept was not visually resolved.' : undefined,
+      updatedAt: nowIso
+    };
+
+    const tacticalPassConcept = mergedSnap.passConcept || 'UNKNOWN';
+    updatedEvidence.passConcept = {
+      value: tacticalPassConcept,
+      confidence: tacticalPassConcept === 'UNKNOWN' ? 'UNKNOWN' : this.capAiConfidence(tacFieldConf.passConcept || 'MEDIUM'),
+      sourceObservationIds: tacticalPassConcept === 'UNKNOWN' ? [] : obsIds,
+      provenance: 'TACTICAL_ANALYST',
+      uncertaintyReason: tacticalPassConcept === 'UNKNOWN' ? d.uncertaintyReason ?? 'Pass concept was not visually resolved.' : undefined,
+      updatedAt: nowIso
+    };
+
+    if (d.primaryProtectionHypothesis && d.primaryProtectionHypothesis !== 'UNKNOWN') {
+      updatedEvidence.protection = {
+        value: d.primaryProtectionHypothesis,
+        confidence: this.capAiConfidence(tacFieldConf.protection || 'MEDIUM'),
         sourceObservationIds: obsIds,
         provenance: 'TACTICAL_ANALYST',
         updatedAt: nowIso
       };
     }
-
-    if (mergedSnap.passConcept && mergedSnap.passConcept !== 'UNKNOWN') {
-      updatedEvidence.passConcept = {
-        value: mergedSnap.passConcept,
-        confidence: this.capAiConfidence(
-          tacFieldConf.passConcept || snap.classificationEvidence?.passConcept?.confidence || 'MEDIUM'
-        ),
-        sourceObservationIds: obsIds,
-        provenance: 'TACTICAL_ANALYST',
-        updatedAt: nowIso
-      };
-    }
-
     const bdVal = d.breakdownType || 'UNKNOWN';
     updatedEvidence.breakdownType = {
       value: bdVal,
@@ -1205,13 +1450,14 @@ Return strictly JSON matching these exact enum options:
       modelId: modelName,
       analysisType: 'DEFENSE_STRUCTURE',
       primaryHypothesis: d.primaryCoverageHypothesis,
+      tacticalPlayType: d.primaryPlayTypeHypothesis || 'UNKNOWN',
       primaryConfidence: effectiveCoverageConfidence,
       alternativeHypothesis: d.alternativeCoverageHypothesis ?? undefined,
       alternativeConfidence: d.alternativeCoverageConfidence
         ? this.capAiConfidence(d.alternativeCoverageConfidence)
         : undefined,
       uncertaintyReason:
-        semanticCheck.warnings.length > 0
+        semanticCheck.warnings.length > 0 || temporalCitationWarnings.length > 0
           ? [d.uncertaintyReason, ...semanticCheck.warnings].filter(Boolean).join(' | ')
           : d.uncertaintyReason ?? undefined,
       supportingObservationIds: obsIds,
@@ -1226,6 +1472,7 @@ Return strictly JSON matching these exact enum options:
       gamePlanNote: d.gamePlanNote ?? undefined,
       analyst: `Tactical Analyst (${modelName})`,
       qcStatus: 'TACTICAL_ANALYSIS_COMPLETE',
+      frameDeltaCitations: d.frameDeltaCitations || [],
       createdAt: nowIso
     };
 
@@ -1245,7 +1492,7 @@ Return strictly JSON matching these exact enum options:
       totalTokens: usage.totalTokenCount,
       rawModelOutput: text.slice(0, 2000),
       schemaValidationErrors: [],
-      semanticValidationWarnings: semanticCheck.warnings,
+      semanticValidationWarnings: [...temporalCitationWarnings, ...semanticCheck.warnings],
       visualEvidence
     };
 
@@ -1265,7 +1512,7 @@ Return strictly JSON matching these exact enum options:
       rawModelOutput: text,
       parsedModelOutput: d as unknown as Record<string, unknown>,
       schemaValidationErrors: [],
-      semanticValidationWarnings: semanticCheck.warnings,
+      semanticValidationWarnings: [...temporalCitationWarnings, ...semanticCheck.warnings],
       visualEvidence
     };
 
@@ -1358,12 +1605,12 @@ Return strictly JSON matching these exact enum options:
     const obsSummary =
       currentRunObservations.length > 0
         ? currentRunObservations
-            .map((o) => `[${o.phase}] (${o.unit} / ${o.confidence}) ${o.observationType}: ${o.observedFact}`)
+            .map((o) => `[HYPOTHESIS | ${o.phase} | ${o.unit} | Tagger=${o.confidence} | frames=${(o.evidenceFrameIndices || []).join(',') || 'UNKNOWN'}] ${o.observationType}: ${o.observedFact}`)
             .join('\n')
         : 'No structured observations recorded.';
 
-    const prompt = `Critique and attempt to disprove this tactical football analysis against the actual video clip and extracted frames:
-Snap: ${snap.snapId} | Film Angle: ${snap.filmAngle} | Quality: ${snap.filmQuality}
+    const prompt = `${filmIngestHint(snap.filmIngestContext)}\n\nCritique and attempt to disprove this tactical football analysis against the actual video clip and extracted frames:
+Snap: ${snap.snapId} | Film Tagger camera/quality estimate (unverified): ${snap.filmAngle} | ${snap.filmQuality}
 Tagged Personnel/Formation: ${snap.offensivePersonnel} / ${snap.formationFamily} / ${snap.formation} vs ${snap.defensivePersonnel} / ${snap.front}
 Formation Geometry: ${JSON.stringify(snap.formationGeometry || null)}
 Independent Formation Verification: ${snap.formationVerification?.status || 'UNVERIFIED'} — ${snap.formationVerification?.explanation || 'No independent verdict'}
@@ -1376,7 +1623,7 @@ Raw Observations:
 ${obsSummary}
 
 Audit strictly for:
-1. FORMATION / GEOMETRY CONFLICT — Independently recount the at-snap eligible distribution. 3x1/1x3 is TRIPS; 2x2 is DOUBLES / 2x2. Wide spacing never turns Trips into generic Spread.
+1. FORMATION / GEOMETRY CONFLICT — Independently recount the at-snap eligible distribution. 3x1/1x3 and two-back 3x0/0x3 are TRIPS; 2x2 is DOUBLES / 2x2. Wide spacing never turns Trips into generic Spread.
 2. EVIDENCE CONFLICT — Does the tactical hypothesis contradict the visible frames or raw observations?
 3. CLASSIFICATION CONFLICT — Are taxonomy labels inconsistent (e.g. 0-High shell labeled Cover 2/Cover 6 without rotation, or Run playType with a Pass concept)?
 3. CAMERA LIMITATION — Did the analyst claim a specific coverage when the camera angle (e.g. ENDZONE or tight zoom) cuts off the secondary?
@@ -1384,21 +1631,21 @@ Audit strictly for:
 5. RESULT BIAS — Did the play outcome bias the structural tag?
 6. CONFIDENCE INFLATION — Is confidence marked HIGH/CONFIRMED despite blurred/cutoff film or missing angles?
 
-Return strictly JSON matching:
+Return strictly JSON matching the structure below; UNKNOWN/null examples are NEUTRAL PLACEHOLDERS, not a default prediction. Derive all fields from actual visual evidence:
 {
   "formationRecount": {
     "classificationMoment": "AT_SNAP",
     "preMotionDistribution": "UNKNOWN",
-    "atSnapDistribution": "1X3",
-    "eligibleLeft": 1,
-    "eligibleRight": 3,
-    "backfieldEligibleCount": 1,
-    "attachedEligibleLeft": 0,
-    "attachedEligibleRight": 0,
-    "detachedEligibleLeft": 1,
-    "detachedEligibleRight": 3,
-    "emptyBackfield": false,
-    "tripsSide": "RIGHT",
+    "atSnapDistribution": "UNKNOWN",
+    "eligibleLeft": null,
+    "eligibleRight": null,
+    "backfieldEligibleCount": null,
+    "attachedEligibleLeft": null,
+    "attachedEligibleRight": null,
+    "detachedEligibleLeft": null,
+    "detachedEligibleRight": null,
+    "emptyBackfield": null,
+    "tripsSide": "UNKNOWN",
     "bunchSide": "NONE",
     "stackSide": "NONE",
     "nubSide": "NONE",
@@ -1436,7 +1683,7 @@ Return strictly JSON matching:
 
     let response: any;
     try {
-      response = await client.models.generateContent({
+      response = await meteredVertexCall(() => client.models.generateContent({
         model: modelName,
         contents: [
           {
@@ -1450,15 +1697,15 @@ Return strictly JSON matching:
         config: {
           responseMimeType: 'application/json',
           responseSchema: QCValidatorVertexResponseSchema,
-          temperature: 0
+          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...buildVertexExecutionProfileP7G1013(modelName,'QC_VALIDATOR')
         }
-      });
+      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+        analysisRunId:analysisRunId??null,agent:'QC_VALIDATOR',modelName,
+        evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
+          snap,analysisRunId,evidenceVersion,'QC_VALIDATOR'),media:{snap,parts:mediaParts}});
     } catch (apiErr: any) {
-      throw new VertexAIError(
-        `Vertex AI QC Validator invocation failed (${modelName}): ${apiErr.message || String(apiErr)}`,
-        true,
-        { snapId: snap.snapId, modelName }
-      );
+      throw asVertexInvocationError(apiErr,'QC_VALIDATOR',modelName,snap.snapId);
     }
 
     const latencyMs = Date.now() - startedAtMs;
@@ -1489,6 +1736,26 @@ Return strictly JSON matching:
     }
 
     const d = val.data;
+    const motionCheck=suppressUnsupportedQcMotionNarrative({
+      comment:d.comment,concerns:d.concerns,motionEvidence:d.motionEvidence,
+      frames:snap.extractedFrames||[],snapMomentSeconds:snap.snapMomentSeconds
+    });
+    d.comment=motionCheck.comment;
+    d.concerns=motionCheck.concerns;
+    d.formationRecount.preMotionDistribution='UNKNOWN';
+    const qcTemporalNotes=removeUnsupportedTemporalNotes(d.formationRecount.notes);
+    d.formationRecount.notes=qcTemporalNotes.notes;
+    // An upstream tactical causal hallucination must not be silently promoted by QC,
+    // even when the QC model omits the story from its own comment.
+    const upstreamTemporalIssue=(analysis.uncertaintyReason||'').includes('TACTICAL_TEMPORAL_CLAIM_UNVERIFIED:');
+    const temporalIssue=motionCheck.flagged || qcTemporalNotes.removed>0 || upstreamTemporalIssue;
+    if(temporalIssue){
+      d.confidenceInflation=true;
+      if(qcTemporalNotes.removed>0)
+        d.concerns.push('QC_TEMPORAL_NOTES_WITHHELD: unverified movement assertions removed from formation recount.');
+      if(upstreamTemporalIssue)
+        d.concerns.push('QC_UPSTREAM_TEMPORAL_UNVERIFIED: Tactical Analyst motion explanation remains unverified; automatic validation blocked.');
+    }
     const nowIso = new Date().toISOString();
     const semanticCheck = SemanticValidator.validateSnapClassifications(
       snap,
@@ -1497,31 +1764,19 @@ Return strictly JSON matching:
 
     // VQC 7.1 third formation check: QC independently recounts geometry from the actual video/frames.
     // It must agree with the current Formation Verifier before a basic formation label can be validated.
-    const qcGeometryValid =
-      geometryCountsMatchDistribution(d.formationRecount) ||
-      d.formationRecount.eligibleLeft === null ||
-      d.formationRecount.eligibleRight === null;
-    const qcCanonicalFamily = canonicalFormationFamilyFromGeometry(d.formationRecount);
-    const verifiedCanonicalFamily = snap.formationVerification?.correctedFormationFamily ||
-      canonicalFormationFamilyFromGeometry(snap.formationGeometry);
-    const qcFormationDisagreement =
-      !qcGeometryValid ||
-      qcCanonicalFamily === 'UNKNOWN' ||
-      d.formationRecount.confidence === 'LOW' ||
-      d.formationRecount.confidence === 'UNKNOWN' ||
-      (verifiedCanonicalFamily !== 'UNKNOWN' && qcCanonicalFamily !== verifiedCanonicalFamily);
+    const verifiedGeometry = snap.formationVerification?.geometry || snap.formationGeometry;
+    const qcFormationAssessment = assessQcFormationRecount(d.formationRecount, verifiedGeometry);
+    const qcCanonicalFamily = qcFormationAssessment.qcCanonicalFamily;
+    const verifiedCanonicalFamily = qcFormationAssessment.verifiedCanonicalFamily;
+    const qcFormationDisagreement = !qcFormationAssessment.validatedAgreement;
 
     const allConcerns = [...d.concerns, ...semanticCheck.warnings];
-    if (!qcGeometryValid) {
-      allConcerns.push('QC_FORMATION_RECOUNT_INVALID: QC eligible counts do not match its at-snap distribution.');
+    if (qcFormationAssessment.issues.length > 0) {
+      allConcerns.push(`QC_FORMATION_RECOUNT_UNRESOLVED: ${qcFormationAssessment.issues.join(', ')}.`);
     }
-    if (
-      verifiedCanonicalFamily !== 'UNKNOWN' &&
-      qcCanonicalFamily !== 'UNKNOWN' &&
-      qcCanonicalFamily !== verifiedCanonicalFamily
-    ) {
+    if (qcFormationAssessment.comparison.status !== 'AGREE') {
       allConcerns.push(
-        `QC_FORMATION_DISAGREEMENT: independent QC recount=${qcCanonicalFamily}, Formation Verifier=${verifiedCanonicalFamily}.`
+        `QC_FORMATION_DISAGREEMENT: independent QC recount=${qcCanonicalFamily}, Formation Verifier=${verifiedCanonicalFamily}, comparison=${qcFormationAssessment.comparison.status}.`
       );
     }
     const hasSemanticConflict = semanticCheck.warnings.length > 0;
@@ -1531,10 +1786,16 @@ Return strictly JSON matching:
       snap.formationVerification?.status === 'CONTESTED' || snap.formationVerification?.status === 'UNVERIFIED';
     const effectiveAction = unresolvedBasicConflict && d.recommendedAction === 'VALIDATE'
       ? 'RECLASSIFY'
+      : temporalIssue && (d.recommendedAction === 'VALIDATE' || 
+          (d.recommendedAction === 'RECLASSIFY' && !unresolvedBasicConflict))
+      ? 'LOWER_CONFIDENCE'
       : d.recommendedAction;
 
     if (unresolvedBasicConflict && d.recommendedAction === 'VALIDATE') {
       allConcerns.push('QC_ACTION_OVERRIDE: VALIDATE blocked because an unresolved basic football classification conflict remains.');
+    }
+    if (temporalIssue) {
+      allConcerns.push('QC_UNSUPPORTED_TEMPORAL_CAUSALITY: original unverified motion narrative withheld from published QC comment.');
     }
 
     const qcReview: QCReview = {
@@ -1551,7 +1812,7 @@ Return strictly JSON matching:
       schemaVersion: SCHEMA_VERSION,
       modelId: modelName,
       formationRecount: d.formationRecount,
-      evidenceConflict: d.evidenceConflict,
+      evidenceConflict: d.evidenceConflict || temporalIssue,
       classificationConflict: d.classificationConflict || hasSemanticConflict,
       cameraLimitation: d.cameraLimitation,
       assignmentAssumption: d.assignmentAssumption,

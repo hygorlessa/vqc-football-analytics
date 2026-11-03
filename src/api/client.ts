@@ -18,10 +18,30 @@ import {
   GameAuditJob,
   GameAuditVerificationSummary,
   SnapStageVerification,
-  FormationVerificationRecord
+  FormationVerificationRecord,
+  Team,
+  TeamMembership,
+  TeamOwnershipTransfer,
+  TeamStaffRole,
+  TeamPlaybook,
+  FormationCounterRule,
+  FormationCounterCard,
+  ScoutPacket
 } from '../../server/types/football';
-import { StorageConfigStatus } from '../../server/services/cloudStorageService';
+import type { FormationTemplate, PlayDiagram, PlayInstall } from '../../server/playbooks/playDiagram';
+import type {
+  FormationTemplateInput,
+  PlayDiagramInput,
+  PlayInstallInput
+} from '../../server/playbooks/playbookSchemas';
+import {
+  StorageConfigStatus,
+  MediaPlaybackStatus,
+  SnapMediaUrlsResponse
+} from '../../server/services/cloudStorageService';
 import { getCurrentIdToken } from '../auth/firebaseClient';
+
+export type { MediaPlaybackStatus, SnapMediaUrlsResponse };
 
 export async function getAuthHeaders(extraHeaders?: HeadersInit): Promise<Headers> {
   const headers = new Headers(extraHeaders);
@@ -35,71 +55,274 @@ export async function getAuthHeaders(extraHeaders?: HeadersInit): Promise<Header
 const mediaBlobUrlCache = new Map<string, string>();
 
 /**
- * Resolves a media URL for <video> or <img> elements WITHOUT ever putting Firebase ID tokens in URL query strings.
- * - If urlOrPath is a V4 Signed GCS URL (http/https), returns it directly.
- * - P1-10: Never downloads full video streams (/api/clips/.../stream) into browser memory via Blob.
- * - Only fetches small JPEG frame thumbnails (/frames/) with Authorization: Bearer header when needed.
+ * Revokes all cached frame object URLs and clears the in-memory media blob cache (called on sign-out).
+ */
+export function clearMediaBlobCache(): void {
+  if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    for (const objectUrl of mediaBlobUrlCache.values()) {
+      try {
+        URL.revokeObjectURL(objectUrl);
+      } catch {
+        // Ignore revoke errors
+      }
+    }
+  }
+  mediaBlobUrlCache.clear();
+}
+
+const FORBIDDEN_CREDENTIAL_QUERY_PATTERN =
+  /[?&](token|idToken|id_token|access_token|auth|authorization|firebaseToken|apiKey|api_key|private_key|client_secret)=/i;
+
+const AUTHENTICATED_VIDEO_STREAM_ROUTE_PATTERN =
+  /^\/api\/(?:clips\/[^/?#]+\/stream|snaps\/[^/?#]+\/subclip\/stream)$/;
+
+const AUTHENTICATED_FRAME_ROUTE_PATTERN =
+  /^\/api\/snaps\/[^/?#]+\/frames\/\d+$/;
+
+/**
+ * Resolves a media URL for <video> or <img> elements WITHOUT ever putting Firebase ID tokens in URL query strings
+ * and WITHOUT buffering full video streams into browser memory via Blob.
+ * - Rejects any URL containing credential query parameters (?token=, ?idToken=, etc.).
+ * - Returns V4 Signed GCS HTTPS URLs directly.
+ * - Returns authenticated backend video stream routes (/api/clips/:id/stream, /api/snaps/:id/subclip/stream)
+ *   directly so HTML5 <video> can execute native HTTP Range requests using the HttpOnly SameSite=Strict media session cookie.
+ * - Rejects bare filenames or unverified relative paths.
+ * - Fetches small JPEG frame thumbnails (/api/snaps/:id/frames/:idx) with Authorization: Bearer header into a cached object URL.
  */
 export async function buildAuthenticatedMediaUrl(urlOrPath: string): Promise<string> {
-  if (!urlOrPath) return '';
-  if (
-    urlOrPath.startsWith('http://') ||
-    urlOrPath.startsWith('https://') ||
-    urlOrPath.startsWith('blob:') ||
-    urlOrPath.startsWith('data:')
-  ) {
-    return urlOrPath;
-  }
+  if (!urlOrPath || typeof urlOrPath !== 'string') return '';
+  const trimmed = urlOrPath.trim();
+  if (!trimmed) return '';
 
-  // P1-10: Block full-video stream endpoints from being buffered into browser memory as a Blob
-  if (urlOrPath.includes('/stream') || urlOrPath.endsWith('.mp4') || urlOrPath.endsWith('.mov')) {
-    console.warn(
-      '[buildAuthenticatedMediaUrl] Refusing to buffer full video stream into browser Blob memory; use V4 signed GCS URL instead:',
-      urlOrPath
-    );
+  // Never allow Firebase ID tokens or secrets in URL query parameters
+  if (FORBIDDEN_CREDENTIAL_QUERY_PATTERN.test(trimmed)) {
+    console.warn('[buildAuthenticatedMediaUrl] Rejected URL containing credential query parameter.');
     return '';
   }
 
-  const cached = mediaBlobUrlCache.get(urlOrPath);
+  if (
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('blob:') ||
+    trimmed.startsWith('data:')
+  ) {
+    return trimmed;
+  }
+
+  // Allow authenticated backend HTTP Range video stream routes directly for <video src="...">
+  // (authenticated via HttpOnly SameSite=Strict media session cookie, never buffered into a full-file Blob)
+  if (AUTHENTICATED_VIDEO_STREAM_ROUTE_PATTERN.test(trimmed)) {
+    return trimmed;
+  }
+
+  // Reject bare filenames or unverified non-API paths (e.g. "Wide - Clip 001.mp4")
+  if (!AUTHENTICATED_FRAME_ROUTE_PATTERN.test(trimmed)) {
+    return '';
+  }
+
+  const cached = mediaBlobUrlCache.get(trimmed);
   if (cached) return cached;
 
   try {
     const headers = await getAuthHeaders();
-    const res = await fetch(urlOrPath, { headers });
+    const res = await fetch(trimmed, { headers, credentials: 'same-origin' });
     if (!res.ok) {
       throw new Error(`Media fetch failed with HTTP ${res.status}`);
     }
     const blob = await res.blob();
     if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
       const objectUrl = URL.createObjectURL(blob);
-      mediaBlobUrlCache.set(urlOrPath, objectUrl);
+      mediaBlobUrlCache.set(trimmed, objectUrl);
       return objectUrl;
     }
-    return '';
+    return trimmed;
   } catch (err) {
-    console.warn('[buildAuthenticatedMediaUrl] Failed to resolve authenticated media blob:', err);
-    return '';
+    console.warn('[buildAuthenticatedMediaUrl] Failed to resolve authenticated frame blob:', err);
+    return trimmed;
   }
 }
 
 export async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
   const headers = await getAuthHeaders(options?.headers);
   const res = await fetch(url, {
+    credentials: 'same-origin',
     ...options,
     headers
   });
   if (!res.ok) {
     const errorText = await res.text();
-    throw new Error(`API Error [${res.status}]: ${errorText}`);
+    const err: any = new Error(`API Error [${res.status}]: ${errorText}`);
+    err.httpStatus = res.status;
+    try {
+      err.body = JSON.parse(errorText);
+    } catch {
+      err.body = null;
+    }
+    throw err;
+  }
+  const contentType = res.headers.get('content-type') ?? '';
+  if (!/(?:application\/json|\+json)(?:\s*;|$)/i.test(contentType)) {
+    const responseText = (await res.text()).replace(/\s+/g, ' ').trim().slice(0, 180);
+    throw new Error(
+      `API Error [${res.status}]: expected JSON from ${url}, received ${contentType || 'an unknown content type'}` +
+      (responseText ? ` (${responseText})` : '')
+    );
   }
   return res.json();
 }
 
+export type MediaSessionLogoutStatus =
+  | 'REVOKED'
+  | 'COOKIE_CLEARED_ONLY'
+  | 'PERSISTENCE_FAILED'
+  | 'REMOTE_LOGOUT_FAILED';
+
+export interface MediaSessionLogoutResult {
+  remoteRevoked: boolean;
+  revocationPersisted: boolean;
+  cookieCleared: boolean;
+  status: MediaSessionLogoutStatus;
+  error?: string;
+}
+
 export const api = {
+  logoutMediaSession: async (): Promise<MediaSessionLogoutResult> => {
+    clearMediaBlobCache();
+    let headers = new Headers();
+    try {
+      headers = await getAuthHeaders();
+    } catch {
+      // Proceed even if retrieving the Firebase ID token fails (e.g. offline/expired)
+      // so the browser still sends the HttpOnly vqc_media_session cookie to /api/auth/logout.
+    }
+    try {
+      const res = await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin'
+      });
+      let body: any = null;
+      try {
+        body = await res.json();
+      } catch {
+        body = null;
+      }
+
+      // Case 1: Explicit persistence failure (HTTP 503 PERSISTENCE_FAILED / REVOCATION_FAILED,
+      // or backend reported mediaSessionRevoked without confirming revocationPersisted === true)
+      if (
+        body?.status === 'PERSISTENCE_FAILED' ||
+        body?.status === 'REVOCATION_FAILED' ||
+        (body?.mediaSessionRevoked === true && body?.revocationPersisted !== true)
+      ) {
+        return {
+          remoteRevoked: false,
+          revocationPersisted: false,
+          cookieCleared: Boolean(body?.cookieCleared),
+          status: 'PERSISTENCE_FAILED',
+          error:
+            body?.error ||
+            'Media session cookie cleared locally, but persistent server-side revocation failed.'
+        };
+      }
+
+      // Case 2: Other non-OK HTTP responses
+      if (!res.ok) {
+        return {
+          remoteRevoked: false,
+          revocationPersisted: false,
+          cookieCleared: Boolean(body?.cookieCleared),
+          status: 'REMOTE_LOGOUT_FAILED',
+          error: body?.error || `Remote media session logout failed with HTTP ${res.status}`
+        };
+      }
+
+      // Case 3: Confirmed persistent revocation (both mediaSessionRevoked and revocationPersisted must be true)
+      const confirmedPersistedRevocation =
+        body?.status === 'REVOKED' &&
+        body?.mediaSessionRevoked === true &&
+        body?.revocationPersisted === true;
+
+      if (confirmedPersistedRevocation) {
+        return {
+          remoteRevoked: true,
+          revocationPersisted: true,
+          cookieCleared: body?.cookieCleared !== false,
+          status: 'REVOKED'
+        };
+      }
+
+      // Case 4: Cookie cleared only (no verifiable session token presented)
+      return {
+        remoteRevoked: false,
+        revocationPersisted: false,
+        cookieCleared: body?.cookieCleared !== false,
+        status: 'COOKIE_CLEARED_ONLY',
+        error:
+          body?.reason ||
+          'Media session cookie cleared locally, but server-side session revocation was not confirmed.'
+      };
+    } catch (err: any) {
+      return {
+        remoteRevoked: false,
+        revocationPersisted: false,
+        cookieCleared: false,
+        status: 'REMOTE_LOGOUT_FAILED',
+        error:
+          err?.message || 'Network failure while attempting to revoke media session on backend.'
+      };
+    }
+  },
+  // VQC v7.3 read-only, authenticated review endpoints
+  getMultimodalReview: (snapId: string) =>
+    fetchJson<ReturnType<typeof import('../../server/analytics/multimodalReview').buildMultimodalReview>>(
+      `/api/snaps/${encodeURIComponent(snapId)}/multimodal-review`),
+  getTacticalDossier: (opponent: string, gameId?: string) =>
+    fetchJson<ReturnType<typeof import('../../server/analytics/tacticalDossier').buildTacticalDossier>>(
+      `/api/agents/tactical-intelligence/scout?${new URLSearchParams({ opponent, ...(gameId ? {gameId} : {}) })}`),
+  getCostOverview:(month?:string)=>fetchJson<import('../../server/analytics/costIntelligence').AiCostReport>(
+    '/api/cost/overview'+(month?'?'+new URLSearchParams({month}):'')),
+  saveCostSettings:(config:import('../../server/analytics/costIntelligence').CostSettingsInput)=>
+    fetchJson<import('../../server/analytics/costIntelligence').CostSettingsInput>('/api/cost/settings',{
+      method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(config)
+    }),
+  getFormationBenchmark:(opponent?:string)=>fetchJson<import('../../server/analytics/formationBenchmark').FormationBenchmark>(
+    '/api/benchmark/formation'+(opponent?'?'+new URLSearchParams({opponent}):'')),
+  getTacticalSchemeBenchmark:(opponent?:string)=>fetchJson<import('../../server/analytics/tacticalSchemeBenchmark').TacticalBenchmarkReport>(
+    '/api/benchmark/tactical-schemes'+(opponent?'?'+new URLSearchParams({opponent}):'')),
+  getCoachFormationComparison:(snapId:string)=>
+    fetchJson<import('../../server/analytics/formationCoachComparison').FormationCoachComparison>(
+      `/api/snaps/${encodeURIComponent(snapId)}/coach-formation-comparison`),
+  getSingleFrameBenchmarks:(snapId:string)=>fetchJson<import('../../server/analytics/singleFrameBenchmark').SingleFrameBenchmarkRecord[]>(
+    `/api/snaps/${encodeURIComponent(snapId)}/single-frame-benchmarks`),
+  runSingleFrameBenchmark:(snapId:string,payload:import('../../server/analytics/singleFrameBenchmark').SingleFrameBenchmarkInput)=>
+    fetchJson<import('../../server/analytics/singleFrameBenchmark').SingleFrameBenchmarkRecord>(
+      `/api/snaps/${encodeURIComponent(snapId)}/single-frame-benchmarks`,
+      {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),
+  getCoachFormationReferences:(snapId:string)=>
+    fetchJson<import('../../server/analytics/coachFormationReference').CoachFormationReference[]>(
+      `/api/snaps/${encodeURIComponent(snapId)}/coach-formation-references`),
+  createCoachFormationReference:(snapId:string,data:import('../../server/analytics/coachFormationReference').CoachFormationInput)=>
+    fetchJson<import('../../server/analytics/coachFormationReference').CoachFormationReference>(
+      `/api/snaps/${encodeURIComponent(snapId)}/coach-formation-references`,
+      {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),
+  getFormationOntologyAnnotations:(snapId:string)=>
+    fetchJson<import('../../server/football/formationOntologySubmissionP7G104').StoredFormationOntologyAnnotation[]>(
+      `/api/snaps/${encodeURIComponent(snapId)}/formation-ontology-annotations`),
+  createFormationOntologyAnnotation:(snapId:string,data:import('../../server/football/formationOntologySubmissionP7G104').FormationOntologySubmission)=>
+    fetchJson<import('../../server/football/formationOntologySubmissionP7G104').StoredFormationOntologyAnnotation>(
+      `/api/snaps/${encodeURIComponent(snapId)}/formation-ontology-annotations`,
+      {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),
   // Games
+  askCopilot: (question: string, opponent?: string, cvCandidates?: import('../../server/analytics/cvCandidateContract').CvCandidateRecord[]) =>
+    fetchJson<import('../../server/analytics/copilotRequest').CopilotAnswer>('/api/copilot/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cvCandidates && cvCandidates.length ? { question, opponent, cvCandidates } : { question, opponent })
+    }),
   getGames: () => fetchJson<GameRecord[]>('/api/games'),
   getGame: (id: string) => fetchJson<GameRecord>(`/api/games/${id}`),
-  createGame: (data: Partial<GameRecord>) =>
+  createGame: (data: import('../../server/schemas/mutationDtoSchemas').CreateGameCoachInput) =>
     fetchJson<GameRecord>('/api/games', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -137,8 +360,19 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...updates, reasonForChange, reviewer })
     }),
+  updateOptionalSnapSituation: (id:string,payload:{
+    down:number|null;distance:number|null;expectedSituationRevision:number;
+  }) => fetchJson<SnapMaster>(`/api/snaps/${encodeURIComponent(id)}/situation`,{
+    method:'PATCH',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(payload)
+  }),
   deleteSnap: (id: string) =>
     fetchJson<{ message: string }>(`/api/snaps/${id}`, { method: 'DELETE' }),
+  confirmRecordedSnapMoment: (snapId: string, expectedSnapMomentSeconds: number) =>
+    fetchJson<{ snap: SnapMaster; alreadyConfirmed: boolean; framesNeedRefresh: boolean }>(
+      `/api/snaps/${encodeURIComponent(snapId)}/confirm-snap-moment`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedSnapMomentSeconds }) }
+    ),
   extractSnapFrames: (
     snapId: string,
     window?: { clipStartSeconds?: number; snapMomentSeconds?: number; clipEndSeconds?: number }
@@ -157,12 +391,7 @@ export const api = {
       { method: 'POST' }
     ),
   getSnapMediaUrls: (snapId: string) =>
-    fetchJson<{
-      snapId: string;
-      playbackUrl: string;
-      snapClipUrl?: string;
-      frameUrls: Record<number, string>;
-    }>(`/api/snaps/${snapId}/media-urls`),
+    fetchJson<SnapMediaUrlsResponse>(`/api/snaps/${encodeURIComponent(snapId)}/media-urls`),
 
   // AI Pipeline
   runFilmTagger: (snapId: string) =>
@@ -307,6 +536,13 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     }),
+  runFlagshipSmokeTest: (expectedModel: string) =>
+    fetchJson<import('../../server/ai/flagshipInferenceSmoke').FlagshipInferenceSmokeResult>('/api/ai/flagship/smoke-test', {
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({acknowledgeCost:true,expectedModel})
+    }),
+  getFlagshipModelReadiness: () =>
+    fetchJson<import('../../server/ai/modelReadiness').ModelMetadataReadiness>('/api/ai/flagship/readiness'),
   getEngineConfig: () => fetchJson<EngineConfig>('/api/engine-config'),
   updateEngineConfig: (data: Partial<EngineConfig>) =>
     fetchJson<EngineConfig>('/api/engine-config', {
@@ -329,6 +565,7 @@ export const api = {
     sizeBytes: number;
     teamId?: string;
     opponentId?: string;
+    filmIngestContext?: import('../../server/types/football').FilmIngestContext;
   }) =>
     fetchJson<{
       clip: ClipRecord;
@@ -354,5 +591,116 @@ export const api = {
 
   // DB Controls (Opt-in Demo Seed or Clear)
   resetDemoData: () => fetchJson<{ message: string }>('/api/db/reset-demo', { method: 'POST' }),
-  clearData: () => fetchJson<{ message: string }>('/api/db/clear', { method: 'POST' })
+  clearData: () => fetchJson<{ message: string }>('/api/db/clear', { method: 'POST' }),
+
+  // Multi-Tenant Teams, Playbooks & Formation Matrix
+  getMyTeams: () => fetchJson<Array<{ team: Team; membership: TeamMembership }>>('/api/me/teams'),
+  createTeam: (data: { name: string; primaryColor: string; programLevel?: Team['programLevel']; season?: string }) =>
+    fetchJson<Team>('/api/teams', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    }),
+  updateTeam: (teamId: string, data: {
+    name?: string;
+    primaryColor?: string;
+    secondaryColor?: string;
+    accentColor?: string;
+  }) =>
+    fetchJson<Team>(`/api/teams/${encodeURIComponent(teamId)}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+    }),
+  claimTeamMaster: (teamId: string) =>
+    fetchJson<Team>(`/api/teams/${encodeURIComponent(teamId)}/master-claim`, { method: 'POST' }),
+  getTeam: (teamId: string) => fetchJson<Team>('/api/teams/' + encodeURIComponent(teamId)),
+  getTeamMemberships: (teamId: string) =>
+    fetchJson<TeamMembership[]>('/api/teams/' + encodeURIComponent(teamId) + '/memberships'),
+  updateTeamStaffRole: (
+    teamId: string,
+    data: { targetUserId: string; role: TeamStaffRole; unit?: 'OFFENSE' | 'DEFENSE' | 'SPECIAL_TEAMS' }
+  ) =>
+    fetchJson<TeamMembership>('/api/teams/' + encodeURIComponent(teamId) + '/memberships/roles', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...data, teamId })
+    }),
+  getTeamInvitation: (teamId: string) =>
+    fetchJson<null | { invitationId: string; createdAt: string; expiresAt: string; useCount: number }>(`/api/teams/${encodeURIComponent(teamId)}/invitations`),
+  createTeamInvitation: (teamId: string) =>
+    fetchJson<{ token: string; invitePath: string; createdAt: string; expiresAt: string }>(`/api/teams/${encodeURIComponent(teamId)}/invitations`, { method: 'POST' }),
+  revokeTeamInvitation: (teamId: string) =>
+    fetchJson<{ revoked: boolean }>(`/api/teams/${encodeURIComponent(teamId)}/invitations`, { method: 'DELETE' }),
+  acceptTeamInvitation: (token: string) =>
+    fetchJson<{ team: Team; membership: TeamMembership }>(`/api/team-invitations/${encodeURIComponent(token)}/accept`, { method: 'POST' }),
+  createOwnershipTransfer: (teamId: string, targetUserId: string) =>
+    fetchJson<TeamOwnershipTransfer>(`/api/teams/${encodeURIComponent(teamId)}/ownership-transfers`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ targetUserId })
+    }),
+  getMyOwnershipTransfers: () =>
+    fetchJson<Array<{ transfer: TeamOwnershipTransfer; team: Team }>>('/api/me/ownership-transfers'),
+  acceptOwnershipTransfer: (transferId: string) =>
+    fetchJson<Team>(`/api/ownership-transfers/${encodeURIComponent(transferId)}/accept`, { method: 'POST' }),
+  getTeamPlaybooks: (teamId: string, unit?: 'OFFENSE' | 'DEFENSE') =>
+    fetchJson<TeamPlaybook[]>(
+      unit ? '/api/teams/' + teamId + '/playbooks?unit=' + unit : '/api/teams/' + teamId + '/playbooks'
+    ),
+  saveTeamPlaybook: (
+    teamId: string,
+    playbook: Partial<TeamPlaybook> & { name: string; unit: 'OFFENSE' | 'DEFENSE' }
+  ) =>
+    fetchJson<TeamPlaybook>('/api/teams/' + teamId + '/playbooks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...playbook, teamId })
+    }),
+  getPlayDiagrams: (teamId: string) =>
+    fetchJson<PlayDiagram[]>(`/api/teams/${encodeURIComponent(teamId)}/play-diagrams`),
+  getPlayDiagramRevision: (teamId: string, diagramId: string, revision: number) =>
+    fetchJson<PlayDiagram>(`/api/teams/${encodeURIComponent(teamId)}/play-diagrams/${encodeURIComponent(diagramId)}/revisions/${revision}`),
+  savePlayDiagram: (data: PlayDiagramInput, diagramId?: string) =>
+    fetchJson<PlayDiagram>(
+      `/api/teams/${encodeURIComponent(data.teamId)}/play-diagrams${diagramId ? '/' + encodeURIComponent(diagramId) : ''}`,
+      { method: diagramId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
+    ),
+  getFormationTemplates: (teamId: string) =>
+    fetchJson<FormationTemplate[]>(`/api/teams/${encodeURIComponent(teamId)}/formation-templates`),
+  saveFormationTemplate: (data: FormationTemplateInput, templateId?: string) =>
+    fetchJson<FormationTemplate>(
+      `/api/teams/${encodeURIComponent(data.teamId)}/formation-templates${templateId ? '/' + encodeURIComponent(templateId) : ''}`,
+      { method: templateId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
+    ),
+  getPlayInstalls: (teamId: string) =>
+    fetchJson<PlayInstall[]>(`/api/teams/${encodeURIComponent(teamId)}/play-installs`),
+  savePlayInstall: (data: PlayInstallInput, installId?: string) =>
+    fetchJson<PlayInstall>(
+      `/api/teams/${encodeURIComponent(data.teamId)}/play-installs${installId ? '/' + encodeURIComponent(installId) : ''}`,
+      { method: installId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
+    ),
+  getFormationCounterMatrix: (teamId: string, opponent: string) =>
+    fetchJson<{
+      teamId: string;
+      opponent: string;
+      totalAuditedSnaps: number;
+      activePlaybookId: string | null;
+      cards: FormationCounterCard[];
+    }>('/api/teams/' + teamId + '/formation-matrix?opponent=' + encodeURIComponent(opponent)),
+  saveFormationCounterRules: (
+    teamId: string,
+    playbookId: string,
+    rules: FormationCounterRule[]
+  ) =>
+    fetchJson<{ success: boolean; count: number; rules: FormationCounterRule[] }>(
+      '/api/teams/' + teamId + '/formation-matrix/rules',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ teamId, playbookId, rules })
+      }
+    ),
+  getScoutPacket: (teamId: string, opponent: string) =>
+    fetchJson<ScoutPacket>('/api/teams/' + teamId + '/scout-packet/' + encodeURIComponent(opponent)),
+  getSnapStreamUrl: (teamId: string, snapId: string) =>
+    fetchJson<{ streamUrl: string | null; snapId: string }>(
+      '/api/teams/' + teamId + '/snaps/' + snapId + '/stream-url'
+    )
 };

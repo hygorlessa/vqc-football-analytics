@@ -7,14 +7,17 @@ import {
   CheckCircle2,
   Table
 } from 'lucide-react';
+import {useLocale} from '../i18n/LocaleContext';
 
 export const ExportsView: React.FC = () => {
   const [downloading, setDownloading] = useState<string | null>(null);
+  const {t,locale}=useLocale();
 
   const handleDownload = async (url: string, filename: string, id: string) => {
     try {
       setDownloading(id);
-      const res = await fetch(url);
+      const endpoint = id === 'json' ? url : `${url}?locale=${encodeURIComponent(locale)}`;
+      const res = await fetch(endpoint);
       const blob = await res.blob();
       const downloadUrl = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -37,17 +40,13 @@ export const ExportsView: React.FC = () => {
       <div className="flex justify-between items-center bg-slate-900 border border-slate-800 p-4 rounded-lg">
         <div>
           <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
-            <FileSpreadsheet className="w-5 h-5 text-cyan-400" />
-            Scout Data & Workbook Exports (Section 83-90)
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Full multi-sheet Excel workbooks, raw JSON database backups, and printable game-plan sheets.
-          </p>
+            <FileSpreadsheet className="w-5 h-5 text-cyan-400" />{t("Scout Data & Workbook Exports (Section 83-90)")}</h1>
+          <p className="text-xs text-slate-400 mt-0.5">{t("Full multi-sheet Excel workbooks, raw JSON database backups, and printable game-plan sheets.")}</p>
         </div>
       </div>
 
       {/* Export Options Grid */}
-      <div className="grid grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-6">
         {/* V5 Workbook Export */}
         <div className="bg-slate-900 border border-cyan-800/80 rounded-lg p-5 space-y-4 shadow-xl">
           <div className="flex justify-between items-start">
@@ -56,28 +55,22 @@ export const ExportsView: React.FC = () => {
                 <FileSpreadsheet className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-white">
-                  VQC v5 Automated Workbook (.xlsx)
-                </h3>
-                <span className="text-[11px] text-cyan-400 font-semibold">
-                  17 Canonical Sheets (Section 86)
-                </span>
+                <h3 className="text-base font-bold text-white">{t("VQC v5 Automated Workbook (.xlsx)")}</h3>
+                <span className="text-[11px] text-cyan-400 font-semibold">{t("17 Canonical Sheets (Section 86)")}</span>
               </div>
             </div>
 
-            <span className="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded font-bold">
-              Recommended
-            </span>
+            <span className="text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded font-bold">{t("Recommended")}</span>
           </div>
 
           <p className="text-xs text-slate-300">
-            Contains all 17 automated sheets: SNAPS_MASTER, RAW_OBSERVATIONS, TACTICAL_ANALYSIS, REVISION_LOG, PLAYERS, AUTO_TENDENCY_ENGINE, CUSTOM_PATTERN_LAB, AUTO_GAME_PLAN, RULE_LIBRARY, ENGINE_CONFIG, and DASHBOARD.
+            {t("Contains all 17 automated sheets: SNAPS_MASTER, RAW_OBSERVATIONS, TACTICAL_ANALYSIS, REVISION_LOG, PLAYERS, AUTO_TENDENCY_ENGINE, CUSTOM_PATTERN_LAB, AUTO_GAME_PLAN, RULE_LIBRARY, ENGINE_CONFIG, and DASHBOARD.")}
           </p>
 
           <div className="text-[11px] text-slate-400 space-y-1 bg-slate-950 p-2.5 rounded border border-slate-800">
-            <div>✓ Verified conditional rate & lift calculations</div>
-            <div>✓ VPS (Vulnerability Priority Score) matrix</div>
-            <div>✓ Traceable data lineage for every play call</div>
+            <div>{t("✓ Verified conditional rate & lift calculations")}</div>
+            <div>{t("✓ VPS (Vulnerability Priority Score) matrix")}</div>
+            <div>{t("✓ Traceable data lineage for every play call")}</div>
           </div>
 
           <button
@@ -86,7 +79,7 @@ export const ExportsView: React.FC = () => {
             className="w-full py-2.5 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white rounded text-xs font-bold transition flex items-center justify-center gap-2 shadow"
           >
             <Download className="w-4 h-4" />
-            <span>{downloading === 'v5' ? 'Generating Workbook...' : 'Download V5 Workbook (.xlsx)'}</span>
+            <span>{downloading === 'v5' ? t('Generating Workbook...') : t('Download V5 Workbook (.xlsx)')}</span>
           </button>
         </div>
 
@@ -98,24 +91,20 @@ export const ExportsView: React.FC = () => {
                 <Table className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-white">
-                  VQC v4 Universal Scout Schema (.xlsx)
-                </h3>
-                <span className="text-[11px] text-slate-400 font-semibold">
-                  12 Base Sheets (Section 83)
-                </span>
+                <h3 className="text-base font-bold text-white">{t("VQC v4 Universal Scout Schema (.xlsx)")}</h3>
+                <span className="text-[11px] text-slate-400 font-semibold">{t("12 Base Sheets (Section 83)")}</span>
               </div>
             </div>
           </div>
 
           <p className="text-xs text-slate-300">
-            The standard 12-sheet universal scout schema: VOCAB, README, SNAPS_MASTER, RAW_OBSERVATIONS, TACTICAL_ANALYSIS, REVISION_LOG, PLAYERS, TENDENCIES, VULNERABILITIES, ST_SNAPS, DATA_DICTIONARY, DASHBOARD.
+            {t("The standard 12-sheet universal scout schema: VOCAB, README, SNAPS_MASTER, RAW_OBSERVATIONS, TACTICAL_ANALYSIS, REVISION_LOG, PLAYERS, TENDENCIES, VULNERABILITIES, ST_SNAPS, DATA_DICTIONARY, DASHBOARD.")}
           </p>
 
           <div className="text-[11px] text-slate-400 space-y-1 bg-slate-950 p-2.5 rounded border border-slate-800">
-            <div>✓ Standard Excel pivot table ready</div>
-            <div>✓ Complete vocabulary enum dictionary</div>
-            <div>✓ Raw observation facts with timestamps</div>
+            <div>{t("✓ Standard Excel pivot table ready")}</div>
+            <div>{t("✓ Complete vocabulary enum dictionary")}</div>
+            <div>{t("✓ Raw observation facts with timestamps")}</div>
           </div>
 
           <button
@@ -124,7 +113,7 @@ export const ExportsView: React.FC = () => {
             className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded text-xs font-bold transition flex items-center justify-center gap-2 border border-slate-700"
           >
             <Download className="w-4 h-4" />
-            <span>{downloading === 'v4' ? 'Generating Workbook...' : 'Download V4 Workbook (.xlsx)'}</span>
+            <span>{downloading === 'v4' ? t('Generating Workbook...') : t('Download V4 Workbook (.xlsx)')}</span>
           </button>
         </div>
 
@@ -135,17 +124,13 @@ export const ExportsView: React.FC = () => {
               <FileCode className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-white">
-                Full Database JSON Backup
-              </h3>
-              <span className="text-[11px] text-slate-400">
-                Complete Structured System Backup
-              </span>
+              <h3 className="text-base font-bold text-white">{t("Full Database JSON Backup")}</h3>
+              <span className="text-[11px] text-slate-400">{t("Complete Structured System Backup")}</span>
             </div>
           </div>
 
           <p className="text-xs text-slate-300">
-            Raw JSON snapshot of all collections: snaps, rawObservations, tacticalAnalyses, qcReviews, revisionLog, players, tendencies, vulnerabilities, and ruleLibrary.
+            {t("Raw JSON snapshot of all collections: snaps, rawObservations, tacticalAnalyses, qcReviews, revisionLog, players, tendencies, vulnerabilities, and ruleLibrary.")}
           </p>
 
           <button
@@ -154,8 +139,41 @@ export const ExportsView: React.FC = () => {
             className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded text-xs font-bold transition flex items-center justify-center gap-2 border border-slate-700"
           >
             <Download className="w-4 h-4" />
-            <span>Download JSON Snapshot</span>
+            <span>{t("Download JSON Snapshot")}</span>
           </button>
+        </div>
+
+        {/* Scout Playcards & Pranchas Táticas (Opção 4) */}
+        <div className="bg-slate-900 border border-emerald-800/80 rounded-lg p-5 space-y-4 shadow-xl">
+          <div className="flex justify-between items-start">
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-emerald-950 rounded-lg border border-emerald-700 text-emerald-400">
+                <Printer className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">
+                  Scout Playcards & Pranchas Táticas
+                </h3>
+                <span className="text-[11px] text-emerald-400 font-semibold">
+                  PNG em Alta Definição (1600x900) & PDF para Impressão
+                </span>
+              </div>
+            </div>
+
+            <span className="text-[10px] bg-cyan-950 text-cyan-300 border border-cyan-800 px-2 py-0.5 rounded font-bold">
+              Opção 4
+            </span>
+          </div>
+
+          <p className="text-xs text-slate-300">
+            Gere pranchas táticas de estudo com o campinho 2D em alta resolução, rotas completas, alinhamentos da defesa adversária, defensores em conflito e notas de execução prontas para impressão ou reunião de vídeo.
+          </p>
+
+          <div className="text-[11px] text-slate-400 space-y-1 bg-slate-950 p-2.5 rounded border border-slate-800">
+            <div>✓ Disponível com 1 clique direto no Campinho 2D (botão 🖨️ Playcard)</div>
+            <div>✓ Exportação PNG ultra-nítida com dossiê lateral e chaves de leitura</div>
+            <div>✓ Impressão limpa em PDF formatada para pranchetas de treino</div>
+          </div>
         </div>
 
         {/* Printable Executive Dossier */}
@@ -165,17 +183,13 @@ export const ExportsView: React.FC = () => {
               <Printer className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-white">
-                Coaching Staff Print Sheet
-              </h3>
-              <span className="text-[11px] text-slate-400">
-                Laminated Call Sheet Format
-              </span>
+              <h3 className="text-base font-bold text-white">{t("Coaching Staff Print Sheet")}</h3>
+              <span className="text-[11px] text-slate-400">{t("Laminated Call Sheet Format")}</span>
             </div>
           </div>
 
           <p className="text-xs text-slate-300">
-            Formatted printable view of the Advance Scout identity report and Situational Game Plan call sheets for sideline or press-box use.
+            {t("Formatted printable view of the Advance Scout identity report and Situational Game Plan call sheets for sideline or press-box use.")}
           </p>
 
           <button
@@ -183,7 +197,7 @@ export const ExportsView: React.FC = () => {
             className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded text-xs font-bold transition flex items-center justify-center gap-2 border border-slate-700"
           >
             <Printer className="w-4 h-4" />
-            <span>Print Call Sheets</span>
+            <span>{t("Print Call Sheets")}</span>
           </button>
         </div>
       </div>

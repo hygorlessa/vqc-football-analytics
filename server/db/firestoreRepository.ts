@@ -25,7 +25,17 @@ import {
   isFailedSnapRecord,
   isInconsistentSnapRecord,
   isTerminalAuditedSnapRecord,
-  isPendingAuditSnapRecord
+  isPendingAuditSnapRecord,
+  Team,
+  TeamMembership,
+  TeamInvitation,
+  TeamOwnershipTransfer,
+  TeamStaffRole,
+  TeamPlaybook,
+  PlaybookCall,
+  FormationCounterRule,
+  FormationCounterCard,
+  ScoutPacket
 } from '../types/football';
 import {
   DEFAULT_ENGINE_CONFIG,
@@ -37,12 +47,29 @@ import {
   SEED_QC_REVIEWS,
   SEED_REVISIONS,
   SEED_PLAYERS,
-  SEED_ST_SNAPS
+  SEED_ST_SNAPS,
+  SEED_CLIPS,
+  SEED_COUNTER_RULES
 } from './seedData';
 import { INITIAL_RULE_LIBRARY } from './ruleLibrarySeed';
 import { TendencyEngine } from '../analytics/tendencyEngine';
+import {deriveOptionalSnapSituation,type OptionalDownDistanceCoachInput} from '../football/optionalSnapSituationP7G1016';
 import { VulnerabilityEngine } from '../analytics/vulnerabilityEngine';
 import { StorageCleanupService } from '../services/storageCleanupService';
+import type { CoachFormationReference } from '../analytics/coachFormationReference';
+import {assessFormationOntologySubmission,type StoredFormationOntologyAnnotation} from '../football/formationOntologySubmissionP7G104';
+import {assessDevelopmentPartitionAttestation} from '../football/formationDatasetGateP7G106Audit';
+import {loadAndEvaluateDevelopmentCohortP7G1044} from '../football/scoutDevelopmentFirestoreReadP7G1044';
+import {inspectScoutDevelopmentReadinessP7G1045} from '../football/scoutDevelopmentReadinessP7G1045';
+import type { CoachTacticalReference } from '../analytics/tacticalSchemeBenchmark';
+import type { SingleFrameBenchmarkRecord } from '../analytics/singleFrameBenchmark';
+import {validateLeaseOwner,type SnapLeaseFence} from '../football/snapLeaseFenceP7G1021';
+import {findConflictingSnapFields,pickSnapAtomicPatch} from '../football/snapAtomicPatchP7G1022';
+import {prepareAtomicAuditStageWrites,type AuditStageArtifactBundle} from '../football/atomicAuditStageP7G1023';
+import {planCoachRevisionRecords} from '../football/coachRevisionAtomicP7G1024';
+import type { FormationTemplate, PlayDiagram, PlayInstall } from '../playbooks/playDiagram';
+import { CAMERA_ANGLE_FILM_MAP } from '../analytics/filmIngestContext';
+import { DEFAULT_COST_SETTINGS, VQC_STARTER_FINANCIAL_PROFILE, type AiUsageEvent, type StoredCostSettings, type CostSettingsInput } from '../analytics/costIntelligence';
 
 export class FirestoreRepository {
   private static get db() {
@@ -447,6 +474,18 @@ export class FirestoreRepository {
     return data;
   }
 
+  public static async getClipWithAccessCheck(
+    ownerId: string,
+    clipId: string
+  ): Promise<{ status: 'FOUND'; clip: ClipRecord } | { status: 'FORBIDDEN' } | { status: 'NOT_FOUND' }> {
+    const doc = await this.db.collection('clips').doc(clipId).get();
+    if (!doc.exists) return { status: 'NOT_FOUND' };
+    const data = doc.data() as ClipRecord | undefined;
+    if (!data) return { status: 'NOT_FOUND' };
+    if (data.ownerId !== ownerId) return { status: 'FORBIDDEN' };
+    return { status: 'FOUND', clip: data };
+  }
+
   public static async createClip(ownerId: string, clip: ClipRecord): Promise<ClipRecord> {
     await this.assertCanWriteDoc('clips', clip.clipId, ownerId);
     const record: ClipRecord = {
@@ -518,6 +557,18 @@ export class FirestoreRepository {
     return data;
   }
 
+  public static async getSnapWithAccessCheck(
+    ownerId: string,
+    snapId: string
+  ): Promise<{ status: 'FOUND'; snap: SnapMaster } | { status: 'FORBIDDEN' } | { status: 'NOT_FOUND' }> {
+    const doc = await this.db.collection('snaps').doc(snapId).get();
+    if (!doc.exists) return { status: 'NOT_FOUND' };
+    const data = doc.data() as SnapMaster | undefined;
+    if (!data) return { status: 'NOT_FOUND' };
+    if (data.ownerId !== ownerId) return { status: 'FORBIDDEN' };
+    return { status: 'FOUND', snap: data };
+  }
+
   public static async createSnap(ownerId: string, snap: SnapMaster): Promise<SnapMaster> {
     await this.assertCanWriteDoc('snaps', snap.snapId, ownerId);
     const record: SnapMaster = {
@@ -587,6 +638,10 @@ export class FirestoreRepository {
         clipEndSeconds: 10.0,
         segmentationStatus: 'UNCONFIRMED',
         snapMomentSource: 'DEFAULT_ESTIMATE',
+        ...(params.clip.filmIngestContext?{
+          filmIngestContext:params.clip.filmIngestContext,
+          filmAngle:CAMERA_ANGLE_FILM_MAP[params.clip.filmIngestContext.cameraAngle]
+        }:{}),
         notes: `Direct Cloud Storage film clip: ${params.clip.originalFilename}`
       });
 
@@ -617,55 +672,67 @@ export class FirestoreRepository {
     }
   }
 
+  /**
+   * P7-G10.16: independent, OPTIONAL coach-provided situation metadata.
+   * Firestore transaction prevents cross-tenant edits and stale overwrite of
+   * AI/film/QC fields; never increments evidenceVersion or triggers inference.
+   * Stale coach tabs receive CONFLICT rather than silently discarding edits.
+   */
+  public static async updateOptionalSnapSituation(
+    ownerId:string,snapId:string,
+    input:OptionalDownDistanceCoachInput
+  ):Promise<{status:'UPDATED';snap:SnapMaster}|
+    {status:'NOT_FOUND'}|{status:'CONFLICT'}>{
+    const ref=this.db.collection('snaps').doc(snapId);
+    return this.db.runTransaction(async tx=>{
+      const doc=await tx.get(ref);
+      if(!doc.exists)return {status:'NOT_FOUND' as const};
+      const current=doc.data() as SnapMaster;
+      if(!current||current.ownerId!==ownerId)return {status:'NOT_FOUND' as const};
+      const revision=Number.isSafeInteger(current.situationRevision)
+        &&(current.situationRevision??0)>=0?(current.situationRevision??0):0;
+      if(revision!==input.expectedSituationRevision)
+        return {status:'CONFLICT' as const};
+      const now=new Date().toISOString();
+      const situation=deriveOptionalSnapSituation({
+        down:input.down,distance:input.distance
+      });
+      const patch={
+        ...situation,
+        situationRevision:revision+1,
+        manualSituation:{source:'COACH_MANUAL' as const,editedBy:ownerId,editedAt:now},
+        updatedAt:now
+      };
+      tx.update(ref,patch);
+      return {status:'UPDATED' as const,snap:{...current,...patch}};
+    });
+  }
+
   public static async updateSnap(
     ownerId: string,
     snapId: string,
     updates: Partial<SnapMaster>,
     reasonForChange?: string,
-    reviewer: string = 'Coach Staff'
+    reviewer: string = 'Coach Staff',
+    leaseFence?: SnapLeaseFence,
+    artifactBundle?: AuditStageArtifactBundle
   ): Promise<SnapMaster | null> {
     const oldSnap = await this.getSnapById(ownerId, snapId);
     if (!oldSnap) return null;
 
     const now = new Date().toISOString();
 
-    if (reasonForChange && updates.coverage && updates.coverage !== oldSnap.coverage) {
-      const rev: RevisionLogEntry = {
-        revisionId: `REV-${crypto.randomUUID()}`,
-        snapId,
-        gameId: oldSnap.gameId,
-        ownerId,
-        fieldName: 'coverage',
-        oldValue: oldSnap.coverage,
-        newValue: updates.coverage,
-        oldConfidence: oldSnap.tacticalConfidence,
-        newConfidence: updates.tacticalConfidence || 'CONFIRMED',
-        reason: reasonForChange,
-        reviewer,
-        revisionDate: now
-      };
-      await this.addRevision(ownerId, rev);
-      if (!updates.qcStatus) updates.qcStatus = 'RECLASSIFIED';
-    }
-
-    if (reasonForChange && updates.front && updates.front !== oldSnap.front) {
-      const rev: RevisionLogEntry = {
-        revisionId: `REV-${crypto.randomUUID()}`,
-        snapId,
-        gameId: oldSnap.gameId,
-        ownerId,
-        fieldName: 'front',
-        oldValue: oldSnap.front,
-        newValue: updates.front,
-        oldConfidence: oldSnap.tacticalConfidence,
-        newConfidence: updates.tacticalConfidence || 'CONFIRMED',
-        reason: reasonForChange,
-        reviewer,
-        revisionDate: now
-      };
-      await this.addRevision(ownerId, rev);
-      if (!updates.qcStatus) updates.qcStatus = 'RECLASSIFIED';
-    }
+    // Generate immutable IDs once, but never publish coach history until
+    // the corresponding guarded SnapMaster transaction commits.
+    const revisionFields=(reasonForChange?.trim()
+      ? (['coverage','front'] as const):[])
+      .filter(field => typeof updates[field]==='string' &&
+        updates[field]!==oldSnap[field]);
+    if(revisionFields.length>0&&!updates.qcStatus)
+      updates.qcStatus='RECLASSIFIED';
+    const revisionIds:Partial<Record<'coverage'|'front',string>>={};
+    for(const field of revisionFields)
+      revisionIds[field]=`REV-${crypto.randomUUID()}`;
 
     const oldEvidenceVersion =
       typeof oldSnap.evidenceVersion === 'number' && oldSnap.evidenceVersion >= 1
@@ -788,9 +855,65 @@ export class FirestoreRepository {
       mergedSnap.classificationEvidence = nextMap;
     }
 
-    await this.db.collection('snaps').doc(snapId).set(mergedSnap, { merge: true });
-    await this.recomputeGameCounts(ownerId, mergedSnap.gameId);
-    return mergedSnap;
+    // Only patch the fields explicitly changed by this caller. The old
+    // spread-merged document used to overwrite unrelated same-evidence coach
+    // changes (including player/football edits made during a long AI job).
+    const context=updates.down===undefined&&updates.distance===undefined?
+      null:deriveOptionalSnapSituation({
+        down:updates.down===undefined?oldSnap.down:updates.down,
+        distance:updates.distance===undefined?oldSnap.distance:updates.distance
+      });
+    const persisted=pickSnapAtomicPatch(
+      updates as Record<string,unknown>,
+      mergedSnap.classificationEvidence,
+      effectiveEvidenceVersion,now,context
+    ) as Partial<SnapMaster>;
+    // Never permit child artifacts without a verified, unexpired snap lease.
+    // The transaction below checks the lease AGAIN at its commit snapshot.
+    if(artifactBundle&&!leaseFence)
+      throw new Error('VQC_ATOMIC_STAGE_LEASE_REQUIRED');
+    const artifactWrites=artifactBundle?
+      prepareAtomicAuditStageWrites(ownerId,snapId,oldSnap.gameId,
+        oldEvidenceVersion,updates,artifactBundle):[];
+    const ref=this.db.collection('snaps').doc(snapId);
+    let persistedResult:SnapMaster|null=null;
+    await this.db.runTransaction(async tx=>{
+      const latest=await tx.get(ref);
+      if(!latest.exists)throw new Error('VQC_SNAP_DELETED_DURING_UPDATE');
+      const data=latest.data() as SnapMaster;
+      if(data.ownerId!==ownerId)throw new Error('VQC_SNAP_OWNER_CHANGED');
+      if((data.evidenceVersion??1)!==oldEvidenceVersion)
+        throw new Error('VQC_SNAP_EVIDENCE_CHANGED');
+      if(leaseFence&&!validateLeaseOwner(data,ownerId,leaseFence,Date.now()))
+        throw new Error('VQC_SNAP_LEASE_LOST');
+      const conflicts=findConflictingSnapFields(
+        oldSnap as unknown as Record<string,unknown>,
+        data as unknown as Record<string,unknown>,
+        persisted as Record<string,unknown>
+      );
+      if(conflicts.length)
+        throw new Error('VQC_SNAP_CONCURRENT_FIELD_EDIT');
+      // The same Firestore transaction creates review history, optional AI
+      // child documents and the updated snap; a failed CAS rolls them all back.
+      const coachRevisionPlan=planCoachRevisionRecords({
+        ownerId,snapId,before:data,updates,reasonForChange,reviewer,at:now,
+        revisionIds
+      });
+      for(const revision of coachRevisionPlan.records)
+        tx.create(this.db.collection('revisions').doc(revision.revisionId),revision);
+      // create() is create-only: any existing artifact ID (even owned by
+      // the same tenant) aborts the WHOLE transaction, never overwrites.
+      // All reads and owner/fence checks above happen before any writes.
+      for(const artifact of artifactWrites)
+        tx.create(this.db.collection(artifact.collection).doc(artifact.id),
+          artifact.data);
+      tx.update(ref,persisted);
+      persistedResult={...data,...persisted,ownerId,snapId} as SnapMaster;
+    });
+    const finalSnap=persistedResult as SnapMaster|null;
+    if(!finalSnap)throw new Error('VQC_SNAP_COMMIT_NOT_CONFIRMED');
+    await this.recomputeGameCounts(ownerId,finalSnap.gameId);
+    return finalSnap;
   }
 
   /**
@@ -968,6 +1091,165 @@ export class FirestoreRepository {
     return list.sort((a, b) => (a.executedAt || '').localeCompare(b.executedAt || ''));
   }
 
+  // ---------------- OWNER-SCOPED AI COST REPORTING ----------------
+  public static async getCostSettings(ownerId:string):Promise<CostSettingsInput>{
+    const doc=await this.db.collection('aiCostSettings').doc(ownerId).get();
+    if(!doc.exists){
+      await this.setCostSettings(ownerId,VQC_STARTER_FINANCIAL_PROFILE);
+      return VQC_STARTER_FINANCIAL_PROFILE;
+    }
+    const d=doc.data() as StoredCostSettings|undefined;
+    return d&&d.ownerId===ownerId?{
+      currency:d.currency,monthlyBudgetBrl:d.monthlyBudgetBrl,
+      creditsRemainingBrl:d.creditsRemainingBrl,creditsExpiryDate:d.creditsExpiryDate,
+      alertAtPercent:d.alertAtPercent,rates:d.rates
+    }:DEFAULT_COST_SETTINGS;
+  }
+  public static async setCostSettings(ownerId:string,config:CostSettingsInput):Promise<CostSettingsInput>{
+    await this.db.collection('aiCostSettings').doc(ownerId).set({
+      ...config,ownerId,updatedAt:new Date().toISOString()
+    } as StoredCostSettings);
+    return config;
+  }
+  public static async getAiUsageEvents(ownerId:string):Promise<AiUsageEvent[]>{
+    const found=await this.db.collection('aiUsageEvents').where('ownerId','==',ownerId).get();
+    return found.docs.map(doc=>doc.data() as AiUsageEvent);
+  }
+
+  // Separate append-only benchmark evidence; never changes snap QC or agent outputs.
+  public static async getSingleFrameBenchmarks(ownerId:string,snapId:string):Promise<SingleFrameBenchmarkRecord[]>{
+    const list=await this.db.collection('singleFrameBenchmarks')
+      .where('ownerId','==',ownerId).where('snapId','==',snapId).get();
+    return list.docs.map(d=>d.data() as SingleFrameBenchmarkRecord)
+      .sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  }
+  public static async addSingleFrameBenchmark(ownerId:string,record:SingleFrameBenchmarkRecord):Promise<void>{
+    if(record.ownerId!==ownerId)throw new Error('Owner mismatch');
+    const snapDoc=this.db.collection('snaps').doc(record.snapId);
+    const benchDoc=this.db.collection('singleFrameBenchmarks').doc(record.benchmarkId);
+    await this.db.runTransaction(async tx=>{
+      const current=await tx.get(snapDoc);
+      const snap=current.data() as SnapMaster|undefined;
+      if(!snap||snap.ownerId!==ownerId||snap.gameId!==record.gameId||
+          snap.segmentationStatus!=='COACH_CONFIRMED'||
+          (snap.evidenceVersion??1)!==record.evidenceVersion||
+          Math.abs((snap.snapMomentSeconds??-999)-record.snapMomentSeconds)>0.01){
+        const error:any=new Error('Evidence changed during benchmark; retry only after reviewing T=0');
+        error.httpStatus=409;throw error;
+      }
+      tx.create(benchDoc,record);
+    });
+  }
+
+  // Human references are append-only; never overwrite AI artifacts or analytics flags.
+  public static async getAllCoachTacticalReferences(ownerId:string):Promise<CoachTacticalReference[]>{
+    const result=await this.db.collection('coachTacticalReferences').where('ownerId','==',ownerId).get();
+    return result.docs.map(d=>d.data() as CoachTacticalReference);
+  }
+  public static async getCoachTacticalReferences(ownerId:string,snapId:string):Promise<CoachTacticalReference[]>{
+    const result=await this.db.collection('coachTacticalReferences').where('ownerId','==',ownerId).where('snapId','==',snapId).get();
+    return result.docs.map(d=>d.data() as CoachTacticalReference);
+  }
+  public static async addCoachTacticalReference(ownerId:string,reference:CoachTacticalReference):Promise<CoachTacticalReference>{
+    if(reference.ownerId!==ownerId)throw new Error('Owner mismatch');
+    const docId=`ref_tac_${reference.snapId}_${crypto.randomUUID()}`;
+    await this.db.collection('coachTacticalReferences').doc(docId).set(reference);
+    return reference;
+  }
+
+  public static async getAllCoachFormationReferences(ownerId:string):Promise<CoachFormationReference[]>{
+    const result=await this.db.collection('coachFormationReferences').where('ownerId','==',ownerId).get();
+    return result.docs.map(d=>d.data() as CoachFormationReference);
+  }
+  public static async getCoachFormationReferences(ownerId:string,snapId:string):Promise<CoachFormationReference[]>{
+    const result=await this.db.collection('coachFormationReferences').where('ownerId','==',ownerId).where('snapId','==',snapId).get();
+    return result.docs.map(d=>d.data() as CoachFormationReference).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  }
+  public static async addCoachFormationReference(ownerId:string,reference:CoachFormationReference):Promise<CoachFormationReference>{
+    if(reference.ownerId!==ownerId)throw new Error('Owner mismatch');
+    const snapDoc=this.db.collection('snaps').doc(reference.snapId);
+    const target=this.db.collection('coachFormationReferences').doc(reference.referenceId);
+    return this.db.runTransaction(async tx=>{
+      const persisted=await tx.get(snapDoc);
+      const snap=persisted.data() as SnapMaster|undefined;
+      if(!snap||snap.ownerId!==ownerId||snap.gameId!==reference.gameId){
+        const err:any=new Error('Snap inaccessible');
+        err.httpStatus=404;throw err;
+      }
+      if(snap.segmentationStatus!=='COACH_CONFIRMED'||
+         (snap.evidenceVersion??1)!==reference.evidenceVersion||
+         !Number.isFinite(snap.snapMomentSeconds)||
+         Math.abs(snap.snapMomentSeconds-reference.snapMomentSeconds)>0.01){
+        const err:any=new Error('Snap changed while saving: review again.');
+        err.httpStatus=409;throw err;
+      }
+      tx.create(target,reference);
+      return reference;
+    });
+  }
+  /** P7-G10.45: capped, owner-only read-only discovery.
+   * Feature admission and authenticated UID are enforced by the API.
+   */
+  public static async inspectScoutDevelopmentReadinessP7G1045(ownerId:string){
+    return inspectScoutDevelopmentReadinessP7G1045({
+      db:this.db,uid:ownerId
+    });
+  }
+
+  /** P7-G10.44: fixed-document read-only owned scout cohort.
+   * Controller must first check staging-only feature admission.
+   * This method never grants permission, writes data or sends video to AI.
+   */
+  public static async evaluateReadOnlyDevelopmentScoutCohortP7G1044(
+    ownerId:string,snapIds:readonly string[]
+  ){
+    return loadAndEvaluateDevelopmentCohortP7G1044({
+      db:this.db,uid:ownerId,snapIds
+    });
+  }
+
+  // P7-G10.4: separate append-only developmental annotations, never legacy GOLD/AI.
+  public static async getFormationOntologyDevelopmentAnnotations(
+    ownerId:string,snapId:string
+  ):Promise<StoredFormationOntologyAnnotation[]>{
+    const docs=await this.db.collection('formationOntologyDevelopmentAnnotations')
+      .where('ownerId','==',ownerId).where('snapId','==',snapId).get();
+    return docs.docs.map(d=>d.data() as StoredFormationOntologyAnnotation)
+      .sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  }
+  public static async addFormationOntologyDevelopmentAnnotation(
+    ownerId:string,record:StoredFormationOntologyAnnotation
+  ):Promise<StoredFormationOntologyAnnotation>{
+    if(!ownerId||record.ownerId!==ownerId||record.reviewerUid!==ownerId)
+      throw new Error('ONTOLOGY_OWNER_MISMATCH');
+    const snapDoc=this.db.collection('snaps').doc(record.snapId);
+    // Server-administered registry; no user-writable endpoint and no fallback.
+    const partitionDoc=this.db.collection('formationDatasetAttestations').doc(record.snapId);
+    const annotationDoc=this.db.collection('formationOntologyDevelopmentAnnotations').doc(record.annotationId);
+    return this.db.runTransaction(async tx=>{
+      const snapshot=await tx.get(snapDoc);
+      const datasetSnapshot=await tx.get(partitionDoc);
+      const snap=snapshot.data() as SnapMaster|undefined;
+      if(!snap||snap.ownerId!==ownerId||snap.gameId!==record.gameId){
+        const err:any=new Error('ONTOLOGY_SNAP_NOT_FOUND');err.httpStatus=404;throw err;
+      }
+      const datasetGate=assessDevelopmentPartitionAttestation(snap,ownerId,record.reviewerUid,datasetSnapshot.data());
+      if(!datasetGate.ok){
+        const err:any=new Error(datasetGate.code);err.httpStatus=422;throw err;
+      }
+      if((snap.evidenceVersion??1)!==record.evidenceVersion){
+        const err:any=new Error('ONTOLOGY_STALE_EVIDENCE');err.httpStatus=409;throw err;
+      }
+      const verdict=assessFormationOntologySubmission(snap,{
+        expectedSnapMomentSeconds:record.snapMomentSeconds,annotation:record.data
+      });
+      if(!verdict.ok){
+        const err:any=new Error(verdict.code);err.httpStatus=verdict.status;throw err;
+      }
+      tx.create(annotationDoc,record);
+      return record;
+    });
+  }
   // ---------------- REVISIONS ----------------
   public static async getRevisionLog(
     ownerId: string,
@@ -1062,7 +1344,16 @@ export class FirestoreRepository {
       await this.db.collection('engineConfigs').doc(ownerId).set(initial);
       return initial;
     }
-    return doc.data() as EngineConfig;
+    const existing = doc.data() as EngineConfig;
+    // One-time migration of the prior default. Do not clobber explicit nondefault models.
+    if (existing.geminiDeepModel === 'gemini-2.5-pro') {
+      const migrated = {...existing,geminiDeepModel:'gemini-3.1-pro-preview'};
+      await this.db.collection('engineConfigs').doc(ownerId).set({
+        geminiDeepModel:'gemini-3.1-pro-preview'
+      },{merge:true});
+      return migrated;
+    }
+    return existing;
   }
 
   public static async updateEngineConfig(
@@ -1342,6 +1633,11 @@ export class FirestoreRepository {
       });
     }
 
+    for (const c of SEED_CLIPS) {
+      const clipId = `${ownerId}_${c.clipId}`;
+      batch.set(this.db.collection('clips').doc(clipId), { ...c, clipId, ownerId });
+    }
+
     await batch.commit();
     await this.recomputeAnalytics(ownerId);
   }
@@ -1373,5 +1669,449 @@ export class FirestoreRepository {
       }
     }
   }
-}
 
+  // ---------------------------------------------------------------------------
+  // Multi-Tenant & Team Playbook Methods
+  // ---------------------------------------------------------------------------
+
+  static async getSnapsByTeamAndOpponent(
+    teamId: string,
+    opponent: string
+  ): Promise<SnapMaster[]> {
+    const snapshot = await this.db
+      .collection('snaps')
+      .where('teamId', '==', teamId)
+      .get();
+    let list = snapshot.docs.map((d) => d.data() as SnapMaster);
+    if (opponent && opponent.trim() !== '') {
+      list = list.filter(
+        (s) => s.opponent?.toLowerCase() === opponent.toLowerCase() || s.defenseTeam?.toLowerCase() === opponent.toLowerCase() || s.offenseTeam?.toLowerCase() === opponent.toLowerCase()
+      );
+    }
+    return list.sort((a, b) => (a.snapId || '').localeCompare(b.snapId || ''));
+  }
+
+  static async getTeam(teamId: string): Promise<Team | null> {
+    const doc = await this.db.collection('teams').doc(teamId).get();
+    if (!doc.exists) return null;
+    return doc.data() as Team;
+  }
+
+  static async createTeam(team: Team): Promise<Team> {
+    await this.db.collection('teams').doc(team.teamId).set(team);
+    return team;
+  }
+
+  static async createTeamWithMaster(team: Team, membership: TeamMembership): Promise<Team> {
+    const teamRef = this.db.collection('teams').doc(team.teamId);
+    const membershipRef = teamRef.collection('memberships').doc(membership.userId);
+    await this.db.runTransaction(async (tx) => {
+      const [teamDoc, membershipDoc] = await Promise.all([tx.get(teamRef), tx.get(membershipRef)]);
+      if (teamDoc.exists || membershipDoc.exists || team.masterUserId !== membership.userId || membership.role !== 'HEAD_COACH') {
+        throw Object.assign(new Error('Team already exists or master membership is invalid.'), { httpStatus: 409 });
+      }
+      tx.create(teamRef, team);
+      tx.create(membershipRef, membership);
+    });
+    return team;
+  }
+
+  static async listTeamMembershipsForUser(userId: string): Promise<TeamMembership[]> {
+    const snapshot = await this.db.collectionGroup('memberships').where('userId', '==', userId).get();
+    return snapshot.docs.map((doc) => doc.data() as TeamMembership).filter((membership) => membership.status === 'ACTIVE');
+  }
+
+  static async claimTeamMaster(teamId: string, userId: string): Promise<Team | null> {
+    const teamRef = this.db.collection('teams').doc(teamId);
+    const membershipRef = teamRef.collection('memberships').doc(userId);
+    return this.db.runTransaction(async (tx) => {
+      const [teamDoc, membershipDoc] = await Promise.all([tx.get(teamRef), tx.get(membershipRef)]);
+      const team = teamDoc.exists ? teamDoc.data() as Team : await this.getTeam(teamId);
+      const membership = membershipDoc.exists ? membershipDoc.data() as TeamMembership : null;
+      if (!team || team.masterUserId || membership?.status !== 'ACTIVE' || membership.role !== 'HEAD_COACH') return null;
+      const claimed = { ...team, masterUserId: userId };
+      tx.set(teamRef, claimed);
+      return claimed;
+    });
+  }
+
+  static async updateTeamIdentity(teamId: string, updates: {
+    name?: string;
+    primaryColor?: string;
+    secondaryColor?: string;
+    accentColor?: string;
+  }, masterUserId: string): Promise<Team | null> {
+    const teamRef = this.db.collection('teams').doc(teamId);
+    return this.db.runTransaction(async (tx) => {
+      const teamDoc = await tx.get(teamRef);
+      if (!teamDoc.exists || (teamDoc.data() as Team).masterUserId !== masterUserId) {
+        throw Object.assign(new Error('Only the current team master may update identity.'), { httpStatus: 403 });
+      }
+      const team = { ...teamDoc.data() as Team, ...updates };
+      tx.set(teamRef, team);
+      return team;
+    });
+  }
+
+  static async createTeamInvitation(invitation: TeamInvitation, masterUserId: string): Promise<void> {
+    const invitationsRef = this.db.collection('teamInvitations');
+    const activeForTeam = invitationsRef.where('teamId', '==', invitation.teamId);
+    await this.db.runTransaction(async (tx) => {
+      const [existing, teamDoc] = await Promise.all([
+        tx.get(activeForTeam),
+        tx.get(this.db.collection('teams').doc(invitation.teamId))
+      ]);
+      if (!teamDoc.exists || (teamDoc.data() as Team).masterUserId !== masterUserId) {
+        throw Object.assign(new Error('Only the current team master may manage invitations.'), { httpStatus: 403 });
+      }
+      for (const doc of existing.docs) {
+        if (!doc.data().revokedAt) tx.update(doc.ref, { revokedAt: invitation.createdAt });
+      }
+      tx.create(invitationsRef.doc(invitation.tokenHash), invitation);
+    });
+  }
+
+  static async getTeamInvitationByTokenHash(tokenHash: string): Promise<TeamInvitation | null> {
+    const doc = await this.db.collection('teamInvitations').doc(tokenHash).get();
+    return doc.exists ? doc.data() as TeamInvitation : null;
+  }
+
+  static async getActiveTeamInvitation(teamId: string, masterUserId: string): Promise<TeamInvitation | null> {
+    const query = this.db.collection('teamInvitations').where('teamId', '==', teamId);
+    return this.db.runTransaction(async (tx) => {
+      const [teamDoc, snapshot] = await Promise.all([tx.get(this.db.collection('teams').doc(teamId)), tx.get(query)]);
+      if (!teamDoc.exists || (teamDoc.data() as Team).masterUserId !== masterUserId) {
+        throw Object.assign(new Error('Only the current team master may inspect invitations.'), { httpStatus: 403 });
+      }
+      const active = snapshot.docs
+        .map((doc) => doc.data() as TeamInvitation)
+        .filter((invite) => !invite.revokedAt && Date.parse(invite.expiresAt) > Date.now())
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return active[0] ?? null;
+    });
+  }
+
+  static async revokeTeamInvitation(teamId: string, masterUserId: string, now: Date): Promise<void> {
+    const query = this.db.collection('teamInvitations').where('teamId', '==', teamId);
+    await this.db.runTransaction(async (tx) => {
+      const [teamDoc, snapshot] = await Promise.all([tx.get(this.db.collection('teams').doc(teamId)), tx.get(query)]);
+      if (!teamDoc.exists || (teamDoc.data() as Team).masterUserId !== masterUserId) {
+        throw Object.assign(new Error('Only the current team master may manage invitations.'), { httpStatus: 403 });
+      }
+      for (const doc of snapshot.docs) {
+        if (!doc.data().revokedAt) tx.update(doc.ref, { revokedAt: now.toISOString() });
+      }
+    });
+  }
+
+  static async acceptTeamInvitation(tokenHash: string, candidate: TeamMembership, now: Date): Promise<TeamMembership> {
+    const inviteRef = this.db.collection('teamInvitations').doc(tokenHash);
+    return this.db.runTransaction(async (tx) => {
+      const inviteDoc = await tx.get(inviteRef);
+      const invite = inviteDoc.exists ? inviteDoc.data() as TeamInvitation : null;
+      if (!invite || invite.revokedAt || Date.parse(invite.expiresAt) <= now.getTime()) {
+        throw Object.assign(new Error('Invitation is invalid, expired, or revoked.'), { httpStatus: 404 });
+      }
+      const teamRef = this.db.collection('teams').doc(invite.teamId);
+      const membershipRef = teamRef.collection('memberships').doc(candidate.userId);
+      const [teamDoc, memberDoc] = await Promise.all([tx.get(teamRef), tx.get(membershipRef)]);
+      if (!teamDoc.exists) throw Object.assign(new Error('Invitation is invalid, expired, or revoked.'), { httpStatus: 404 });
+      if (memberDoc.exists) {
+        const existing = memberDoc.data() as TeamMembership;
+        if (existing.status === 'SUSPENDED') throw Object.assign(new Error('Suspended team members cannot rejoin through an invitation.'), { httpStatus: 403 });
+        const member = existing.status === 'INVITED' ? { ...existing, status: 'ACTIVE' as const } : existing;
+        tx.set(membershipRef, member);
+        tx.update(inviteRef, { useCount: (invite.useCount || 0) + 1 });
+        return member;
+      }
+      const member: TeamMembership = {
+        ...candidate,
+        membershipId: candidate.membershipId || `MEM-${invite.teamId}-${candidate.userId}`,
+        teamId: invite.teamId,
+        role: 'COORDINATOR',
+        status: 'ACTIVE',
+        joinedAt: now.toISOString()
+      };
+      tx.create(membershipRef, member);
+      tx.update(inviteRef, { useCount: (invite.useCount || 0) + 1 });
+      return member;
+    });
+  }
+
+  static async createOwnershipTransfer(transfer: TeamOwnershipTransfer): Promise<void> {
+    const teamRef = this.db.collection('teams').doc(transfer.teamId);
+    const targetRef = teamRef.collection('memberships').doc(transfer.toUserId);
+    const transferRef = this.db.collection('teamOwnershipTransfers').doc(transfer.transferId);
+    await this.db.runTransaction(async (tx) => {
+      const [teamDoc, targetDoc, existingTransfer] = await Promise.all([tx.get(teamRef), tx.get(targetRef), tx.get(transferRef)]);
+      const team = teamDoc.exists ? teamDoc.data() as Team : null;
+      const target = targetDoc.exists ? targetDoc.data() as TeamMembership : null;
+      if (!team || team.masterUserId !== transfer.fromUserId || transfer.toUserId === transfer.fromUserId ||
+          !target || target.status !== 'ACTIVE' || existingTransfer.exists) {
+        throw Object.assign(new Error('Ownership transfer is not valid.'), { httpStatus: 403 });
+      }
+      tx.create(transferRef, transfer);
+    });
+  }
+
+  static async getOwnershipTransfersForUser(userId: string): Promise<TeamOwnershipTransfer[]> {
+    const snapshot = await this.db.collection('teamOwnershipTransfers').where('toUserId', '==', userId).get();
+    return snapshot.docs.map((doc) => doc.data() as TeamOwnershipTransfer)
+      .filter((transfer) => !transfer.acceptedAt && !transfer.revokedAt && Date.parse(transfer.expiresAt) > Date.now());
+  }
+
+  static async acceptOwnershipTransfer(transferId: string, userId: string, now: Date): Promise<Team | null> {
+    const transferRef = this.db.collection('teamOwnershipTransfers').doc(transferId);
+    return this.db.runTransaction(async (tx) => {
+      const transferDoc = await tx.get(transferRef);
+      const transfer = transferDoc.exists ? transferDoc.data() as TeamOwnershipTransfer : null;
+      if (!transfer || transfer.toUserId !== userId || transfer.revokedAt || Date.parse(transfer.expiresAt) <= now.getTime()) return null;
+      const teamRef = this.db.collection('teams').doc(transfer.teamId);
+      const fromRef = teamRef.collection('memberships').doc(transfer.fromUserId);
+      const toRef = teamRef.collection('memberships').doc(transfer.toUserId);
+      const [teamDoc, fromDoc, toDoc, invitations, pendingTransfers] = await Promise.all([
+        tx.get(teamRef),
+        tx.get(fromRef),
+        tx.get(toRef),
+        tx.get(this.db.collection('teamInvitations').where('teamId', '==', transfer.teamId)),
+        tx.get(this.db.collection('teamOwnershipTransfers').where('teamId', '==', transfer.teamId))
+      ]);
+      if (!teamDoc.exists) return null;
+      const team = teamDoc.data() as Team;
+      if (transfer.acceptedAt && team.masterUserId === userId) return team;
+      if (team.masterUserId !== transfer.fromUserId || !fromDoc.exists || !toDoc.exists) return null;
+      const fromMember = fromDoc.data() as TeamMembership;
+      const toMember = toDoc.data() as TeamMembership;
+      if (fromMember.status !== 'ACTIVE' || toMember.status !== 'ACTIVE') return null;
+      const transferred = { ...team, masterUserId: userId };
+      tx.set(teamRef, transferred);
+      tx.set(fromRef, { ...fromMember, role: 'COORDINATOR' });
+      tx.set(toRef, { ...toMember, role: 'HEAD_COACH' });
+      tx.update(transferRef, { acceptedAt: now.toISOString() });
+      for (const invitation of invitations.docs) {
+        if (!invitation.data().revokedAt) tx.update(invitation.ref, { revokedAt: now.toISOString() });
+      }
+      for (const pendingTransfer of pendingTransfers.docs) {
+        const data = pendingTransfer.data();
+        if (pendingTransfer.id !== transferId && !data.acceptedAt && !data.revokedAt) {
+          tx.update(pendingTransfer.ref, { revokedAt: now.toISOString() });
+        }
+      }
+      return transferred;
+    });
+  }
+
+  static async updateTeamMembershipRole(input: {
+    teamId: string;
+    targetUserId: string;
+    role: Exclude<TeamMembership['role'], 'HEAD_COACH'>;
+    unit?: TeamMembership['unit'];
+    masterUserId: string;
+  }): Promise<TeamMembership | null> {
+    const teamRef = this.db.collection('teams').doc(input.teamId);
+    const memberRef = teamRef.collection('memberships').doc(input.targetUserId);
+    return this.db.runTransaction(async (tx) => {
+      const [teamDoc, memberDoc] = await Promise.all([tx.get(teamRef), tx.get(memberRef)]);
+      if (!teamDoc.exists || (teamDoc.data() as Team).masterUserId !== input.masterUserId) {
+        throw Object.assign(new Error('Only the current team master may manage memberships.'), { httpStatus: 403 });
+      }
+      if (!memberDoc.exists) return null;
+      const membership = memberDoc.data() as TeamMembership;
+      if (membership.status !== 'ACTIVE') return null;
+      const updated = { ...membership, role: input.role, ...(input.unit ? { unit: input.unit } : {}) };
+      tx.set(memberRef, updated);
+      return updated;
+    });
+  }
+
+  static async getTeamMemberships(teamId: string): Promise<TeamMembership[]> {
+    const snapshot = await this.db
+      .collection('teams')
+      .doc(teamId)
+      .collection('memberships')
+      .get();
+    return snapshot.docs.map((d) => d.data() as TeamMembership);
+  }
+
+  static async getTeamMembership(
+    teamId: string,
+    userId: string
+  ): Promise<TeamMembership | null> {
+    const doc = await this.db
+      .collection('teams')
+      .doc(teamId)
+      .collection('memberships')
+      .doc(userId)
+      .get();
+    if (!doc.exists) return null;
+    return doc.data() as TeamMembership;
+  }
+
+  static async saveTeamMembership(
+    membership: TeamMembership
+  ): Promise<TeamMembership> {
+    await this.db
+      .collection('teams')
+      .doc(membership.teamId)
+      .collection('memberships')
+      .doc(membership.userId)
+      .set(membership);
+    return membership;
+  }
+
+  static async getPlaybooks(
+    teamId: string,
+    unit?: 'OFFENSE' | 'DEFENSE'
+  ): Promise<TeamPlaybook[]> {
+    const snapshot = await this.db
+      .collection('teams')
+      .doc(teamId)
+      .collection('playbooks')
+      .get();
+    let list = snapshot.docs.map((d) => d.data() as TeamPlaybook);
+    if (unit) {
+      list = list.filter((p) => p.unit === unit);
+    }
+    return list;
+  }
+
+  static async getPlaybookById(
+    teamId: string,
+    playbookId: string
+  ): Promise<TeamPlaybook | null> {
+    const doc = await this.db
+      .collection('teams')
+      .doc(teamId)
+      .collection('playbooks')
+      .doc(playbookId)
+      .get();
+    if (!doc.exists) return null;
+    return doc.data() as TeamPlaybook;
+  }
+
+  static async savePlaybook(playbook: TeamPlaybook): Promise<TeamPlaybook> {
+    await this.db
+      .collection('teams')
+      .doc(playbook.teamId)
+      .collection('playbooks')
+      .doc(playbook.playbookId)
+      .set(playbook);
+    return playbook;
+  }
+
+  static async listPlayDiagrams(teamId: string): Promise<PlayDiagram[]> {
+    const snapshot = await this.db.collection('teams').doc(teamId).collection('playDiagrams').get();
+    return snapshot.docs.map((doc) => doc.data() as PlayDiagram);
+  }
+
+  static async getPlayDiagram(teamId: string, diagramId: string): Promise<PlayDiagram | null> {
+    const doc = await this.db.collection('teams').doc(teamId).collection('playDiagrams').doc(diagramId).get();
+    return doc.exists ? doc.data() as PlayDiagram : null;
+  }
+
+  static async getPlayDiagramRevision(teamId: string, diagramId: string, revision: number): Promise<PlayDiagram | null> {
+    const doc = await this.db.collection('teams').doc(teamId).collection('playDiagrams')
+      .doc(diagramId).collection('revisions').doc(String(revision)).get();
+    return doc.exists ? doc.data() as PlayDiagram : null;
+  }
+
+  static async listFormationTemplates(teamId: string): Promise<FormationTemplate[]> {
+    const snapshot = await this.db.collection('teams').doc(teamId).collection('formationTemplates').get();
+    return snapshot.docs.map((doc) => doc.data() as FormationTemplate);
+  }
+
+  static async getFormationTemplate(teamId: string, templateId: string): Promise<FormationTemplate | null> {
+    const doc = await this.db.collection('teams').doc(teamId).collection('formationTemplates').doc(templateId).get();
+    return doc.exists ? doc.data() as FormationTemplate : null;
+  }
+
+  static async listPlayInstalls(teamId: string): Promise<PlayInstall[]> {
+    const snapshot = await this.db.collection('teams').doc(teamId).collection('playInstalls').get();
+    return snapshot.docs.map((doc) => doc.data() as PlayInstall);
+  }
+
+  static async getPlayInstall(teamId: string, installId: string): Promise<PlayInstall | null> {
+    const doc = await this.db.collection('teams').doc(teamId).collection('playInstalls').doc(installId).get();
+    return doc.exists ? doc.data() as PlayInstall : null;
+  }
+
+  static async savePlaybookStudioRecord<
+    T extends { teamId: string; revision: number; createdAt?: string; updatedAt?: string; authorId?: string }
+  >(
+    teamId: string,
+    collection: 'playDiagrams' | 'formationTemplates' | 'playInstalls',
+    recordId: string,
+    record: T,
+    expectedRevision: number,
+    authorId: string
+  ): Promise<T> {
+    if (record.teamId !== teamId) {
+      const error: any = new Error('Team mismatch in playbook studio record.');
+      error.httpStatus = 400;
+      throw error;
+    }
+    const ref = this.db.collection('teams').doc(teamId).collection(collection).doc(recordId);
+    return this.db.runTransaction(async (transaction) => {
+      const snapshot = await transaction.get(ref);
+      const existing = snapshot.exists ? snapshot.data() as T : null;
+      const currentRevision = existing?.revision ?? 0;
+      if (expectedRevision !== currentRevision) {
+        const error: any = new Error('This item changed in another session. Reload the latest revision before saving.');
+        error.httpStatus = 409;
+        error.errorCode = 'STALE_PLAYBOOK_REVISION';
+        throw error;
+      }
+      const now = new Date().toISOString();
+      const saved = {
+        ...record,
+        authorId: existing?.authorId ?? authorId,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+        revision: currentRevision + 1
+      };
+      transaction.set(ref, saved);
+      if (collection === 'playDiagrams') {
+        transaction.set(ref.collection('revisions').doc(String(saved.revision)), saved);
+      }
+      return saved;
+    });
+  }
+
+  static async getFormationCounterRules(
+    teamId: string,
+    playbookId?: string
+  ): Promise<FormationCounterRule[]> {
+    if (playbookId) {
+      const pb = await this.getPlaybookById(teamId, playbookId);
+      return pb ? pb.counterRules : [];
+    }
+    const playbooks = await this.getPlaybooks(teamId);
+    return playbooks.flatMap((p) => p.counterRules);
+  }
+
+  static async saveFormationCounterRules(
+    teamId: string,
+    playbookId: string,
+    rules: FormationCounterRule[]
+  ): Promise<FormationCounterRule[]> {
+    let pb = await this.getPlaybookById(teamId, playbookId);
+    if (!pb) {
+      pb = {
+        playbookId,
+        teamId,
+        name: 'Defensive System',
+        unit: 'DEFENSE',
+        isDefault: true,
+        calls: [],
+        counterRules: rules,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+    } else {
+      pb.counterRules = rules;
+      pb.updatedAt = new Date().toISOString();
+    }
+    await this.savePlaybook(pb);
+    return rules;
+  }
+}

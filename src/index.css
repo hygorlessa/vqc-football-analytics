@@ -1,1 +1,69 @@
 @import "tailwindcss";
+
+:root {
+  --vqc-mobile-header-height: 3.5rem;
+  --vqc-mobile-tabbar-height: 4rem;
+}
+
+/* Retain a reachable 44px+ touch target while reclaiming landscape space. */
+@media (orientation: landscape) and (max-width: 1023px) and (max-height: 500px) {
+  :root {
+    --vqc-mobile-header-height: 3rem;
+    --vqc-mobile-tabbar-height: 3.25rem;
+  }
+}
+
+.team-themed {
+  --color-cyan-50: color-mix(in srgb, var(--team-primary) 24%, white);
+  --color-cyan-100: color-mix(in srgb, var(--team-primary) 38%, white);
+  --color-cyan-200: color-mix(in srgb, var(--team-primary) 54%, white);
+  --color-cyan-300: color-mix(in srgb, var(--team-primary) 70%, white);
+  --color-cyan-400: var(--team-primary);
+  --color-cyan-500: var(--team-primary);
+  --color-cyan-600: color-mix(in srgb, var(--team-primary) 84%, black);
+  --color-cyan-700: color-mix(in srgb, var(--team-primary) 68%, black);
+  --color-cyan-800: color-mix(in srgb, var(--team-primary) 34%, #0b132b);
+  --color-cyan-900: color-mix(in srgb, var(--team-primary) 24%, #0b132b);
+  --color-cyan-950: color-mix(in srgb, var(--team-primary) 17%, #0b132b);
+  --color-blue-50: color-mix(in srgb, var(--team-secondary) 24%, white);
+  --color-blue-100: color-mix(in srgb, var(--team-secondary) 38%, white);
+  --color-blue-200: color-mix(in srgb, var(--team-secondary) 54%, white);
+  --color-blue-300: color-mix(in srgb, var(--team-secondary) 70%, white);
+  --color-blue-400: var(--team-secondary);
+  --color-blue-500: var(--team-secondary);
+  --color-blue-600: color-mix(in srgb, var(--team-secondary) 84%, black);
+  --color-blue-700: color-mix(in srgb, var(--team-secondary) 68%, black);
+  --color-blue-800: color-mix(in srgb, var(--team-secondary) 34%, #0b132b);
+  --color-blue-900: color-mix(in srgb, var(--team-secondary) 24%, #0b132b);
+  --color-blue-950: color-mix(in srgb, var(--team-secondary) 17%, #0b132b);
+  --color-indigo-50: color-mix(in srgb, var(--team-accent) 24%, white);
+  --color-indigo-100: color-mix(in srgb, var(--team-accent) 38%, white);
+  --color-indigo-200: color-mix(in srgb, var(--team-accent) 54%, white);
+  --color-indigo-300: color-mix(in srgb, var(--team-accent) 70%, white);
+  --color-indigo-400: var(--team-accent);
+  --color-indigo-500: var(--team-accent);
+  --color-indigo-600: color-mix(in srgb, var(--team-accent) 84%, black);
+  --color-indigo-700: color-mix(in srgb, var(--team-accent) 68%, black);
+  --color-indigo-800: color-mix(in srgb, var(--team-accent) 34%, #0b132b);
+  --color-indigo-900: color-mix(in srgb, var(--team-accent) 24%, #0b132b);
+  --color-indigo-950: color-mix(in srgb, var(--team-accent) 17%, #0b132b);
+}
+
+/* Keep text on solid brand buttons readable for both light and dark team colors. */
+.team-themed [class~="bg-cyan-400"],
+.team-themed [class~="bg-cyan-500"],
+.team-themed [class~="bg-cyan-600"],
+.team-themed [class~="bg-cyan-700"] { color: var(--team-primary-contrast) !important; }
+.team-themed [class~="bg-blue-400"],
+.team-themed [class~="bg-blue-500"],
+.team-themed [class~="bg-blue-600"],
+.team-themed [class~="bg-blue-700"] { color: var(--team-secondary-contrast) !important; }
+
+.team-themed [class~="bg-[#060D1F]"],
+.team-themed [class~="bg-[#060d1f]"],
+.team-themed [class~="bg-[#0B132B]"],
+.team-themed [class~="bg-[#0b132b]"],
+.team-themed [class~="bg-[#0b1323]"],
+.team-themed [class~="bg-[#101a2d]"] {
+  background-color: color-mix(in srgb, var(--team-primary) 5%, #0b132b) !important;
+}

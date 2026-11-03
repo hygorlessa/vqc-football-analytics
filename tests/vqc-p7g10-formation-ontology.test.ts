@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {describe,it} from 'node:test';
+import {analyzeFormationObservation, lookupTerm, offenseSideOnScreen} from '../server/football/formationOntologyV1.ts';
+const f=(left:number,right:number,backfield=1,extras:Record<string,unknown>={})=>analyzeFormationObservation({direction:'BOTTOM_TO_TOP',eligibleLeft:left,eligibleRight:right,backfieldEligibleCount:backfield,...extras});
+describe('P7-G10 formation ontology synthetic-only pilot',()=>{
+ it('counts balanced geometry independently from Doubles label',()=>{const a=f(2,2);assert.equal(a.family,'BALANCED_2X2');assert.equal(a.specificPlaybookName,'UNKNOWN');assert.equal(a.status,'SUPPORTED')});
+ it('counts Trips Right from offense frame',()=>{const a=f(1,3);assert.equal(a.tripsSide,'RIGHT');assert.equal(a.family,'TRIPS');assert.equal(a.distribution,'1X3')});
+ it('counts Trips Left from offense frame',()=>{const a=f(3,1);assert.equal(a.tripsSide,'LEFT');assert.equal(a.family,'TRIPS')});
+ it('preserves bunch as a simultaneous modifier',()=>{const a=f(1,3,1,{features:['BUNCH','CONDENSED']});assert.deepEqual(a.features,['BUNCH','CONDENSED']);assert.equal(a.family,'TRIPS')});
+ it('does not infer playbook Trey from Trips and attached TE',()=>{const a=f(3,1,1,{features:['Y_OFF']});assert.equal(a.specificPlaybookName,'UNKNOWN')});
+ it('does not call 2x2 Other an error by default',()=>{const a=f(2,2,1,{features:['DOUBLE_TIGHT']});assert.equal(a.family,'BALANCED_2X2');assert.deepEqual(a.features,['DOUBLE_TIGHT'])});
+ it('never treats missing sides as zero',()=>{const a=analyzeFormationObservation({direction:'UNKNOWN',eligibleLeft:null,eligibleRight:2,backfieldEligibleCount:null});assert.equal(a.family,'UNKNOWN');assert.equal(a.status,'UNKNOWN')});
+ it('detects 6 receiver threats',()=>{const a=f(3,3,0);assert.equal(a.status,'CONFLICT');assert.ok(a.warnings.includes('MORE_THAN_FIVE_FORMATION_THREATS'))});
+ it('detects distribution mismatch',()=>{const a=f(1,3,1,{reportedDistribution:'3X1'});assert.equal(a.status,'CONFLICT')});
+ it('requires an explicit orientation decision',()=>{const a=f(1,3,1,{direction:'UNKNOWN'});assert.equal(a.status,'PARTIAL');assert.equal(a.tripsSide,'UNKNOWN')});
+ it('supports 3x2 empty without forcing a generic 3x1',()=>{const a=f(3,2,0,{emptyBackfield:true});assert.equal(a.status,'SUPPORTED');assert.equal(a.family,'EMPTY')});
+ it('separates Deuce formation and Deuce blocking',()=>{assert.equal(lookupTerm('deuce','FORMATION').length,2);assert.equal(lookupTerm('deuce','BLOCKING').length,1)});
+ it('separates Trey formation from Trey blocking',()=>{assert.equal(lookupTerm('trey').length,2)});
+ it('does not invent a Double-Tie definition',()=>{const x=lookupTerm('double tie');assert.equal(x.length,1);assert.equal(x[0].grade,'UNVERIFIED');assert.equal(x[0].sourceUrl,null)});
+ it('maps all four camera directions to offense-relative sides',()=>{assert.deepEqual(offenseSideOnScreen('BOTTOM_TO_TOP'),{left:'SCREEN_LEFT',right:'SCREEN_RIGHT'});assert.deepEqual(offenseSideOnScreen('TOP_TO_BOTTOM'),{left:'SCREEN_RIGHT',right:'SCREEN_LEFT'});assert.deepEqual(offenseSideOnScreen('LEFT_TO_RIGHT'),{left:'SCREEN_TOP',right:'SCREEN_BOTTOM'});assert.deepEqual(offenseSideOnScreen('RIGHT_TO_LEFT'),{left:'SCREEN_BOTTOM',right:'SCREEN_TOP'})});
+ it('keeps incomplete census distinguishable from geometry conflict',()=>{const a=f(2,1,1);assert.equal(a.status,'PARTIAL');assert.ok(a.warnings.includes('FIVE_ELIGIBLE_ACCOUNTING_INCOMPLETE_OR_CONFLICT'))});
+ it('rejects contradictory empty-backfield flags',()=>{const a=f(2,2,1,{emptyBackfield:true});assert.equal(a.status,'CONFLICT')});
+});

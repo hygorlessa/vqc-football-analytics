@@ -15,6 +15,14 @@ echo "Service Name : ${SERVICE_NAME}"
 echo "Region       : ${REGION}"
 echo "GCS Bucket   : gs://${BUCKET_NAME}"
 
+if [[ "$PROJECT_ID" == "analise-de-videos-vqc-staging" ]]; then
+  echo "VQC S0: staging Spark provisioning is blocked until separate budget and billing approval" >&2
+  exit 2
+fi
+if [[ "${VQC_AUTHORIZE_CLOUD_PROVISIONING:-}" != "YES" ]]; then
+  echo "VQC S0: set VQC_AUTHORIZE_CLOUD_PROVISIONING=YES only after explicit operator approval" >&2
+  exit 2
+fi
 gcloud config set project "${PROJECT_ID}"
 
 echo "[1/7] Enabling required Google Cloud APIs..."

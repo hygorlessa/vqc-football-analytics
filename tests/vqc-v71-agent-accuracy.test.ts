@@ -20,7 +20,7 @@ function geometry(overrides: Partial<FormationGeometry> = {}): FormationGeometry
     atSnapDistribution: 'UNKNOWN',
     eligibleLeft: null,
     eligibleRight: null,
-    backfieldEligibleCount: null,
+    backfieldEligibleCount: 1,
     attachedEligibleLeft: null,
     attachedEligibleRight: null,
     detachedEligibleLeft: null,
@@ -111,6 +111,7 @@ describe('VQC v7.1 Agent Accuracy — Formation & Football Fundamentals', () => 
       atSnapDistribution: '3X2',
       eligibleLeft: 3,
       eligibleRight: 2,
+      backfieldEligibleCount: 0,
       emptyBackfield: true
     });
     assert.equal(canonicalFormationFamilyFromGeometry(g), 'EMPTY');
