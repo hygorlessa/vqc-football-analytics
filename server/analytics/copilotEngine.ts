@@ -66,16 +66,18 @@ export class CopilotEngine {
   }
 
   /**
-   * Filters input snaps strictly belonging to the requested opponent and validated in analytics
+   * Filters input snaps strictly belonging to the requested opponent and validated in analytics.
+   * Same bar as the formation counter-matrix: a snap counts only once its evidence is audited and QC validated or
+   * reclassified, so AI-pending or review-required snaps never reach a percentage the coach reads as validated.
    */
   public static getEligibleSnaps(snaps: SnapMaster[], opponent: string): SnapMaster[] {
     const normOpp = CopilotEngine.normalize(opponent);
     return snaps.filter(
       (s) =>
         CopilotEngine.normalize(s.opponent) === normOpp &&
-        s.useInAnalytics !== 'NO' &&
-        s.qcStatus !== 'EXCLUDED' &&
-        s.qcStatus !== 'FAILED'
+        s.auditVerified === true &&
+        ['VALIDATED', 'RECLASSIFIED'].includes(s.qcStatus || '') &&
+        s.useInAnalytics !== 'NO'
     );
   }
 
