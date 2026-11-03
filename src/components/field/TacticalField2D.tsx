@@ -40,8 +40,8 @@ import {
 } from 'lucide-react';
 import type { DefensiveFront, CoverageCall, OffensivePersonnel, DefensivePersonnel, PlayerProfile } from '../../../server/types/football';
 import { getRosterForTeam, mapPositionsToRoster } from './tacticalRosters';
-import { useAuth } from '../../auth/AuthContext';
-import { useTeamContext } from '../../teams/TeamContext';
+import { useOptionalAuth } from '../../auth/AuthContext';
+import { useOptionalTeamContext } from '../../teams/TeamContext';
 import {
   CUSTOM_DESIGNS_BASE,
   SAVED_COUNTERS_BASE,
@@ -505,8 +505,9 @@ NOTAS DO COACH: ${playcardNotes || 'Preservar disciplina de profundidade da rota
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   // Prancheta local: escopo por usuário + equipe (a chave legada compartilhada só é lida na importação).
-  const { user } = useAuth();
-  const { activeTeam } = useTeamContext();
+  // Opcionais: o componente também renderiza em harness/preview sem provedores; nesse caso nada é persistido.
+  const user = useOptionalAuth()?.user ?? null;
+  const activeTeam = useOptionalTeamContext()?.activeTeam ?? null;
   const designsKey = scopedStorageKey(CUSTOM_DESIGNS_BASE, user?.uid, activeTeam?.teamId);
   const countersKey = scopedStorageKey(SAVED_COUNTERS_BASE, user?.uid, activeTeam?.teamId);
 
