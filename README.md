@@ -1,4 +1,4 @@
-# VQC v7.3.0 — Virtual Quality Control & Advance Scout
+# VQC v7.4.0 — Virtual Quality Control & Advance Scout
 
 Production-oriented American Football film analysis, Quality Control, Advance Scout and Game Planning platform.
 
@@ -6,10 +6,15 @@ Production-oriented American Football film analysis, Quality Control, Advance Sc
 
 Before changing the repository, read [AGENTS.md](AGENTS.md), the [current project status](docs/VQC_STATUS.md), the [technical architecture and evidence boundaries](docs/VQC_ARCHITECTURE.md), and the [ChatGPT + Codex + Antigravity + GitHub collaboration protocol](docs/VQC_COLLABORATION.md).
 
-Versioning note: `package.json` identifies the application line as 7.3.0, while
-`metadata.json` and `RELEASE_MANIFEST.json` still describe the last packaged
-release, 7.2.1. The 7.3.3 fixes and 7.3.4 offline tracking tools on this branch
-are development work, not a regenerated or published release.
+## Versioning
+
+There is **one product version**: the `version` in `package.json` (7.4.0). `APP_VERSION` (tab title, login, menu), `metadata.json`, `PRODUCT.md`, `docs/setup.md` and this title all read or repeat it, and `tests/vqc-version-reconciliation.test.ts` fails if they diverge. Change it in `package.json` first.
+
+Other version strings are **not** the product version and must not be renamed to it, because they identify hashed formats, data contracts or milestone tools:
+- contract and lineage versions such as `SCHEMA_VERSION` (7.1.0), `PROMPT_VERSION` (`VQC-7.2.1`), the payload `version` of the 7.3.0 tactical modules and `VQC-7.3.x-…` format names;
+- milestone labels of offline tools and their documents: 7.3.2 dense pre-snap frames, 7.3.3 coach GOLD benchmark, 7.3.4 trajectory tracking, 7.3.5 formation census, 7.4.0-A/B paired visual grounding.
+
+`RELEASE_MANIFEST.json` and `archiveName` describe the last **packaged** release (7.2.1, built 2026-10-08 from an untracked workspace). It is kept as a historical record; `npm run release:verify` fails against the current tree, because the packaged files changed since then. No release has been regenerated or published for 7.4.0: that needs `npm run package:release` and the owner's decision.
 
 ## v7.1 focus: Agent Accuracy
 
