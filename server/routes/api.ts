@@ -65,7 +65,7 @@ import {
   UpdateTeamIdentityInputSchema,
   CreateOwnershipTransferInputSchema
 } from '../schemas/mutationDtoSchemas';
-import { Team, TeamMembership, TeamPlaybook, TeamOwnershipTransfer } from '../types/football';
+import { APP_VERSION, Team, TeamMembership, TeamPlaybook, TeamOwnershipTransfer } from '../types/football';
 import { createTeamInvitationPayload, hashInvitationToken } from '../playbooks/teamInvitations';
 import {
   requireAuth,
@@ -132,7 +132,7 @@ router.get('/health', async (_req: Request, res: Response) => {
   const ffmpegStatus = await VideoProcessingService.checkAvailability();
   res.json({
     status: gcpDiag.isConfigured && ffmpegStatus.available ? 'OK' : 'DEGRADED',
-    version: '7.3.0',
+    version: APP_VERSION,
     timestamp: new Date().toISOString()
   });
 });
@@ -488,7 +488,7 @@ router.get('/health/diagnostics', async (_req: Request, res: Response) => {
   const mediaSessionAuth = getMediaSessionSecurityDiagnostics();
   res.json({
     status: gcpDiag.isConfigured && ffmpegStatus.available ? 'OK' : 'DEGRADED',
-    version: '7.3.0',
+    version: APP_VERSION,
     gcp: gcpDiag,
     ffmpeg: ffmpegStatus,
     mediaSessionAuth,

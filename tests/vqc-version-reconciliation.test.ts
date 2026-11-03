@@ -32,6 +32,13 @@ test('one product version, and the other version strings stay what they are', as
     assert.doesNotMatch(source, /APP_VERSION\s*(?::\s*string\s*)?=\s*'\d/);
   });
 
+  await t.test('the health endpoints report the product version, not a literal (found when the app was run locally)', () => {
+    const api = read('server/routes/api.ts');
+    assert.equal((api.match(/version: APP_VERSION,/g) || []).length, 2, '/health and /health/diagnostics');
+    assert.doesNotMatch(api.slice(api.indexOf("router.get('/health'"), api.indexOf("router.get('/health'") + 600), /version: '\d/);
+    assert.doesNotMatch(api.slice(api.indexOf("router.get('/health/diagnostics'"), api.indexOf("router.get('/health/diagnostics'") + 600), /version: '\d/);
+  });
+
   await t.test('the packaged-release record is historical, never newer than the product, and the README says so', () => {
     const manifest = json('RELEASE_MANIFEST.json');
     assert.ok(cmp(manifest.version, PRODUCT) <= 0, 'the manifest cannot describe a release newer than the product');
