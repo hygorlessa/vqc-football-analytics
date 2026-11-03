@@ -3,6 +3,8 @@ import { ArrowLeftRight, Download, Redo2, RotateCcw, Save, Undo2, UserPlus } fro
 import type { FormationTemplate, PlayDiagram, PlayRoute, PlayRouteEnd, PlayRoutePattern, PlaySide, PlayUnit, PlayFieldZone, PlayFieldHashProfile } from '../../../server/playbooks/playDiagram';
 import { assessPlayDiagramReadiness } from '../../../server/playbooks/playDiagram';
 import { assessAuthoredFormationCompatibility } from '../../../server/playbooks/formationCompatibility';
+import { fill } from '../../../shared/i18n';
+import { useLocale } from '../../i18n/LocaleContext';
 import type { PlayEditorAction, PlayEditorState } from './playDiagramState';
 import { TacticalFieldSvg } from './TacticalFieldSvg';
 import { getFormationReferenceTemplates } from './formationReferenceTemplates';
@@ -45,10 +47,11 @@ const FIELD_HASH_PROFILE_LABELS: Record<PlayFieldHashProfile, string> = {
 export const PlayDiagramEditor: React.FC<Props> = ({
   state, dispatch, templates, saving, teamColor, onSave, onSaveDraft, onSaveTemplate, onExport, onBack
 }) => {
+  const { t: tr } = useLocale();
   const { diagram } = state;
   const readiness = useMemo(() => assessPlayDiagramReadiness(diagram), [diagram]);
   const [templateName, setTemplateName] = useState('');
-  const [templateSource, setTemplateSource] = useState('Revisado pela comissão técnica');
+  const [templateSource, setTemplateSource] = useState(() => tr('Revisado pela comissão técnica'));
   const [pendingPlacement, setPendingPlacement] = useState<{ side: 'own' | 'opponent'; playerId: string } | null>(null);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
@@ -163,7 +166,8 @@ export const PlayDiagramEditor: React.FC<Props> = ({
 
   const applyTemplate = (side: 'own' | 'opponent', template: FormationTemplate) => {
     if (diagram[side].players.length > 0 && !window.confirm(
-      `Substituir o alinhamento atual de ${side === 'own' ? 'nossa equipe' : 'do adversário'} por “${template.name}”? As rotas dos jogadores substituídos serão removidas; o outro lado será mantido.`
+      fill(tr('Substituir o alinhamento atual {side} por “{name}”? As rotas dos jogadores substituídos serão removidas; o outro lado será mantido.'),
+        { side: side === 'own' ? tr('da nossa equipe') : tr('do adversário'), name: template.name })
     )) return;
     const players = template.side.players.map((player) => ({
       ...player,
@@ -189,7 +193,8 @@ export const PlayDiagramEditor: React.FC<Props> = ({
     const template = getFormationReferenceTemplates(sideUnit(side)).find((item) => item.templateId === templateId);
     if (!template) return;
     if (diagram[side].players.length > 0 && !window.confirm(
-      `Substituir o alinhamento atual de ${side === 'own' ? 'nossa equipe' : 'do adversário'} por “${template.name}”? As rotas dos jogadores substituídos serão removidas; o outro lado será mantido.`
+      fill(tr('Substituir o alinhamento atual {side} por “{name}”? As rotas dos jogadores substituídos serão removidas; o outro lado será mantido.'),
+        { side: side === 'own' ? tr('da nossa equipe') : tr('do adversário'), name: template.name })
     )) return;
     dispatch({
       type: 'REPLACE_SIDE', side,
@@ -226,20 +231,20 @@ export const PlayDiagramEditor: React.FC<Props> = ({
     if (!concept) return;
     const result = buildPassingConceptRoutes(conceptId, diagram.own.players, (role: PassingRole) => crypto.randomUUID());
     if (!result.routes.length) {
-      setConceptNotice('Posicione ao menos um jogador identificado como X, H, Y, Z ou RB para gerar as rotas.');
+      setConceptNotice(tr('Posicione ao menos um jogador identificado como X, H, Y, Z ou RB para gerar as rotas.'));
       return;
     }
     const targetPlayerIds = result.routes.map(({ playerId }) => playerId);
     const replacedRoutes = diagram.routes.filter((route) => targetPlayerIds.includes(route.playerId));
     if (replacedRoutes.length && !window.confirm(
-      `Aplicar ${concept.name} substituirá as rotas existentes dos jogadores incluídos. O restante do desenho será preservado. Deseja continuar?`
+      fill(tr('Aplicar {concept} substituirá as rotas existentes dos jogadores incluídos. O restante do desenho será preservado. Deseja continuar?'), { concept: concept.name })
     )) return;
     dispatch({ type: 'REPLACE_PLAYER_ROUTES', playerIds: targetPlayerIds, routes: result.routes });
     setSelectedRouteId(null);
     setRouteDraft(null);
     setRouteToolArmed(false);
-    const missingNote = result.missingRoles.length ? ` · sem jogador posicionado: ${result.missingRoles.join(', ')}` : '';
-    setConceptNotice(`${concept.name}: ${result.routes.length} rotas geradas${missingNote}. Revise e ajuste com a comissão.`);
+    const missingNote = result.missingRoles.length ? fill(tr(' · sem jogador posicionado: {roles}'), { roles: result.missingRoles.join(', ') }) : '';
+    setConceptNotice(fill(tr('{concept}: {count} rotas geradas{missing}. Revise e ajuste com a comissão.'), { concept: concept.name, count: result.routes.length, missing: missingNote }));
   };
 
   const handleSelectPlayer = (playerId: string) => {
@@ -270,7 +275,7 @@ export const PlayDiagramEditor: React.FC<Props> = ({
     if (!selectedRoute || !target) return;
     const duplicate = duplicateRouteForPlayer(selectedRoute, target, crypto.randomUUID());
     if (!duplicate) {
-      setRouteCopyNotice('A trajetória não cabe no campo a partir da posição desse jogador. Ajuste a posição ou copie para outro jogador.');
+      setRouteCopyNotice(tr('A trajetória não cabe no campo a partir da posição desse jogador. Ajuste a posição ou copie para outro jogador.'));
       return;
     }
     dispatch({ type: 'ADD_ROUTE', route: duplicate });
@@ -329,37 +334,37 @@ export const PlayDiagramEditor: React.FC<Props> = ({
       <div className="mb-3 flex items-center justify-between gap-2">
         <div>
           <h3 className={`text-sm font-bold ${tone}`}>{title}</h3>
-          <p className="text-[11px] text-slate-400">{diagram[side].players.length}/11 jogadores</p>
+          <p className="text-[11px] text-slate-400">{fill(tr('{count}/11 jogadores'), { count: diagram[side].players.length })}</p>
         </div>
         <button type="button" disabled={diagram[side].players.length >= 11} onClick={() => addPlayer(side)}
           className="flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-700 px-3 text-xs text-slate-100 disabled:opacity-40">
-          <UserPlus className="h-4 w-4" /> Adicionar
+          <UserPlus className="h-4 w-4" /> {tr('Adicionar')}
         </button>
       </div>
       <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_auto]">
-        <select aria-label={`Aplicar modelo revisado a: ${title}`} value="" onChange={(event) => {
+        <select aria-label={fill(tr('Aplicar modelo revisado a: {title}'), { title })} value="" onChange={(event) => {
           const item = templates.find((template) => template.templateId === event.target.value);
           if (item) applyTemplate(side, item);
         }} className="min-h-10 rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-white">
-          <option value="">Aplicar modelo da equipe…</option>
+          <option value="">{tr('Aplicar modelo da equipe…')}</option>
           {templates.filter((template) => template.unit === sideUnit(side) && template.status === 'COACH_REVIEWED').map((template) => (
             <option key={template.templateId} value={template.templateId}>{template.name} · {template.unit}</option>
           ))}
         </select>
-        <select aria-label={`Aplicar estrutura de referência a: ${title}`} value="" onChange={(event) => applyReferenceTemplate(side, event.target.value)}
+        <select aria-label={fill(tr('Aplicar estrutura de referência a: {title}'), { title })} value="" onChange={(event) => applyReferenceTemplate(side, event.target.value)}
           className="min-h-10 rounded-lg border border-amber-900/70 bg-slate-950 px-2 text-xs text-amber-100">
-          <option value="">Estruturas de referência do VQC…</option>
+          <option value="">{tr('Estruturas de referência do VQC…')}</option>
           {getFormationReferenceTemplates(sideUnit(side)).length === 0
-            ? <option value="" disabled>Sem referências nesta unidade; criar manualmente</option>
+            ? <option value="" disabled>{tr('Sem referências nesta unidade; criar manualmente')}</option>
             : getFormationReferenceTemplates(sideUnit(side)).map((template) => (
-              <option key={template.templateId} value={template.templateId}>{template.name} · revisar</option>
+              <option key={template.templateId} value={template.templateId}>{fill(tr('{name} · revisar'), { name: template.name })}</option>
             ))}
         </select>
         <input
-          aria-label={`Nome da formação: ${title}`}
+          aria-label={fill(tr('Nome da formação: {title}'), { title })}
           list={`formations-${side}`}
           value={diagram[side].formationName || ''}
-          placeholder="Formação (informada pelo treinador)"
+          placeholder={tr('Formação (informada pelo treinador)')}
           onChange={(event) => dispatch({
             type: 'SET_FORMATION', side, formationName: event.target.value || null,
             receiverDistribution: diagram[side].receiverDistribution
@@ -373,14 +378,14 @@ export const PlayDiagramEditor: React.FC<Props> = ({
           ).map((name) => <option key={name} value={name} />)}
         </datalist>
         {sideUnit(side) === 'OFFENSE' && (
-          <select aria-label={`Distribuição de recebedores: ${title}`}
+          <select aria-label={fill(tr('Distribuição de recebedores: {title}'), { title })}
             value={diagram[side].receiverDistribution || ''}
             onChange={(event) => dispatch({
               type: 'SET_FORMATION', side, formationName: diagram[side].formationName,
               receiverDistribution: event.target.value ? event.target.value as PlaySide['receiverDistribution'] : null
             })}
             className="min-h-10 rounded-lg border border-slate-700 bg-slate-950 px-2 text-xs text-white sm:col-span-2">
-            <option value="">Distribuição declarada (opcional)</option>
+            <option value="">{tr('Distribuição declarada (opcional)')}</option>
             {DISTRIBUTIONS.map((value) => <option key={value} value={value}>{value.replace('X', '×')}</option>)}
           </select>
         )}
@@ -388,19 +393,19 @@ export const PlayDiagramEditor: React.FC<Props> = ({
       <div className="max-h-64 space-y-2 overflow-auto pr-1">
         {diagram[side].players.map((player) => (
           <div key={player.playerId} className="grid grid-cols-[1fr_1fr_auto_auto] gap-2">
-            <input aria-label={`Nome do jogador ${title} ${player.label || 'novo'}`} maxLength={40}
-              value={player.label} placeholder="Nome / número"
+            <input aria-label={fill(tr('Nome do jogador {title} {name}'), { title, name: player.label || tr('novo') })} maxLength={40}
+              value={player.label} placeholder={tr('Nome / número')}
               onChange={(event) => dispatch({ type: 'RENAME_PLAYER', side, playerId: player.playerId, label: event.target.value, position: player.position })}
               className="min-h-10 min-w-0 rounded border border-slate-700 bg-slate-950 px-2 text-xs text-white" />
-            <input aria-label={`Posição ${title} ${player.label || 'novo'}`} maxLength={32}
-              value={player.position} placeholder="Posição"
+            <input aria-label={fill(tr('Posição {title} {name}'), { title, name: player.label || tr('novo') })} maxLength={32}
+              value={player.position} placeholder={tr('Posição')}
               onChange={(event) => dispatch({ type: 'RENAME_PLAYER', side, playerId: player.playerId, label: player.label, position: event.target.value })}
               className="min-h-10 min-w-0 rounded border border-slate-700 bg-slate-950 px-2 text-xs text-white" />
-            <button type="button" aria-label={`Remover ${player.label || 'jogador'}`} onClick={() => dispatch({ type: 'REMOVE_PLAYER', side, playerId: player.playerId })}
+            <button type="button" aria-label={fill(tr('Remover {name}'), { name: player.label || tr('jogador') })} onClick={() => dispatch({ type: 'REMOVE_PLAYER', side, playerId: player.playerId })}
               className="h-10 w-10 rounded border border-rose-900/70 text-rose-300">×</button>
             <button type="button" onClick={() => setPendingPlacement({ side, playerId: player.playerId })}
               className={`min-h-10 rounded border px-2 text-[10px] ${player.x === null || player.y === null ? 'border-amber-800 text-amber-200' : 'border-slate-700 text-slate-400'}`}>
-              {player.x === null || player.y === null ? 'Posicionar' : 'Mover'}
+              {player.x === null || player.y === null ? tr('Posicionar') : tr('Mover')}
             </button>
           </div>
         ))}
@@ -410,16 +415,16 @@ export const PlayDiagramEditor: React.FC<Props> = ({
       ) && (
         <div className="mt-3 flex gap-2">
           <input value={templateName} onChange={(event) => setTemplateName(event.target.value)}
-            aria-label={`Nome do modelo de ${title}`} placeholder="Nome para salvar como modelo revisado"
+            aria-label={fill(tr('Nome do modelo de {title}'), { title })} placeholder={tr('Nome para salvar como modelo revisado')}
             className="min-h-10 min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-2 text-xs text-white" />
           <button type="button" onClick={() => {
             if (!templateName.trim()) return;
             void onSaveTemplate(templateName.trim(), templateSource, diagram[side], sideUnit(side));
             setTemplateName('');
-          }} className="min-h-10 rounded border border-indigo-700 px-3 text-xs text-indigo-200">Salvar modelo</button>
+          }} className="min-h-10 rounded border border-indigo-700 px-3 text-xs text-indigo-200">{tr('Salvar modelo')}</button>
         </div>
       )}
-      <label className="mt-2 block text-[10px] text-slate-500">Fonte/revisão humana do modelo</label>
+      <label className="mt-2 block text-[10px] text-slate-500">{tr('Fonte/revisão humana do modelo')}</label>
       <input value={templateSource} onChange={(event) => setTemplateSource(event.target.value)}
         className="mt-1 min-h-9 w-full rounded border border-slate-800 bg-slate-950 px-2 text-xs text-slate-300" />
     </section>
@@ -430,43 +435,43 @@ export const PlayDiagramEditor: React.FC<Props> = ({
       <div className="mx-auto w-full max-w-[1500px]">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <button onClick={onBack} className="min-h-10 rounded-lg border border-slate-700 px-3 text-xs">← Jogadas</button>
+            <button onClick={onBack} className="min-h-10 rounded-lg border border-slate-700 px-3 text-xs">{tr('← Jogadas')}</button>
             <div>
-              <h1 className="text-xl font-black tracking-tight text-white">Editor de jogada</h1>
-              <p className="text-xs text-slate-400">{diagram.unit.replace('_', ' ')} · revisão {diagram.revision || 'nova'}</p>
+              <h1 className="text-xl font-black tracking-tight text-white">{tr('Editor de jogada')}</h1>
+              <p className="text-xs text-slate-400">{fill(tr('{unit} · revisão {revision}'), { unit: diagram.unit.replace('_', ' '), revision: diagram.revision || tr('nova') })}</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-          <button type="button" aria-label="Desfazer" title="Desfazer (Ctrl/Cmd+Z)" disabled={!state.past.length} onClick={() => { dispatch({ type: 'UNDO' }); setConceptNotice(''); }} className="min-h-10 rounded-lg border border-slate-700 p-2 disabled:opacity-40"><Undo2 className="h-4 w-4" /></button>
-          <button type="button" aria-label="Refazer" title="Refazer (Ctrl/Cmd+Y)" disabled={!state.future.length} onClick={() => { dispatch({ type: 'REDO' }); setConceptNotice(''); }} className="min-h-10 rounded-lg border border-slate-700 p-2 disabled:opacity-40"><Redo2 className="h-4 w-4" /></button>
-          <button type="button" onClick={() => { dispatch({ type: 'MIRROR' }); setConceptNotice(''); }} className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs"><ArrowLeftRight className="h-4 w-4" /> Espelhar</button>
-            <button type="button" onClick={onExport} className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs"><Download className="h-4 w-4" /> Exportar SVG + PNG</button>
+          <button type="button" aria-label={tr('Desfazer')} title={tr('Desfazer (Ctrl/Cmd+Z)')} disabled={!state.past.length} onClick={() => { dispatch({ type: 'UNDO' }); setConceptNotice(''); }} className="min-h-10 rounded-lg border border-slate-700 p-2 disabled:opacity-40"><Undo2 className="h-4 w-4" /></button>
+          <button type="button" aria-label={tr('Refazer')} title={tr('Refazer (Ctrl/Cmd+Y)')} disabled={!state.future.length} onClick={() => { dispatch({ type: 'REDO' }); setConceptNotice(''); }} className="min-h-10 rounded-lg border border-slate-700 p-2 disabled:opacity-40"><Redo2 className="h-4 w-4" /></button>
+          <button type="button" onClick={() => { dispatch({ type: 'MIRROR' }); setConceptNotice(''); }} className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs"><ArrowLeftRight className="h-4 w-4" /> {tr('Espelhar')}</button>
+            <button type="button" onClick={onExport} className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs"><Download className="h-4 w-4" /> {tr('Exportar SVG + PNG')}</button>
             <button type="button" disabled={saving} onClick={onSaveDraft}
               className="flex min-h-10 items-center gap-2 rounded-lg border border-slate-700 px-3 text-xs text-slate-300 disabled:opacity-40">
-              <Save className="h-4 w-4" /> Salvar rascunho
+              <Save className="h-4 w-4" /> {tr('Salvar rascunho')}
             </button>
             <button type="button" disabled={!readiness.ready || saving} onClick={onSave}
               className="flex min-h-10 items-center gap-2 rounded-lg bg-cyan-700 px-4 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">
-              <Save className="h-4 w-4" /> {saving ? 'Salvando…' : 'Salvar jogada pronta'}
+              <Save className="h-4 w-4" /> {saving ? tr('Salvando…') : tr('Salvar jogada pronta')}
             </button>
           </div>
         </div>
         <div className="mb-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(220px,0.5fr)]">
-          <label className="text-xs text-slate-400">Nome da jogada
+          <label className="text-xs text-slate-400">{tr('Nome da jogada')}
             <input value={diagram.name} onChange={(event) => dispatch({ type: 'SET_NAME', name: event.target.value })}
               className="mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-white" />
           </label>
-          <label className="text-xs text-slate-400">Notas e coaching points
+          <label className="text-xs text-slate-400">{tr('Notas e coaching points')}
             <input value={diagram.notes} onChange={(event) => dispatch({ type: 'SET_NOTES', notes: event.target.value })}
               className="mt-1 min-h-11 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-white" />
           </label>
         </div>
         <div className="mb-3 rounded-lg border px-3 py-2 text-xs">
-          <strong className="text-slate-100">Completude: nossa equipe {readiness.ownCount}/11 · adversário {readiness.opponentCount}/11.</strong>
-          <span className="ml-2 text-slate-400">A contagem confirma 11 posições por lado; não certifica legalidade nem alinhamento tático.</span>
+          <strong className="text-slate-100">{fill(tr('Completude: nossa equipe {own}/11 · adversário {opponent}/11.'), { own: readiness.ownCount, opponent: readiness.opponentCount })}</strong>
+          <span className="ml-2 text-slate-400">{tr('A contagem confirma 11 posições por lado; não certifica legalidade nem alinhamento tático.')}</span>
           {diagram.unit !== 'SPECIAL_TEAMS' && (
             <span className={`ml-2 font-semibold ${compatibility.status === 'MATCH' ? 'text-emerald-300' : compatibility.status === 'CONFLICT' ? 'text-amber-300' : 'text-slate-400'}`}>
-              Alinhamento ofensivo desenhado: {compatibility.derivedDistribution ? `${compatibility.derivedDistribution.replace('X', '×')} · ${compatibility.status === 'MATCH' ? 'nome compatível' : compatibility.status === 'CONFLICT' ? 'nome/distribuição em conflito' : 'nome não informado'}` : 'não classificado — complete as posições LT/LG/C/RG/RT, QB e 5 elegíveis'}
+              {tr('Alinhamento ofensivo desenhado:')} {compatibility.derivedDistribution ? `${compatibility.derivedDistribution.replace('X', '×')} · ${compatibility.status === 'MATCH' ? tr('nome compatível') : compatibility.status === 'CONFLICT' ? tr('nome/distribuição em conflito') : tr('nome não informado')}` : tr('não classificado — complete as posições LT/LG/C/RG/RT, QB e 5 elegíveis')}
             </span>
           )}
         </div>
@@ -476,8 +481,8 @@ export const PlayDiagramEditor: React.FC<Props> = ({
             : 'rounded-2xl border border-slate-800 bg-slate-900/60 p-3'}>
             <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
               <div className="flex flex-wrap items-end gap-3">
-              <label className="text-[10px] font-semibold uppercase tracking-[0.12em] text-cyan-200">Região do campo
-                <select aria-label="Região do campo" value={diagram.fieldZone ?? 'UNKNOWN'}
+              <label className="text-[10px] font-semibold uppercase tracking-[0.12em] text-cyan-200">{tr('Região do campo')}
+                <select aria-label={tr('Região do campo')} value={diagram.fieldZone ?? 'UNKNOWN'}
                   onChange={(event) => {
                     const fieldZone = event.target.value as PlayFieldZone;
                     const territory = getFieldZoneTerritory(fieldZone);
@@ -485,29 +490,29 @@ export const PlayDiagramEditor: React.FC<Props> = ({
                     dispatch({ type: 'SET_FIELD_ZONE', fieldZone });
                   }}
                   className="mt-1 block min-h-10 min-w-48 rounded border border-cyan-950 bg-slate-950 px-3 text-xs normal-case tracking-normal text-slate-100">
-                  {(Object.keys(FIELD_ZONE_LABELS) as PlayFieldZone[]).map((zone) => <option key={zone} value={zone}>{FIELD_ZONE_LABELS[zone]}</option>)}
+                  {(Object.keys(FIELD_ZONE_LABELS) as PlayFieldZone[]).map((zone) => <option key={zone} value={zone}>{tr(FIELD_ZONE_LABELS[zone])}</option>)}
                 </select>
               </label>
-              <label className="text-[10px] font-semibold uppercase tracking-[0.12em] text-cyan-200">Padrão das hashes
-                <select aria-label="Padrão das hashes" value={diagram.fieldHashProfile ?? 'NCAA'}
+              <label className="text-[10px] font-semibold uppercase tracking-[0.12em] text-cyan-200">{tr('Padrão das hashes')}
+                <select aria-label={tr('Padrão das hashes')} value={diagram.fieldHashProfile ?? 'NCAA'}
                   onChange={(event) => dispatch({ type: 'SET_FIELD_HASH_PROFILE', profile: event.target.value as PlayFieldHashProfile })}
                   className="mt-1 block min-h-10 min-w-52 rounded border border-cyan-950 bg-slate-950 px-3 text-xs normal-case tracking-normal text-slate-100">
-                  {(Object.keys(FIELD_HASH_PROFILE_LABELS) as PlayFieldHashProfile[]).map((profile) => <option key={profile} value={profile}>{FIELD_HASH_PROFILE_LABELS[profile]}</option>)}
+                  {(Object.keys(FIELD_HASH_PROFILE_LABELS) as PlayFieldHashProfile[]).map((profile) => <option key={profile} value={profile}>{tr(FIELD_HASH_PROFILE_LABELS[profile])}</option>)}
                 </select>
               </label>
-              <label className="text-[10px] font-semibold uppercase tracking-[0.12em] text-cyan-200">Jarda da bola
+              <label className="text-[10px] font-semibold uppercase tracking-[0.12em] text-cyan-200">{tr('Jarda da bola')}
                 <span className="mt-1 flex min-h-10">
-                  <select aria-label="Território da bola" value={diagram.fieldPosition?.side ?? fieldPositionSide}
+                  <select aria-label={tr('Território da bola')} value={diagram.fieldPosition?.side ?? fieldPositionSide}
                     onChange={(event) => {
                       const side = event.target.value as 'ATTACK' | 'DEFENSE';
                       setFieldPositionSide(side);
                       if (diagram.fieldPosition) dispatch({ type: 'SET_FIELD_POSITION', fieldPosition: { ...diagram.fieldPosition, side } });
                     }}
                     className="rounded-l border border-r-0 border-cyan-950 bg-slate-950 px-2 text-xs normal-case tracking-normal text-slate-100">
-                    <option value="ATTACK">Território do ataque</option>
-                    <option value="DEFENSE">Território da defesa</option>
+                    <option value="ATTACK">{tr('Território do ataque')}</option>
+                    <option value="DEFENSE">{tr('Território da defesa')}</option>
                   </select>
-                  <input aria-label="Número da jarda da bola" type="number" inputMode="numeric" min={1} max={50} step={1}
+                  <input aria-label={tr('Número da jarda da bola')} type="number" inputMode="numeric" min={1} max={50} step={1}
                     placeholder="—" value={fieldYardInput}
                     onChange={(event) => {
                       const value = event.target.value;
@@ -527,16 +532,16 @@ export const PlayDiagramEditor: React.FC<Props> = ({
               <div className="flex items-center gap-2">
                 <span className={`text-[10px] ${diagram.fieldPosition && !isFieldPositionCompatibleWithZone(diagram.fieldZone ?? 'UNKNOWN', diagram.fieldPosition) ? 'text-amber-300' : 'text-slate-500'}`}>
                   {diagram.fieldPosition && !isFieldPositionCompatibleWithZone(diagram.fieldZone ?? 'UNKNOWN', diagram.fieldPosition)
-                    ? `Jarda incompatível com ${FIELD_ZONE_LABELS[diagram.fieldZone ?? 'UNKNOWN']}; ajuste a região ou a jarda.`
+                    ? fill(tr('Jarda incompatível com {zone}; ajuste a região ou a jarda.'), { zone: tr(FIELD_ZONE_LABELS[diagram.fieldZone ?? 'UNKNOWN']) })
                     : diagram.fieldPosition
-                      ? `${diagram.fieldPosition.side === 'ATTACK' ? 'Ataque' : 'Defesa'} ${diagram.fieldPosition.yardline}; ajuste manual disponível.`
+                      ? fill(tr('{side} {yard}; ajuste manual disponível.'), { side: diagram.fieldPosition.side === 'ATTACK' ? tr('Ataque') : tr('Defesa'), yard: diagram.fieldPosition.yardline })
                       : diagram.fieldZone && diagram.fieldZone !== 'UNKNOWN'
-                        ? `${FIELD_ZONE_LABELS[diagram.fieldZone]} selecionada; informe a jarda se quiser ajuste manual.`
-                        : 'Sem jarda absoluta; os números exatos ficam ocultos.'}
+                        ? fill(tr('{zone} selecionada; informe a jarda se quiser ajuste manual.'), { zone: tr(FIELD_ZONE_LABELS[diagram.fieldZone]) })
+                        : tr('Sem jarda absoluta; os números exatos ficam ocultos.')}
                 </span>
-                <button type="button" aria-label={fieldExpanded ? 'Reduzir campo' : 'Ampliar campo'}
+                <button type="button" aria-label={fieldExpanded ? tr('Reduzir campo') : tr('Ampliar campo')}
                   onClick={() => setFieldExpanded((expanded) => !expanded)}
-                  className="min-h-10 rounded-lg border border-cyan-900 px-3 text-xs text-cyan-100">{fieldExpanded ? 'Reduzir campo' : '⤢ Ampliar campo'}</button>
+                  className="min-h-10 rounded-lg border border-cyan-900 px-3 text-xs text-cyan-100">{fieldExpanded ? tr('Reduzir campo') : tr('⤢ Ampliar campo')}</button>
               </div>
             </div>
             <div className={fieldExpanded ? 'flex min-h-[65vh] flex-1 items-center justify-center' : ''}>
@@ -548,33 +553,33 @@ export const PlayDiagramEditor: React.FC<Props> = ({
               onDraftPoint={handleDraftPoint} />
             </div>
             <p className="px-1 pt-2 text-[10px] text-slate-500">
-              {pendingPlacement ? 'Clique no campo para posicionar o jogador selecionado.' : routeDraft
-                ? 'Clique nos pontos de quebra para desenhar o caminho. Conclua quando estiver pronto.'
-                : routeToolArmed ? 'Clique no jogador que inicia a rota.'
+              {pendingPlacement ? tr('Clique no campo para posicionar o jogador selecionado.') : routeDraft
+                ? tr('Clique nos pontos de quebra para desenhar o caminho. Conclua quando estiver pronto.')
+                : routeToolArmed ? tr('Clique no jogador que inicia a rota.')
                 : diagram.own.classificationEvidence.status === 'REVIEW_REQUIRED' || diagram.opponent.classificationEvidence.status === 'REVIEW_REQUIRED'
-                  ? 'Estrutura de referência aplicada; revise nomes e alinhamento com a comissão. Arraste qualquer jogador para ajustar.'
-                  : 'Arraste os jogadores no campo. Cyan: nossa equipe. Vermelho: adversário.'}
+                  ? tr('Estrutura de referência aplicada; revise nomes e alinhamento com a comissão. Arraste qualquer jogador para ajustar.')
+                  : tr('Arraste os jogadores no campo. Cyan: nossa equipe. Vermelho: adversário.')}
             </p>
             <div className="mt-3 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <select aria-label="Jogador que inicia a linha" value={selectedPlayerId || ''} onChange={(event) => {
+                <select aria-label={tr('Jogador que inicia a linha')} value={selectedPlayerId || ''} onChange={(event) => {
                   const playerId = event.target.value;
                   if (playerId) handleSelectPlayer(playerId);
                   else { setSelectedPlayerId(null); setSelectedRouteId(null); }
                 }}
                   className="min-h-10 min-w-52 rounded border border-slate-700 bg-slate-950 px-2 text-xs">
-                  <option value="">Selecione jogador inicial…</option>
-                  {diagram.own.players.map((player) => <option key={player.playerId} value={player.playerId}>{player.label || 'Sem nome'} · nossa equipe</option>)}
-                  {diagram.opponent.players.map((player) => <option key={player.playerId} value={player.playerId}>{player.label || 'Sem nome'} · adversário</option>)}
+                  <option value="">{tr('Selecione jogador inicial…')}</option>
+                  {diagram.own.players.map((player) => <option key={player.playerId} value={player.playerId}>{fill(tr('{name} · nossa equipe'), { name: player.label || tr('Sem nome') })}</option>)}
+                  {diagram.opponent.players.map((player) => <option key={player.playerId} value={player.playerId}>{fill(tr('{name} · adversário'), { name: player.label || tr('Sem nome') })}</option>)}
                 </select>
                 {routeSource && !routeToolArmed && !routeDraft && isEligibleRouteReceiver(routeSource.player, diagram.unit, routeSource.side) && (
-                  <select aria-label={`Rota predefinida para ${routeSource.player.label || routeSource.player.position || 'jogador selecionado'}`}
+                  <select aria-label={fill(tr('Rota predefinida para {name}'), { name: routeSource.player.label || routeSource.player.position || tr('jogador selecionado') })}
                     value="" disabled={routeSource.player.x === null || routeSource.player.y === null}
                     onChange={(event) => { const presetId = event.target.value; if (presetId) addPredefinedRoute(presetId); }}
                     className="min-h-10 min-w-56 rounded border border-cyan-900 bg-slate-950 px-2 text-xs text-cyan-100">
-                    <option value="">Adicionar rota predefinida…</option>
+                    <option value="">{tr('Adicionar rota predefinida…')}</option>
                     {(['Árvore de rotas', 'Quebras duplas'] as const).map((group) => (
-                      <optgroup key={group} label={group}>
+                      <optgroup key={group} label={tr(group)}>
                         {ROUTE_PRESETS.filter((preset) => preset.group === group).map((preset) => (
                           <option key={preset.id} value={preset.id}>{preset.name}</option>
                         ))}
@@ -587,83 +592,83 @@ export const PlayDiagramEditor: React.FC<Props> = ({
                 ] as const).map(([style, label]) => (
                   <button key={style} type="button" aria-pressed={routeStyle === style} disabled={Boolean(routeDraft)} onClick={() => selectRouteStyle(style)}
                     className={`min-h-10 rounded-lg border px-3 text-xs ${routeStyle === style ? 'border-cyan-500 bg-cyan-950/60 text-cyan-100' : 'border-slate-700 text-slate-300'}`}>
-                    {label}
+                    {tr(label)}
                   </button>
                 ))}
-                <span className="ml-1 text-[10px] text-slate-500">Traço</span>
+                <span className="ml-1 text-[10px] text-slate-500">{tr('Traço')}</span>
                 {([['SOLID', 'Contínuo'], ['DASHED', 'Tracejado'], ['ZIGZAG', 'Zigue-zague']] as const).map(([pattern, label]) => (
-                  <button key={pattern} type="button" aria-label={`Traço ${label}`} aria-pressed={linePattern === pattern}
-                    onClick={() => selectLinePattern(pattern)} title={`Traço ${label}${pattern === 'DASHED' ? ' · Shift+clique' : pattern === 'ZIGZAG' ? ' · Alt+clique' : ''}`}
+                  <button key={pattern} type="button" aria-label={fill(tr('Traço {label}'), { label: tr(label) })} aria-pressed={linePattern === pattern}
+                    onClick={() => selectLinePattern(pattern)} title={`${fill(tr('Traço {label}'), { label: tr(label) })}${pattern === 'DASHED' ? tr(' · Shift+clique') : pattern === 'ZIGZAG' ? tr(' · Alt+clique') : ''}`}
                     className={`min-h-9 rounded-lg border px-2 text-[10px] ${linePattern === pattern ? 'border-cyan-500 bg-cyan-950/60 text-cyan-100' : 'border-slate-700 text-slate-400'}`}>
-                    {label}
+                    {tr(label)}
                   </button>
                 ))}
-                <span className="ml-1 text-[10px] text-slate-500">Final</span>
+                <span className="ml-1 text-[10px] text-slate-500">{tr('Final')}</span>
                 {([['ARROW', 'Seta'], ['BLOCK', 'Bloqueio'], ['NONE', 'Nenhum']] as const).map(([end, label]) => (
-                  <button key={end} type="button" aria-label={`Final ${label}`} aria-pressed={lineEnd === end}
+                  <button key={end} type="button" aria-label={fill(tr('Final {label}'), { label: tr(label) })} aria-pressed={lineEnd === end}
                     onClick={() => selectLineEnd(end)}
                     className={`min-h-9 rounded-lg border px-2 text-[10px] ${lineEnd === end ? 'border-cyan-500 bg-cyan-950/60 text-cyan-100' : 'border-slate-700 text-slate-400'}`}>
-                    {label}
+                    {tr(label)}
                   </button>
                 ))}
                 {routeDraft ? (
                   <>
                     <button type="button" disabled={routeDraft.points.length < 2} onClick={finishRouteDrawing}
-                      className="min-h-10 rounded-lg border border-emerald-800 px-3 text-xs text-emerald-200 disabled:opacity-40">Concluir linha</button>
-                    <button type="button" onClick={() => setRouteDraft(null)} className="min-h-10 rounded-lg border border-slate-700 px-3 text-xs text-slate-300">Cancelar</button>
+                      className="min-h-10 rounded-lg border border-emerald-800 px-3 text-xs text-emerald-200 disabled:opacity-40">{tr('Concluir linha')}</button>
+                    <button type="button" onClick={() => setRouteDraft(null)} className="min-h-10 rounded-lg border border-slate-700 px-3 text-xs text-slate-300">{tr('Cancelar')}</button>
                   </>
                 ) : routeToolArmed ? (
                   <button type="button" onClick={() => setRouteToolArmed(false)}
-                    className="min-h-10 rounded-lg border border-slate-700 px-3 text-xs text-slate-300">Cancelar</button>
+                    className="min-h-10 rounded-lg border border-slate-700 px-3 text-xs text-slate-300">{tr('Cancelar')}</button>
                 ) : (
                   <button type="button" onClick={() => { setRouteToolArmed(true); setSelectedRouteId(null); }}
-                    className="min-h-10 rounded-lg border border-cyan-900 px-3 text-xs text-cyan-200">Adicionar rota</button>
+                    className="min-h-10 rounded-lg border border-cyan-900 px-3 text-xs text-cyan-200">{tr('Adicionar rota')}</button>
                 )}
                 {selectedRouteId && !routeDraft && (
                   <>
-                    <select aria-label="Duplicar rota selecionada para jogador" value="" onChange={(event) => {
+                    <select aria-label={tr('Duplicar rota selecionada para jogador')} value="" onChange={(event) => {
                       if (event.target.value) duplicateSelectedRoute(event.target.value);
                     }} className="min-h-10 rounded-lg border border-cyan-900 bg-slate-950 px-3 text-xs text-cyan-100">
-                      <option value="">Duplicar rota para jogador…</option>
+                      <option value="">{tr('Duplicar rota para jogador…')}</option>
                       {[...diagram.own.players, ...diagram.opponent.players]
                         .filter((player) => player.playerId !== selectedRoute?.playerId && player.x !== null && player.y !== null)
-                        .map((player) => <option key={player.playerId} value={player.playerId}>{player.label || player.position || 'Jogador'} · {diagram.opponent.players.some(({ playerId }) => playerId === player.playerId) ? 'adversário' : 'nossa equipe'}</option>)}
+                        .map((player) => <option key={player.playerId} value={player.playerId}>{player.label || player.position || tr('Jogador')} · {diagram.opponent.players.some(({ playerId }) => playerId === player.playerId) ? tr('adversário') : tr('nossa equipe')}</option>)}
                     </select>
-                    <button type="button" onClick={deleteSelectedRoute} className="min-h-10 rounded-lg border border-rose-900 px-3 text-xs text-rose-200">Excluir linha selecionada</button>
+                    <button type="button" onClick={deleteSelectedRoute} className="min-h-10 rounded-lg border border-rose-900 px-3 text-xs text-rose-200">{tr('Excluir linha selecionada')}</button>
                   </>
                 )}
                 {routeCopyNotice && <p role="status" className="w-full text-[10px] text-amber-200">{routeCopyNotice}</p>}
               </div>
               {routeSource && (routeSource.player.x === null || routeSource.player.y === null) && (
-                <p className="text-[10px] text-amber-200">Posicione este jogador no campo antes de começar a linha.</p>
+                <p className="text-[10px] text-amber-200">{tr('Posicione este jogador no campo antes de começar a linha.')}</p>
               )}
-            <p className="text-[10px] text-slate-500">Atalhos: Delete exclui a rota selecionada · Ctrl/Cmd+Z desfazer · Ctrl/Cmd+Y ou Ctrl/Cmd+Shift+Z refazer · Ctrl/Cmd+D desenhar · Ctrl/Cmd+S selecionar · Esc cancelar · Shift+clique tracejado · Alt+clique zigue-zague.</p>
-            <p className="text-[10px] text-slate-500">Selecione X/H/Y/Z/RB e escolha uma rota pronta para desenhá-la na hora. Para qualquer outra trajetória, use Adicionar rota e marque os pontos no campo.</p>
+            <p className="text-[10px] text-slate-500">{tr('Atalhos: Delete exclui a rota selecionada · Ctrl/Cmd+Z desfazer · Ctrl/Cmd+Y ou Ctrl/Cmd+Shift+Z refazer · Ctrl/Cmd+D desenhar · Ctrl/Cmd+S selecionar · Esc cancelar · Shift+clique tracejado · Alt+clique zigue-zague.')}</p>
+            <p className="text-[10px] text-slate-500">{tr('Selecione X/H/Y/Z/RB e escolha uma rota pronta para desenhá-la na hora. Para qualquer outra trajetória, use Adicionar rota e marque os pontos no campo.')}</p>
             </div>
               {diagram.unit === 'OFFENSE' && offenseSide.formationName?.trim() && (
                 <div className="grid gap-2 rounded-lg border border-cyan-950 bg-slate-950/70 p-3 sm:grid-cols-[minmax(240px,0.7fr)_1fr] sm:items-center">
                   <label className="text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200">Passing Concepts
                     <select aria-label="Passing concepts" value="" onChange={(event) => applyPassingConcept(event.target.value)}
                       className="mt-1 min-h-10 w-full rounded border border-cyan-900 bg-slate-950 px-2 text-xs text-cyan-50">
-                      <option value="">Selecionar conceito para gerar rotas…</option>
+                      <option value="">{tr('Selecionar conceito para gerar rotas…')}</option>
                       {PASSING_CONCEPTS.map((concept) => <option key={concept.id} value={concept.id}>{concept.name}</option>)}
                     </select>
                   </label>
                   <div className="text-[10px] text-slate-400">
-                    Gera rotas para X, H, Y, Z e RB presentes e posicionados. As linhas ficam editáveis; ao reaplicar, confirma a substituição das rotas desses jogadores.
+                    {tr('Gera rotas para X, H, Y, Z e RB presentes e posicionados. As linhas ficam editáveis; ao reaplicar, confirma a substituição das rotas desses jogadores.')}
                     {conceptNotice && <p role="status" className="mt-1 text-cyan-200">{conceptNotice}</p>}
                   </div>
                 </div>
               )}
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <span className="text-[10px] text-slate-400">{diagram.routes.length} linhas no desenho</span>
-              <button type="button" onClick={() => dispatch({ type: 'SET_STATUS', status: 'DRAFT' })} className="flex min-h-10 items-center gap-1.5 rounded border border-slate-700 px-3 text-xs text-slate-300"><RotateCcw className="h-3.5 w-3.5" /> Marcar rascunho</button>
+              <span className="text-[10px] text-slate-400">{fill(tr('{count} linhas no desenho'), { count: diagram.routes.length })}</span>
+              <button type="button" onClick={() => dispatch({ type: 'SET_STATUS', status: 'DRAFT' })} className="flex min-h-10 items-center gap-1.5 rounded border border-slate-700 px-3 text-xs text-slate-300"><RotateCcw className="h-3.5 w-3.5" /> {tr('Marcar rascunho')}</button>
             </div>
           </div>
           <div className="space-y-3">
-            {playerFields('own', 'Nossa equipe', 'text-cyan-200')}
+            {playerFields('own', tr('Nossa equipe'), 'text-cyan-200')}
             <div className="flex items-center justify-center text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500">VS.</div>
-            {playerFields('opponent', 'Formação adversária', 'text-rose-200')}
+            {playerFields('opponent', tr('Formação adversária'), 'text-rose-200')}
           </div>
         </div>
       </div>

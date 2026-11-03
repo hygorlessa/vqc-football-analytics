@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import { TacticalFieldSvg } from '../src/components/playbook/TacticalFieldSvg';
 import { getFormationReferenceTemplates } from '../src/components/playbook/formationReferenceTemplates';
 import { PlayDiagramEditor } from '../src/components/playbook/PlayDiagramEditor';
+import { LocaleProvider } from '../src/i18n/LocaleContext';
 import { appendRoutePoint, beginRouteDraft, beginRouteDraftFromPlayerClick, buildZigzagPoints, completeRouteDraft, duplicateRouteForPlayer, resolvePlayEditorShortcut } from '../src/components/playbook/playDiagramTools';
 import { buildPassingConceptRoutes, buildPredefinedRoute, isEligibleRouteReceiver, PASSING_CONCEPTS, ROUTE_PRESETS } from '../src/components/playbook/playDiagramRoutes';
 import { createEmptyPlay, playDiagramReducer } from '../src/components/playbook/playDiagramState';
@@ -130,11 +131,11 @@ describe('playbook route tools', () => {
     for (const template of references) {
       let state = createEmptyPlay('team-1', 'OFFENSE');
       state = playDiagramReducer(state, { type: 'REPLACE_SIDE', side: 'own', value: template.side });
-      const markup = renderToStaticMarkup(React.createElement(PlayDiagramEditor, {
+      const markup = renderToStaticMarkup(React.createElement(LocaleProvider, { fixedInitialLocale: 'pt-BR' }, React.createElement(PlayDiagramEditor, {
         state, dispatch: () => undefined, templates: [], saving: false,
         onSave: () => undefined, onSaveDraft: () => undefined, onSaveTemplate: async () => undefined,
         onExport: () => undefined, onBack: () => undefined
-      }));
+      })));
       assert.match(markup, /aria-label="Passing concepts"/i, template.name);
       assert.match(markup, /Flood \/ Sail/, template.name);
       assert.match(markup, /Curl-Flat/, template.name);
@@ -165,11 +166,11 @@ describe('playbook route tools', () => {
 
   it('shows field-zone context and an enlarge control in the play editor', () => {
     const state = createEmptyPlay('team-1', 'OFFENSE');
-    const markup = renderToStaticMarkup(React.createElement(PlayDiagramEditor, {
+    const markup = renderToStaticMarkup(React.createElement(LocaleProvider, { fixedInitialLocale: 'pt-BR' }, React.createElement(PlayDiagramEditor, {
       state, dispatch: () => undefined, templates: [], saving: false,
       onSave: () => undefined, onSaveDraft: () => undefined, onSaveTemplate: async () => undefined,
       onExport: () => undefined, onBack: () => undefined
-    }));
+    })));
     assert.match(markup, /aria-label="Região do campo"/);
     assert.match(markup, /Jarda da bola/);
     assert.match(markup, /Padrão das hashes/);

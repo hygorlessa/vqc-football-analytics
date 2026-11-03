@@ -84,6 +84,11 @@ export const TeamContextProvider: React.FC<{ children: React.ReactNode }> = ({ c
   return <TeamContext.Provider value={value}>{children}</TeamContext.Provider>;
 };
 
+/** For presentational components that can render without a team (test harnesses, previews): null outside the provider. */
+export function useOptionalTeamContext(): TeamContextValue | null {
+  return useContext(TeamContext);
+}
+
 export function useTeamContext(): TeamContextValue {
   const value = useContext(TeamContext);
   if (!value) throw new Error('useTeamContext must be used inside TeamContextProvider.');

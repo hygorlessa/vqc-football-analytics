@@ -7,6 +7,7 @@ import type { Team, TeamMembership } from '../server/types/football';
 import { TeamContextProvider } from '../src/teams/TeamContext';
 import { AuthProvider } from '../src/auth/AuthContext';
 import { TeamAccess } from '../src/pages/TeamAccess';
+import { LocaleProvider } from '../src/i18n/LocaleContext';
 
 function entry(teamId: string) {
   const team: Team = {
@@ -48,8 +49,8 @@ test('only an active head coach can claim an unowned legacy team', () => {
 });
 
 test('teamless user can create a team with a name and color or join from an invite link', () => {
-  const markup = renderToStaticMarkup(React.createElement(AuthProvider, null,
-    React.createElement(TeamContextProvider, null, React.createElement(TeamAccess))));
+  const tree = React.createElement(AuthProvider, null, React.createElement(TeamContextProvider, null, React.createElement(TeamAccess)));
+  const markup = renderToStaticMarkup(React.createElement(LocaleProvider, { fixedInitialLocale: 'pt-BR', children: tree }));
   assert.match(markup, /Criar equipe/);
   assert.match(markup, /Nome do programa/);
   assert.match(markup, /Cor principal da equipe/);
