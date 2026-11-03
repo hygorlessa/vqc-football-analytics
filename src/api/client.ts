@@ -314,11 +314,11 @@ export const api = {
       `/api/snaps/${encodeURIComponent(snapId)}/formation-ontology-annotations`,
       {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),
   // Games
-  askCopilot: (question: string, opponent?: string) =>
-    fetchJson<import('../../server/analytics/copilotEngine').CopilotResponse>('/api/copilot/ask', {
+  askCopilot: (question: string, opponent?: string, cvCandidates?: import('../../server/analytics/cvCandidateContract').CvCandidateRecord[]) =>
+    fetchJson<import('../../server/analytics/copilotRequest').CopilotAnswer>('/api/copilot/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question, opponent })
+      body: JSON.stringify(cvCandidates && cvCandidates.length ? { question, opponent, cvCandidates } : { question, opponent })
     }),
   getGames: () => fetchJson<GameRecord[]>('/api/games'),
   getGame: (id: string) => fetchJson<GameRecord>(`/api/games/${id}`),

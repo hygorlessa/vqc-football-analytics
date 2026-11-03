@@ -13,14 +13,14 @@ import {
 } from 'lucide-react';
 import { PixelFootballMascot, MascotMood } from './PixelFootballMascot';
 import { SnapMaster, TendencyRecord, VulnerabilityRecord } from '../../../server/types/football';
-import { CopilotResponse } from '../../../server/analytics/copilotEngine';
+import type { CopilotAnswer } from '../../../server/analytics/copilotRequest';
 import { api } from '../../api/client';
 
 export interface ChatMessage {
   id: string;
   sender: 'user' | 'copilot';
   text: string;
-  responsePayload?: CopilotResponse;
+  responsePayload?: CopilotAnswer;
   timestamp: string;
 }
 
@@ -269,6 +269,22 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
                           </button>
                         ))}
                       </div>
+                    </div>
+                  )}
+
+                  {/* CV candidates: hypotheses with provenance, never confirmed tactical evidence */}
+                  {m.responsePayload.cvEvidence && (
+                    <div className="pt-1 space-y-1 text-[11px] text-amber-200" data-testid="cv-evidence">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400">
+                        Candidatos de visão computacional (não confirmados): {m.responsePayload.cvEvidence.acceptedCount} aceitos, {m.responsePayload.cvEvidence.rejectedCount} rejeitados
+                      </div>
+                      {m.responsePayload.cvEvidence.lines.map((line, i) => (
+                        <div key={i} className="pl-2 border-l-2 border-amber-700/60 leading-normal">{line}</div>
+                      ))}
+                      {m.responsePayload.cvEvidence.lines.length === 0 && (
+                        <div className="pl-2 border-l-2 border-amber-700/60 leading-normal">Nenhum candidato válido para os snaps deste adversário.</div>
+                      )}
+                      <div className="text-[10px] text-slate-500">{m.responsePayload.cvEvidence.note}</div>
                     </div>
                   )}
 

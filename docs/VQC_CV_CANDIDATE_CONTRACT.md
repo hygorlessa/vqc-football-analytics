@@ -27,5 +27,12 @@ Mantém só candidatos válidos de snaps elegíveis e gera uma linha cautelosa p
 - Grupos de trilhas: 31 de 32 junções confirmadas por humano (limite inferior 0,84), com filtro de cor e abstenção; restritas a jogadores em campo, intervalos de até 20 quadros.
 - Não adotados: separação de times por cor, snap automático como T0 sem revisão humana.
 
+## Ligação ao Copilot (`server/analytics/copilotRequest.ts`)
+`POST /api/copilot/ask` aceita `cvCandidates` opcional (no máximo 25 objetos, 32.000 caracteres). A resposta ganha `cvEvidence` somente quando a requisição enviou candidatos; sem eles, a resposta é idêntica à do motor.
+- Os candidatos são **hipóteses enviadas pelo cliente**: forma e coerência são validadas pelo contrato, mas a proveniência declarada (hash, ferramenta) **não é autenticada** pelo servidor. `cvEvidence.origin = REQUEST_SUPPLIED` e a nota na resposta dizem isso.
+- Só passam candidatos de snaps elegíveis do adversário consultado do próprio usuário; o resto é rejeitado com o motivo (`SNAP_NOT_ELIGIBLE` ou o código do contrato).
+- Nunca alteram estatísticas, tendências, texto da resposta nem snaps citados, e nada é persistido.
+- A tela do Copilot mostra o bloco em âmbar, rotulado "não confirmados".
+
 ## Próximos passos (fora deste PR)
-Ligar o resumo ao Copilot atrás de uma rota somente de leitura com cota e isolamento por dono; fazer o laboratório exportar registros neste formato; revisar a política de armazenamento antes de qualquer persistência.
+Fazer o laboratório exportar registros neste formato e ter um ponto de entrada na tela (upload revisado); decidir a política de armazenamento e autenticação da proveniência antes de qualquer persistência.

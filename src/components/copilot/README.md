@@ -15,6 +15,7 @@ Interactive AI coaching copilot drawer and animated retro pixel mascot providing
 
 ## Side Effects
 - Sends POST request to `/api/copilot/ask` with question, opponent, snaps, and tendencies `[CoachCopilotDrawer.tsx:api.askCopilot]`.
+- When the response carries `cvEvidence` (client-supplied computer-vision candidates, see `docs/VQC_CV_CANDIDATE_CONTRACT.md`) it renders them in an amber block labelled "não confirmados"; they never change the statistics shown `[CoachCopilotDrawer.tsx:cvEvidence]`.
 - Manipulates DOM scroll position to keep chat view pinned to latest message `[CoachCopilotDrawer.tsx:chatEndRef.current.scrollIntoView]`.
 
 ## Verification
