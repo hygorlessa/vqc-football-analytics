@@ -15,6 +15,7 @@ import { PixelFootballMascot, MascotMood } from './PixelFootballMascot';
 import { SnapMaster, TendencyRecord, VulnerabilityRecord } from '../../../server/types/football';
 import type { CopilotAnswer } from '../../../server/analytics/copilotRequest';
 import { api } from '../../api/client';
+import { parseCvCandidateFile, type CvFileReadResult } from './cvCandidateFile';
 
 export interface ChatMessage {
   id: string;
@@ -48,6 +49,16 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
   const [loading, setLoading] = useState(false);
   const [mascotMood, setMascotMood] = useState<MascotMood>('idle');
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const cvFileInputRef = useRef<HTMLInputElement>(null);
+  // Candidatos CV anexados: só em memória, só nesta sessão da gaveta (nada é gravado).
+  const [cvAttachment, setCvAttachment] = useState<{ fileName: string; result: CvFileReadResult } | null>(null);
+
+  const handleCvFile = async (file: File | undefined) => {
+    if (!file) return;
+    const text = await file.text();
+    setCvAttachment({ fileName: file.name.slice(0, 80), result: parseCvCandidateFile(text) });
+    if (cvFileInputRef.current) cvFileInputRef.current.value = '';
+  };
 
   // Initialize welcome message when drawer opens
   useEffect(() => {
@@ -84,7 +95,7 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
     setMascotMood('thinking');
 
     try {
-      const res = await api.askCopilot(q, opponent);
+      const res = await api.askCopilot(q, opponent, cvAttachment?.result.records);
 
       setMascotMood('talking');
       setTimeout(() => {
@@ -326,6 +337,38 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
         )}
 
         <div ref={chatEndRef} />
+      </div>
+
+      {/* CV candidates attachment (session only, never stored) */}
+      <div className="px-3 pt-2 bg-slate-900/60 border-t border-slate-800/80 flex flex-wrap items-center gap-2 text-[10px]" data-testid="cv-attachment">
+        <input
+          ref={cvFileInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          aria-label="Anexar candidatos de visão computacional"
+          onChange={(e) => void handleCvFile(e.target.files?.[0])}
+        />
+        <button
+          type="button"
+          onClick={() => cvFileInputRef.current?.click()}
+          className="px-2 py-1 rounded border border-amber-700/70 text-amber-300 hover:bg-amber-950/40 transition"
+          title="Anexa um arquivo de candidatos exportado pelo laboratório. Fica só nesta sessão; a origem declarada não é verificada."
+        >
+          Anexar candidatos CV
+        </button>
+        {cvAttachment && (
+          <span className="text-slate-300">
+            {cvAttachment.result.error
+              ? <span className="text-rose-300" role="alert">{cvAttachment.result.error}</span>
+              : <>
+                  {cvAttachment.fileName}: {cvAttachment.result.records.length} candidatos válidos
+                  {cvAttachment.result.rejected.length > 0 && `, ${cvAttachment.result.rejected.length} rejeitados`}
+                  {cvAttachment.result.truncated > 0 && `, ${cvAttachment.result.truncated} acima do limite`} (não confirmados; origem não verificada)
+                </>}
+            <button type="button" onClick={() => setCvAttachment(null)} className="ml-2 text-slate-400 underline" aria-label="Remover candidatos CV anexados">remover</button>
+          </span>
+        )}
       </div>
 
       {/* Input Form */}

@@ -34,5 +34,10 @@ Mantém só candidatos válidos de snaps elegíveis e gera uma linha cautelosa p
 - Nunca alteram estatísticas, tendências, texto da resposta nem snaps citados, e nada é persistido.
 - A tela do Copilot mostra o bloco em âmbar, rotulado "não confirmados".
 
+## Entrada na tela (gaveta do Copilot)
+O botão "Anexar candidatos CV" lê o arquivo exportado pelo laboratório **no navegador** (`src/components/copilot/cvCandidateFile.ts`): aceita uma lista JSON ou `{ "candidates": [...] }`, valida cada registro com o mesmo contrato,
+descarta os inválidos (mostrando quantos) e limita a 25 registros / 32.000 caracteres. Os registros ficam só no estado do componente, nesta sessão; nada é gravado e a origem declarada não é verificada (decisão do operador: proveniência **não autenticada**).
+O laboratório (`nflpipe/export_candidates.py`) gera esses registros e um fixture sintético garante paridade entre os dois validadores (`tests/vqc-cv-candidate-lab-parity.test.ts`).
+
 ## Próximos passos (fora deste PR)
-Fazer o laboratório exportar registros neste formato e ter um ponto de entrada na tela (upload revisado); decidir a política de armazenamento e autenticação da proveniência antes de qualquer persistência.
+Se candidatos passarem a circular entre pessoas: assinatura pelo laboratório com verificação no servidor. Se precisarem de fluxo de revisão humana na tela: persistência por equipe, o que muda a regra `persist = false` e exige regras de acesso e testes próprios.

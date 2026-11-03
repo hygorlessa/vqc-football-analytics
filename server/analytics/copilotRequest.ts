@@ -10,8 +10,8 @@ import { CopilotEngine, type CopilotResponse } from './copilotEngine';
 import { digestCvCandidates, type CvCandidateRecord } from './cvCandidateContract';
 import type { SnapMaster, TendencyRecord, VulnerabilityRecord } from '../types/football';
 
-export const MAX_CV_CANDIDATES = 25;
-export const MAX_CV_PAYLOAD_CHARS = 32_000;
+import { MAX_CV_CANDIDATES, MAX_CV_PAYLOAD_CHARS } from './cvCandidateLimits';
+export { MAX_CV_CANDIDATES, MAX_CV_PAYLOAD_CHARS };
 
 export interface CopilotCvEvidence {
   origin: 'REQUEST_SUPPLIED';
