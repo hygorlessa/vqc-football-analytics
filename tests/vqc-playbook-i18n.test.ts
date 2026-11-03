@@ -12,7 +12,8 @@ const FILES = [
   '../src/pages/TeamAccess.tsx',
   '../src/pages/TeamSettings.tsx',
   '../src/components/playbook/PlayDiagramEditor.tsx',
-  '../src/components/FormationCounterCardView.tsx'
+  '../src/components/FormationCounterCardView.tsx',
+  '../src/components/copilot/CoachCopilotDrawer.tsx'
 ];
 // Messages produced by legacyPlayImport.ts and the studio unit labels are translated at the call site with a non-literal argument.
 const TRANSLATED_BY_VARIABLE = [
@@ -20,7 +21,10 @@ const TRANSLATED_BY_VARIABLE = [
   'Ataque', 'Defesa', 'Special teams',
   // editor: labels held in constants or tuples and translated with a variable at render time
   'Não informado', 'College · 40 ft entre hashes', 'NFL · 18 ft 6 in entre hashes', 'High School · 53 ft 4 in entre hashes',
-  'Árvore de rotas', 'Quebras duplas', 'Rota', 'Movimento', 'Bloqueio', 'Contínuo', 'Tracejado', 'Zigue-zague', 'Seta', 'Nenhum'
+  'Árvore de rotas', 'Quebras duplas', 'Rota', 'Movimento', 'Bloqueio', 'Contínuo', 'Tracejado', 'Zigue-zague', 'Seta', 'Nenhum',
+  // Copilot drawer: server note and file-reader errors are rendered through tr(variable)
+  'Candidatos de visão computacional enviados pelo cliente: proveniência declarada e não verificada pelo servidor; nunca alteram estatísticas ou tendências.',
+  'Arquivo grande demais para candidatos CV.', 'O arquivo não é um JSON válido.', 'Esperado uma lista de candidatos ou um objeto com "candidates".'
 ];
 const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
 
