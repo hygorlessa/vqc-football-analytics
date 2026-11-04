@@ -13,7 +13,7 @@ import {
 } from '../server/services/videoProcessingService';
 import { TendencyEngine } from '../server/analytics/tendencyEngine';
 import { VulnerabilityEngine } from '../server/analytics/vulnerabilityEngine';
-import { DEFAULT_ENGINE_CONFIG } from '../server/db/seedData';
+import { DEFAULT_ENGINE_CONFIG } from '../server/db/engineConfig';
 import { INITIAL_RULE_LIBRARY } from '../server/db/ruleLibrarySeed';
 import { requireAuth } from '../server/middleware/authMiddleware';
 

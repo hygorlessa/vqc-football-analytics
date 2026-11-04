@@ -1,6 +1,5 @@
 import fs from 'fs';
 import { handleLocalUploadChunk } from './localUpload';
-import { SEED_CLIPS } from '../db/seedData';
 import { Router, Request, Response } from 'express';
 import {validateInitiateUploadP03} from '../football/resumableUploadAdmissionP03';
 import { getAuth } from 'firebase-admin/auth';
@@ -2906,15 +2905,10 @@ router.get('/clips/:id/stream', async (req: Request, res: Response) => {
         errorCode: 'MEDIA_ACCESS_DENIED'
       });
     } else {
-      // Only a clip that does not exist in the store falls back to the static demo seed (same for every user).
-      const seedMatch = SEED_CLIPS.find(c => c.clipId === req.params.id || `${uid}_${c.clipId}` === req.params.id);
-      if (!seedMatch) {
-        return res.status(404).json({
-          error: 'Clip not found',
-          errorCode: 'CLIP_NOT_FOUND'
-        });
-      }
-      clip = seedMatch;
+      return res.status(404).json({
+        error: 'Clip not found',
+        errorCode: 'CLIP_NOT_FOUND'
+      });
     }
     // Local-disk media is confined to VQC_LOCAL_MEDIA_ROOT when it is served (CloudStorageService), so the
     // user-namespace path rule below applies to every other clip, with no path-shape exemptions.
@@ -2987,16 +2981,7 @@ router.delete('/clips/:id', async (req: Request, res: Response) => {
   }
 });
 
-// ---------------- OPT-IN DEMO SEED & CLEAR WORKSPACE ----------------
-router.post('/db/reset-demo', async (req: Request, res: Response) => {
-  try {
-    await FirestoreRepository.seedDemoDataForOwner(req.user!.uid);
-    res.json({ message: 'Demo reference data loaded into your Firestore workspace.' });
-  } catch (err: any) {
-    res.status(500).json({ error: 'Failed to load demo data' });
-  }
-});
-
+// ---------------- CLEAR WORKSPACE ----------------
 router.post('/db/clear', async (req: Request, res: Response) => {
   try {
     await FirestoreRepository.clearOwnerData(req.user!.uid);

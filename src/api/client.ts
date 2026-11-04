@@ -590,7 +590,6 @@ export const api = {
     fetchJson<{ message: string }>(`/api/clips/${clipId}`, { method: 'DELETE' }),
 
   // DB Controls (Opt-in Demo Seed or Clear)
-  resetDemoData: () => fetchJson<{ message: string }>('/api/db/reset-demo', { method: 'POST' }),
   clearData: () => fetchJson<{ message: string }>('/api/db/clear', { method: 'POST' }),
 
   // Multi-Tenant Teams, Playbooks & Formation Matrix

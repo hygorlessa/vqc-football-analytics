@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CopilotEngine } from '../server/analytics/copilotEngine';
-import { SEED_SNAPS, DEFAULT_ENGINE_CONFIG } from '../server/db/seedData';
+import { SEED_SNAPS } from './fixtures/demoSeedData';
+import { DEFAULT_ENGINE_CONFIG } from '../server/db/engineConfig';
 import { TendencyEngine } from '../server/analytics/tendencyEngine';
 import { buildClassificationEvidenceMap } from '../server/types/football';
 

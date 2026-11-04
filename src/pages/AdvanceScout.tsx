@@ -27,7 +27,12 @@ export const AdvanceScout: React.FC = () => {
   const [vulnerabilities, setVulnerabilities] = useState<VulnerabilityRecord[]>([]);
   const [players, setPlayers] = useState<PlayerProfile[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [selectedOpponent, setSelectedOpponent] = useState<string>('Georgia Tech');
+  const [selectedOpponent, setSelectedOpponent] = useState<string>('');
+  // Only opponents the coach really has snaps for; there is no built-in example opponent.
+  const opponentNames = [...new Set(snaps.map((s) => s.opponent).filter(Boolean))].sort();
+  useEffect(() => {
+    if (opponentNames.length > 0 && !opponentNames.includes(selectedOpponent)) setSelectedOpponent(opponentNames[0]);
+  }, [opponentNames.join('|'), selectedOpponent]);
   const [copilotOpen, setCopilotOpen] = useState<boolean>(false);
 
   useEffect(() => {
@@ -131,8 +136,8 @@ export const AdvanceScout: React.FC = () => {
           onChange={(e) => setSelectedOpponent(e.target.value)}
           className="bg-slate-900 border border-slate-700 rounded px-3 py-1.5 text-xs text-cyan-300 font-bold"
         >
-          <option value="Georgia Tech">Georgia Tech</option>
-          <option value="Ohio State">Ohio State</option>
+          {opponentNames.length === 0 && <option value="">—</option>}
+          {opponentNames.map((name) => <option key={name} value={name}>{name}</option>)}
         </select>
         </div>
       </div>

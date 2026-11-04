@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isTacticalVideoEnabled } from '../server/ai/geminiClient';
-import { DEFAULT_ENGINE_CONFIG } from '../server/db/seedData';
+import { DEFAULT_ENGINE_CONFIG } from '../server/db/engineConfig';
 import { VQC_FLAGSHIP_MODEL } from '../server/config/flagshipModelPricing';
 
 const CLIENT = readFileSync(new URL('../server/ai/geminiClient.ts', import.meta.url), 'utf8');
