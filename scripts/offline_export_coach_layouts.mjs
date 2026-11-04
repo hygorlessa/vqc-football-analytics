@@ -37,7 +37,7 @@ for (const doc of snaps.docs) {
   if (!frame?.storageObjectPath) { console.error(`skip ${snap.snapId}: frame ${layout.frameIndex} missing`); continue; }
   const framePath = path.resolve(mediaRoot, frame.storageObjectPath);
   if (!framePath.startsWith(path.resolve(mediaRoot) + path.sep)) { console.error(`skip ${snap.snapId}: path outside media root`); continue; }
-  fs.writeFileSync(path.join(out, `${snap.snapId}.layout.json`), JSON.stringify({ snapId: snap.snapId, framePath, layout }, null, 1));
+  fs.writeFileSync(path.join(out, `${snap.snapId}.layout.json`), JSON.stringify({ snapId: snap.snapId, clipId: snap.clipId ?? null, snapMomentSeconds: snap.snapMomentSeconds, framePath, layout }, null, 1));
   written++;
 }
 console.log(JSON.stringify({ written, staleSkipped: stale }));

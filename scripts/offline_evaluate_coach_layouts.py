@@ -26,6 +26,31 @@ import offline_compare_detector_to_coach_layout as cmp  # noqa: E402
 import offline_field_calibration_proposal as calib  # noqa: E402
 
 
+DUPLICATE_TOLERANCE_SECONDS = 0.5  # same as server/football/duplicateSnap.ts
+
+
+def dedupe_plays(items: list[dict], tolerance: float = DUPLICATE_TOLERANCE_SECONDS):
+    """One play, one count: items on the same clip with T=0 within `tolerance` seconds are the same play. The most
+    recently edited layout is kept. Items without clipId/moment are kept (never guessed to be duplicates).
+    Returns (kept, skipped) where skipped lists {snapId, duplicateOf}."""
+    kept: list[dict] = []
+    skipped: list[dict] = []
+    for item in sorted(items, key=lambda i: i["layout"].get("editedAt", ""), reverse=True):
+        clip, moment = item.get("clipId"), item.get("snapMomentSeconds")
+        twin = None
+        if clip is not None and isinstance(moment, (int, float)):
+            for k in kept:
+                if k.get("clipId") == clip and isinstance(k.get("snapMomentSeconds"), (int, float)) \
+                        and abs(k["snapMomentSeconds"] - moment) <= tolerance:
+                    twin = k
+                    break
+        if twin is None:
+            kept.append(item)
+        else:
+            skipped.append({"snapId": item["snapId"], "duplicateOf": twin["snapId"]})
+    return sorted(kept, key=lambda i: i["snapId"]), skipped
+
+
 def colour_purity(matched_sides: list[dict]):
     """Share of matched pairs whose colour group agrees with the BEST group->side mapping (the coach picks it
     in the panel). None when fewer than 2 matched pairs have a known colour group."""
@@ -96,8 +121,8 @@ def main(argv=None) -> int:
         return 2
     net = cv2.dnn.readNetFromONNX(str(a.model))
     results = []
-    for f in sorted(a.layouts_dir.glob("*.layout.json")):
-        item = json.loads(f.read_text("utf-8"))
+    items, duplicates = dedupe_plays([json.loads(f.read_text("utf-8")) for f in sorted(a.layouts_dir.glob("*.layout.json"))])
+    for item in items:
         image = cv2.imread(item["framePath"])
         if image is None:
             print(f"cannot read frame for {item.get('snapId')}", file=sys.stderr)
@@ -107,7 +132,8 @@ def main(argv=None) -> int:
         res["snapId"] = item["snapId"]
         results.append(res)
         print(f"{item['snapId']}: recall={res['players']['recall']} cal_ok={res['calibration']['proposalOk']}")
-    report = {"kind": "OFFLINE_PROPOSAL_EVALUATION", "aggregate": aggregate(results), "plays": results}
+    report = {"kind": "OFFLINE_PROPOSAL_EVALUATION", "aggregate": aggregate(results),
+              "duplicatesSkipped": duplicates, "plays": results}
     a.out.write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(json.dumps(report["aggregate"], indent=1))
     return 0

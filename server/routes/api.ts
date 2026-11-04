@@ -15,6 +15,7 @@ import {OptionalDownDistanceCoachSchema,deriveOptionalSnapSituation} from '../fo
 import {CoachFieldLayoutInputSchema} from '../football/coachFieldLayout';
 import {calibrationProposalConfig,runCalibrationProposal} from '../football/calibrationProposal';
 import {playerProposalConfig,runPlayerProposal} from '../football/playerProposal';
+import {findDuplicateSnap} from '../football/duplicateSnap';
 import { GamePlanEngine } from '../analytics/gamePlanEngine';
 import { handleCopilotAsk } from '../analytics/copilotRequest';
 import { ExcelExportService } from '../exports/excelService';
@@ -828,6 +829,20 @@ router.post('/snaps', async (req: Request, res: Response) => {
       error: 'Game not found',
       errorCode: 'SNAP_GAME_NOT_FOUND'
     });
+    // One play, one snap: a second snap on the same clip within 0.5 s of an existing one is refused and the
+    // existing snap is returned so the UI can select it (to move T=0, correct the existing snap instead).
+    if (dto.clipId && typeof dto.snapMomentSeconds === 'number') {
+      const duplicate = findDuplicateSnap(await FirestoreRepository.getSnaps(uid, gameId), {
+        gameId, clipId: dto.clipId, snapMomentSeconds: dto.snapMomentSeconds
+      });
+      if (duplicate) {
+        return res.status(409).json({
+          error: 'Já existe uma jogada neste ponto do vídeo. Corrija o T=0 dela em vez de criar outra.',
+          errorCode: 'DUPLICATE_SNAP',
+          existingSnapId: duplicate.snapId
+        });
+      }
+    }
     const opponent = dto.opponent || game.opponent || 'Opponent';
     const targetUnit = dto.targetUnit || game?.targetUnit || 'DEFENSE';
     // Explicit manually-created snaps inherit the video metadata from the actual owning clip.

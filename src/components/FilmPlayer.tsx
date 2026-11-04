@@ -185,9 +185,11 @@ interface Props {
   snap: SnapMaster;
   onSnapUpdated?: (updated: SnapMaster) => void;
   onSnapCreated?: (created: SnapMaster) => void;
+  /** The play already exists (same clip, T=0 within 0.5 s): select it instead of creating another. */
+  onDuplicateSnap?: (existingSnapId: string) => void;
 }
 
-export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated }) => {
+export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated, onDuplicateSnap }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const pointersRef = useRef(new Map<number,{x:number;y:number}>());
@@ -721,8 +723,14 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
         notes: `Marked snap at T=${newSnapMoment}s from ${snap.clipFile}`
       });
       onSnapCreated?.(created);
-    } catch (err) {
-      console.error('Failed to mark new snap:', err);
+    } catch (err: any) {
+      if (err?.body?.errorCode === 'DUPLICATE_SNAP' && typeof err.body.existingSnapId === 'string') {
+        // Same play already exists: go to it instead of creating a duplicate.
+        onDuplicateSnap?.(err.body.existingSnapId);
+        setSnapMomentActionError('Já existe uma jogada neste ponto do vídeo; abri essa. Para mudar o T=0, corrija-o nela.');
+      } else {
+        console.error('Failed to mark new snap:', err);
+      }
     } finally {
       setCreatingSnap(false);
     }
