@@ -74,7 +74,7 @@ def compare(layout: dict, detections: dict, tolerance: float = TOLERANCE_YARDS) 
     dets = []
     for b in detections["boxes"]:
         u, d = to_diagram(((b["x1"] + b["x2"]) / 2, b["y2"]))  # feet = bottom centre of the box
-        dets.append({"u": u, "d": d, "score": b["score"]})
+        dets.append({"u": u, "d": d, "score": b["score"], "group": b.get("group")})
     lo, hi = min(da, db), max(da, db)
     in_field = [x for x in dets if -2 <= x["u"] <= width + 2 and lo <= x["d"] <= hi]
     pairs = sorted(
@@ -82,13 +82,14 @@ def compare(layout: dict, detections: dict, tolerance: float = TOLERANCE_YARDS) 
          for ci, c in enumerate(coach) for di, x in enumerate(in_field)),
         key=lambda t: t[0],
     )
-    used_c, used_d, matched = set(), set(), []
+    used_c, used_d, matched, matched_sides = set(), set(), [], []
     for dist, ci, di in pairs:
         if dist > tolerance:
             break
         if ci in used_c or di in used_d:
             continue
         used_c.add(ci); used_d.add(di); matched.append(dist)
+        matched_sides.append({"side": coach[ci][1], "group": in_field[di]["group"]})
     missed = [{"id": coach[i][0], "side": coach[i][1]} for i in range(len(coach)) if i not in used_c]
     extras = [{"u": round(x["u"], 1), "d": round(x["d"], 1), "score": round(x["score"], 2)}
               for i, x in enumerate(in_field) if i not in used_d]
@@ -100,6 +101,7 @@ def compare(layout: dict, detections: dict, tolerance: float = TOLERANCE_YARDS) 
         "matched": len(matched),
         "recall": round(len(matched) / len(coach), 3) if coach else None,
         "medianErrorYards": round(float(np.median(matched)), 2) if matched else None,
+        "matchedSides": matched_sides,  # coach side + detector colour group of each matched pair (group may be None)
         "missedCoachPlayers": missed,
         "unmatchedDetectionsInField": extras,
         "note": "Unmatched detections may be referees, coaches or true players the coach did not mark; review by a human.",
