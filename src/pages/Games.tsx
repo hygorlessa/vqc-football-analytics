@@ -39,7 +39,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
 
   // New Game Modal State
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
-  const [newOpponent, setNewOpponent] = useState<string>('Georgia Tech');
+  const [newOpponent, setNewOpponent] = useState<string>('');
   const [newSeason, setNewSeason] = useState<string>('2026');
   const [newLocation, setNewLocation] = useState<string>('Away');
   const [newUnit, setNewUnit] = useState<'DEFENSE' | 'OFFENSE' | 'SPECIAL_TEAMS'>('DEFENSE');

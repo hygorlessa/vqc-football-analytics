@@ -1,3 +1,6 @@
+/**
+ * Synthetic reference data for TESTS ONLY (invented teams and players). The application ships no example data and has no code path that loads it.
+ */
 import {
   GameRecord,
   OpponentRecord,
@@ -8,30 +11,11 @@ import {
   RevisionLogEntry,
   PlayerProfile,
   STSnapRecord,
-  EngineConfig,
   ClipRecord,
   TeamPlaybook,
   PlaybookCall,
   FormationCounterRule
-} from '../types/football';
-import { loadLocalSeed } from './localSeed';
-
-// Operator-local films and their analyses; empty unless VQC_LOCAL_SEED_FILE is set outside production.
-const LOCAL_SEED = loadLocalSeed();
-
-export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
-  minComparableSample: 3,
-  strongTendencySample: 6,
-  candidateMinRate: 0.50,
-  strongMinRate: 0.65,
-  candidateMinLift: 1.20,
-  strongMinLift: 1.35,
-  topGamePlanPatterns: 15,
-  geminiFastModel: process.env.GEMINI_FAST_MODEL || 'gemini-2.5-flash',
-  // The paid Vertex admission gates and budget policies accept only the flagship model below.
-  geminiDeepModel: process.env.GEMINI_DEEP_MODEL || 'gemini-3.1-pro-preview',
-  geminiVideoModel: process.env.GEMINI_VIDEO_MODEL || 'gemini-2.5-flash'
-};
+} from '../../server/types/football';
 
 export const SEED_OPPONENTS: OpponentRecord[] = [
   {
@@ -53,8 +37,7 @@ export const SEED_OPPONENTS: OpponentRecord[] = [
     notes: '4-3 Over with split-safety Cover 4/Cover 6 boundary tendencies. Aggressive edge rushers.',
     gamesCount: 1,
     totalSnaps: 6
-  },
-  ...LOCAL_SEED.opponents
+  }
 ];
 
 export const SEED_GAMES: GameRecord[] = [
@@ -87,8 +70,7 @@ export const SEED_GAMES: GameRecord[] = [
     validatedSnaps: 6,
     pendingQCSnaps: 0,
     createdAt: '2026-09-13T10:00:00.000Z'
-  },
-  ...LOCAL_SEED.games
+  }
 ];
 
 export const SEED_SNAPS: SnapMaster[] = [
@@ -1533,7 +1515,6 @@ export const SEED_SNAPS: SnapMaster[] = [
 ];
 
 export const SEED_RAW_OBSERVATIONS: RawObservation[] = [
-  ...LOCAL_SEED.observations,
   {
     observationId: 'OBS-001',
     snapId: 'GT-S001',
@@ -1616,7 +1597,6 @@ export const SEED_RAW_OBSERVATIONS: RawObservation[] = [
 ];
 
 export const SEED_TACTICAL_ANALYSES: TacticalAnalysis[] = [
-  ...LOCAL_SEED.tactical,
   {
     analysisId: 'TAC-001',
     snapId: 'GT-S001',
@@ -1686,7 +1666,6 @@ export const SEED_TACTICAL_ANALYSES: TacticalAnalysis[] = [
 ];
 
 export const SEED_QC_REVIEWS: QCReview[] = [
-  ...LOCAL_SEED.qc,
   {
     reviewId: 'QC-001',
     snapId: 'GT-S001',
@@ -1874,7 +1853,7 @@ export const SEED_ST_SNAPS: STSnapRecord[] = [
 ];
 
 
-export const SEED_CLIPS: ClipRecord[] = LOCAL_SEED.clips;
+export const SEED_CLIPS: ClipRecord[] = [];
 
 
 export const SEED_COUNTER_RULES: FormationCounterRule[] = [

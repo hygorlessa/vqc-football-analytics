@@ -105,11 +105,11 @@ async function runMilestone1SmokeTest() {
     const game = await FirestoreRepository.createGame(testCoachUid, {
       gameId,
       ownerId: testCoachUid,
-      opponent: 'Georgia Tech',
+      opponent: 'Synthetic Opponent',
       season: '2026',
       date: new Date().toISOString().split('T')[0],
       location: 'Away',
-      targetTeam: 'Georgia Tech',
+      targetTeam: 'Synthetic Opponent',
       targetUnit: 'DEFENSE',
       totalClips: 0,
       totalSnaps: 0,

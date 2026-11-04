@@ -99,7 +99,7 @@ export interface TacticalField2DProps {
   initialAutoCounter?: boolean;
   /** Modo de exibição das camisas no campinho: 'POSITION' | 'JERSEY' | 'NAME' (Opção 2) */
   playerLabelMode?: 'POSITION' | 'JERSEY' | 'NAME';
-  /** Time do ataque para resolução de roster (ex: 'Georgia Tech', 'Ohio State') */
+  /** Nome do time do ataque, só para exibição e para casar a camisa digitada pelo coach com o perfil real do time */
   offenseTeam?: string;
   /** Time da defesa para resolução de roster */
   defenseTeam?: string;

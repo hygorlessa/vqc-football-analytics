@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { FormationCounterMatrixEngine } from '../server/analytics/formationCounterMatrixEngine';
 import { computeBoxAdvantage } from '../server/analytics/boxAdvantage';
 import { SnapMaster, TeamPlaybook, createUnanalyzedSnap } from '../server/types/football';
-import { SEED_PLAYBOOKS } from '../server/db/seedData';
+import { SEED_PLAYBOOKS } from './fixtures/demoSeedData';
 
 describe('VQC Football Intelligence — Formation Counter-Matrix Engine Suite', () => {
   const basePlaybook: TeamPlaybook = SEED_PLAYBOOKS[0];

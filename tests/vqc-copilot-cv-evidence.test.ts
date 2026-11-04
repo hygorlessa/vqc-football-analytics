@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { handleCopilotAsk, MAX_CV_CANDIDATES } from '../server/analytics/copilotRequest';
 import { CopilotEngine } from '../server/analytics/copilotEngine';
 import type { CvCandidateRecord } from '../server/analytics/cvCandidateContract';
-import { SEED_SNAPS } from '../server/db/seedData';
+import { SEED_SNAPS } from './fixtures/demoSeedData';
 import { buildClassificationEvidenceMap } from '../server/types/football';
 
 // The Copilot only counts audited snaps; the demo seed stands for audited snaps in these tests.
