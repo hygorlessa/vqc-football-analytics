@@ -385,7 +385,7 @@ export const VideoUploadZone: React.FC<Props> = ({
               <span className="font-bold text-white uppercase text-[11px]">Storage Mode:</span>
               {storageStatus?.isConfigured ? (
                 <span className="text-emerald-400 font-bold text-[11px] flex items-center gap-1">
-                  ● DIRECT GOOGLE CLOUD STORAGE ({storageStatus.bucketName})
+                  ● {storageStatus.storageMode === 'LOCAL_DEVELOPMENT' ? 'LOCAL DISK (development only)' : `DIRECT GOOGLE CLOUD STORAGE (${storageStatus.bucketName})`}
                 </span>
               ) : (
                 <span className="text-amber-400 font-bold text-[11px]">
@@ -395,7 +395,9 @@ export const VideoUploadZone: React.FC<Props> = ({
             </div>
             <p className="text-[10px] text-slate-400">
               {storageStatus?.isConfigured
-                ? 'Videos stream directly to GCS via resumable PUT. Node body is bypassed.'
+                ? storageStatus.storageMode === 'LOCAL_DEVELOPMENT'
+                  ? 'Videos are stored on this computer only. Google Cloud (Vertex) analysis is not available in this mode.'
+                  : 'Videos stream directly to GCS via resumable PUT. Node body is bypassed.'
                 : 'Ensure GCS_BUCKET environment variable is set on your Cloud Run service.'}
             </p>
           </div>

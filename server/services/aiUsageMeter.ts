@@ -1,3 +1,4 @@
+import { CloudStorageService } from './cloudStorageService';
 import crypto from 'crypto';
 import {GCPConfig} from '../config/gcpConfig';
 import {isVertexQuotaExhaustion} from '../errors/vertexQuotaHandling';
@@ -32,6 +33,8 @@ export interface MeterContext extends PaidVertexContextP7G1026 {
 export async function meteredVertexCall<T extends {usageMetadata?:unknown}>(
   invoke:()=>Promise<T>,ctx:MeterContext
 ):Promise<T>{
+  // Local storage mode keeps media on this computer; Vertex reads gs:// objects only, so no paid call can be prepared from it.
+  if(CloudStorageService.isLocalStorageMode())throw new Error('AI_REQUIRES_CLOUD_STORAGE');
   // Require exact media inspection for all billable visual agents,
   // including the opt-in single-frame benchmark. The source must be the
   // server-read SnapMaster, never a caller's "already verified" flag.

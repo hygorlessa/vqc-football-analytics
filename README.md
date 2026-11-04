@@ -16,6 +16,10 @@ Other version strings are **not** the product version and must not be renamed to
 
 `RELEASE_MANIFEST.json` and `archiveName` describe the last **packaged** release (7.2.1, built 2026-10-08 from an untracked workspace). It is kept as a historical record; `npm run release:verify` fails against the current tree, because the packaged files changed since then. No release has been regenerated or published for 7.4.0: that needs `npm run package:release` and the owner's decision.
 
+## Local storage mode (development)
+
+To upload and watch your own film without a Google Cloud bucket, set `VQC_LOCAL_MEDIA_ROOT` to a folder on your computer and leave `GCS_BUCKET` unset. Uploads (chunked, authenticated, owner-scoped), finalization, `ffprobe`/`ffmpeg` sub-clip and 12-frame extraction, and playback then run on local disk; the upload screen shows "LOCAL DISK (development only)". It is refused in production, and a configured bucket always wins. Vertex analysis needs `gs://` objects, so the AI agents are not available in this mode (the paid-call meter refuses before any admission); film review, T=0 confirmation and manual tagging are.
+
 ## v7.1 focus: Agent Accuracy
 
 VQC 7.1 rebuilds the film-analysis staff around a shared football curriculum and independent structural verification. The default film pipeline is:
