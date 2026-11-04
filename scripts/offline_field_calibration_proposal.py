@@ -43,8 +43,7 @@ YARD_SLOPE_TOL = 0.03
 SIDE_SLOPE_TOL = 0.04
 MIN_YARD_SPAN_FRAC = 0.35     # of image width, for a yard-line candidate
 MIN_SIDE_SPAN_FRAC = 0.25     # of image height, for a sideline candidate
-ENDPOINT_TOL_FRAC = 0.006     # of image width, endpoint-on-sideline tolerance
-MIN_ENDPOINT_SUPPORT = 4
+MIN_ENDPOINT_SUPPORT = 4      # yard lines that must terminate at a sideline for it to count as verified
 MIN_COVER_FRAC = 0.60         # fraction of sample points ON the white-line mask along the sideline-to-sideline segment
 MIN_FIELD_WIDTH_FRAC = 0.40       # of image width: minimum sideline-to-sideline distance (at 25%, 50%, 75% of height)
 MIN_YARD_SEPARATION_FRAC = 0.015  # of image height: closer fitted lines are the same painted line
@@ -152,77 +151,74 @@ def _mask_coverage(dmask, p0, p1, n=200):
     return float((dmask[ys[ok].astype(int), xs[ok].astype(int)] > 0).sum() / n)
 
 
-def _run_ends(dmask, line, max_gap=12):
-    """Left/right end of the longest on-mask run along a fitted yard line (gaps up to max_gap px bridged)."""
+def _side_x(side, y):
+    return side["a"] * y + side["b"]
+
+
+def _terminates(dmask, yard, side, w, reach=60, inner=8, n=20):
+    """True when `yard` is white just INSIDE `side` (toward the image centre) and not white just OUTSIDE it:
+    the yard line stops at that sideline. Hash-mark columns, walls and team-area lines do not stop yard lines."""
+    p = _intersect(yard, side)
+    if p is None:
+        return False
+    sign = 1.0 if p[0] < w / 2 else -1.0
+    norm = (1.0 + yard["a"] ** 2) ** 0.5
+    ux, uy = sign / norm, sign * yard["a"] / norm
+    steps = np.linspace(inner, reach, n)
+    inside = _points_coverage(dmask, [(p[0] + s * ux, p[1] + s * uy) for s in steps])
+    outside = _points_coverage(dmask, [(p[0] - s * ux, p[1] - s * uy) for s in steps])
+    return inside is not None and outside is not None and inside >= 0.6 and outside <= 0.3
+
+
+def _points_coverage(dmask, pts):
     h, w = dmask.shape
-    xs = np.arange(max(0, int(line["lo"])), min(w - 1, int(line["hi"])) + 1)
-    if xs.size < 2:
+    inside = [(int(y), int(x)) for x, y in pts if 0 <= x < w and 0 <= y < h]
+    if len(inside) < 0.6 * len(pts):
         return None
-    ys = np.clip(np.round(line["a"] * xs + line["b"]).astype(int), 0, h - 1)
-    on = dmask[ys, xs] > 0
-    best, start, last = (0, None, None), None, None
-    for i, v in enumerate(on):
-        if v:
-            if start is None:
-                start = i
-            elif i - last > max_gap:
-                if last - start > best[0]:
-                    best = (last - start, start, last)
-                start = i
-            last = i
-    if start is not None and last - start > best[0]:
-        best = (last - start, start, last)
-    if best[1] is None:
-        return None
-    x0, x1 = int(xs[best[1]]), int(xs[best[2]])
-    return (x0, float(line["a"] * x0 + line["b"])), (x1, float(line["a"] * x1 + line["b"]))
+    return float(np.mean([dmask[y, x] > 0 for y, x in inside]))
 
 
-def _ransac_side(points, tol):
-    """Best steep line x = m*y + d through the points (exhaustive over pairs; |m| <= 1). Returns (m, d, inliers)."""
-    pts = np.asarray(points, dtype=float)
-    best = None
-    for i in range(len(pts)):
-        for j in range(i + 1, len(pts)):
-            dy = pts[j][1] - pts[i][1]
-            if abs(dy) < 1e-6:
-                continue
-            m = (pts[j][0] - pts[i][0]) / dy
-            if abs(m) > 1.0:
-                continue
-            d = pts[i][0] - m * pts[i][1]
-            res = np.abs(m * pts[:, 1] + d - pts[:, 0])
-            inl = res <= tol
-            key = (int(inl.sum()), -float(res[inl].sum()))
-            if best is None or key > best[0]:
-                best = (key, inl)
-    if best is None:
-        return None
-    inl = best[1]
-    m, d = np.polyfit(pts[inl][:, 1], pts[inl][:, 0], 1)
-    return float(m), float(d), int(inl.sum())
-
-
-def pick_sidelines(yard_lines, w, h, dmask):
-    """Sideline = steep line through the ends of the white runs of the yard lines (RANSAC): yard lines stop
-    there, whereas team-area lines, hash-mark columns and the stadium wall do not carry the run ends."""
-    tol = ENDPOINT_TOL_FRAC * w
-    ends_left, ends_right = [], []
-    for y in yard_lines:
-        r = _run_ends(dmask, y)
-        if r is None:
+def pick_sidelines(yard_lines, side_lines, w, h, dmask):
+    """Sideline = the steep line where the most yard lines TERMINATE (verified). If only one sideline can be
+    verified (the other side is in shadow or worn), the other is the strongest plausible steep line on its half
+    of the image and is reported as GEOMETRY_ONLY so the coach knows it was not verified by the yard lines."""
+    quality = []
+    for y in yard_lines:  # only clean, long yard lines vote
+        if (y["hi"] - y["lo"]) < 0.45 * w:
             continue
-        ends_left.append(r[0])
-        ends_right.append(r[1])
-    out = {}
-    for name, ends in (("left", ends_left), ("right", ends_right)):
-        fit = _ransac_side(ends, tol) if len(ends) >= MIN_ENDPOINT_SUPPORT else None
-        if fit is None or fit[2] < MIN_ENDPOINT_SUPPORT:
+        if _mask_coverage(dmask, (y["lo"], _yard_y(y, y["lo"])), (y["hi"], _yard_y(y, y["hi"]))) >= MIN_COVER_FRAC:
+            quality.append(y)
+    cands = {"left": [], "right": []}
+    for s in side_lines:
+        if (s["hi"] - s["lo"]) < MIN_SIDE_SPAN_FRAC * h:
+            continue
+        cov = _mask_coverage(dmask, (_side_x(s, s["lo"]), s["lo"]), (_side_x(s, s["hi"]), s["hi"]))
+        if cov < 0.45:
+            continue
+        votes = sum(1 for y in quality if _terminates(dmask, y, s, w))
+        cands["left" if _side_x(s, h / 2) < w / 2 else "right"].append((votes, cov * (s["hi"] - s["lo"]), s))
+    pick: dict = {}
+    for name in ("left", "right"):
+        verified = [c for c in cands[name] if c[0] >= MIN_ENDPOINT_SUPPORT]
+        if verified:
+            best = max(verified, key=lambda c: (c[0], c[1]))
+            pick[name] = (best[2], {"kind": "VERIFIED", "yardLinesTerminating": best[0]})
+    for name, other in (("left", "right"), ("right", "left")):
+        if name in pick or other not in pick:
+            continue
+        ref = pick[other][0]
+        ok = [c for c in cands[name]
+              if (c[2]["a"] >= ref["a"] - 0.05 if name == "right" else c[2]["a"] <= ref["a"] + 0.05)]
+        if ok:
+            best = max(ok, key=lambda c: c[1])
+            pick[name] = (best[2], {"kind": "GEOMETRY_ONLY", "yardLinesTerminating": best[0]})
+    for name in ("left", "right"):
+        if name not in pick:
             return None, f"sideline_{name}_not_found"
-        out[name] = ({"a": fit[0], "b": fit[1]}, fit[2])
-    if out["left"][0]["a"] * (h / 2) + out["left"][0]["b"] >= out["right"][0]["a"] * (h / 2) + out["right"][0]["b"]:
+    if _side_x(pick["left"][0], h / 2) >= _side_x(pick["right"][0], h / 2):
         return None, "sidelines_not_ordered_left_right"
-    return out, None
+    return pick, None
+
 
 def _row_y(r):
     return (r["left"][1] + r["right"][1]) / 2
@@ -272,11 +268,11 @@ def propose(img: np.ndarray) -> dict:
     if len(yard_c) < 2:
         return fail("fewer_than_2_yard_lines")
     dmask = cv2.dilate(mask, np.ones((5, 5), np.uint8))
-    sides, why = pick_sidelines(yard_c, w, h, dmask)
+    sides, why = pick_sidelines(yard_c, side_c, w, h, dmask)
     if sides is None:
         return fail(why)
     left, right = sides["left"][0], sides["right"][0]
-    diag["endpointSupport"] = {"left": sides["left"][1], "right": sides["right"][1]}
+    diag["sidelineSupport"] = {"left": sides["left"][1], "right": sides["right"][1]}
     # Plausibility: in the supported (high) view the field spans most of the width. Two "sidelines" that are
     # close together are a wrong pair (e.g. a team-area line and the real sideline), so refuse instead of guessing.
     separation = min((right["a"] * y + right["b"]) - (left["a"] * y + left["b"]) for y in (0.25 * h, 0.5 * h, 0.75 * h))
@@ -296,6 +292,9 @@ def propose(img: np.ndarray) -> dict:
         if cover < MIN_COVER_FRAC:
             continue
         if not (-0.02 * h <= pl[1] <= 1.02 * h and -0.02 * h <= pr[1] <= 1.02 * h):
+            continue
+        # A corner that falls outside the image (the sideline leaves the frame there) cannot be proposed.
+        if not (-0.01 * w <= pl[0] <= 1.01 * w and -0.01 * w <= pr[0] <= 1.01 * w):
             continue
         rows.append({"left": pl, "right": pr, "cover": float(cover)})
     rows.sort(key=lambda r: (r["left"][1] + r["right"][1]) / 2)
@@ -324,7 +323,11 @@ def propose(img: np.ndarray) -> dict:
         })
     a, b = rows[0], rows[-1]
     quad = [a["left"], a["right"], b["right"], b["left"]]  # P1..P4 in the panel's click order
-    if not all(0 <= x <= w and 0 <= y <= h for x, y in quad) or not _convex(quad):
+    # Corners within 1% of the frame edge are snapped onto it (the sideline meets the yard line right at the border).
+    quad = [(min(max(x, 0.0), float(w)), min(max(y, 0.0), float(h))) for x, y in quad]
+    if not _convex(quad):
+        diag["rejectedQuad"] = [[round(x / w, 3), round(y / h, 3)] for x, y in quad]
+        diag["rowsY"] = [round(_row_y(r) / h, 3) for r in rows]
         return fail("proposed_quad_not_convex_or_outside_image")
     intervals = int(sum(counts))
     return {
