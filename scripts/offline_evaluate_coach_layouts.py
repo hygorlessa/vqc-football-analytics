@@ -46,8 +46,8 @@ def evaluate_play(image: np.ndarray, layout: dict, boxes: list[dict]) -> dict:
             "proposalOk": bool(proposal.get("ok")),
             "reason": proposal.get("reason"),
             "maxErrorNormalised": calibration.get("maxErrorNormalised"),
-            "suggestedSpacingYards": (proposal.get("proposal") or {}).get("lineSpacingYardsSuggestion"),
-            "coachSpacingYards": layout["calibration"]["lineSpacingYards"],
+            # The suggested spacing is NOT compared with the coach's: it spans the first to the last detected
+            # yard line, while the coach marks an arbitrary pair of lines, so the two are not comparable.
         },
         "players": {
             "coachPlayers": players["coachPlayers"],
