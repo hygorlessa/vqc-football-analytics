@@ -13,6 +13,7 @@ import { sendRouteError } from '../errors/routeErrorResponse';
 import { TendencyEngine } from '../analytics/tendencyEngine';
 import {OptionalDownDistanceCoachSchema,deriveOptionalSnapSituation} from '../football/optionalSnapSituationP7G1016';
 import {CoachFieldLayoutInputSchema} from '../football/coachFieldLayout';
+import {calibrationProposalConfig,runCalibrationProposal} from '../football/calibrationProposal';
 import { GamePlanEngine } from '../analytics/gamePlanEngine';
 import { handleCopilotAsk } from '../analytics/copilotRequest';
 import { ExcelExportService } from '../exports/excelService';
@@ -1003,6 +1004,62 @@ router.put('/snaps/:id/field-layout', async (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('[CoachFieldLayout] save error:', err?.message || 'unknown');
     return res.status(500).json({ error: 'Não foi possível salvar a marcação.' });
+  }
+});
+
+/**
+ * Development-only PROPOSAL of the four calibration points from the field lines of one extracted frame.
+ * Nothing is stored: the coach reviews the points in the panel and saves through PUT /field-layout.
+ */
+router.post('/snaps/:id/field-layout/calibration-proposal', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const config = calibrationProposalConfig();
+  if (!config || !CloudStorageService.isLocalStorageMode()) {
+    return res.status(501).json({
+      error: 'A proposta automática de calibração só existe no ambiente local de desenvolvimento (VQC_PROPOSAL_PYTHON).',
+      errorCode: 'CALIBRATION_PROPOSAL_UNAVAILABLE'
+    });
+  }
+  const frameIndex = Number((req.body || {}).frameIndex);
+  if (!Number.isInteger(frameIndex) || frameIndex < 0) {
+    return res.status(400).json({ error: 'frameIndex inválido.', errorCode: 'FIELD_LAYOUT_INVALID' });
+  }
+  const slot = acquireExpensiveRouteSlot(uid);
+  if (!slot.allowed) return res.status(429).json({ error: slot.reason });
+  try {
+    const lookup = await FirestoreRepository.getSnapWithAccessCheck(uid, req.params.id);
+    if (lookup.status === 'FORBIDDEN') return res.status(403).json({ error: 'Acesso negado.', errorCode: 'MEDIA_ACCESS_DENIED' });
+    if (lookup.status === 'NOT_FOUND') return res.status(404).json({ error: 'Snap não encontrado.' });
+    const snap = lookup.snap;
+    const frame = (snap.extractedFrames || []).find((f) => f.index === frameIndex);
+    if (!frame || !frame.storageObjectPath) {
+      return res.status(422).json({ error: 'O frame escolhido não pertence a este snap.', errorCode: 'FIELD_LAYOUT_FRAME_NOT_FOUND' });
+    }
+    if (!CloudStorageService.isObjectPathOwnedByUser({
+      storageObjectPath: frame.storageObjectPath, userId: uid, gameId: snap.gameId, snapId: snap.snapId
+    })) {
+      return res.status(403).json({ error: 'Acesso negado ao frame.', errorCode: 'FRAME_SCOPE_VIOLATION' });
+    }
+    const { stream } = await CloudStorageService.getFileStream({
+      storageBucket: frame.storageBucket || CloudStorageService.defaultStorageBucket(),
+      storageObjectPath: frame.storageObjectPath
+    });
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of stream as AsyncIterable<Buffer>) {
+      size += chunk.length;
+      if (size > 15 * 1024 * 1024) return res.status(413).json({ error: 'Frame grande demais.' });
+      chunks.push(chunk);
+    }
+    const proposal = await runCalibrationProposal(config, Buffer.concat(chunks));
+    if (!proposal) return res.status(502).json({ error: 'A detecção de linhas devolveu um resultado inválido.', errorCode: 'CALIBRATION_PROPOSAL_INVALID' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ frameIndex, evidenceVersion: snap.evidenceVersion ?? 1, result: proposal });
+  } catch (err: any) {
+    console.error('[CalibrationProposal] error:', err?.message || 'unknown');
+    return res.status(500).json({ error: 'Não foi possível propor a calibração.', errorCode: 'CALIBRATION_PROPOSAL_FAILED' });
+  } finally {
+    releaseExpensiveRouteSlot(uid);
   }
 });
 
