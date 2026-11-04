@@ -8,8 +8,7 @@ import offline_evaluate_coach_layouts as e  # noqa: E402
 
 def play(coach, matched, ok=True, err=0.01, purity=None):
     return {
-        "calibration": {"proposalOk": ok, "reason": None, "maxErrorNormalised": err if ok else None,
-                        "suggestedSpacingYards": 35, "coachSpacingYards": 35},
+        "calibration": {"proposalOk": ok, "reason": None, "maxErrorNormalised": err if ok else None},
         "players": {"coachPlayers": coach, "matched": matched, "recall": matched / coach, "medianErrorYards": 1.0,
                     "detectionsInCalibratedField": 20, "missedCoachPlayers": [], "colourPurity": purity},
     }

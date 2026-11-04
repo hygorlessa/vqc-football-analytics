@@ -20,7 +20,8 @@ def project(points):
     return cv2.perspectiveTransform(pts, HOMOGRAPHY).reshape(-1, 2)
 
 
-def render(skip_yards=(), team_area_line=True, seed=7):
+def render(skip_yards=(), team_area_line=True, seed=7, image_quad=None):
+    homography = HOMOGRAPHY if image_quad is None else cv2.getPerspectiveTransform(GROUND, np.float32(image_quad))
     rng = np.random.default_rng(seed)
     img = np.full((H, W, 3), (50, 105, 55), dtype=np.float32)
     img += rng.normal(0, 7, img.shape).astype(np.float32)
@@ -28,7 +29,7 @@ def render(skip_yards=(), team_area_line=True, seed=7):
     white = (235, 235, 235)
 
     def seg(a, b, t=5):
-        p = project([a, b])
+        p = cv2.perspectiveTransform(np.float32([a, b]).reshape(-1, 1, 2), homography).reshape(-1, 2)
         cv2.line(img, tuple(int(v) for v in p[0]), tuple(int(v) for v in p[1]), white, t, cv2.LINE_AA)
 
     for y in range(0, int(FIELD_L) + 1, 5):
@@ -72,6 +73,20 @@ class CalibrationProposalTests(unittest.TestCase):
             s = r["sidelines"][name]
             for yy in (200, 500):  # the true sidelines, not the hash column (x=23) or the team-area line (x=-5)
                 self.assertAlmostEqual(s["slopeDxDy"] * yy + s["interceptX"], true_x_at(gx, yy), delta=8)
+
+    def test_two_sidelines_that_are_too_close_are_refused_not_guessed(self):
+        # A genuine but very narrow field (about 15% of the image width): not the supported view.
+        narrow = [[560, 70], [720, 70], [760, 680], [520, 680]]
+        r = c.propose(render(image_quad=narrow, team_area_line=False))
+        self.assertFalse(r["ok"], r)
+        self.assertNotIn("proposal", r)
+        self.assertIn(r["reason"], ("field_too_narrow_in_view", "sideline_left_not_found", "sideline_right_not_found",
+                                    "fewer_than_2_yard_lines", "sidelines_not_ordered_left_right"))
+
+    def test_a_normal_field_reports_a_sideline_separation_above_the_limit(self):
+        r = c.propose(render())
+        self.assertTrue(r["ok"], r)
+        self.assertGreaterEqual(r["diagnostics"]["sidelineSeparationFraction"], c.MIN_FIELD_WIDTH_FRAC)
 
     def test_blank_or_noise_images_return_no_proposal(self):
         rng = np.random.default_rng(1)

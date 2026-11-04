@@ -46,6 +46,7 @@ MIN_SIDE_SPAN_FRAC = 0.25     # of image height, for a sideline candidate
 ENDPOINT_TOL_FRAC = 0.006     # of image width, endpoint-on-sideline tolerance
 MIN_ENDPOINT_SUPPORT = 4
 MIN_COVER_FRAC = 0.60         # fraction of sample points ON the white-line mask along the sideline-to-sideline segment
+MIN_FIELD_WIDTH_FRAC = 0.40       # of image width: minimum sideline-to-sideline distance (at 25%, 50%, 75% of height)
 MIN_YARD_SEPARATION_FRAC = 0.015  # of image height: closer fitted lines are the same painted line
 NOTICE = ("PROPOSAL ONLY: line-geometry hypothesis, not confirmed calibration. The coach must confirm "
           "the four points, the line spacing, the field width and the attack direction.")
@@ -276,6 +277,12 @@ def propose(img: np.ndarray) -> dict:
         return fail(why)
     left, right = sides["left"][0], sides["right"][0]
     diag["endpointSupport"] = {"left": sides["left"][1], "right": sides["right"][1]}
+    # Plausibility: in the supported (high) view the field spans most of the width. Two "sidelines" that are
+    # close together are a wrong pair (e.g. a team-area line and the real sideline), so refuse instead of guessing.
+    separation = min((right["a"] * y + right["b"]) - (left["a"] * y + left["b"]) for y in (0.25 * h, 0.5 * h, 0.75 * h))
+    diag["sidelineSeparationFraction"] = round(separation / w, 3)
+    if separation < MIN_FIELD_WIDTH_FRAC * w:
+        return fail("field_too_narrow_in_view")
 
     rows = []
     for y in yard_c:
