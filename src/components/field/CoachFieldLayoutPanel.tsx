@@ -1,0 +1,269 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { SnapMaster } from '../../../server/types/football';
+import { isLayoutCurrent, type CoachFieldLayoutInput } from '../../../server/football/coachFieldLayout';
+import type { FieldCalibrationInput, Pt } from '../../../shared/fieldCalibration';
+import { api } from '../../api/client';
+import { CoachFieldLayoutBoard } from './CoachFieldLayoutBoard';
+
+type Player = CoachFieldLayoutInput['players'][number];
+type Mode = 'CAL' | 'BALL' | 'OFFENSE' | 'DEFENSE';
+type Drag = { kind: 'cal'; index: number } | { kind: 'ball' } | { kind: 'player'; id: string } | null;
+
+const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
+const MODE_HELP: Record<Mode, string> = {
+  CAL: 'Clique nos 4 cantos de um retângulo do campo, nesta ordem: 1) linha A × lateral 1, 2) linha A × lateral 2, 3) linha B × lateral 2, 4) linha B × lateral 1.',
+  BALL: 'Clique onde está a bola (linha de scrimmage).',
+  OFFENSE: 'Clique nos pés de cada jogador do ATAQUE (até 11). Arraste para ajustar.',
+  DEFENSE: 'Clique nos pés de cada jogador da DEFESA (até 11). Arraste para ajustar.'
+};
+
+export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap: SnapMaster) => void }> = ({ snap, onSaved }) => {
+  const frames = useMemo(
+    () => (snap.extractedFrames || []).filter(f => f.phase === 'SNAP' || f.phase === 'PRE-SNAP'),
+    [snap.extractedFrames]
+  );
+  const saved = isLayoutCurrent(snap.coachFieldLayout, snap) ? snap.coachFieldLayout : null;
+  const staleSaved = Boolean(snap.coachFieldLayout) && !saved;
+
+  const [frameIndex, setFrameIndex] = useState<number>(
+    saved?.frameIndex ?? frames.find(f => f.phase === 'SNAP')?.index ?? frames[0]?.index ?? 0
+  );
+  const [calPts, setCalPts] = useState<Pt[]>(saved ? [...saved.calibration.imagePoints] : []);
+  const [ball, setBall] = useState<Pt | null>(saved ? saved.calibration.ball : null);
+  const [players, setPlayers] = useState<Player[]>(saved ? saved.players : []);
+  // No default: a wrong distance silently stretches the whole diagram, so the coach must state it.
+  const [spacing, setSpacing] = useState<number | null>(saved?.calibration.lineSpacingYards ?? null);
+  const [width, setWidth] = useState<number>(saved?.calibration.fieldWidthYards ?? 53.33);
+  const [attackToward, setAttackToward] = useState<'A' | 'B'>(saved?.calibration.attackToward ?? 'B');
+  const [mode, setMode] = useState<Mode>(saved ? 'OFFENSE' : 'CAL');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [drag, setDrag] = useState<Drag>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  // A new snap or new evidence starts from what the server says is current, never from another snap.
+  useEffect(() => {
+    setNotice('');
+    setError('');
+  }, [snap.snapId, snap.evidenceVersion, snap.snapMomentSeconds]);
+
+  const calibration: FieldCalibrationInput | null =
+    calPts.length === 4 && ball && spacing !== null && spacing >= 5
+      ? { imagePoints: calPts as FieldCalibrationInput['imagePoints'], lineSpacingYards: spacing, fieldWidthYards: width, attackToward, ball }
+      : null;
+
+  const toNorm = (e: React.PointerEvent): Pt => {
+    const r = boxRef.current!.getBoundingClientRect();
+    return { x: clamp01((e.clientX - r.left) / r.width), y: clamp01((e.clientY - r.top) / r.height) };
+  };
+  const nextId = (side: 'OFFENSE' | 'DEFENSE') => {
+    const prefix = side === 'OFFENSE' ? 'O' : 'D';
+    for (let i = 1; i <= 11; i++) if (!players.some(p => p.id === `${prefix}${i}`)) return `${prefix}${i}`;
+    return null;
+  };
+
+  const onBoxPointerDown = (e: React.PointerEvent) => {
+    const pt = toNorm(e);
+    setNotice('');
+    if (mode === 'CAL') {
+      if (calPts.length < 4) {
+        const next = [...calPts, pt];
+        setCalPts(next);
+        if (next.length === 4) setMode('BALL');
+      }
+    } else if (mode === 'BALL') {
+      setBall(pt);
+      setMode('OFFENSE');
+    } else {
+      const side = mode;
+      const id = nextId(side);
+      if (!id) {
+        setError(`Já há 11 jogadores no ${side === 'OFFENSE' ? 'ataque' : 'defesa'}.`);
+        return;
+      }
+      setError('');
+      setPlayers(list => [...list, { id, side, image: pt }]);
+      setSelected(id);
+    }
+  };
+
+  const startDrag = (e: React.PointerEvent, d: NonNullable<Drag>, id: string) => {
+    e.stopPropagation();
+    boxRef.current?.setPointerCapture(e.pointerId);
+    setDrag(d);
+    setSelected(id);
+  };
+  const onBoxPointerMove = (e: React.PointerEvent) => {
+    if (!drag) return;
+    const pt = toNorm(e);
+    if (drag.kind === 'cal') setCalPts(list => list.map((p, i) => (i === drag.index ? pt : p)));
+    else if (drag.kind === 'ball') setBall(pt);
+    else setPlayers(list => list.map(p => (p.id === drag.id ? { ...p, image: pt } : p)));
+  };
+  const endDrag = () => setDrag(null);
+
+  const removeSelected = () => {
+    if (!selected) return;
+    setPlayers(list => list.filter(p => p.id !== selected));
+    setSelected(null);
+  };
+  const changeFrame = (index: number) => {
+    setFrameIndex(index);
+    if (saved && saved.frameIndex === index) {
+      setCalPts([...saved.calibration.imagePoints]);
+      setBall(saved.calibration.ball);
+      setPlayers(saved.players);
+      setMode('OFFENSE');
+    } else {
+      setCalPts([]); setBall(null); setPlayers([]); setSelected(null); setMode('CAL');
+    }
+    setNotice('');
+    setError('');
+  };
+
+  const save = async () => {
+    if (!calibration || players.length === 0 || busy) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const updated = await api.saveCoachFieldLayout(snap.snapId, {
+        expectedRevision: snap.fieldLayoutRevision ?? 0,
+        expectedEvidenceVersion: snap.evidenceVersion ?? 1,
+        expectedSnapMomentSeconds: snap.snapMomentSeconds,
+        frameIndex,
+        calibration,
+        players
+      });
+      onSaved(updated);
+      setNotice('Marcação salva. O campo abaixo repete exatamente o que você marcou.');
+    } catch (e: any) {
+      setError(e?.body?.error || e?.message || 'Não foi possível salvar a marcação.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const imgSrc = `/api/snaps/${encodeURIComponent(snap.snapId)}/frames/${frameIndex}?evidenceVersion=${snap.evidenceVersion ?? 1}`;
+  const counts = {
+    off: players.filter(p => p.side === 'OFFENSE').length,
+    def: players.filter(p => p.side === 'DEFENSE').length
+  };
+  const pct = (n: number) => `${n * 100}%`;
+  const modeBtn = (m: Mode, label: string) => (
+    <button type="button" key={m} onClick={() => setMode(m)} aria-pressed={mode === m}
+      className={`rounded border px-2 py-1 ${mode === m ? 'border-cyan-500 bg-cyan-950 text-cyan-200' : 'border-slate-700 bg-slate-900 text-slate-300'}`}>
+      {label}
+    </button>
+  );
+
+  return (
+    <section className="mx-2 mb-3 space-y-3 rounded border border-cyan-900/80 bg-slate-950 p-3 font-mono text-xs text-slate-300 sm:mx-3"
+      aria-label="Formação no vídeo marcada pelo treinador">
+      <div>
+        <h3 className="font-bold text-cyan-300">FORMAÇÃO NO VÍDEO — MARCAÇÃO DO TREINADOR</h3>
+        <p className="text-slate-400">
+          Marque a posição real de cada jogador no frame do T=0. O campo repete exatamente essas posições; nada é inventado ou deduzido pela IA.
+        </p>
+      </div>
+
+      {staleSaved && (
+        <p role="status" className="rounded border border-amber-600/50 bg-amber-950/30 p-2 text-amber-200">
+          Havia uma marcação anterior, mas o T=0 ou os frames deste snap mudaram depois dela. Ela foi descartada da tela; marque de novo.
+        </p>
+      )}
+      {frames.length === 0 ? (
+        <p className="text-amber-300">Este snap ainda não tem frames do T=0 extraídos. Confirme o T=0 e extraia os frames primeiro.</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-slate-300">Frame
+              <select value={frameIndex} onChange={e => changeFrame(Number(e.target.value))}
+                className="mt-1 block rounded border border-slate-700 bg-slate-900 p-1.5">
+                {frames.map(f => <option key={f.index} value={f.index}>#{f.index} {f.phase} {f.offsetFromSnapSeconds}s</option>)}
+              </select>
+            </label>
+            <label className="text-slate-300">Distância entre as linhas A e B (jardas)
+              <input type="number" min={5} max={100} step={5} value={spacing ?? ''} placeholder="obrigatório"
+                onChange={e => setSpacing(e.target.value === '' ? null : Number(e.target.value))}
+                className={`mt-1 block w-28 rounded border bg-slate-900 p-1.5 ${spacing === null ? 'border-amber-500' : 'border-slate-700'}`} />
+            </label>
+            <label className="text-slate-300">Largura do campo (jardas)
+              <input type="number" min={40} max={60} step={0.01} value={width}
+                onChange={e => setWidth(Number(e.target.value))}
+                className="mt-1 block w-24 rounded border border-slate-700 bg-slate-900 p-1.5" />
+            </label>
+            <label className="text-slate-300">O ataque avança para a linha
+              <select value={attackToward} onChange={e => setAttackToward(e.target.value as 'A' | 'B')}
+                className="mt-1 block rounded border border-slate-700 bg-slate-900 p-1.5">
+                <option value="B">B (clicada nos pontos 3 e 4)</option>
+                <option value="A">A (clicada nos pontos 1 e 2)</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {modeBtn('CAL', `1 Calibrar (${calPts.length}/4)`)}
+            {modeBtn('BALL', `2 Bola ${ball ? '✓' : ''}`)}
+            {modeBtn('OFFENSE', `3 Ataque (${counts.off}/11)`)}
+            {modeBtn('DEFENSE', `4 Defesa (${counts.def}/11)`)}
+            <button type="button" onClick={() => { setCalPts([]); setBall(null); setMode('CAL'); }}
+              className="rounded border border-slate-700 px-2 py-1 text-slate-400 hover:text-white">Refazer calibração</button>
+            <button type="button" onClick={removeSelected} disabled={!selected || !players.some(p => p.id === selected)}
+              className="rounded border border-slate-700 px-2 py-1 text-slate-400 hover:text-white disabled:opacity-40">Remover jogador selecionado</button>
+            <button type="button" onClick={() => { setPlayers([]); setSelected(null); }}
+              className="rounded border border-slate-700 px-2 py-1 text-slate-400 hover:text-white">Limpar jogadores</button>
+          </div>
+          {spacing === null && (
+            <p role="status" className="text-amber-300">
+              Informe a distância entre as linhas A e B: conte os intervalos de 5 jardas entre elas no vídeo e multiplique por 5.
+              Sem isso o diagrama não é calculado (um valor errado estica ou comprime a profundidade).
+            </p>
+          )}
+          <p className="text-cyan-200">{MODE_HELP[mode]}</p>
+
+          <div ref={boxRef} data-testid="field-layout-frame"
+            className={`relative w-full select-none overflow-hidden rounded border border-slate-700 ${drag ? 'cursor-grabbing' : 'cursor-crosshair'}`}
+            style={{ touchAction: 'none' }}
+            onPointerDown={onBoxPointerDown} onPointerMove={onBoxPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}>
+            <img src={imgSrc} alt={`Frame #${frameIndex} do snap`} draggable={false} className="block w-full" />
+            {calPts.length >= 2 && (
+              <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <polygon points={calPts.map(p => `${p.x * 100},${p.y * 100}`).join(' ')}
+                  fill="rgba(251,191,36,0.10)" stroke="#fbbf24" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+              </svg>
+            )}
+            {calPts.map((p, i) => (
+              <div key={`c${i}`} onPointerDown={e => startDrag(e, { kind: 'cal', index: i }, `c${i}`)}
+                className="absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-sm border border-white bg-amber-500 text-[10px] font-bold text-black"
+                style={{ left: pct(p.x), top: pct(p.y) }} title={`Ponto de calibração ${i + 1}`}>{i + 1}</div>
+            ))}
+            {ball && (
+              <div onPointerDown={e => startDrag(e, { kind: 'ball' }, 'ball')}
+                className="absolute h-3.5 w-5 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-full border border-white bg-orange-500"
+                style={{ left: pct(ball.x), top: pct(ball.y) }} title="Bola" />
+            )}
+            {players.map(p => (
+              <div key={p.id} onPointerDown={e => startDrag(e, { kind: 'player', id: p.id }, p.id)}
+                className={`absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full border-2 text-[8px] font-bold text-white ${
+                  p.side === 'OFFENSE' ? 'bg-cyan-600' : 'bg-rose-600'} ${selected === p.id ? 'border-yellow-300' : 'border-white'}`}
+                style={{ left: pct(p.image.x), top: pct(p.image.y) }} title={p.id}>{p.id}</div>
+            ))}
+          </div>
+
+          <CoachFieldLayoutBoard calibration={calibration} players={players} />
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={() => void save()} disabled={!calibration || players.length === 0 || busy}
+              className="rounded border border-cyan-700 bg-cyan-950 px-3 py-2 text-cyan-300 disabled:opacity-40">
+              {busy ? 'Salvando...' : 'Salvar marcação'}
+            </button>
+            {saved && <span className="text-slate-500">Salva em {new Date(saved.editedAt).toLocaleString()} • quadro #{saved.frameIndex}</span>}
+          </div>
+        </>
+      )}
+      {error && <p role="alert" className="text-rose-300">{error}</p>}
+      {notice && <p role="status" className="text-emerald-300">{notice}</p>}
+    </section>
+  );
+};

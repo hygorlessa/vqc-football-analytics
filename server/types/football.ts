@@ -596,6 +596,9 @@ export interface SnapMaster {
   /** Optional coach edit; independent of AI status, evidenceVersion and QC. */
   situationRevision?: number;
   manualSituation?: {source:'COACH_MANUAL';editedBy:string;editedAt:string};
+  /** Coach-marked player positions on one extracted frame; geometry only, never a tactical label. */
+  coachFieldLayout?: import('../football/coachFieldLayout').CoachFieldLayout | null;
+  fieldLayoutRevision?: number;
   downBucket: string; // 1ST, 2ND, 3RD, 4TH, UNKNOWN
   distanceBucket: string; // SHORT (1-2), MEDIUM (3-6), LONG (7-10), VERY LONG (11+), UNKNOWN
   situationBucket: string; // e.g. "3RD LONG (7-10)" or "UNKNOWN"

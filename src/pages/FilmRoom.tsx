@@ -44,6 +44,7 @@ import { CoachFormationReferencePanel } from '../components/CoachFormationRefere
 import { partitionQCReviews } from '../utils/auditPresentation';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
 import { VideoUploadZone } from '../components/VideoUploadZone';
+import { CoachFieldLayoutPanel } from '../components/field/CoachFieldLayoutPanel';
 import { TacticalField2D } from '../components/field/TacticalField2D';
 
 interface Props {
@@ -715,6 +716,15 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               <div><span className="text-slate-500">Rotation:</span> {selectedSnap.rotation}</div>
             </div>
           </div>
+
+          {/* Formação marcada pelo treinador no frame do T=0 (posições reais; o campo repete só isso) */}
+          <CoachFieldLayoutPanel
+            key={selectedSnap.snapId}
+            snap={selectedSnap}
+            onSaved={(updated)=>{
+              setSnaps(prev=>prev.map(s=>s.snapId===updated.snapId?updated:s));
+            }}
+          />
 
           {/* Campinho Tático 2D Sincronizado com o Snap Selecionado */}
           {showTacticalField && selectedSnap && (

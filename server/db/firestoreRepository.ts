@@ -41,6 +41,7 @@ import { DEFAULT_ENGINE_CONFIG } from './engineConfig';
 import { INITIAL_RULE_LIBRARY } from './ruleLibrarySeed';
 import { TendencyEngine } from '../analytics/tendencyEngine';
 import {deriveOptionalSnapSituation,type OptionalDownDistanceCoachInput} from '../football/optionalSnapSituationP7G1016';
+import type {CoachFieldLayout,CoachFieldLayoutInput} from '../football/coachFieldLayout';
 import { VulnerabilityEngine } from '../analytics/vulnerabilityEngine';
 import { StorageCleanupService } from '../services/storageCleanupService';
 import type { CoachFormationReference } from '../analytics/coachFormationReference';
@@ -657,6 +658,46 @@ export class FirestoreRepository {
     } finally {
       this.snapCreationLocks.delete(lockKey);
     }
+  }
+
+  /**
+   * Coach-marked field layout (player positions on one extracted frame). Independent of AI/QC
+   * evidence: never bumps evidenceVersion, never triggers inference. The transaction checks the
+   * owner, the layout revision (stale tab -> CONFLICT), that the evidence the coach saw is still
+   * current, and that the frame belongs to this snap.
+   */
+  public static async updateCoachFieldLayout(
+    ownerId: string, snapId: string, input: CoachFieldLayoutInput
+  ): Promise<{ status: 'UPDATED'; snap: SnapMaster } | { status: 'NOT_FOUND' } |
+    { status: 'CONFLICT' } | { status: 'STALE_EVIDENCE' } | { status: 'FRAME_NOT_FOUND' }> {
+    const ref = this.db.collection('snaps').doc(snapId);
+    return this.db.runTransaction(async tx => {
+      const doc = await tx.get(ref);
+      if (!doc.exists) return { status: 'NOT_FOUND' as const };
+      const current = doc.data() as SnapMaster;
+      if (!current || current.ownerId !== ownerId) return { status: 'NOT_FOUND' as const };
+      const revision = Number.isSafeInteger(current.fieldLayoutRevision) && (current.fieldLayoutRevision ?? 0) >= 0
+        ? (current.fieldLayoutRevision ?? 0) : 0;
+      if (revision !== input.expectedRevision) return { status: 'CONFLICT' as const };
+      const evidenceVersion = current.evidenceVersion ?? 1;
+      if (evidenceVersion !== input.expectedEvidenceVersion ||
+          Math.abs(current.snapMomentSeconds - input.expectedSnapMomentSeconds) > 0.01) {
+        return { status: 'STALE_EVIDENCE' as const };
+      }
+      if (!(current.extractedFrames || []).some(f => f.index === input.frameIndex)) {
+        return { status: 'FRAME_NOT_FOUND' as const };
+      }
+      const now = new Date().toISOString();
+      const coachFieldLayout: CoachFieldLayout = {
+        version: 1, source: 'COACH_MANUAL', frameIndex: input.frameIndex,
+        evidenceVersion, snapMomentSeconds: current.snapMomentSeconds,
+        calibration: input.calibration, players: input.players,
+        editedBy: ownerId, editedAt: now
+      };
+      const patch = { coachFieldLayout, fieldLayoutRevision: revision + 1, updatedAt: now };
+      tx.update(ref, patch);
+      return { status: 'UPDATED' as const, snap: { ...current, ...patch } };
+    });
   }
 
   /**
