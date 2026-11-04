@@ -12,6 +12,7 @@ import { sendAIError,asVertexInvocationError } from '../errors/vertexQuotaHandli
 import { sendRouteError } from '../errors/routeErrorResponse';
 import { TendencyEngine } from '../analytics/tendencyEngine';
 import {OptionalDownDistanceCoachSchema,deriveOptionalSnapSituation} from '../football/optionalSnapSituationP7G1016';
+import {CoachFieldLayoutInputSchema} from '../football/coachFieldLayout';
 import { GamePlanEngine } from '../analytics/gamePlanEngine';
 import { handleCopilotAsk } from '../analytics/copilotRequest';
 import { ExcelExportService } from '../exports/excelService';
@@ -971,6 +972,37 @@ router.patch('/snaps/:id/situation', async (req: Request, res: Response) => {
   }catch(err:any){
     console.error('[OptionalSnapSituation] save error:',err?.message||'unknown');
     return res.status(500).json({error:'Não foi possível salvar o contexto do snap.'});
+  }
+});
+
+/**
+ * Coach-marked player positions on one extracted frame. Geometry only: no formation name, no motion.
+ */
+router.put('/snaps/:id/field-layout', async (req: Request, res: Response) => {
+  try {
+    const parsed = CoachFieldLayoutInputSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({
+      error: parsed.error.issues[0]?.message || 'Marcação inválida.',
+      errorCode: 'FIELD_LAYOUT_INVALID'
+    });
+    const result = await FirestoreRepository.updateCoachFieldLayout(req.user!.uid, req.params.id, parsed.data);
+    if (result.status === 'NOT_FOUND') return res.status(404).json({ error: 'Snap não encontrado.' });
+    if (result.status === 'CONFLICT') return res.status(409).json({
+      error: 'A marcação deste snap foi alterada em outra aba. Recarregue os dados.',
+      errorCode: 'STALE_FIELD_LAYOUT_REVISION'
+    });
+    if (result.status === 'STALE_EVIDENCE') return res.status(409).json({
+      error: 'Os frames ou o T=0 mudaram depois que você abriu esta marcação. Recarregue.',
+      errorCode: 'STALE_FIELD_LAYOUT_EVIDENCE'
+    });
+    if (result.status === 'FRAME_NOT_FOUND') return res.status(422).json({
+      error: 'O frame escolhido não pertence a este snap.', errorCode: 'FIELD_LAYOUT_FRAME_NOT_FOUND'
+    });
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json(result.snap);
+  } catch (err: any) {
+    console.error('[CoachFieldLayout] save error:', err?.message || 'unknown');
+    return res.status(500).json({ error: 'Não foi possível salvar a marcação.' });
   }
 });
 

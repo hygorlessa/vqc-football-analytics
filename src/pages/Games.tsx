@@ -685,8 +685,8 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
       {/* DEDICATED UPLOAD MODAL FOR AN EXISTING GAME */}
       {uploadTargetGame && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-lg max-w-lg w-full p-5 space-y-4 font-mono text-xs shadow-2xl">
-            <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+          <div className="bg-slate-900 border border-slate-700 rounded-lg max-w-3xl w-full max-h-[92vh] flex flex-col p-5 gap-4 font-mono text-xs shadow-2xl">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-2 shrink-0">
               <h3 className="font-bold text-white text-sm flex items-center gap-2">
                 <UploadCloud className="w-4 h-4 text-cyan-400" />
                 Upload Clips to {uploadTargetGame.opponent} ({uploadTargetGame.season})
@@ -702,6 +702,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
               </button>
             </div>
 
+            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
             <VideoUploadZone
               gameId={uploadTargetGame.gameId}
               opponent={uploadTargetGame.opponent}
@@ -716,8 +717,9 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
               title={`Add Video Clips to vs ${uploadTargetGame.opponent}`}
               description="Drop MP4 or MOV files. Each clip is uploaded directly to Google Cloud Storage via resumable PUT."
             />
+            </div>
 
-            <div className="flex justify-end pt-2 border-t border-slate-800">
+            <div className="flex justify-end pt-2 border-t border-slate-800 shrink-0">
               <button
                 onClick={() => {
                   setStagedFilesForUpload([]);

@@ -40,6 +40,7 @@ import {
   SnapMediaUrlsResponse
 } from '../../server/services/cloudStorageService';
 import { getCurrentIdToken } from '../auth/firebaseClient';
+import type { CoachFieldLayoutInput } from '../../server/football/coachFieldLayout';
 
 export type { MediaPlaybackStatus, SnapMediaUrlsResponse };
 
@@ -366,6 +367,11 @@ export const api = {
     method:'PATCH',headers:{'Content-Type':'application/json'},
     body:JSON.stringify(payload)
   }),
+  saveCoachFieldLayout: (id: string, payload: CoachFieldLayoutInput) =>
+    fetchJson<SnapMaster>(`/api/snaps/${encodeURIComponent(id)}/field-layout`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }),
   deleteSnap: (id: string) =>
     fetchJson<{ message: string }>(`/api/snaps/${id}`, { method: 'DELETE' }),
   confirmRecordedSnapMoment: (snapId: string, expectedSnapMomentSeconds: number) =>

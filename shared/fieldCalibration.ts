@@ -1,0 +1,165 @@
+/**
+ * Field calibration from four coach-clicked reference points.
+ *
+ * The coach clicks the four corners of a rectangle on the field in the video frame
+ * (two yard lines x the two sidelines), in this order:
+ *   P1 = yard line A x sideline 1, P2 = yard line A x sideline 2,
+ *   P3 = yard line B x sideline 2, P4 = yard line B x sideline 1.
+ * With the real distance between the two lines and the field width, a homography maps any
+ * clicked ground point (a player's feet) in the frame to field yards.
+ *
+ * Nothing here is detected or inferred: every input is a coach click and the output is
+ * pure geometry. Image coordinates are normalized (0..1) on both axes; because a
+ * homography composed with an independent x/y scaling is still a homography, no pixel size
+ * is needed as long as calibration and players use the same normalized frame.
+ *
+ * Output coordinates (diagram frame, attacker's view):
+ *   u = yards across the field, 0 at the attacker's LEFT sideline, fieldWidthYards at the right.
+ *   d = yards downfield from the ball (negative = behind the ball, toward the offense's backfield).
+ */
+export interface Pt {
+  x: number;
+  y: number;
+}
+
+export type AttackToward = 'A' | 'B';
+
+export interface FieldCalibrationInput {
+  imagePoints: [Pt, Pt, Pt, Pt];
+  lineSpacingYards: number;
+  fieldWidthYards: number;
+  attackToward: AttackToward;
+  ball: Pt;
+}
+
+export interface FieldMapper {
+  ok: true;
+  /** Maps a normalized image point (ground contact) to the attacker's-view diagram frame. */
+  toDiagram: (p: Pt) => { u: number; d: number };
+  /** d of the two calibrated yard lines (A and B), used to draw reference lines. */
+  lineDs: { a: number; b: number };
+  fieldWidthYards: number;
+  /** true when the click order was counter-clockwise and the target was mirrored to avoid a mirrored diagram. */
+  mirroredClickOrder: boolean;
+}
+
+export type FieldMapperResult = FieldMapper | { ok: false; reason: string };
+
+function signedArea(p: Pt[]): number {
+  let s = 0;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i];
+    const b = p[(i + 1) % p.length];
+    s += a.x * b.y - b.x * a.y;
+  }
+  return s / 2;
+}
+
+function isConvex(p: Pt[]): boolean {
+  let sign = 0;
+  for (let i = 0; i < p.length; i++) {
+    const a = p[i];
+    const b = p[(i + 1) % p.length];
+    const c = p[(i + 2) % p.length];
+    const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+    if (Math.abs(cross) < 1e-9) return false;
+    const s = cross > 0 ? 1 : -1;
+    if (sign === 0) sign = s;
+    else if (s !== sign) return false;
+  }
+  return true;
+}
+
+/** Solves A x = b (n x n) with partial pivoting; null when singular. */
+function solveLinear(a: number[][], b: number[]): number[] | null {
+  const n = b.length;
+  const m = a.map((row, i) => [...row, b[i]]);
+  for (let col = 0; col < n; col++) {
+    let pivot = col;
+    for (let r = col + 1; r < n; r++) if (Math.abs(m[r][col]) > Math.abs(m[pivot][col])) pivot = r;
+    if (Math.abs(m[pivot][col]) < 1e-12) return null;
+    [m[col], m[pivot]] = [m[pivot], m[col]];
+    for (let r = col + 1; r < n; r++) {
+      const f = m[r][col] / m[col][col];
+      for (let c = col; c <= n; c++) m[r][c] -= f * m[col][c];
+    }
+  }
+  const x = new Array<number>(n).fill(0);
+  for (let r = n - 1; r >= 0; r--) {
+    let s = m[r][n];
+    for (let c = r + 1; c < n; c++) s -= m[r][c] * x[c];
+    x[r] = s / m[r][r];
+  }
+  return x;
+}
+
+/** Homography (3x3, h33 = 1) mapping src[i] -> dst[i]; null when degenerate. */
+export function computeHomography(src: Pt[], dst: Pt[]): number[] | null {
+  if (src.length !== 4 || dst.length !== 4) return null;
+  const a: number[][] = [];
+  const b: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    const { x, y } = src[i];
+    const { x: X, y: Y } = dst[i];
+    a.push([x, y, 1, 0, 0, 0, -x * X, -y * X]);
+    b.push(X);
+    a.push([0, 0, 0, x, y, 1, -x * Y, -y * Y]);
+    b.push(Y);
+  }
+  const h = solveLinear(a, b);
+  return h ? [...h, 1] : null;
+}
+
+export function applyHomography(h: number[], p: Pt): Pt | null {
+  const w = h[6] * p.x + h[7] * p.y + h[8];
+  if (!Number.isFinite(w) || Math.abs(w) < 1e-12) return null;
+  const x = (h[0] * p.x + h[1] * p.y + h[2]) / w;
+  const y = (h[3] * p.x + h[4] * p.y + h[5]) / w;
+  return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+}
+
+const inUnit = (p: Pt) =>
+  Number.isFinite(p.x) && Number.isFinite(p.y) && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+
+export function buildFieldMapper(cal: FieldCalibrationInput): FieldMapperResult {
+  const { imagePoints, lineSpacingYards: D, fieldWidthYards: W } = cal;
+  if (!imagePoints.every(inUnit) || !inUnit(cal.ball)) {
+    return { ok: false, reason: 'Pontos fora da imagem.' };
+  }
+  if (!(D >= 5 && D <= 100) || !(W >= 40 && W <= 60)) {
+    return { ok: false, reason: 'Distância entre linhas ou largura do campo fora do intervalo válido.' };
+  }
+  if (!isConvex(imagePoints)) {
+    return { ok: false, reason: 'Os 4 pontos não formam um retângulo visível (ordem errada ou pontos alinhados).' };
+  }
+  // Click order must be P1 -> P2 -> P3 -> P4 around the rectangle. Mirror the target when the
+  // image order is counter-clockwise so the diagram is never a mirror image of reality.
+  const mirrored = signedArea(imagePoints) < 0;
+  const target: Pt[] = mirrored
+    ? [{ x: W, y: 0 }, { x: 0, y: 0 }, { x: 0, y: D }, { x: W, y: D }]
+    : [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: D }, { x: 0, y: D }];
+  const h = computeHomography(imagePoints, target);
+  if (!h) return { ok: false, reason: 'Calibração degenerada.' };
+  // Round-trip check of the four corners.
+  for (let i = 0; i < 4; i++) {
+    const q = applyHomography(h, imagePoints[i]);
+    if (!q || Math.hypot(q.x - target[i].x, q.y - target[i].y) > 1e-6) {
+      return { ok: false, reason: 'Calibração degenerada.' };
+    }
+  }
+  const ballField = applyHomography(h, cal.ball);
+  if (!ballField) return { ok: false, reason: 'Posição da bola inválida.' };
+  const dir = cal.attackToward === 'B' ? 1 : -1;
+  const toDiagram = (p: Pt) => {
+    const f = applyHomography(h, p);
+    if (!f) return { u: NaN, d: NaN };
+    return { u: dir === -1 ? f.x : W - f.x, d: dir * (f.y - ballField.y) };
+  };
+  return {
+    ok: true,
+    toDiagram,
+    lineDs: { a: dir * (0 - ballField.y), b: dir * (D - ballField.y) },
+    fieldWidthYards: W,
+    mirroredClickOrder: mirrored
+  };
+}

@@ -420,7 +420,7 @@ export const VideoUploadZone: React.FC<Props> = ({
         onDragOver={handleDrag}
         onDrop={handleDrop}
         onClick={() => fileInputRef.current?.click()}
-        className={`border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition flex flex-col items-center justify-center gap-2 ${
+        className={`border-2 border-dashed rounded-lg ${tasks.length > 0 ? 'p-3' : 'p-6'} text-center cursor-pointer transition flex flex-col items-center justify-center gap-2 ${
           dragActive
             ? 'border-cyan-400 bg-cyan-950/40 text-cyan-200 shadow-[0_0_20px_rgba(6,182,212,0.25)]'
             : 'border-slate-700 hover:border-cyan-500/80 bg-slate-950/60 hover:bg-slate-900/60 text-slate-300'
@@ -444,7 +444,7 @@ export const VideoUploadZone: React.FC<Props> = ({
           <span className="text-[11px] text-slate-400 block mt-0.5">{description}</span>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] text-cyan-400 mt-1">
+        <div className={`${tasks.length > 0 ? 'hidden' : 'flex'} flex-wrap items-center justify-center gap-2 text-[10px] text-cyan-400 mt-1`}>
           <span className="bg-cyan-950/80 px-2 py-0.5 rounded border border-cyan-800">
             Accepts: MP4, MOV, WebM
           </span>
@@ -483,7 +483,7 @@ export const VideoUploadZone: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="max-h-[32rem] overflow-y-auto space-y-2 pr-1 scrollbar-thin">
+          <div className="space-y-2 pr-1">
             {tasks.map((task) => {
               const { state } = task;
               const isUploading = state.phase === 'UPLOADING';

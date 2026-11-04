@@ -2404,6 +2404,13 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         {/* LEGENDA PRINCIPAL (Ataque Base vs Defesa Base)                     */}
         {/* Desenhada para ser ultra-legível, moderna e sem poluir a UX/UI     */}
         {/* ----------------------------------------------------------------- */}
+        {snapId && selectedPreset === 'AUTO_AI' && (
+          <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-2 text-[11px] text-amber-200">
+            {formation && formation !== 'UNKNOWN'
+              ? tr('Esquema ilustrativo: as posições no campo são um modelo gerado a partir do rótulo de formação, não posições medidas no vídeo.')
+              : tr('Formação não identificada neste lance: o campo mostra apenas um modelo genérico, que não reflete o vídeo.')}
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 pt-1">
           {/* Card Legenda Ataque */}
           <div className="flex items-center justify-between rounded-lg border border-cyan-500/20 bg-gradient-to-r from-cyan-950/30 to-slate-900/60 p-2.5">
@@ -2411,7 +2418,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
               <span className="flex h-3 w-3 items-center justify-center rounded-full bg-cyan-400 ring-4 ring-cyan-400/20" />
               <div>
                 <span className="text-[9px] font-bold uppercase tracking-widest text-cyan-400">
-                  {snapId ? tr('Formação do Lance (Vídeo & IA)') : tr('Formação Base Ofensiva')}
+                  {snapId ? tr('Formação do Lance (rótulo da IA)') : tr('Formação Base Ofensiva')}
                 </span>
                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-white">
                   <span>
