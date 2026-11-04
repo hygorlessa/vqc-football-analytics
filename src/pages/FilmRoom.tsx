@@ -689,12 +689,13 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                 setSnaps((prev) => [...prev, created]);
                 setSelectedSnapId(created.snapId);
               }}
+              onDuplicateSnap={(existingSnapId) => setSelectedSnapId(existingSnapId)}
             />
           </div>
 
           {/* Optional coach-down/distance metadata. Independent of AI progress. */}
           <CoachSnapSituationEditor
-            key={selectedSnap.snapId}
+            key={`situation-${selectedSnap.snapId}`}
             snap={selectedSnap}
             onSaved={(updated)=>{
               setSnaps(prev=>prev.map(s=>s.snapId===updated.snapId?updated:s));
@@ -719,7 +720,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
 
           {/* Formação marcada pelo treinador no frame do T=0 (posições reais; o campo repete só isso) */}
           <CoachFieldLayoutPanel
-            key={selectedSnap.snapId}
+            key={`field-layout-${selectedSnap.snapId}`}
             snap={selectedSnap}
             onSaved={(updated)=>{
               setSnaps(prev=>prev.map(s=>s.snapId===updated.snapId?updated:s));

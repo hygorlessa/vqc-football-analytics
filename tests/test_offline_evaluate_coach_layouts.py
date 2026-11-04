@@ -37,6 +37,23 @@ class EvaluateTests(unittest.TestCase):
         self.assertNotIn("precision", agg)
         self.assertIn("not a validation", agg["note"])
 
+    def test_same_clip_and_moment_within_tolerance_counts_once_keeping_the_latest_edit(self):
+        def item(snap, clip, t, edited):
+            return {"snapId": snap, "clipId": clip, "snapMomentSeconds": t, "layout": {"editedAt": edited}}
+        kept, skipped = e.dedupe_plays([
+            item("A", "C1", 3.00, "2026-11-04T10:00"), item("B", "C1", 3.02, "2026-11-04T11:00"),
+            item("C", "C1", 6.0, "2026-11-04T10:30"), item("D", "C2", 3.0, "2026-11-04T10:00"),
+        ])
+        self.assertEqual([k["snapId"] for k in kept], ["B", "C", "D"])
+        self.assertEqual(skipped, [{"snapId": "A", "duplicateOf": "B"}])
+
+    def test_items_without_clip_or_moment_are_never_treated_as_duplicates(self):
+        no_clip = {"snapId": "X", "clipId": None, "snapMomentSeconds": 3.0, "layout": {"editedAt": "1"}}
+        no_moment = {"snapId": "Y", "layout": {"editedAt": "2"}}
+        kept, skipped = e.dedupe_plays([no_clip, no_moment, dict(no_clip, snapId="Z")])
+        self.assertEqual(sorted(k["snapId"] for k in kept), ["X", "Y", "Z"])
+        self.assertEqual(skipped, [])
+
     def test_empty_input_does_not_invent_numbers(self):
         agg = e.aggregate([])
         self.assertEqual(agg["plays"], 0)
