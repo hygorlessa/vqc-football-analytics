@@ -52,7 +52,7 @@ export interface ByteRangeParseResult {
 
 export interface StorageConfigStatus {
   isConfigured: boolean;
-  storageMode: 'GCS_PRODUCTION' | 'MISCONFIGURED';
+  storageMode: 'GCS_PRODUCTION' | 'LOCAL_DEVELOPMENT' | 'MISCONFIGURED';
   bucketName?: string;
   projectId?: string;
   serviceName: string;
@@ -79,17 +79,20 @@ export class CloudStorageService {
     const bucketName = GCPConfig.getBucketName();
     const projectId = GCPConfig.getProjectId();
 
+    const localMode = this.isLocalStorageMode();
     const missing: string[] = [];
-    if (!projectId) missing.push('GCP_PROJECT_ID');
-    if (!bucketName) missing.push('GCS_BUCKET');
+    if (!localMode) {
+      if (!projectId) missing.push('GCP_PROJECT_ID');
+      if (!bucketName) missing.push('GCS_BUCKET');
+    }
 
     const allowedCorsOrigins = DeploymentConfig.getAllowedCorsOrigins(reqOrigin ? [reqOrigin] : []);
     const defaultOrigin = reqOrigin || DeploymentConfig.PUBLIC_APP_ORIGIN;
 
     return {
       isConfigured: missing.length === 0,
-      storageMode: missing.length === 0 ? 'GCS_PRODUCTION' : 'MISCONFIGURED',
-      bucketName: bucketName || undefined,
+      storageMode: localMode ? 'LOCAL_DEVELOPMENT' : missing.length === 0 ? 'GCS_PRODUCTION' : 'MISCONFIGURED',
+      bucketName: localMode ? 'LOCAL' : bucketName || undefined,
       projectId: projectId || undefined,
       serviceName: DeploymentConfig.APP_SERVICE_NAME,
       publicAppOrigin: DeploymentConfig.PUBLIC_APP_ORIGIN,
@@ -192,13 +195,49 @@ export class CloudStorageService {
     if (!root || process.env.NODE_ENV === 'production') return null;
     try {
       const realRoot = fs.realpathSync(path.resolve(root));
-      const realFile = fs.realpathSync(path.resolve(storageObjectPath));
+      // Object paths written by the local storage mode are relative to the root; absolute paths must still resolve inside it.
+      const realFile = fs.realpathSync(path.resolve(realRoot, storageObjectPath));
       const relative = path.relative(realRoot, realFile);
       if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return null;
       return fs.statSync(realFile).isFile() ? realFile : null;
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Local storage mode (development only): uploads, sub-clips and frames live under VQC_LOCAL_MEDIA_ROOT instead of a GCS bucket.
+   * It is on only when that root is set, the process is not production, and no GCS bucket is configured, so a real deployment never
+   * falls back to disk. Google Cloud (Vertex) analysis needs gs:// objects and is therefore not available in this mode.
+   */
+  public static isLocalStorageMode(): boolean {
+    return Boolean(process.env.VQC_LOCAL_MEDIA_ROOT?.trim()) && process.env.NODE_ENV !== 'production' && !this.getBucketName();
+  }
+
+  /** The bucket records and routes should use when a record does not carry its own. */
+  public static defaultStorageBucket(): string {
+    return this.isLocalStorageMode() ? 'LOCAL' : this.getBucketName();
+  }
+
+  /** Content type of a locally stored object, from its extension (sub-clips and uploads are video, frames are JPEG). */
+  public static localContentType(filePath: string): string {
+    const types: Record<string, string> = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png' };
+    return types[path.extname(filePath).toLowerCase()] ?? 'application/octet-stream';
+  }
+
+  /** Absolute write target for a relative object path, confined to the local root (never outside it, never through `..`). */
+  public static resolveLocalWritePath(storageObjectPath: string): string {
+    const root = process.env.VQC_LOCAL_MEDIA_ROOT?.trim();
+    if (!root || process.env.NODE_ENV === 'production') throw new Error('Local storage mode is not enabled.');
+    if (!storageObjectPath || storageObjectPath.includes('..') || storageObjectPath.includes('\\') || path.isAbsolute(storageObjectPath) || storageObjectPath.includes(':')) {
+      throw new Error('Unsafe local object path.');
+    }
+    fs.mkdirSync(root, { recursive: true });
+    const realRoot = fs.realpathSync(path.resolve(root));
+    const target = path.resolve(realRoot, storageObjectPath);
+    if (!target.startsWith(realRoot + path.sep)) throw new Error('Local object path escapes the storage root.');
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    return target;
   }
 
   /**
@@ -345,7 +384,7 @@ export class CloudStorageService {
         return {
           status: 'AVAILABLE',
           sizeBytes: fs.statSync(localPath).size,
-          contentType: 'video/mp4'
+          contentType: this.localContentType(localPath)
         };
       }
       return {
@@ -632,6 +671,23 @@ export class CloudStorageService {
     storageObjectPath: string;
     gcsUri: string;
   }> {
+    if (this.isLocalStorageMode()) {
+      const localObjectPath = this.buildStorageObjectPath({
+        userId: params.userId,
+        teamId: params.teamId,
+        opponentId: params.opponentId,
+        gameId: params.gameId,
+        clipId: params.clipId,
+        filename: params.originalFilename
+      });
+      this.resolveLocalWritePath(localObjectPath); // validates and creates the folder
+      return {
+        uploadUrl: `/api/local-upload/${encodeURIComponent(params.clipId)}`,
+        storageBucket: 'LOCAL',
+        storageObjectPath: localObjectPath,
+        gcsUri: ''
+      };
+    }
     const bucketName = this.getBucketName();
     if (!bucketName) {
       throw new StorageNotConfiguredError(
@@ -733,6 +789,18 @@ export class CloudStorageService {
     confirmed: boolean;
     contentType?: string;
   }> {
+    if (this.isLocalMediaBucket(params.storageBucket)) {
+      const localPath = this.resolveLocalMediaPath(params.storageBucket, params.storageObjectPath);
+      const localSize = localPath ? fs.statSync(localPath).size : 0;
+      if (!localPath) {
+        throw new MediaProcessingError('Uploaded file not found in local storage.', 'GCS_FINALIZE', true, 'GCS_OBJECT_NOT_FOUND', 404, { clipId: params.clipId });
+      }
+      if (localSize <= 0) {
+        throw new MediaProcessingError('Uploaded file in local storage has 0 bytes.', 'GCS_FINALIZE', false, 'GCS_OBJECT_EMPTY', 422, { clipId: params.clipId });
+      }
+      return { sizeBytes: localSize, gcsUri: '', confirmed: true, contentType: params.mimeType };
+    }
+
     const gcsUri = `gs://${params.storageBucket}/${params.storageObjectPath}`;
 
     console.log(
@@ -1030,6 +1098,9 @@ export class CloudStorageService {
       url: string;
       deliveryMode: 'SIGNED_URL' | 'AUTHENTICATED_STREAM' | 'NONE';
     }> => {
+      if (this.isLocalMediaBucket(storageBucket)) {
+        return { url: fallbackStreamPath, deliveryMode: 'AUTHENTICATED_STREAM' };
+      }
       if (signingAvailable) {
         try {
           const signed = await signUrl({
@@ -1500,6 +1571,12 @@ export class CloudStorageService {
     storageObjectPath: string;
     destLocalPath: string;
   }): Promise<void> {
+    if (this.isLocalMediaBucket(params.storageBucket)) {
+      const source = this.resolveLocalMediaPath(params.storageBucket, params.storageObjectPath);
+      if (!source) throw new Error('Local development media is not available.');
+      fs.copyFileSync(source, params.destLocalPath);
+      return;
+    }
     const storage = GCPConfig.getStorage();
     const bucket = storage.bucket(params.storageBucket);
     const file = bucket.file(params.storageObjectPath);
@@ -1516,7 +1593,11 @@ export class CloudStorageService {
     contentType: string;
     metadata?: Record<string, string>;
   }): Promise<{ storageBucket: string; storageObjectPath: string; gcsUri: string }> {
-    const storageBucket = params.storageBucket || this.getBucketName();
+    const storageBucket = params.storageBucket || (this.isLocalStorageMode() ? 'LOCAL' : this.getBucketName());
+    if (this.isLocalMediaBucket(storageBucket)) {
+      fs.copyFileSync(params.localPath, this.resolveLocalWritePath(params.destObjectPath));
+      return { storageBucket: 'LOCAL', storageObjectPath: params.destObjectPath, gcsUri: '' };
+    }
     const storage = GCPConfig.getStorage();
     const bucket = storage.bucket(storageBucket);
 
@@ -1563,7 +1644,7 @@ export class CloudStorageService {
       }
       const stat = fs.statSync(localPath);
       const totalSize = stat.size;
-      const contentType = 'video/mp4';
+      const contentType = this.localContentType(localPath);
       let rangeResult;
       if (params.rangeHeader !== undefined) {
         rangeResult = this.parseAndValidateByteRange(params.rangeHeader, totalSize);

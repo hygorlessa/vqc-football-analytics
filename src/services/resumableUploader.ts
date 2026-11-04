@@ -1,4 +1,5 @@
 import { api } from '../api/client';
+import { getCurrentIdToken } from '../auth/firebaseClient';
 import { ClipRecord, MediaErrorMetadata, SnapMaster, FilmIngestContext } from '../../server/types/football';
 
 export type UploadPhase =
@@ -286,7 +287,8 @@ export class DirectResumableUploader {
    * Uploads controlled 8 MiB chunks sequentially using HTTP PUT with Content-Range.
    * Handles 308 Resume Incomplete after each chunk and 200/201 on the final chunk.
    */
-  private uploadNextChunk(startByte: number): Promise<void> {
+  private async uploadNextChunk(startByte: number): Promise<void> {
+    const bearer = await this.localUploadBearer();
     return new Promise((resolve, reject) => {
       if (!this.uploadUrl) {
         return reject(new Error('Resumable upload URL is missing'));
@@ -313,6 +315,7 @@ export class DirectResumableUploader {
 
       this.xhr = new XMLHttpRequest();
       this.xhr.open('PUT', this.uploadUrl, true);
+      if (bearer) this.xhr.setRequestHeader('Authorization', `Bearer ${bearer}`);
       this.xhr.setRequestHeader('Content-Type', this.file.type || 'video/mp4');
       this.xhr.setRequestHeader(
         'Content-Range',
@@ -569,6 +572,11 @@ export class DirectResumableUploader {
     }
   }
 
+  /** Local storage mode uploads to a same-origin API URL that needs the session token; GCS session URLs never get one. */
+  private async localUploadBearer(): Promise<string | null> {
+    return this.uploadUrl && this.uploadUrl.startsWith('/') ? getCurrentIdToken() : null;
+  }
+
   /**
    * Queries GCS for the committed byte offset (`Content-Range: bytes * / total`)
    * and resumes uploading from that exact offset without re-uploading committed chunks.
@@ -630,14 +638,16 @@ export class DirectResumableUploader {
    * Queries GCS resumable session status with `Content-Range: bytes * / <size>`.
    * P1-04: Rejects on network error or unexpected status rather than silently falling back to uploadedBytes || 0.
    */
-  public queryGcsOffset(): Promise<{
+  public async queryGcsOffset(): Promise<{
     offset: number;
     alreadyComplete: boolean;
     expired: boolean;
   }> {
+    const bearer = await this.localUploadBearer();
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open('PUT', this.uploadUrl!, true);
+      if (bearer) xhr.setRequestHeader('Authorization', `Bearer ${bearer}`);
       xhr.setRequestHeader('Content-Range', `bytes */${this.file.size}`);
 
       xhr.onload = () => {

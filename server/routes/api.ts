@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { handleLocalUploadChunk } from './localUpload';
 import { Router, Request, Response } from 'express';
 import {validateInitiateUploadP03} from '../football/resumableUploadAdmissionP03';
 import { getAuth } from 'firebase-admin/auth';
@@ -1469,7 +1470,7 @@ router.get('/snaps/:id/subclip/stream', async (req: Request, res: Response) => {
 
     const { stream, start, end, isRange, contentLength, totalSize, contentType } =
       await CloudStorageService.getFileStream({
-        storageBucket: CloudStorageService.getBucketName(),
+        storageBucket: CloudStorageService.defaultStorageBucket(),
         storageObjectPath: snap.snapClipObjectPath,
         rangeHeader: req.headers.range
       });
@@ -1549,7 +1550,7 @@ router.get('/snaps/:id/frames/:frameIndex', async (req: Request, res: Response) 
     }
 
     const { stream, totalSize, contentType } = await CloudStorageService.getFileStream({
-      storageBucket: frame.storageBucket || CloudStorageService.getBucketName(),
+      storageBucket: frame.storageBucket || CloudStorageService.defaultStorageBucket(),
       storageObjectPath: frame.storageObjectPath
     });
 
@@ -2836,6 +2837,10 @@ router.post('/clips/:id/finalize-upload', async (req: Request, res: Response) =>
     });
   }
 });
+
+// Local storage mode only: see server/routes/localUpload.ts
+router.put('/local-upload/:clipId', (req: Request, res: Response) =>
+  handleLocalUploadChunk(req, res, { getClipWithAccessCheck: FirestoreRepository.getClipWithAccessCheck.bind(FirestoreRepository) }));
 
 /**
  * Returns V4 signed URL (or authenticated stream URL fallback) for private playback without making bucket public
