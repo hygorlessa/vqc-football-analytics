@@ -44,29 +44,41 @@ export function parseCalibrationProposal(raw: unknown): CalibrationProposal | nu
   return parsed.success ? parsed.data : null;
 }
 
-/** Runs the offline script on one image. Returns null when the script output is not a valid proposal. */
-export async function runCalibrationProposal(
+/**
+ * Runs one offline script on one image and returns its parsed JSON output (unvalidated).
+ * No shell, fixed script path, operator-chosen interpreter, isolated mode (-I), bounded time, temp dir removed.
+ * `extraArgs` is appended after --image/--out; callers pass only fixed operator-configured values.
+ */
+export async function runOfflineScriptJson(
   config: { python: string; script: string },
   image: Buffer,
+  extraArgs: string[] = [],
   timeoutMs = 30_000
-): Promise<CalibrationProposal | null> {
-  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), `vqc-calib-${crypto.randomBytes(4).toString('hex')}-`));
+): Promise<unknown> {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), `vqc-offline-${crypto.randomBytes(4).toString('hex')}-`));
   const imgPath = path.join(dir, 'frame.jpg');
-  const outPath = path.join(dir, 'proposal.json');
+  const outPath = path.join(dir, 'result.json');
   try {
     await fs.promises.writeFile(imgPath, image);
     await new Promise<void>((resolve, reject) => {
-      // No shell, fixed script path, operator-chosen interpreter, isolated mode (-I), bounded time.
-      execFile(config.python, ['-I', config.script, '--image', imgPath, '--out', outPath],
+      execFile(config.python, ['-I', config.script, '--image', imgPath, '--out', outPath, ...extraArgs],
         { timeout: timeoutMs, windowsHide: true, maxBuffer: 1 << 20 },
         (err) => {
           // exit code 1 = "no proposal" (ok=false is still written); anything else without output is an error.
           if (err && !fs.existsSync(outPath)) reject(err); else resolve();
         });
     });
-    const json = JSON.parse(await fs.promises.readFile(outPath, 'utf8'));
-    return parseCalibrationProposal(json);
+    return JSON.parse(await fs.promises.readFile(outPath, 'utf8'));
   } finally {
     await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
+}
+
+/** Runs the calibration script on one image. Returns null when its output is not a valid proposal. */
+export async function runCalibrationProposal(
+  config: { python: string; script: string },
+  image: Buffer,
+  timeoutMs = 30_000
+): Promise<CalibrationProposal | null> {
+  return parseCalibrationProposal(await runOfflineScriptJson(config, image, [], timeoutMs));
 }

@@ -4,6 +4,8 @@ import { isLayoutCurrent, type CoachFieldLayoutInput } from '../../../server/foo
 import type { FieldCalibrationInput, Pt } from '../../../shared/fieldCalibration';
 import { api } from '../../api/client';
 import { CoachFieldLayoutBoard } from './CoachFieldLayoutBoard';
+import { selectFieldProposals } from './playerProposalLogic';
+import type { PlayerProposal } from '../../../server/football/playerProposal';
 
 type Player = CoachFieldLayoutInput['players'][number];
 type Mode = 'CAL' | 'BALL' | 'OFFENSE' | 'DEFENSE';
@@ -45,6 +47,10 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
   // Points that came from line detection and that the coach has not touched yet. Never saved silently.
   const [proposedSpacing, setProposedSpacing] = useState<number | null>(null);
   const [proposalPending, setProposalPending] = useState(false);
+  // Detector boxes waiting for the coach to say which colour group is the offence; then markers waiting for review.
+  const [rawPlayers, setRawPlayers] = useState<PlayerProposal | null>(null);
+  const [playersPending, setPlayersPending] = useState(false);
+  const [proposingPlayers, setProposingPlayers] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
   // A new snap or new evidence starts from what the server says is current, never from another snap.
@@ -136,7 +142,40 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
       setProposing(false);
     }
   };
+  const proposePlayers = async () => {
+    if (proposingPlayers) return;
+    setProposingPlayers(true); setError(''); setNotice('');
+    try {
+      const { result } = await api.proposeFieldPlayers(snap.snapId, frameIndex);
+      if (result.groups.length < 2) {
+        setError('O detector não separou duas cores de uniforme neste frame. Marque os jogadores à mão.');
+        return;
+      }
+      setRawPlayers(result);
+    } catch (e: any) {
+      setError(e?.body?.errorCode === 'PLAYER_PROPOSAL_UNAVAILABLE'
+        ? 'A proposta automática de jogadores só está disponível no ambiente local configurado. Marque os jogadores à mão.'
+        : (e?.body?.error || e?.message || 'Não foi possível propor os jogadores.'));
+    } finally {
+      setProposingPlayers(false);
+    }
+  };
+  const chooseOffenseGroup = (group: 0 | 1) => {
+    if (!rawPlayers || calPts.length !== 4) return;
+    const sel = selectFieldProposals(rawPlayers.boxes, calPts, group);
+    setPlayers(sel.players);
+    setSelected(null);
+    setPlayersPending(true);
+    setRawPlayers(null);
+    const c = sel.counts;
+    setNotice(
+      `Proposta automática: ${c.offense} no ataque e ${c.defense} na defesa dentro do campo calibrado. ` +
+      `Ignorados: ${c.outsideField} fora do campo, ${c.unknownColour} sem cor legível, ${c.overCap} além de 11 por lado. ` +
+      'Árbitros, técnicos e jogadores trocados de lado podem estar entre eles: remova, mova ou complete à mão.'
+    );
+  };
   const changeFrame = (index: number) => {
+    setRawPlayers(null); setPlayersPending(false);
     setProposalPending(false); setProposedSpacing(null);
     setFrameIndex(index);
     if (saved && saved.frameIndex === index) {
@@ -243,13 +282,40 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
               className="rounded border border-slate-700 px-2 py-1 text-slate-400 hover:text-white">Refazer calibração</button>
             <button type="button" onClick={removeSelected} disabled={!selected || !players.some(p => p.id === selected)}
               className="rounded border border-slate-700 px-2 py-1 text-slate-400 hover:text-white disabled:opacity-40">Remover jogador selecionado</button>
-            <button type="button" onClick={() => { setPlayers([]); setSelected(null); }}
+            <button type="button" onClick={() => void proposePlayers()}
+              disabled={proposingPlayers || calPts.length !== 4 || proposalPending || players.length > 0}
+              title={calPts.length !== 4 ? 'Calibre o campo primeiro' : proposalPending ? 'Confirme os 4 pontos primeiro' : players.length > 0 ? 'Limpe os jogadores antes' : undefined}
+              className="rounded border border-amber-700 px-2 py-1 text-amber-200 hover:text-white disabled:opacity-40">
+              {proposingPlayers ? 'Detectando jogadores...' : 'Propor jogadores (automático)'}
+            </button>
+            <button type="button" onClick={() => { setPlayers([]); setSelected(null); setRawPlayers(null); setPlayersPending(false); }}
               className="rounded border border-slate-700 px-2 py-1 text-slate-400 hover:text-white">Limpar jogadores</button>
           </div>
           {spacing === null && (
             <p role="status" className="text-amber-300">
               Informe a distância entre as linhas A e B: conte os intervalos de 5 jardas entre elas no vídeo e multiplique por 5.
               Sem isso o diagrama não é calculado (um valor errado estica ou comprime a profundidade).
+            </p>
+          )}
+          {rawPlayers && (
+            <div role="status" className="flex flex-wrap items-center gap-2 rounded border border-amber-600/50 bg-amber-950/30 p-2 text-amber-200">
+              O detector achou {rawPlayers.boxes.length} pessoas no frame (inclui árbitros, técnicos e gente fora do campo) e separou dois grupos por cor de uniforme.
+              Qual grupo é o ATAQUE?
+              {rawPlayers.groups.map(g => (
+                <button type="button" key={g.id} onClick={() => chooseOffenseGroup(g.id as 0 | 1)}
+                  className="flex items-center gap-2 rounded border border-amber-700 px-2 py-0.5 hover:text-white">
+                  <span className="inline-block h-3 w-3 rounded-sm border border-white" style={{ background: `rgb(${g.meanRgb.join(',')})` }} />
+                  Uniforme {g.label} ({g.count})
+                </button>
+              ))}
+              <button type="button" onClick={() => setRawPlayers(null)} className="rounded border border-slate-700 px-2 py-0.5 text-slate-400 hover:text-white">Cancelar</button>
+            </div>
+          )}
+          {playersPending && (
+            <p role="status" className="flex flex-wrap items-center gap-2 text-amber-300">
+              Estes jogadores vieram da detecção, não de você. Só dá para salvar depois de revisá-los e confirmar.
+              <button type="button" onClick={() => setPlayersPending(false)}
+                className="rounded border border-amber-700 px-2 py-0.5 text-amber-200 hover:text-white">Confirmar jogadores</button>
             </p>
           )}
           {proposalPending && (
@@ -297,7 +363,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
             {players.map(p => (
               <div key={p.id} onPointerDown={e => startDrag(e, { kind: 'player', id: p.id }, p.id)}
                 className={`absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full border-2 text-[8px] font-bold text-white ${
-                  p.side === 'OFFENSE' ? 'bg-cyan-600' : 'bg-rose-600'} ${selected === p.id ? 'border-yellow-300' : 'border-white'}`}
+                  p.side === 'OFFENSE' ? 'bg-cyan-600' : 'bg-rose-600'} ${selected === p.id ? 'border-yellow-300' : playersPending ? 'border-dashed border-amber-300' : 'border-white'}`}
                 style={{ left: pct(p.image.x), top: pct(p.image.y) }} title={p.id}>{p.id}</div>
             ))}
           </div>
@@ -305,7 +371,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
           <CoachFieldLayoutBoard calibration={calibration} players={players} />
 
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={() => void save()} disabled={!calibration || players.length === 0 || busy || proposalPending}
+            <button type="button" onClick={() => void save()} disabled={!calibration || players.length === 0 || busy || proposalPending || playersPending}
               className="rounded border border-cyan-700 bg-cyan-950 px-3 py-2 text-cyan-300 disabled:opacity-40">
               {busy ? 'Salvando...' : 'Salvar marcação'}
             </button>
