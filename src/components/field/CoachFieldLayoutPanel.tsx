@@ -41,6 +41,10 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [proposing, setProposing] = useState(false);
+  // Points that came from line detection and that the coach has not touched yet. Never saved silently.
+  const [proposedSpacing, setProposedSpacing] = useState<number | null>(null);
+  const [proposalPending, setProposalPending] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
   // A new snap or new evidence starts from what the server says is current, never from another snap.
@@ -98,7 +102,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
   const onBoxPointerMove = (e: React.PointerEvent) => {
     if (!drag) return;
     const pt = toNorm(e);
-    if (drag.kind === 'cal') setCalPts(list => list.map((p, i) => (i === drag.index ? pt : p)));
+    if (drag.kind === 'cal') { setProposalPending(false); setCalPts(list => list.map((p, i) => (i === drag.index ? pt : p))); }
     else if (drag.kind === 'ball') setBall(pt);
     else setPlayers(list => list.map(p => (p.id === drag.id ? { ...p, image: pt } : p)));
   };
@@ -109,7 +113,31 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
     setPlayers(list => list.filter(p => p.id !== selected));
     setSelected(null);
   };
+  const proposeCalibration = async () => {
+    if (proposing) return;
+    setProposing(true); setError(''); setNotice('');
+    try {
+      const { result } = await api.proposeFieldCalibration(snap.snapId, frameIndex);
+      if (!result.ok) {
+        setError(`Não encontrei as linhas do campo neste frame (${result.reason}). Marque os 4 pontos à mão.`);
+        return;
+      }
+      setCalPts(result.proposal.imagePoints.map(p => ({ x: p.x, y: p.y })));
+      setProposedSpacing(result.proposal.lineSpacingYardsSuggestion);
+      setProposalPending(true);
+      setBall(null);
+      setMode('BALL');
+      setNotice('Proposta automática por detecção de linhas: confira os 4 pontos sobre o vídeo e arraste os que estiverem fora do lugar.');
+    } catch (e: any) {
+      setError(e?.body?.errorCode === 'CALIBRATION_PROPOSAL_UNAVAILABLE'
+        ? 'A calibração automática só está disponível no ambiente local configurado. Marque os 4 pontos à mão.'
+        : (e?.body?.error || e?.message || 'Não foi possível propor a calibração.'));
+    } finally {
+      setProposing(false);
+    }
+  };
   const changeFrame = (index: number) => {
+    setProposalPending(false); setProposedSpacing(null);
     setFrameIndex(index);
     if (saved && saved.frameIndex === index) {
       setCalPts([...saved.calibration.imagePoints]);
@@ -207,7 +235,11 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
             {modeBtn('BALL', `2 Bola ${ball ? '✓' : ''}`)}
             {modeBtn('OFFENSE', `3 Ataque (${counts.off}/11)`)}
             {modeBtn('DEFENSE', `4 Defesa (${counts.def}/11)`)}
-            <button type="button" onClick={() => { setCalPts([]); setBall(null); setMode('CAL'); }}
+            <button type="button" onClick={() => void proposeCalibration()} disabled={proposing}
+              className="rounded border border-amber-700 px-2 py-1 text-amber-200 hover:text-white disabled:opacity-40">
+              {proposing ? 'Detectando linhas...' : 'Propor calibração (automático)'}
+            </button>
+            <button type="button" onClick={() => { setCalPts([]); setBall(null); setMode('CAL'); setProposalPending(false); setProposedSpacing(null); }}
               className="rounded border border-slate-700 px-2 py-1 text-slate-400 hover:text-white">Refazer calibração</button>
             <button type="button" onClick={removeSelected} disabled={!selected || !players.some(p => p.id === selected)}
               className="rounded border border-slate-700 px-2 py-1 text-slate-400 hover:text-white disabled:opacity-40">Remover jogador selecionado</button>
@@ -218,6 +250,20 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
             <p role="status" className="text-amber-300">
               Informe a distância entre as linhas A e B: conte os intervalos de 5 jardas entre elas no vídeo e multiplique por 5.
               Sem isso o diagrama não é calculado (um valor errado estica ou comprime a profundidade).
+            </p>
+          )}
+          {proposalPending && (
+            <p role="status" className="flex flex-wrap items-center gap-2 text-amber-300">
+              Os 4 pontos vieram da detecção, não de você. Só dá para salvar depois que você os confirmar (ou mover algum).
+              <button type="button" onClick={() => setProposalPending(false)}
+                className="rounded border border-amber-700 px-2 py-0.5 text-amber-200 hover:text-white">Confirmar os 4 pontos</button>
+            </p>
+          )}
+          {proposedSpacing !== null && (
+            <p role="status" className="flex flex-wrap items-center gap-2 text-amber-300">
+              A detecção sugere {proposedSpacing} jardas entre as linhas A e B ({proposedSpacing / 5} intervalos de 5). É só uma sugestão: confira no vídeo.
+              <button type="button" onClick={() => setSpacing(proposedSpacing)}
+                className="rounded border border-amber-700 px-2 py-0.5 text-amber-200 hover:text-white">Usar {proposedSpacing}</button>
             </p>
           )}
           <p className="text-cyan-200">{MODE_HELP[mode]}</p>
@@ -232,6 +278,11 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
                 <polygon points={calPts.map(p => `${p.x * 100},${p.y * 100}`).join(' ')}
                   fill="rgba(251,191,36,0.10)" stroke="#fbbf24" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
               </svg>
+            )}
+            {proposalPending && (
+              <div className="pointer-events-none absolute left-2 top-2 rounded bg-amber-500/90 px-2 py-0.5 text-[10px] font-bold text-black">
+                PONTOS PROPOSTOS — NÃO CONFIRMADOS
+              </div>
             )}
             {calPts.map((p, i) => (
               <div key={`c${i}`} onPointerDown={e => startDrag(e, { kind: 'cal', index: i }, `c${i}`)}
@@ -254,7 +305,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
           <CoachFieldLayoutBoard calibration={calibration} players={players} />
 
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={() => void save()} disabled={!calibration || players.length === 0 || busy}
+            <button type="button" onClick={() => void save()} disabled={!calibration || players.length === 0 || busy || proposalPending}
               className="rounded border border-cyan-700 bg-cyan-950 px-3 py-2 text-cyan-300 disabled:opacity-40">
               {busy ? 'Salvando...' : 'Salvar marcação'}
             </button>

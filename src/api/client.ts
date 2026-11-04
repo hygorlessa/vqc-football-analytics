@@ -41,6 +41,7 @@ import {
 } from '../../server/services/cloudStorageService';
 import { getCurrentIdToken } from '../auth/firebaseClient';
 import type { CoachFieldLayoutInput } from '../../server/football/coachFieldLayout';
+import type { CalibrationProposal } from '../../server/football/calibrationProposal';
 
 export type { MediaPlaybackStatus, SnapMediaUrlsResponse };
 
@@ -372,6 +373,12 @@ export const api = {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     }),
+  proposeFieldCalibration: (id: string, frameIndex: number) =>
+    fetchJson<{ frameIndex: number; evidenceVersion: number; result: CalibrationProposal }>(
+      `/api/snaps/${encodeURIComponent(id)}/field-layout/calibration-proposal`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ frameIndex })
+      }),
   deleteSnap: (id: string) =>
     fetchJson<{ message: string }>(`/api/snaps/${id}`, { method: 'DELETE' }),
   confirmRecordedSnapMoment: (snapId: string, expectedSnapMomentSeconds: number) =>
