@@ -37,20 +37,7 @@ import {
   FormationCounterCard,
   ScoutPacket
 } from '../types/football';
-import {
-  DEFAULT_ENGINE_CONFIG,
-  SEED_OPPONENTS,
-  SEED_GAMES,
-  SEED_SNAPS,
-  SEED_RAW_OBSERVATIONS,
-  SEED_TACTICAL_ANALYSES,
-  SEED_QC_REVIEWS,
-  SEED_REVISIONS,
-  SEED_PLAYERS,
-  SEED_ST_SNAPS,
-  SEED_CLIPS,
-  SEED_COUNTER_RULES
-} from './seedData';
+import { DEFAULT_ENGINE_CONFIG } from './engineConfig';
 import { INITIAL_RULE_LIBRARY } from './ruleLibrarySeed';
 import { TendencyEngine } from '../analytics/tendencyEngine';
 import {deriveOptionalSnapSituation,type OptionalDownDistanceCoachInput} from '../football/optionalSnapSituationP7G1016';
@@ -1528,118 +1515,6 @@ export class FirestoreRepository {
       vulnerabilities,
       clips
     };
-  }
-
-  /**
-   * Explicit opt-in reference demo dataset loader (never auto-invoked on startup).
-   */
-  public static async seedDemoDataForOwner(ownerId: string): Promise<void> {
-    await this.clearOwnerData(ownerId);
-
-    const batch = this.db.batch();
-
-    for (const opp of SEED_OPPONENTS) {
-      const id = `${ownerId}_${opp.opponentId}`;
-      batch.set(this.db.collection('opponents').doc(id), { ...opp, opponentId: id, ownerId });
-    }
-
-    for (const g of SEED_GAMES) {
-      const id = `${ownerId}_${g.gameId}`;
-      batch.set(this.db.collection('games').doc(id), { ...g, gameId: id, ownerId });
-    }
-
-    for (const s of SEED_SNAPS) {
-      const snapId = `${ownerId}_${s.snapId}`;
-      const gameId = `${ownerId}_${s.gameId}`;
-      const runId = `RUN-SEED-${snapId}`;
-      batch.set(this.db.collection('snaps').doc(snapId), {
-        ...s,
-        snapId,
-        gameId,
-        ownerId,
-        evidenceVersion: 1,
-        currentAnalysisRunId: runId
-      });
-    }
-
-    for (const o of SEED_RAW_OBSERVATIONS) {
-      const obsId = `${ownerId}_${o.observationId}`;
-      const snapId = `${ownerId}_${o.snapId}`;
-      batch.set(this.db.collection('observations').doc(obsId), {
-        ...o,
-        observationId: obsId,
-        snapId,
-        ownerId,
-        source: 'AI_FILM_TAGGER',
-        evidenceVersion: 1,
-        analysisRunId: `RUN-SEED-${snapId}`
-      });
-    }
-
-    for (const t of SEED_TACTICAL_ANALYSES) {
-      const analysisId = `${ownerId}_${t.analysisId}`;
-      const snapId = `${ownerId}_${t.snapId}`;
-      batch.set(this.db.collection('tacticalAnalyses').doc(analysisId), {
-        ...t,
-        analysisId,
-        snapId,
-        ownerId,
-        source: 'AI_TACTICAL_ANALYST',
-        evidenceVersion: 1,
-        analysisRunId: `RUN-SEED-${snapId}`
-      });
-    }
-
-    for (const q of SEED_QC_REVIEWS) {
-      const reviewId = `${ownerId}_${q.reviewId}`;
-      const snapId = `${ownerId}_${q.snapId}`;
-      const matchingTac = SEED_TACTICAL_ANALYSES.find((t) => t.snapId === q.snapId);
-      batch.set(this.db.collection('qcReviews').doc(reviewId), {
-        ...q,
-        reviewId,
-        snapId,
-        ownerId,
-        source: 'AI_QC_VALIDATOR',
-        evidenceVersion: 1,
-        analysisRunId: `RUN-SEED-${snapId}`,
-        upstreamAnalysisId: matchingTac ? `${ownerId}_${matchingTac.analysisId}` : undefined
-      });
-    }
-
-    for (const r of SEED_REVISIONS) {
-      const revisionId = `${ownerId}_${r.revisionId}`;
-      const snapId = `${ownerId}_${r.snapId}`;
-      batch.set(this.db.collection('revisions').doc(revisionId), {
-        ...r,
-        revisionId,
-        snapId,
-        ownerId
-      });
-    }
-
-    for (const p of SEED_PLAYERS) {
-      const docId = `${ownerId}_${p.playerKey}`;
-      batch.set(this.db.collection('players').doc(docId), { ...p, ownerId });
-    }
-
-    for (const st of SEED_ST_SNAPS) {
-      const stId = `${ownerId}_${st.stRecordId}`;
-      const snapId = `${ownerId}_${st.snapId}`;
-      batch.set(this.db.collection('stSnaps').doc(stId), {
-        ...st,
-        stRecordId: stId,
-        snapId,
-        ownerId
-      });
-    }
-
-    for (const c of SEED_CLIPS) {
-      const clipId = `${ownerId}_${c.clipId}`;
-      batch.set(this.db.collection('clips').doc(clipId), { ...c, clipId, ownerId });
-    }
-
-    await batch.commit();
-    await this.recomputeAnalytics(ownerId);
   }
 
   public static async clearOwnerData(ownerId: string): Promise<void> {

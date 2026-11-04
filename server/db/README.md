@@ -7,7 +7,7 @@ Firestore persistence repository, database migrations, default engine configurat
 - `[firestoreRepository.ts:FirestoreRepository]`: Multi-tenant CRUD operations for Games, Clips, Snaps, Observations, Tactical Analyses, QC Reviews, and Revisions.
 - `[migrationService.ts:MigrationService]`: Schema migration runner and verification.
 - `[ruleLibrarySeed.ts:INITIAL_RULE_LIBRARY]`: Canonical football tactical rules for tendency and vulnerability induction.
-- `[seedData.ts:SEED_SNAPS, SEED_GAMES, DEFAULT_ENGINE_CONFIG]`: Baseline development and smoke-test datasets.
+- `[engineConfig.ts:DEFAULT_ENGINE_CONFIG]`: Default engine thresholds and model names. The application ships no example data; synthetic fixtures for tests live in `tests/fixtures/demoSeedData.ts`.
 
 ## Invariants
 - `[firestoreRepository.ts:snapCreationLocks]`: In-memory mutex map guarantees atomic snap creation and prevents race conditions on `snapId`.

@@ -84,17 +84,6 @@ function AuthenticatedWorkspace() {
     setActiveTab('games');
   };
 
-  const handleResetDemoData = async () => {
-    try {
-      await api.resetDemoData();
-      setBannerMessage(t('Demo reference film dataset loaded into your Firestore workspace!'));
-      void checkPendingQC();
-      setTimeout(() => setBannerMessage(null), 4000);
-    } catch (err) {
-      console.error('Failed to load demo data:', err);
-    }
-  };
-
   return (
     <TeamContextProvider>
       <TeamAccessGate>
@@ -108,7 +97,6 @@ function AuthenticatedWorkspace() {
           setActiveTab(tab);
         }}
         pendingQCCount={pendingQCCount}
-        onResetDemoData={handleResetDemoData}
       />
 
       {/* Main Content Area */}

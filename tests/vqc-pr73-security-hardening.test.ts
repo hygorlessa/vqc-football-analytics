@@ -76,9 +76,11 @@ test('PR #73 security hardening', async (t) => {
     assert.equal(await CloudStorageService.getPlaybackUrl({ clipId: 'c1', storageBucket: 'LOCAL', storageObjectPath: 'anything' }), '/api/clips/c1/stream');
   });
 
-  await t.test('stream route: forbidden clips are denied before any seed fallback and the path exemption is gone', () => {
+  await t.test('stream route: another user\'s clip is denied, an unknown clip is 404, and the path exemption is gone', () => {
     const route = API.slice(API.indexOf("router.get('/clips/:id/stream'"), API.indexOf("router.get('/clips/:id/stream'") + 2600);
-    assert.ok(route.indexOf("clipLookup.status === 'FORBIDDEN'") < route.indexOf('SEED_CLIPS.find'), 'FORBIDDEN is handled before the seed fallback');
+    assert.match(route, /clipLookup\.status === 'FORBIDDEN'/);
+    assert.match(route, /CLIP_NOT_FOUND/);
+    assert.doesNotMatch(route, /SEED_CLIPS|seedMatch/);
     assert.doesNotMatch(route, /includes\(':'\)|startsWith\('\/'\)/);
     assert.match(route, /isLocalMediaBucket\(clip\.storageBucket\)/);
   });
@@ -114,9 +116,4 @@ test('PR #73 security hardening', async (t) => {
     assert.doesNotMatch(REPO, /ref_tac_\$\{reference\.snapId\}_\$\{Date\.now\(\)\}/);
   });
 
-  await t.test('resetting the demo never writes a clip under a shared, un-namespaced id', () => {
-    const seeding = REPO.slice(REPO.indexOf('for (const c of SEED_CLIPS)'), REPO.indexOf('for (const c of SEED_CLIPS)') + 400);
-    assert.match(seeding, /\$\{ownerId\}_\$\{c\.clipId\}/);
-    assert.doesNotMatch(seeding, /doc\(c\.clipId\)/);
-  });
 });

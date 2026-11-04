@@ -68,8 +68,9 @@ export const PlayerProfilesView: React.FC = () => {
           className="bg-slate-950 border border-slate-700 rounded px-3 py-1.5 text-xs text-cyan-300 font-bold"
         >
           <option value="ALL">{tr("All Teams")}</option>
-          <option value="Georgia Tech">Georgia Tech</option>
-          <option value="Ohio State">Ohio State</option>
+          {[...new Set(players.map((p) => p.team).filter(Boolean))].sort().map((team) => (
+            <option key={team} value={team}>{team}</option>
+          ))}
         </select>
       </div>
 

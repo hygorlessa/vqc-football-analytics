@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {
   ChevronLeft,ChevronRight,Film,ShieldCheck,Compass,TrendingUp,Target,Users,Flag,
-  FileSpreadsheet,Settings,LayoutDashboard,RotateCcw,Sparkles,BookOpen,
+  FileSpreadsheet,Settings,LayoutDashboard,Sparkles,BookOpen,
   LogOut,UserCheck,ScanSearch,BarChart3,Wallet,Menu,X
 } from 'lucide-react';
 import {useAuth} from '../auth/AuthContext';
@@ -19,7 +19,6 @@ interface Props {
   activeTab:AppTab;
   onSelectTab:(tab:AppTab)=>void;
   pendingQCCount?:number;
-  onResetDemoData:()=>void;
 }
 const items:{tab:AppTab;label:string;icon:React.ReactNode}[]=[
   {tab:'dashboard',label:'Dashboard',icon:<LayoutDashboard className="h-4 w-4"/>},
@@ -43,7 +42,7 @@ const items:{tab:AppTab;label:string;icon:React.ReactNode}[]=[
 const mainTabs:AppTab[]=['dashboard','games','qc','advance-scout'];
 const labelFor=(tab:AppTab)=>items.find(i=>i.tab===tab)?.label||'VQC';
 export const Navigation:React.FC<Props>=({
-  activeTab,onSelectTab,pendingQCCount=0,onResetDemoData
+  activeTab,onSelectTab,pendingQCCount=0
 })=>{
   const {user,signOut}=useAuth();
   const {t}=useLocale();
@@ -110,13 +109,6 @@ export const Navigation:React.FC<Props>=({
         <span className="block font-bold text-slate-300">{t('Service status not verified')}</span>
         {t('Firestore and Vertex require a session, permissions and environment validation.')}
       </div>
-      <button type="button" onClick={()=>{
-        setMenuOpen(false);
-        if(window.confirm(t('Load demo data in this workspace? This may modify reference records for this user.')))onResetDemoData();
-      }}
-        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200">
-        <RotateCcw className="h-4 w-4 text-cyan-300"/> {t('Load reference data')}
-      </button>
     </div>
   );
   return <>
@@ -204,17 +196,6 @@ export const Navigation:React.FC<Props>=({
                 <LogOut className="h-4 w-4" />
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                if (window.confirm(t('Load demo data in this workspace? This may modify reference records for this user.'))) onResetDemoData();
-              }}
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-slate-200 hover:text-cyan-300"
-              title={t("Load reference data")}
-              aria-label={t("Load reference data")}
-            >
-              <RotateCcw className="h-4 w-4 text-cyan-300" />
-            </button>
           </>
         ) : (
           footer
