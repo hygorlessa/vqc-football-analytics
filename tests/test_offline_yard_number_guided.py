@@ -104,9 +104,12 @@ class SyntheticReadingTests(unittest.TestCase):
 
     def test_wrong_marked_spacing_is_reported_through_the_implied_spacing(self):
         frame, h = render_field({10: 30, 20: 40, 30: 50, 40: 40, 50: 30})
-        res = guided.run(frame, calibration(h, 10, 30, spacing=40), self.ocr)   # coach typed 40 yd, really 20
-        if res["alongFieldScale"] is not None:
-            self.assertAlmostEqual(res["lineSpacingYardsImpliedByNumerals"], 20.0, delta=3.0)
+        # The coach typed 80 yd between lines that are really 20 apart: the search retries other distances.
+        res = guided.run_with_spacing_search(frame, calibration(h, 10, 30, spacing=80), self.ocr)
+        self.assertIsNotNone(res["sequence"], res)
+        self.assertAlmostEqual(res["lineSpacingYardsImpliedByNumerals"], 20.0, delta=3.0)
+        self.assertEqual(res["lineSpacingYardsAsMarked"], 80.0)
+        self.assertGreater(len(res["spacingsTried"]), 1)
 
     def test_blank_field_yields_no_readings(self):
         frame, h = render_field({})

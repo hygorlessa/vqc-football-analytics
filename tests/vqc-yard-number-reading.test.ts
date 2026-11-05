@@ -48,10 +48,15 @@ test('summary: agreement, disagreement with the marked spacing, weak sequence an
   const off = summarizeNumberReading(parseYardNumberReading(good({ lineSpacingYardsImpliedByNumerals: 29.6 }))!, 5);
   assert.equal(off.level, 'warn');
   assert.match(off.text, /cerca de 30 jardas.*marcou 5/);
+  assert.equal(off.suggestedSpacing, 30);
+  assert.equal(agree.suggestedSpacing, null);
 
   const weak = summarizeNumberReading(parseYardNumberReading(good({ sequence: { peak: 30, peakStep: 0, plateau: true, supportingLines: 1, contradictions: 2, status: 'WEAK', note: 'n' } }))!, 10);
   assert.equal(weak.level, 'warn');
   assert.match(weak.text, /não use para ajustar/);
+  assert.equal(weak.suggestedSpacing, null);   // a weak sequence never proposes a spacing, even if the spacing differs
+  const weakDiffers = summarizeNumberReading(parseYardNumberReading(good({ lineSpacingYardsImpliedByNumerals: 30, sequence: { peak: 30, peakStep: 0, plateau: true, supportingLines: 1, contradictions: 2, status: 'WEAK', note: 'n' } }))!, 5);
+  assert.equal(weakDiffers.suggestedSpacing, null);
 
   const none = summarizeNumberReading(parseYardNumberReading(good({ readings: [], sequence: null }))!, 10);
   assert.equal(none.level, 'warn');

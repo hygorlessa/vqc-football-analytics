@@ -404,6 +404,33 @@ def run(img: np.ndarray, cal: dict, ocr) -> dict:
     return result
 
 
+SPACING_RETRIES = (20.0, 40.0, 10.0, 80.0)   # tried only when the marked distance gives no trustworthy sequence
+
+
+def run_with_spacing_search(img: np.ndarray, cal: dict, ocr) -> dict:
+    """`run` with the marked A-B distance; if the strips (built from that distance) miss the numerals because it is far
+    off, retry with other distances and keep the best result. The implied distance is always relative to the distance
+    used in the winning run, so it stays correct."""
+    def rank(res):
+        seq = res["sequence"]
+        return ({"VERIFIED": 2, "TENTATIVE": 1}.get(seq["status"], 0) if seq else -1, len(res["readings"]))
+
+    best = run(img, cal, ocr)
+    tried = [float(cal["lineSpacingYards"])]
+    for d in SPACING_RETRIES:
+        if rank(best)[0] == 2 and rank(best)[1] >= 3:
+            break
+        if any(abs(d - t) / t < 0.3 for t in tried):
+            continue
+        tried.append(d)
+        cand = run(img, dict(cal, lineSpacingYards=d), ocr)
+        if rank(cand) > rank(best):
+            best = cand
+    best["lineSpacingYardsAsMarked"] = float(cal["lineSpacingYards"])
+    best["spacingsTried"] = tried
+    return best
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--image", required=True, type=Path)
@@ -419,7 +446,7 @@ def main(argv=None) -> int:
         print("cannot read image", file=sys.stderr)
         return 2
     cal = json.loads(args.calibration.read_text(encoding="utf-8"))
-    result = run(img, cal, make_tesseract_ocr(exe))
+    result = run_with_spacing_search(img, cal, make_tesseract_ocr(exe))
     args.out.write_text(json.dumps(result, indent=1), encoding="utf-8")
     seq = result["sequence"]
     print(f"{len(result['readings'])} readings from {result['numeralsLocated']} located numerals; sequence={seq and seq['status']}")

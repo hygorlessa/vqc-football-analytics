@@ -5,7 +5,7 @@ import { estimateSpacingFromNeighbourLine, HASH_MARK_SPAN_YARDS, MIN_RECTANGLE_W
 import { api } from '../../api/client';
 import { CoachFieldLayoutBoard } from './CoachFieldLayoutBoard';
 import { selectFieldProposals } from './playerProposalLogic';
-import { summarizeNumberReading } from './yardNumberLogic';
+import { summarizeNumberReading, type NumberReadingSummary } from './yardNumberLogic';
 import type { PlayerProposal } from '../../../server/football/playerProposal';
 
 type Player = CoachFieldLayoutInput['players'][number];
@@ -86,7 +86,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
   const [playersPending, setPlayersPending] = useState(false);
   const [proposingPlayers, setProposingPlayers] = useState(false);
   const [readingNumbers, setReadingNumbers] = useState(false);
-  const [numberSummary, setNumberSummary] = useState<{ text: string; level: 'info' | 'warn' } | null>(null);
+  const [numberSummary, setNumberSummary] = useState<NumberReadingSummary | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
 
   // A new snap or new evidence starts from what the server says is current, never from another snap.
@@ -385,7 +385,20 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
             </button>
           </div>
           {numberSummary && (
-            <p role="status" className={numberSummary.level === 'warn' ? 'text-amber-300' : 'text-emerald-300'}>{numberSummary.text}</p>
+            <p role="status" className={`flex flex-wrap items-center gap-2 ${numberSummary.level === 'warn' ? 'text-amber-300' : 'text-emerald-300'}`}>
+              {numberSummary.text}
+              {numberSummary.suggestedSpacing !== null && (
+                <button type="button"
+                  onClick={() => {
+                    setSpacing(numberSummary.suggestedSpacing);
+                    setNotice(`Distância A-B ajustada para ${numberSummary.suggestedSpacing} jardas pela leitura dos números. Confira o diagrama e salve só se estiver certo.`);
+                    setNumberSummary(null);
+                  }}
+                  className="rounded border border-amber-700 px-2 py-0.5 text-amber-200 hover:text-white">
+                  Usar {numberSummary.suggestedSpacing} jardas entre A e B
+                </button>
+              )}
+            </p>
           )}
           {spacing === null && (
             <p role="status" className="text-amber-300">
