@@ -13,7 +13,6 @@ import { sendRouteError } from '../errors/routeErrorResponse';
 import { TendencyEngine } from '../analytics/tendencyEngine';
 import {OptionalDownDistanceCoachSchema,deriveOptionalSnapSituation} from '../football/optionalSnapSituationP7G1016';
 import {CoachFieldLayoutInputSchema} from '../football/coachFieldLayout';
-import {calibrationProposalConfig,runCalibrationProposal} from '../football/calibrationProposal';
 import {playerProposalConfig,runPlayerProposal} from '../football/playerProposal';
 import {yardNumberReadingConfig,runYardNumberReading,YardNumberRequestCalibrationSchema} from '../football/yardNumberReading';
 import {findDuplicateSnap} from '../football/duplicateSnap';
@@ -1037,10 +1036,7 @@ router.put('/snaps/:id/field-layout', async (req: Request, res: Response) => {
   }
 });
 
-/**
- * Development-only PROPOSAL of the four calibration points from the field lines of one extracted frame.
- * Nothing is stored: the coach reviews the points in the panel and saves through PUT /field-layout.
- */
+/** Frame bytes of a snap the user owns, for the development-only proposal routes below. Nothing is stored. */
 type OwnedFrame =
   | { ok: true; image: Buffer; evidenceVersion: number }
   | { ok: false; status: number; body: Record<string, unknown> };
@@ -1073,36 +1069,6 @@ async function readOwnedFrame(uid: string, snapId: string, frameIndex: number): 
   }
   return { ok: true, image: Buffer.concat(chunks), evidenceVersion: snap.evidenceVersion ?? 1 };
 }
-
-router.post('/snaps/:id/field-layout/calibration-proposal', async (req: Request, res: Response) => {
-  const uid = req.user!.uid;
-  const config = calibrationProposalConfig();
-  if (!config || !CloudStorageService.isLocalStorageMode()) {
-    return res.status(501).json({
-      error: 'A proposta automática de calibração só existe no ambiente local de desenvolvimento (VQC_PROPOSAL_PYTHON).',
-      errorCode: 'CALIBRATION_PROPOSAL_UNAVAILABLE'
-    });
-  }
-  const frameIndex = Number((req.body || {}).frameIndex);
-  if (!Number.isInteger(frameIndex) || frameIndex < 0) {
-    return res.status(400).json({ error: 'frameIndex inválido.', errorCode: 'FIELD_LAYOUT_INVALID' });
-  }
-  const slot = acquireExpensiveRouteSlot(uid);
-  if (!slot.allowed) return res.status(429).json({ error: slot.reason });
-  try {
-    const frame = await readOwnedFrame(uid, req.params.id, frameIndex);
-    if (!frame.ok) return res.status(frame.status).json(frame.body);
-    const proposal = await runCalibrationProposal(config, frame.image);
-    if (!proposal) return res.status(502).json({ error: 'A detecção de linhas devolveu um resultado inválido.', errorCode: 'CALIBRATION_PROPOSAL_INVALID' });
-    res.setHeader('Cache-Control', 'private, no-store');
-    return res.json({ frameIndex, evidenceVersion: frame.evidenceVersion, result: proposal });
-  } catch (err: any) {
-    console.error('[CalibrationProposal] error:', err?.message || 'unknown');
-    return res.status(500).json({ error: 'Não foi possível propor a calibração.', errorCode: 'CALIBRATION_PROPOSAL_FAILED' });
-  } finally {
-    releaseExpensiveRouteSlot(uid);
-  }
-});
 
 /**
  * Development-only PLAYER proposals (generic person boxes + jersey-colour groups) for one frame. Nothing is

@@ -41,7 +41,6 @@ import {
 } from '../../server/services/cloudStorageService';
 import { getCurrentIdToken } from '../auth/firebaseClient';
 import type { CoachFieldLayoutInput } from '../../server/football/coachFieldLayout';
-import type { CalibrationProposal } from '../../server/football/calibrationProposal';
 import type { PlayerProposal } from '../../server/football/playerProposal';
 import type { YardNumberReading } from '../../server/football/yardNumberReading';
 
@@ -375,12 +374,6 @@ export const api = {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     }),
-  proposeFieldCalibration: (id: string, frameIndex: number) =>
-    fetchJson<{ frameIndex: number; evidenceVersion: number; result: CalibrationProposal }>(
-      `/api/snaps/${encodeURIComponent(id)}/field-layout/calibration-proposal`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ frameIndex })
-      }),
   proposeFieldPlayers: (id: string, frameIndex: number) =>
     fetchJson<{ frameIndex: number; evidenceVersion: number; result: PlayerProposal }>(
       `/api/snaps/${encodeURIComponent(id)}/field-layout/player-proposal`, {

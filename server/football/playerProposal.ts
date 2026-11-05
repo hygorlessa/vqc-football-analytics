@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { runOfflineScriptJson } from './calibrationProposal';
+import { runOfflineScriptJson } from './offlineScript';
 
 /**
  * Player PROPOSALS for one extracted frame (scripts/offline_player_proposals.py): generic person boxes plus a
