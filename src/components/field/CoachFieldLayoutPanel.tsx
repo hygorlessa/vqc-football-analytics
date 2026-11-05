@@ -1,19 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { SnapMaster } from '../../../server/types/football';
 import { isLayoutCurrent, type CoachFieldLayoutInput } from '../../../server/football/coachFieldLayout';
-import type { FieldCalibrationInput, Pt } from '../../../shared/fieldCalibration';
+import { estimateSpacingFromNeighbourLine, type FieldCalibrationInput, type Pt } from '../../../shared/fieldCalibration';
 import { api } from '../../api/client';
 import { CoachFieldLayoutBoard } from './CoachFieldLayoutBoard';
 import { selectFieldProposals } from './playerProposalLogic';
 import type { PlayerProposal } from '../../../server/football/playerProposal';
 
 type Player = CoachFieldLayoutInput['players'][number];
-type Mode = 'CAL' | 'BALL' | 'OFFENSE' | 'DEFENSE';
+type Mode = 'CAL' | 'SCALE' | 'BALL' | 'OFFENSE' | 'DEFENSE';
 type Drag = { kind: 'cal'; index: number } | { kind: 'ball' } | { kind: 'player'; id: string } | null;
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 const MODE_HELP: Record<Mode, string> = {
   CAL: 'Clique nos 4 cantos de um retângulo do campo, nesta ordem: 1) linha A × lateral 1, 2) linha A × lateral 2, 3) linha B × lateral 2, 4) linha B × lateral 1.',
+  SCALE: 'Clique onde a linha pintada VIZINHA da linha A (a primeira depois dela, em direção à B, 5 jardas adiante) cruza a lateral 1, a mesma lateral dos pontos 1 e 4. A distância entre A e B é calculada pela perspectiva.',
   BALL: 'Clique onde está a bola (linha de scrimmage).',
   OFFENSE: 'Clique nos pés de cada jogador do ATAQUE (até 11). Arraste para ajustar.',
   DEFENSE: 'Clique nos pés de cada jogador da DEFESA (até 11). Arraste para ajustar.'
@@ -43,6 +44,9 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  // Optional extra click (the painted line next to A) used only to compute the distance A-B; not stored.
+  const [scalePt, setScalePt] = useState<Pt | null>(null);
+  const [scaleInfo, setScaleInfo] = useState('');
   const [proposing, setProposing] = useState(false);
   // Points that came from line detection and that the coach has not touched yet. Never saved silently.
   const [proposedSpacing, setProposedSpacing] = useState<number | null>(null);
@@ -83,6 +87,20 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
         setCalPts(next);
         if (next.length === 4) setMode('BALL');
       }
+    } else if (mode === 'SCALE') {
+      if (calPts.length !== 4) return;
+      const r = estimateSpacingFromNeighbourLine(calPts as FieldCalibrationInput['imagePoints'], pt);
+      if (!r.ok) {
+        setScaleInfo('');
+        setError('Esse clique não fica entre as linhas A e B na lateral 1. Clique onde a linha vizinha da A cruza a mesma lateral dos pontos 1 e 4.');
+        return;
+      }
+      const rounded = Math.min(100, Math.max(5, Math.round(r.spacingYards / 5) * 5));
+      setError('');
+      setScalePt(pt);
+      setSpacing(rounded);
+      setScaleInfo(`Calculado pela perspectiva: ${r.spacingYards.toFixed(1)} jardas, arredondado para ${rounded}. Confira: deve ser o número de intervalos de 5 jardas entre A e B vezes 5.`);
+      setMode('BALL');
     } else if (mode === 'BALL') {
       setBall(pt);
       setMode('OFFENSE');
@@ -108,7 +126,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
   const onBoxPointerMove = (e: React.PointerEvent) => {
     if (!drag) return;
     const pt = toNorm(e);
-    if (drag.kind === 'cal') { setProposalPending(false); setCalPts(list => list.map((p, i) => (i === drag.index ? pt : p))); }
+    if (drag.kind === 'cal') { setProposalPending(false); setScalePt(null); setScaleInfo(''); setCalPts(list => list.map((p, i) => (i === drag.index ? pt : p))); }
     else if (drag.kind === 'ball') setBall(pt);
     else setPlayers(list => list.map(p => (p.id === drag.id ? { ...p, image: pt } : p)));
   };
@@ -175,6 +193,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
     );
   };
   const changeFrame = (index: number) => {
+    setScalePt(null); setScaleInfo('');
     setRawPlayers(null); setPlayersPending(false);
     setProposalPending(false); setProposedSpacing(null);
     setFrameIndex(index);
@@ -271,6 +290,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
 
           <div className="flex flex-wrap items-center gap-2">
             {modeBtn('CAL', `1 Calibrar (${calPts.length}/4)`)}
+            {modeBtn('SCALE', `1b Escala ${scalePt ? '✓' : '(opcional)'}`)}
             {modeBtn('BALL', `2 Bola ${ball ? '✓' : ''}`)}
             {modeBtn('OFFENSE', `3 Ataque (${counts.off}/11)`)}
             {modeBtn('DEFENSE', `4 Defesa (${counts.def}/11)`)}
@@ -278,7 +298,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
               className="rounded border border-amber-700 px-2 py-1 text-amber-200 hover:text-white disabled:opacity-40">
               {proposing ? 'Detectando linhas...' : 'Propor calibração (automático)'}
             </button>
-            <button type="button" onClick={() => { setCalPts([]); setBall(null); setMode('CAL'); setProposalPending(false); setProposedSpacing(null); }}
+            <button type="button" onClick={() => { setCalPts([]); setBall(null); setMode('CAL'); setProposalPending(false); setProposedSpacing(null); setScalePt(null); setScaleInfo(''); }}
               className="rounded border border-slate-700 px-2 py-1 text-slate-400 hover:text-white">Refazer calibração</button>
             <button type="button" onClick={removeSelected} disabled={!selected || !players.some(p => p.id === selected)}
               className="rounded border border-slate-700 px-2 py-1 text-slate-400 hover:text-white disabled:opacity-40">Remover jogador selecionado</button>
@@ -332,6 +352,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
                 className="rounded border border-amber-700 px-2 py-0.5 text-amber-200 hover:text-white">Usar {proposedSpacing}</button>
             </p>
           )}
+          {scaleInfo && <p role="status" className="text-violet-300">{scaleInfo}</p>}
           <p className="text-cyan-200">{MODE_HELP[mode]}</p>
 
           <div ref={boxRef} data-testid="field-layout-frame"
@@ -355,6 +376,10 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
                 className="absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-sm border border-white bg-amber-500 text-[10px] font-bold text-black"
                 style={{ left: pct(p.x), top: pct(p.y) }} title={`Ponto de calibração ${i + 1}`}>{i + 1}</div>
             ))}
+            {scalePt && (
+              <div className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-white bg-violet-500"
+                style={{ left: pct(scalePt.x), top: pct(scalePt.y) }} title="Linha vizinha da A (5 jardas)" />
+            )}
             {ball && (
               <div onPointerDown={e => startDrag(e, { kind: 'ball' }, 'ball')}
                 className="absolute h-3.5 w-5 -translate-x-1/2 -translate-y-1/2 cursor-grab rounded-full border border-white bg-orange-500"
