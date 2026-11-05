@@ -50,7 +50,12 @@ class BroadcastProposalTests(unittest.TestCase):
             self.assertLess(abs(x / PPY - 5 * round(x / PPY / 5)), 0.5, plane)
             rows = [FIELD_W / 2 - 3.1, FIELD_W / 2 + 3.1, FIELD_W / 2 - 9.0]
             self.assertLess(min(abs(y / PPY - r) for r in rows), 0.7, plane)
-        self.assertEqual(res["proposal"]["lineSpacingYardsSuggestion"], 5)
+        # A longer rectangle (outermost consistent lines), not just two neighbours: the spacing is 5 yd per interval
+        intervals = res["proposal"]["intervalsBetweenLines"]
+        self.assertGreaterEqual(intervals, 2)
+        self.assertEqual(res["proposal"]["lineSpacingYardsSuggestion"], 5 * intervals)
+        xs = sorted(x / PPY for x, _ in plane)
+        self.assertAlmostEqual(xs[-1] - xs[0], 5.0 * intervals, delta=1.0)
         self.assertEqual(res["view"], "BROADCAST")
         self.assertIn("PROPOSAL ONLY", res["notice"])
 

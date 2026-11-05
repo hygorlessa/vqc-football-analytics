@@ -21,6 +21,7 @@ import offline_field_calibration_proposal as base
 STEEP_MIN_DEG, STEEP_MAX_DEG = 35.0, 145.0
 MIN_YARD_LEN_FRAC = 0.30        # of image height: a painted yard line is long
 MIN_YARD_COVER = 0.75           # fraction of the fitted line that lies on the white-line mask
+MAX_LINES = 5                   # most yard lines spanned by the proposal (4 intervals = 20 yd)
 MIN_ROW_TICKS = 10
 MIN_ROW_SPREAD_FRAC = 0.25      # of image width: ticks of a row must span this much
 MIN_GREEN_FRAC = 0.6            # fraction of a row's ticks that sit on grass (crowd rows fail)
@@ -184,30 +185,47 @@ def propose_broadcast(img: np.ndarray) -> dict:
     if pair is None:
         return {"ok": False, "reason": "broadcast_tick_rows_too_close", "notice": NOTICE_BROADCAST}
     r1, r2 = sorted(pair, key=lambda r: r["a"] * (w / 2) + r["b"])   # r1 = the row higher in the image
-    best = None
-    for k in range(len(yards) - 1):
-        la, lb = yards[k], yards[k + 1]
-        pts = [_intersect(la, r1), _intersect(la, r2), _intersect(lb, r2), _intersect(lb, r1)]
-        if any(p is None for p in pts):
-            continue
-        inside = sum(1 for p in pts if -0.02 * w <= p[0] <= 1.02 * w and -0.02 * h <= p[1] <= 1.02 * h)
-        centre = abs(((la["a"] * ymid + la["b"]) + (lb["a"] * ymid + lb["b"])) / 2 - w / 2)
-        key = (inside, -centre)
-        if best is None or key > best[0]:
-            best = (key, k, pts)
-    if best is None or best[0][0] < 4:
+    inside = lambda p: p is not None and -0.02 * w <= p[0] <= 1.02 * w and -0.02 * h <= p[1] <= 1.02 * h  # noqa: E731
+    visible = [(k, _intersect(l, r1), _intersect(l, r2)) for k, l in enumerate(yards)]
+    visible = [(k, p1, p2) for k, p1, p2 in visible if inside(p1) and inside(p2)]
+    if len(visible) < 2:
         return {"ok": False, "reason": "broadcast_corners_outside_frame", "notice": NOTICE_BROADCAST}
-    _, k, pts = best
+    # A longer rectangle makes the field homography far steadier than a 5-yard one: use the OUTERMOST consistent yard lines.
+    # Consecutive painted lines are 5 yd apart, so along a row their spacing changes smoothly with perspective; a jump
+    # (a missing or spurious line) ends a run. Take the longest run, at most MAX_LINES lines, centred in the frame.
+    runs, cur = [], [visible[0]]
+    for prev, nxt in zip(visible, visible[1:]):
+        sp_prev = cur[-1][1][0] - cur[-2][1][0] if len(cur) >= 2 else None
+        sp = nxt[1][0] - prev[1][0]
+        consecutive = nxt[0] == prev[0] + 1
+        smooth = sp_prev is None or (sp_prev != 0 and 0.65 <= sp / sp_prev <= 1.5)
+        if consecutive and smooth:
+            cur.append(nxt)
+        else:
+            runs.append(cur)
+            cur = [prev, nxt] if consecutive else [nxt]
+    runs.append(cur)
+    run = max(runs, key=len)
+    if len(run) < 2:
+        return {"ok": False, "reason": "broadcast_corners_outside_frame", "notice": NOTICE_BROADCAST}
+    if len(run) > MAX_LINES:
+        start = (len(run) - MAX_LINES) // 2
+        run = run[start:start + MAX_LINES]
+    (ka, a1, a2), (kb, b1, b2) = run[0], run[-1]
+    k = ka
+    intervals = kb - ka
+    pts = [a1, a2, b2, b1]
     corners = [{"x": float(min(1.0, max(0.0, p[0] / w))), "y": float(min(1.0, max(0.0, p[1] / h)))} for p in pts]
     return {
         "ok": True, "notice": NOTICE_BROADCAST, "view": "BROADCAST",
         "proposal": {
             "imagePoints": corners,
             "pointOrder": "P1 = line A x upper tick row, P2 = line A x lower tick row, P3 = line B x lower row, P4 = line B x upper row",
-            "intervalsBetweenLines": 1, "lineSpacingYardsSuggestion": 5,
-            "spacingNote": "A and B are adjacent painted yard lines, normally 5 yards apart; use the scale click if there is a line between them."
+            "intervalsBetweenLines": intervals, "lineSpacingYardsSuggestion": 5 * intervals,
+            "spacingNote": f"A and B are {intervals} painted yard-line intervals apart (5 yards each) if no line is missing between them; "
+                           "use the scale click or the number reader to confirm."
         },
         "yardLines": [{"index": i, "xAtMidHeight": round(_x_at(l, ymid), 1)} for i, l in enumerate(yards)],
         "tickRows": [{"ticks": r["ticks"], "yAtCentre": round(r["a"] * (w / 2) + r["b"], 1)} for r in rows],
-        "chosenYardLines": [k, k + 1],
+        "chosenYardLines": [ka, kb],
     }
