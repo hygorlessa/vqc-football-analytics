@@ -19,7 +19,7 @@ PPY = 20
 FIELD_W, ALONG = 53.33, 40.0     # yards across / along
 
 
-def render(with_ticks=True, with_lines=True):
+def render(with_ticks=True, with_lines=True, sideline=False):
     wpx, hpx = int(ALONG * PPY), int(FIELD_W * PPY)      # plane: X along the field (yard lines are vertical), Y across
     plane = np.full((hpx, wpx, 3), (60, 120, 50), np.uint8)
     if with_lines:
@@ -32,6 +32,8 @@ def render(with_ticks=True, with_lines=True):
                 if int(x_yd) % 5 == 0 and abs(x_yd - round(x_yd)) < 1e-6:
                     continue
                 cv2.line(plane, (int(x_yd * PPY) - 5, y), (int(x_yd * PPY) + 5, y), (235, 235, 235), 4)
+    if sideline:   # a solid white sideline along the field, 0.2 yd from the edge
+        cv2.line(plane, (0, 4), (wpx, 4), (235, 235, 235), 7)
     src = np.float32([[0, 0], [wpx, 0], [wpx, hpx], [0, hpx]])
     dst = np.float32([[220, 330], [1700, 300], [1850, 1000], [60, 1020]])
     h = cv2.getPerspectiveTransform(src, dst)
@@ -84,6 +86,30 @@ class BroadcastProposalTests(unittest.TestCase):
         self.assertEqual(res["view"], "BROADCAST")
         self.assertTrue(res["fallbackFrom"])
         self.assertEqual(len(res["proposal"]["imagePoints"]), 4)
+
+    def test_sideline_to_hash_follows_what_the_coach_chose(self):
+        frame, h = render(sideline=True)
+        res = bc.propose_broadcast(frame, {"kind": "SIDE_HASH", "sidelineAt": "P14"})
+        self.assertTrue(res["ok"], res)
+        pts = np.array([[p["x"] * 1920, p["y"] * 1080] for p in res["proposal"]["imagePoints"]], np.float32)
+        plane = cv2.perspectiveTransform(pts.reshape(-1, 1, 2), np.linalg.inv(h)).reshape(-1, 2)
+        lateral = [y / PPY for _, y in plane]          # yards across the field (0 = the sideline edge)
+        # points 1 and 4 on the sideline, points 2 and 3 on a tick row at least 10% of the frame away from it
+        self.assertLess(abs(lateral[0]), 1.0, lateral)
+        self.assertLess(abs(lateral[3]), 1.0, lateral)
+        rows = [FIELD_W / 2 - 3.1, FIELD_W / 2 + 3.1, FIELD_W / 2 - 9.0]
+        for y in (lateral[1], lateral[2]):
+            self.assertLess(min(abs(y - r) for r in rows), 0.8, lateral)
+        self.assertEqual(res["lateralAsked"], {"kind": "SIDE_HASH", "sidelineAt": "P14"})
+
+    def test_sideline_to_hash_refuses_when_there_is_no_sideline(self):
+        res = bc.propose_broadcast(render(sideline=False)[0], {"kind": "SIDE_HASH", "sidelineAt": "P14"})
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["reason"], "broadcast_sideline_or_hash_row_not_found")
+
+    def test_hash_kind_uses_two_tick_rows_without_needing_a_sideline(self):
+        res = bc.propose_broadcast(render()[0], {"kind": "HASH"})
+        self.assertTrue(res["ok"], res)
 
     def test_refuses_without_tick_rows_or_without_lines(self):
         self.assertFalse(bc.propose_broadcast(render(with_ticks=False)[0])["ok"])

@@ -13,7 +13,7 @@ import { sendRouteError } from '../errors/routeErrorResponse';
 import { TendencyEngine } from '../analytics/tendencyEngine';
 import {OptionalDownDistanceCoachSchema,deriveOptionalSnapSituation} from '../football/optionalSnapSituationP7G1016';
 import {CoachFieldLayoutInputSchema} from '../football/coachFieldLayout';
-import {calibrationProposalConfig,runCalibrationProposal} from '../football/calibrationProposal';
+import {calibrationProposalConfig,runCalibrationProposal,ProposalLateralSchema} from '../football/calibrationProposal';
 import {playerProposalConfig,runPlayerProposal} from '../football/playerProposal';
 import {yardNumberReadingConfig,runYardNumberReading,YardNumberRequestCalibrationSchema} from '../football/yardNumberReading';
 import {findDuplicateSnap} from '../football/duplicateSnap';
@@ -1071,15 +1071,16 @@ router.post('/snaps/:id/field-layout/calibration-proposal', async (req: Request,
     });
   }
   const frameIndex = Number((req.body || {}).frameIndex);
-  if (!Number.isInteger(frameIndex) || frameIndex < 0) {
-    return res.status(400).json({ error: 'frameIndex inválido.', errorCode: 'FIELD_LAYOUT_INVALID' });
+  const lateral = ProposalLateralSchema.optional().safeParse((req.body || {}).lateral);
+  if (!Number.isInteger(frameIndex) || frameIndex < 0 || !lateral.success) {
+    return res.status(400).json({ error: 'frameIndex ou referência lateral inválidos.', errorCode: 'FIELD_LAYOUT_INVALID' });
   }
   const slot = acquireExpensiveRouteSlot(uid);
   if (!slot.allowed) return res.status(429).json({ error: slot.reason });
   try {
     const frame = await readOwnedFrame(uid, req.params.id, frameIndex);
     if (!frame.ok) return res.status(frame.status).json(frame.body);
-    const proposal = await runCalibrationProposal(config, frame.image);
+    const proposal = await runCalibrationProposal(config, frame.image, 30_000, lateral.data);
     if (!proposal) return res.status(502).json({ error: 'A detecção de linhas devolveu um resultado inválido.', errorCode: 'CALIBRATION_PROPOSAL_INVALID' });
     res.setHeader('Cache-Control', 'private, no-store');
     return res.json({ frameIndex, evidenceVersion: frame.evidenceVersion, result: proposal });

@@ -367,6 +367,8 @@ def main(argv=None) -> int:
     ap.add_argument("--image", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--compare-coach-layout", type=Path, help="DEVELOPMENT evaluation only")
+    ap.add_argument("--lateral-kind", choices=("HASH", "SIDE_HASH"), help="broadcast fallback: what the corners sit on")
+    ap.add_argument("--sideline-at", choices=("P14", "P23"), default="P14", help="with SIDE_HASH: which corners are on the sideline")
     args = ap.parse_args(argv)
     img = cv2.imread(str(args.image))
     if img is None:
@@ -378,7 +380,8 @@ def main(argv=None) -> int:
         # this folder on sys.path, so add the repository's own scripts folder explicitly.
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import offline_broadcast_calibration_proposal as broadcast
-        alt = broadcast.propose_broadcast(img)
+        lateral = {"kind": args.lateral_kind, **({"sidelineAt": args.sideline_at} if args.lateral_kind == "SIDE_HASH" else {})} if args.lateral_kind else None
+        alt = broadcast.propose_broadcast(img, lateral)
         if alt["ok"]:
             result = alt | {"fallbackFrom": result.get("reason"), "diagnostics": result.get("diagnostics", {})}
         else:

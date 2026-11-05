@@ -177,7 +177,11 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
     if (proposing) return;
     setProposing(true); setError(''); setNotice('');
     try {
-      const { result } = await api.proposeFieldCalibration(snap.snapId, frameIndex);
+      // What the coach already chose is what the broadcast-view proposal must follow (the image alone cannot say which rows).
+      const asked = lateralRef === 'SIDELINES' ? undefined
+        : isSidelineToHash(lateralRef) ? { kind: 'SIDE_HASH' as const, sidelineAt }
+        : { kind: 'HASH' as const };
+      const { result } = await api.proposeFieldCalibration(snap.snapId, frameIndex, asked);
       if (!result.ok) {
         setError(`Não encontrei as linhas do campo neste frame (${result.reason}). Marque os 4 pontos à mão.`);
         return;
@@ -188,10 +192,17 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
       setBall(null);
       setMode('BALL');
       if (result.view === 'BROADCAST') {
-        // The image does not say which rows the points sit on (two hash rows, or sideline + hash): the coach must say.
-        setLateralToConfirm(true);
-        setNotice('Proposta para vista de transmissão: os pontos 1 a 4 estão em duas linhas de jarda vizinhas e em duas fileiras de tracinhos (hash/laterais). ' +
-          'Escolha em "Linhas laterais clicadas" o tipo de campo e confira se os pontos estão nas fileiras certas; só dá para salvar depois dessa escolha.');
+        if (asked) {
+          // The points follow the reference the coach chose, so no further choice is needed, only the visual check.
+          setNotice(isSidelineToHash(lateralRef)
+            ? `Proposta para vista de transmissão seguindo "${LATERAL_LABEL[lateralRef]}": confira se os pontos ${sidelineAt === 'P14' ? '1 e 4 estão na lateral' : '2 e 3 estão na lateral'} e os outros dois na fileira de hash mais próxima.`
+            : `Proposta para vista de transmissão seguindo "${LATERAL_LABEL[lateralRef]}": confira se os 4 pontos estão sobre as duas fileiras de hash.`);
+        } else {
+          // Nothing chosen yet (default = sidelines): the image does not say which rows the points sit on, the coach must.
+          setLateralToConfirm(true);
+          setNotice('Proposta para vista de transmissão: os pontos estão em duas linhas de jarda e em duas fileiras de tracinhos, mas a imagem não diz quais fileiras são. ' +
+            'Escolha em "Linhas laterais clicadas" o que está nos pontos (dois hash, ou lateral até hash) e proponha de novo, ou confirme o tipo atual; só dá para salvar depois disso.');
+        }
       } else {
         setNotice('Proposta automática por detecção de linhas: confira os 4 pontos sobre o vídeo e arraste os que estiverem fora do lugar.');
       }

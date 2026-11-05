@@ -151,6 +151,41 @@ def _rows(ticks, w: int, seed: int = 1):
     return rows
 
 
+def _solid_rows(mask: np.ndarray, h: int, w: int):
+    """Long SOLID near-horizontal white lines (a sideline): unlike a row of ticks they are almost all mask."""
+    dmask = cv2.dilate(mask, np.ones((3, 3), np.uint8))
+    segs = [s for s in base.hough_segments(mask)
+            if not (STEEP_MIN_DEG <= base._angle_deg(*s) <= STEEP_MAX_DEG) and math.hypot(s[2] - s[0], s[3] - s[1]) >= 0.2 * w
+            and base._mask_coverage(dmask, (s[0], s[1]), (s[2], s[3])) >= 0.85]
+    return [{"a": l["a"], "b": l["b"], "solid": True} for l in base.cluster_lines(segs, False, h, w) if (l["hi"] - l["lo"]) >= 0.3 * w]
+
+
+def _row_y(row, w: int) -> float:
+    return row["a"] * (w / 2) + row["b"]
+
+
+def _sideline_and_hash(rows, solids, sideline_at: str, w: int, h: int):
+    """Sideline = the solid white line on the chosen side of the field (the band's edge facing the field); hash row = the
+    tick row nearest to it that is not the row of sideline ticks hugging it. None when either is missing."""
+    ys_t = sorted(_row_y(r, w) for r in rows)
+    if not ys_t or not solids:
+        return None
+    upper = sideline_at == "P14"          # points 1 and 4 are on the upper row of the proposal
+    edge = ys_t[0] if upper else ys_t[-1]
+    pool = [s for s in solids if (_row_y(s, w) < edge if upper else _row_y(s, w) > edge) and abs(_row_y(s, w) - edge) <= 0.6 * h]
+    if not pool:
+        return None
+    # a painted sideline appears as a band of near-duplicate solid lines: keep the edge that faces the field
+    pool.sort(key=lambda s: _row_y(s, w))
+    band = [pool[-1]] if upper else [pool[0]]
+    sideline = band[0]
+    sy = _row_y(sideline, w)
+    candidates = [r for r in rows if abs(_row_y(r, w) - sy) >= 0.10 * h and (_row_y(r, w) > sy if upper else _row_y(r, w) < sy)]
+    if not candidates:
+        return None
+    hash_row = min(candidates, key=lambda r: abs(_row_y(r, w) - sy))
+    return sideline, hash_row
+
 def _intersect(yard, row):
     """yard: x = m y + d ; row: y = s x + c."""
     m, d, s, c = yard["a"], yard["b"], row["a"], row["b"]
@@ -161,30 +196,39 @@ def _intersect(yard, row):
     return (m * y + d, y)
 
 
-def propose_broadcast(img: np.ndarray) -> dict:
+def propose_broadcast(img: np.ndarray, lateral: dict | None = None) -> dict:
+    """`lateral` = what the coach said the corners sit on: {"kind": "HASH"} (two hash rows) or
+    {"kind": "SIDE_HASH", "sidelineAt": "P14" | "P23"} (a sideline and the nearest hash row). None = the two most prominent
+    tick rows (the coach then has to say which reference they are)."""
     h, w = img.shape[:2]
     mask = base.line_mask(img)
     yards = _consistent_yard_lines(_steep_lines(mask, h, w), h, w)
     if len(yards) < 2:
         return {"ok": False, "reason": "broadcast_fewer_than_2_yard_lines", "notice": NOTICE_BROADCAST}
     rows = _rows(_ticks(mask, img, w), w)
-    if len(rows) < 2:
-        return {"ok": False, "reason": "broadcast_fewer_than_2_tick_rows", "notice": NOTICE_BROADCAST}
-    # The two most prominent rows (most ticks) that are clearly apart; the lines A and B are the two adjacent painted
-    # yard lines that are best inside the frame for those rows.
-    rows = sorted(rows, key=lambda r: -r["ticks"])
+    kind = (lateral or {}).get("kind")
     ymid = h / 2.0
-    pair = None
-    for i in range(len(rows)):
-        for j in range(i + 1, len(rows)):
-            ya, yb = rows[i]["a"] * (w / 2) + rows[i]["b"], rows[j]["a"] * (w / 2) + rows[j]["b"]
-            if abs(ya - yb) >= 0.12 * h:
-                pair = (rows[i], rows[j]); break
-        if pair:
-            break
-    if pair is None:
-        return {"ok": False, "reason": "broadcast_tick_rows_too_close", "notice": NOTICE_BROADCAST}
-    r1, r2 = sorted(pair, key=lambda r: r["a"] * (w / 2) + r["b"])   # r1 = the row higher in the image
+    if kind == "SIDE_HASH":
+        sideline_at = (lateral or {}).get("sidelineAt", "P14")
+        found = _sideline_and_hash(rows, _solid_rows(mask, h, w), sideline_at, w, h)
+        if found is None:
+            return {"ok": False, "reason": "broadcast_sideline_or_hash_row_not_found", "notice": NOTICE_BROADCAST}
+        pair = found
+    else:
+        if len(rows) < 2:
+            return {"ok": False, "reason": "broadcast_fewer_than_2_tick_rows", "notice": NOTICE_BROADCAST}
+        # The two most prominent rows (most ticks) that are clearly apart.
+        rows = sorted(rows, key=lambda r: -r["ticks"])
+        pair = None
+        for i in range(len(rows)):
+            for j in range(i + 1, len(rows)):
+                if abs(_row_y(rows[i], w) - _row_y(rows[j], w)) >= 0.12 * h:
+                    pair = (rows[i], rows[j]); break
+            if pair:
+                break
+        if pair is None:
+            return {"ok": False, "reason": "broadcast_tick_rows_too_close", "notice": NOTICE_BROADCAST}
+    r1, r2 = sorted(pair, key=lambda r: _row_y(r, w))   # r1 = the row higher in the image
     inside = lambda p: p is not None and -0.02 * w <= p[0] <= 1.02 * w and -0.02 * h <= p[1] <= 1.02 * h  # noqa: E731
     visible = [(k, _intersect(l, r1), _intersect(l, r2)) for k, l in enumerate(yards)]
     visible = [(k, p1, p2) for k, p1, p2 in visible if inside(p1) and inside(p2)]
@@ -217,7 +261,7 @@ def propose_broadcast(img: np.ndarray) -> dict:
     pts = [a1, a2, b2, b1]
     corners = [{"x": float(min(1.0, max(0.0, p[0] / w))), "y": float(min(1.0, max(0.0, p[1] / h)))} for p in pts]
     return {
-        "ok": True, "notice": NOTICE_BROADCAST, "view": "BROADCAST",
+        "ok": True, "notice": NOTICE_BROADCAST, "view": "BROADCAST", "lateralAsked": lateral,
         "proposal": {
             "imagePoints": corners,
             "pointOrder": "P1 = line A x upper tick row, P2 = line A x lower tick row, P3 = line B x lower row, P4 = line B x upper row",

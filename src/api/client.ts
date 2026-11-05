@@ -375,11 +375,11 @@ export const api = {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     }),
-  proposeFieldCalibration: (id: string, frameIndex: number) =>
+  proposeFieldCalibration: (id: string, frameIndex: number, lateral?: { kind: 'HASH' | 'SIDE_HASH'; sidelineAt?: 'P14' | 'P23' }) =>
     fetchJson<{ frameIndex: number; evidenceVersion: number; result: CalibrationProposal }>(
       `/api/snaps/${encodeURIComponent(id)}/field-layout/calibration-proposal`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ frameIndex })
+        body: JSON.stringify({ frameIndex, ...(lateral ? { lateral } : {}) })
       }),
   proposeFieldPlayers: (id: string, frameIndex: number) =>
     fetchJson<{ frameIndex: number; evidenceVersion: number; result: PlayerProposal }>(

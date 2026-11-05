@@ -3,7 +3,18 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { calibrationProposalConfig, parseCalibrationProposal } from '../server/football/calibrationProposal';
+import { calibrationProposalConfig, parseCalibrationProposal, ProposalLateralSchema, lateralArgs } from '../server/football/calibrationProposal';
+
+test('the lateral reference sent to the broadcast proposal is a closed enum and becomes fixed command-line values', () => {
+  assert.deepEqual(lateralArgs(undefined), []);
+  assert.deepEqual(lateralArgs({ kind: 'HASH' }), ['--lateral-kind', 'HASH']);
+  assert.deepEqual(lateralArgs({ kind: 'SIDE_HASH', sidelineAt: 'P23' }), ['--lateral-kind', 'SIDE_HASH', '--sideline-at', 'P23']);
+  assert.deepEqual(lateralArgs({ kind: 'SIDE_HASH' }), ['--lateral-kind', 'SIDE_HASH', '--sideline-at', 'P14']);
+  assert.ok(ProposalLateralSchema.safeParse({ kind: 'HASH' }).success);
+  assert.ok(!ProposalLateralSchema.safeParse({ kind: 'HASH; rm -rf /' }).success);
+  assert.ok(!ProposalLateralSchema.safeParse({ kind: 'HASH', sidelineAt: 'P99' }).success);
+  assert.ok(!ProposalLateralSchema.safeParse({ kind: 'HASH', extra: 1 }).success);
+});
 
 const good = () => ({
   ok: true,

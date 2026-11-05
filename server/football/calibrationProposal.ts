@@ -86,7 +86,21 @@ export async function runOfflineScriptJson(
 export async function runCalibrationProposal(
   config: { python: string; script: string },
   image: Buffer,
-  timeoutMs = 30_000
+  timeoutMs = 30_000,
+  lateral?: ProposalLateral
 ): Promise<CalibrationProposal | null> {
-  return parseCalibrationProposal(await runOfflineScriptJson(config, image, [], timeoutMs));
+  return parseCalibrationProposal(await runOfflineScriptJson(config, image, lateralArgs(lateral), timeoutMs));
+}
+
+/** What the coach said the corners sit on, used by the broadcast-view proposal (no sidelines in the frame). */
+export const ProposalLateralSchema = z.object({
+  kind: z.enum(['HASH', 'SIDE_HASH']),
+  sidelineAt: z.enum(['P14', 'P23']).optional()
+}).strict();
+export type ProposalLateral = z.infer<typeof ProposalLateralSchema>;
+
+/** Fixed, validated values only: the enum members above are the only strings that reach the command line. */
+export function lateralArgs(lateral?: ProposalLateral): string[] {
+  if (!lateral) return [];
+  return ['--lateral-kind', lateral.kind, ...(lateral.kind === 'SIDE_HASH' ? ['--sideline-at', lateral.sidelineAt ?? 'P14'] : [])];
 }
