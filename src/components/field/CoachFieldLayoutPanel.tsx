@@ -66,6 +66,8 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
   const [width, setWidth] = useState<number>(saved?.calibration.fieldWidthYards ?? 53.33);
   const initialLateral = lateralFromSaved(saved?.calibration.rectangleWidthYards);
   const [lateralRef, setLateralRef] = useState<LateralRef>(initialLateral.ref);
+  // The reference only changes how the four clicked corners are read; it does not move them.
+  const [lateralChanged, setLateralChanged] = useState(false);
   const [customWidth, setCustomWidth] = useState<number | null>(initialLateral.custom);
   const [attackToward, setAttackToward] = useState<'A' | 'B'>(saved?.calibration.attackToward ?? 'B');
   const [mode, setMode] = useState<Mode>(saved ? 'OFFENSE' : 'CAL');
@@ -122,7 +124,11 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
       if (calPts.length < 4) {
         const next = [...calPts, pt];
         setCalPts(next);
-        if (next.length === 4) setMode('BALL');
+        if (next.length === 4) {
+          setLateralChanged(false);
+          // The distance A-B has no default, so guide the coach to the scale click first when it is still empty.
+          setMode(spacing === null ? 'SCALE' : ball ? 'OFFENSE' : 'BALL');
+        }
       }
     } else if (mode === 'SCALE') {
       if (calPts.length !== 4) return;
@@ -137,7 +143,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
       setScalePt(pt);
       setSpacing(rounded);
       setScaleInfo(`Calculado pela perspectiva: ${r.spacingYards.toFixed(1)} jardas, arredondado para ${rounded}. Confira: deve ser o número de intervalos de 5 jardas entre A e B vezes 5.`);
-      setMode('BALL');
+      setMode(ball ? 'OFFENSE' : 'BALL');
     } else if (mode === 'BALL') {
       setBall(pt);
       setMode('OFFENSE');
@@ -334,7 +340,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
                 className="mt-1 block w-24 rounded border border-slate-700 bg-slate-900 p-1.5" />
             </label>
             <label className="text-slate-300">Linhas laterais clicadas nos pontos 1 a 4
-              <select value={lateralRef} onChange={e => setLateralRef(e.target.value as LateralRef)}
+              <select value={lateralRef} onChange={e => { setLateralRef(e.target.value as LateralRef); if (calPts.length === 4) setLateralChanged(true); }}
                 className="mt-1 block rounded border border-slate-700 bg-slate-900 p-1.5">
                 {(Object.keys(LATERAL_LABEL) as LateralRef[]).map(k => <option key={k} value={k}>{LATERAL_LABEL[k]}</option>)}
               </select>
@@ -365,7 +371,8 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
               className="rounded border border-amber-700 px-2 py-1 text-amber-200 hover:text-white disabled:opacity-40">
               {proposing ? 'Detectando linhas...' : 'Propor calibração (automático)'}
             </button>
-            <button type="button" onClick={() => { setCalPts([]); setBall(null); setMode('CAL'); setProposalPending(false); setProposedSpacing(null); setScalePt(null); setScaleInfo(''); }}
+            {/* Redo only the four corners: the ball and the players are clicks on the image and stay valid. */}
+            <button type="button" onClick={() => { setCalPts([]); setMode('CAL'); setProposalPending(false); setProposedSpacing(null); setScalePt(null); setScaleInfo(''); setLateralChanged(false); }}
               className="rounded border border-slate-700 px-2 py-1 text-slate-400 hover:text-white">Refazer calibração</button>
             <button type="button" onClick={removeSelected} disabled={!selected || !players.some(p => p.id === selected)}
               className="rounded border border-slate-700 px-2 py-1 text-slate-400 hover:text-white disabled:opacity-40">Remover jogador selecionado</button>
@@ -439,6 +446,13 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
               A detecção sugere {proposedSpacing} jardas entre as linhas A e B ({proposedSpacing / 5} intervalos de 5). É só uma sugestão: confira no vídeo.
               <button type="button" onClick={() => setSpacing(proposedSpacing)}
                 className="rounded border border-amber-700 px-2 py-0.5 text-amber-200 hover:text-white">Usar {proposedSpacing}</button>
+            </p>
+          )}
+          {lateralChanged && (
+            <p role="alert" className="rounded border border-amber-600/60 bg-amber-950/30 p-2 text-amber-200">
+              Você trocou a referência lateral depois de clicar os 4 pontos. Isso só muda como o app lê os pontos: eles continuam onde estavam,
+              então o diagrama fica errado. Clique em "Refazer calibração" e marque os 4 cantos sobre {lateralRef === 'SIDELINES' ? 'as laterais' : 'as duas fileiras de hash'}.
+              A bola e os jogadores já marcados são mantidos.
             </p>
           )}
           {scaleInfo && <p role="status" className="text-violet-300">{scaleInfo}</p>}
