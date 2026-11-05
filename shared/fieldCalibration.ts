@@ -163,3 +163,44 @@ export function buildFieldMapper(cal: FieldCalibrationInput): FieldMapperResult 
     mirroredClickOrder: mirrored
   };
 }
+
+export type ScaleFromNeighbourLine =
+  | { ok: true; fractionAlongAB: number; spacingYards: number }
+  | { ok: false; reason: 'DEGENERATE_POINTS' | 'NEIGHBOUR_OUTSIDE_AB' };
+
+/**
+ * The coach clicks where the painted line NEXT TO yard line A (the first one toward B, `neighbourYards` away,
+ * 5 yards on a standard field) crosses sideline 1, the same sideline the P1 and P4 corners sit on. Along that
+ * sideline the image positions of A (=P1), B (=P4), the click X and the vanishing point V of the field's long
+ * direction (where the two clicked sidelines meet, or infinity when they are parallel in the image) give the
+ * world fraction t of X between A and B through a cross ratio, which does not depend on the camera:
+ *     t / (t - 1) = [s_x / (s_x - 1)] * [(s_v - 1) / s_v]       (s = position along the image line, A=0, B=1)
+ * Then the distance between A and B is neighbourYards / t. Pure geometry from four corner clicks plus one more
+ * click; the coach still sees and can edit the resulting number.
+ */
+export function estimateSpacingFromNeighbourLine(
+  imagePoints: readonly [Pt, Pt, Pt, Pt],
+  neighbour: Pt,
+  neighbourYards = 5
+): ScaleFromNeighbourLine {
+  const [p1, p2, p3, p4] = imagePoints;
+  const ab = { x: p4.x - p1.x, y: p4.y - p1.y };
+  const abLen2 = ab.x * ab.x + ab.y * ab.y;
+  if (abLen2 < 1e-12 || !(neighbourYards > 0)) return { ok: false, reason: 'DEGENERATE_POINTS' };
+  // position of the click projected onto line A->B (A=0, B=1)
+  const sx = ((neighbour.x - p1.x) * ab.x + (neighbour.y - p1.y) * ab.y) / abLen2;
+  // vanishing point: intersection of line P1->P4 with line P2->P3 (the two sidelines)
+  const d2 = { x: p3.x - p2.x, y: p3.y - p2.y };
+  const den = ab.x * d2.y - ab.y * d2.x;
+  let ratioV = 1; // (s_v - 1) / s_v, equal to 1 when V is at infinity
+  if (Math.abs(den) > 1e-9 * Math.sqrt(abLen2 * (d2.x * d2.x + d2.y * d2.y))) {
+    const sv = ((p2.x - p1.x) * d2.y - (p2.y - p1.y) * d2.x) / den;
+    if (Math.abs(sv) > 1e-9 && Number.isFinite(sv)) ratioV = (sv - 1) / sv;
+  }
+  if (Math.abs(sx - 1) < 1e-9) return { ok: false, reason: 'NEIGHBOUR_OUTSIDE_AB' };
+  const q = (sx / (sx - 1)) * ratioV;
+  if (!Number.isFinite(q) || Math.abs(q - 1) < 1e-12) return { ok: false, reason: 'DEGENERATE_POINTS' };
+  const t = q / (q - 1);
+  if (!Number.isFinite(t) || t <= 0.02 || t >= 1) return { ok: false, reason: 'NEIGHBOUR_OUTSIDE_AB' };
+  return { ok: true, fractionAlongAB: t, spacingYards: neighbourYards / t };
+}
