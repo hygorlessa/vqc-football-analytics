@@ -71,6 +71,8 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
   // Points that came from line detection and that the coach has not touched yet. Never saved silently.
   const [proposedSpacing, setProposedSpacing] = useState<number | null>(null);
   const [proposalPending, setProposalPending] = useState(false);
+  // After a broadcast-view proposal the lateral reference is unknown until the coach picks it (blocks saving).
+  const [lateralToConfirm, setLateralToConfirm] = useState(false);
   // Detector boxes waiting for the coach to say which colour group is the offence; then markers waiting for review.
   const [rawPlayers, setRawPlayers] = useState<PlayerProposal | null>(null);
   const [playersPending, setPlayersPending] = useState(false);
@@ -185,7 +187,14 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
       setProposalPending(true);
       setBall(null);
       setMode('BALL');
-      setNotice('Proposta automática por detecção de linhas: confira os 4 pontos sobre o vídeo e arraste os que estiverem fora do lugar.');
+      if (result.view === 'BROADCAST') {
+        // The image does not say which rows the points sit on (two hash rows, or sideline + hash): the coach must say.
+        setLateralToConfirm(true);
+        setNotice('Proposta para vista de transmissão: os pontos 1 a 4 estão em duas linhas de jarda vizinhas e em duas fileiras de tracinhos (hash/laterais). ' +
+          'Escolha em "Linhas laterais clicadas" o tipo de campo e confira se os pontos estão nas fileiras certas; só dá para salvar depois dessa escolha.');
+      } else {
+        setNotice('Proposta automática por detecção de linhas: confira os 4 pontos sobre o vídeo e arraste os que estiverem fora do lugar.');
+      }
     } catch (e: any) {
       setError(e?.body?.errorCode === 'CALIBRATION_PROPOSAL_UNAVAILABLE'
         ? 'A calibração automática só está disponível no ambiente local configurado. Marque os 4 pontos à mão.'
@@ -245,7 +254,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
     );
   };
   const changeFrame = (index: number) => {
-    setScalePt(null); setScaleInfo(''); setNumberSummary(null);
+    setScalePt(null); setScaleInfo(''); setNumberSummary(null); setLateralToConfirm(false);
     setRawPlayers(null); setPlayersPending(false);
     setProposalPending(false); setProposedSpacing(null);
     setFrameIndex(index);
@@ -332,11 +341,17 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
                 className="mt-1 block w-24 rounded border border-slate-700 bg-slate-900 p-1.5" />
             </label>
             <label className="text-slate-300">Linhas laterais clicadas nos pontos 1 a 4
-              <select value={lateralRef} onChange={e => { setLateralRef(e.target.value as LateralRef); if (calPts.length === 4) setLateralChanged(true); }}
+              <select value={lateralRef} onChange={e => { setLateralRef(e.target.value as LateralRef); setLateralToConfirm(false); if (calPts.length === 4 && !lateralToConfirm) setLateralChanged(true); }}
                 className="mt-1 block rounded border border-slate-700 bg-slate-900 p-1.5">
                 {(Object.keys(LATERAL_LABEL) as LateralRef[]).map(k => <option key={k} value={k}>{LATERAL_LABEL[k]}</option>)}
               </select>
             </label>
+            {lateralToConfirm && (
+              <button type="button" onClick={() => setLateralToConfirm(false)}
+                className="self-end rounded border border-amber-600 px-2 py-1.5 text-amber-200 hover:text-white">
+                Confirmar: {LATERAL_LABEL[lateralRef]}
+              </button>
+            )}
             {isSidelineToHash(lateralRef) && (
               <label className="text-slate-300">Qual é a lateral?
                 <select value={sidelineAt} onChange={e => { setSidelineAt(e.target.value as SidelineAt); if (calPts.length === 4) setLateralChanged(true); }}
@@ -500,7 +515,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
           <CoachFieldLayoutBoard calibration={calibration} players={players} />
 
           <div className="flex flex-wrap items-center gap-3">
-            <button type="button" onClick={() => void save()} disabled={!calibration || players.length === 0 || busy || proposalPending || playersPending}
+            <button type="button" onClick={() => void save()} disabled={!calibration || players.length === 0 || busy || proposalPending || playersPending || lateralToConfirm}
               className="rounded border border-cyan-700 bg-cyan-950 px-3 py-2 text-cyan-300 disabled:opacity-40">
               {busy ? 'Salvando...' : 'Salvar marcação'}
             </button>

@@ -1,0 +1,213 @@
+"""Calibration PROPOSAL for BROADCAST-style frames (PROPOSALS ONLY).
+
+Broadcast and all-22 frames rarely show both sidelines, so the sideline-based proposal refuses them. What they do show
+are the long painted yard lines (steep in the image) and the ROWS OF SHORT TICKS (hash marks and sideline ticks) that run
+across them. This module finds both, intersects two adjacent yard lines with two tick rows and returns the four corners
+in the click order the panel uses (P1 = A x row 1, P2 = A x row 2, P3 = B x row 2, P4 = B x row 1).
+
+Which pair of rows was used (two hash rows, a sideline and a hash row...) is NOT known from the image: the coach chooses
+the matching "lateral reference" in the panel and confirms or drags the points. Nothing is stored.
+"""
+from __future__ import annotations
+
+import math
+import random
+
+import cv2
+import numpy as np
+
+import offline_field_calibration_proposal as base
+
+STEEP_MIN_DEG, STEEP_MAX_DEG = 35.0, 145.0
+MIN_YARD_LEN_FRAC = 0.30        # of image height: a painted yard line is long
+MIN_YARD_COVER = 0.75           # fraction of the fitted line that lies on the white-line mask
+MIN_ROW_TICKS = 10
+MIN_ROW_SPREAD_FRAC = 0.25      # of image width: ticks of a row must span this much
+MIN_GREEN_FRAC = 0.6            # fraction of a row's ticks that sit on grass (crowd rows fail)
+NOTICE_BROADCAST = ("PROPOSAL ONLY (broadcast view): two painted yard lines crossed with two rows of ticks. Which pair of rows "
+                    "(two hash rows or sideline + hash) is not known: pick the matching reference in the panel and check the points.")
+
+
+def _steep_lines(mask: np.ndarray, h: int, w: int):
+    segs = [s for s in base.hough_segments(mask)
+            if STEEP_MIN_DEG <= base._angle_deg(*s) <= STEEP_MAX_DEG and math.hypot(s[2] - s[0], s[3] - s[1]) >= 0.12 * h]
+    lines = [l for l in base.cluster_lines(segs, True, h, w) if (l["hi"] - l["lo"]) >= MIN_YARD_LEN_FRAC * h]
+    dmask = cv2.dilate(mask, np.ones((5, 5), np.uint8))
+    out = []
+    for l in lines:
+        p0 = (l["a"] * l["lo"] + l["b"], l["lo"]); p1 = (l["a"] * l["hi"] + l["b"], l["hi"])
+        if base._mask_coverage(dmask, p0, p1) >= MIN_YARD_COVER:
+            out.append(l)
+    return out
+
+
+def _x_at(line, y: float) -> float:
+    return line["a"] * y + line["b"]
+
+
+def _consistent_yard_lines(lines, h: int, w: int):
+    """Painted yard lines are parallel on the field: they meet at ONE vanishing point. Keep the largest consensus and drop
+    duplicates of the same painted line."""
+    if len(lines) < 3:
+        return lines
+    ymid = h / 2.0
+    best: list = []
+    for i in range(len(lines)):
+        for j in range(i + 1, len(lines)):
+            a1, b1, a2, b2 = lines[i]["a"], lines[i]["b"], lines[j]["a"], lines[j]["b"]
+            if abs(a1 - a2) < 1e-6:
+                continue
+            vy = (b2 - b1) / (a1 - a2)
+            vx = a1 * vy + b1
+            inl = []
+            for l in lines:
+                # distance (in px at mid-height) between the line and the line from its mid point to the vanishing point
+                x_mid = _x_at(l, ymid)
+                if abs(vy - ymid) < 1.0:
+                    continue
+                pred_slope = (vx - x_mid) / (vy - ymid)
+                if abs(pred_slope - l["a"]) < 0.04:
+                    inl.append(l)
+            if len(inl) > len(best):
+                best = inl
+    best = sorted(best or lines, key=lambda l: _x_at(l, ymid))
+    dedup = []
+    for l in best:
+        if not dedup or abs(_x_at(l, ymid) - _x_at(dedup[-1], ymid)) > 0.015 * w:
+            dedup.append(l)
+    return dedup
+
+
+def _ticks(mask: np.ndarray, img: np.ndarray, w: int):
+    rest = mask.copy()
+    dmask = cv2.dilate(mask, np.ones((3, 3), np.uint8))
+    for s in base.hough_segments(mask):
+        if math.hypot(s[2] - s[0], s[3] - s[1]) < 0.12 * w:
+            continue
+        # Erase painted lines so that only short blobs remain. A row of ticks is also found by Hough as one long
+        # segment, but it is mostly gaps: only erase a not-steep segment when it is solid (a sideline or border).
+        steep = STEEP_MIN_DEG <= base._angle_deg(*s) <= STEEP_MAX_DEG
+        if steep or base._mask_coverage(dmask, (s[0], s[1]), (s[2], s[3])) >= 0.85:
+            cv2.line(rest, (int(s[0]), int(s[1])), (int(s[2]), int(s[3])), 0, 7)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(rest, connectivity=8)
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    out = []
+    for i in range(1, n):
+        x, y, bw, bh, area = st[i]
+        if area < 25:
+            continue
+        ys, xs = np.nonzero(lab[y:y + bh, x:x + bw] == i)
+        pts = np.column_stack([xs + x, ys + y]).astype(np.float32)
+        _mean, axes = cv2.PCACompute(pts, mean=None)[:2]
+        c = pts.mean(axis=0)
+        length = float(((pts - c) @ axes[0]).max() - ((pts - c) @ axes[0]).min())
+        across = (pts - c) @ np.array([-axes[0][1], axes[0][0]])
+        thick = float(across.max() - across.min()) + 1
+        if not (6 <= length <= 0.05 * w and length / thick >= 1.35 and thick <= 14):
+            continue
+        cx, cy = int(c[0]), int(c[1])
+        patch = hsv[max(0, cy - 14): cy + 15, max(0, cx - 14): cx + 15].reshape(-1, 3)
+        green = float(((patch[:, 0] >= 30) & (patch[:, 0] <= 95) & (patch[:, 1] >= 40)).mean()) if len(patch) else 0.0
+        out.append((float(c[0]), float(c[1]), green))
+    return out
+
+
+def _rows(ticks, w: int, seed: int = 1):
+    pts = np.array([(t[0], t[1]) for t in ticks], np.float32)
+    green = np.array([t[2] for t in ticks], np.float32)
+    rng = random.Random(seed)
+    remaining = list(range(len(pts)))
+    rows = []
+    for _ in range(8):
+        best = None
+        for _ in range(1500):
+            if len(remaining) < 2:
+                break
+            i, j = rng.sample(remaining, 2)
+            d = pts[j] - pts[i]
+            if np.hypot(*d) < 0.03 * w:
+                continue
+            ang = math.degrees(math.atan2(d[1], d[0])) % 180
+            if not (ang < 35 or ang > 145):   # rows run roughly across the frame
+                continue
+            nrm = np.array([-d[1], d[0]]) / np.hypot(*d)
+            dist = np.abs((pts[remaining] - pts[i]) @ nrm)
+            inl = [remaining[k] for k in np.nonzero(dist < 0.004 * w + 2)[0]]
+            if best is None or len(inl) > len(best):
+                best = inl
+        if best is None or len(best) < MIN_ROW_TICKS:
+            break
+        remaining = [r for r in remaining if r not in best]
+        p = pts[best]
+        spread = float(p[:, 0].max() - p[:, 0].min())
+        if spread < MIN_ROW_SPREAD_FRAC * w or float(green[best].mean()) < MIN_GREEN_FRAC:
+            continue
+        vx, vy, x0, y0 = cv2.fitLine(p, cv2.DIST_L2, 0, 0.01, 0.01).ravel()
+        if abs(vx) < 1e-6:
+            continue
+        slope = float(vy / vx)
+        rows.append({"a": slope, "b": float(y0 - slope * x0), "ticks": len(best), "spread": spread})
+    return rows
+
+
+def _intersect(yard, row):
+    """yard: x = m y + d ; row: y = s x + c."""
+    m, d, s, c = yard["a"], yard["b"], row["a"], row["b"]
+    den = 1.0 - m * s
+    if abs(den) < 1e-9:
+        return None
+    y = (s * d + c) / den
+    return (m * y + d, y)
+
+
+def propose_broadcast(img: np.ndarray) -> dict:
+    h, w = img.shape[:2]
+    mask = base.line_mask(img)
+    yards = _consistent_yard_lines(_steep_lines(mask, h, w), h, w)
+    if len(yards) < 2:
+        return {"ok": False, "reason": "broadcast_fewer_than_2_yard_lines", "notice": NOTICE_BROADCAST}
+    rows = _rows(_ticks(mask, img, w), w)
+    if len(rows) < 2:
+        return {"ok": False, "reason": "broadcast_fewer_than_2_tick_rows", "notice": NOTICE_BROADCAST}
+    # The two most prominent rows (most ticks) that are clearly apart; the lines A and B are the two adjacent painted
+    # yard lines that are best inside the frame for those rows.
+    rows = sorted(rows, key=lambda r: -r["ticks"])
+    ymid = h / 2.0
+    pair = None
+    for i in range(len(rows)):
+        for j in range(i + 1, len(rows)):
+            ya, yb = rows[i]["a"] * (w / 2) + rows[i]["b"], rows[j]["a"] * (w / 2) + rows[j]["b"]
+            if abs(ya - yb) >= 0.12 * h:
+                pair = (rows[i], rows[j]); break
+        if pair:
+            break
+    if pair is None:
+        return {"ok": False, "reason": "broadcast_tick_rows_too_close", "notice": NOTICE_BROADCAST}
+    r1, r2 = sorted(pair, key=lambda r: r["a"] * (w / 2) + r["b"])   # r1 = the row higher in the image
+    best = None
+    for k in range(len(yards) - 1):
+        la, lb = yards[k], yards[k + 1]
+        pts = [_intersect(la, r1), _intersect(la, r2), _intersect(lb, r2), _intersect(lb, r1)]
+        if any(p is None for p in pts):
+            continue
+        inside = sum(1 for p in pts if -0.02 * w <= p[0] <= 1.02 * w and -0.02 * h <= p[1] <= 1.02 * h)
+        centre = abs(((la["a"] * ymid + la["b"]) + (lb["a"] * ymid + lb["b"])) / 2 - w / 2)
+        key = (inside, -centre)
+        if best is None or key > best[0]:
+            best = (key, k, pts)
+    if best is None or best[0][0] < 4:
+        return {"ok": False, "reason": "broadcast_corners_outside_frame", "notice": NOTICE_BROADCAST}
+    _, k, pts = best
+    corners = [{"x": float(min(1.0, max(0.0, p[0] / w))), "y": float(min(1.0, max(0.0, p[1] / h)))} for p in pts]
+    return {
+        "ok": True, "notice": NOTICE_BROADCAST, "view": "BROADCAST",
+        "proposal": {
+            "imagePoints": corners,
+            "pointOrder": "P1 = line A x upper tick row, P2 = line A x lower tick row, P3 = line B x lower row, P4 = line B x upper row",
+            "intervalsBetweenLines": 1, "lineSpacingYardsSuggestion": 5,
+            "spacingNote": "A and B are adjacent painted yard lines, normally 5 yards apart; use the scale click if there is a line between them."
+        },
+        "yardLines": [{"index": i, "xAtMidHeight": round(_x_at(l, ymid), 1)} for i, l in enumerate(yards)],
+        "tickRows": [{"ticks": r["ticks"], "yAtCentre": round(r["a"] * (w / 2) + r["b"], 1)} for r in rows],
+        "chosenYardLines": [k, k + 1],
+    }

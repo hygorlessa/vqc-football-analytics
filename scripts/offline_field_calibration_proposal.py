@@ -373,6 +373,16 @@ def main(argv=None) -> int:
         print(f"cannot read image: {args.image}", file=sys.stderr)
         return 2
     result = propose(img)
+    if not result["ok"]:
+        # No sidelines to work with (broadcast / all-22 views): try the yard-lines x tick-rows proposal. `python -I` does not put
+        # this folder on sys.path, so add the repository's own scripts folder explicitly.
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import offline_broadcast_calibration_proposal as broadcast
+        alt = broadcast.propose_broadcast(img)
+        if alt["ok"]:
+            result = alt | {"fallbackFrom": result.get("reason"), "diagnostics": result.get("diagnostics", {})}
+        else:
+            result["broadcastAttempt"] = alt["reason"]
     result["image"] = {"sha256": sha256_file(args.image), "width": img.shape[1], "height": img.shape[0]}
     if args.compare_coach_layout:
         result["comparisonToCoach"] = compare_to_coach(result, json.loads(args.compare_coach_layout.read_text(encoding="utf-8")))
