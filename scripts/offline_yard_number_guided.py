@@ -42,13 +42,13 @@ def find_tesseract() -> str | None:
 
 
 def make_tesseract_ocr(exe: str):
-    def ocr(binary: np.ndarray) -> tuple[str, float]:
+    def ocr(binary: np.ndarray, psm: int = 7) -> tuple[str, float]:
         """(digits read, mean confidence 0..1) from Tesseract's TSV output."""
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "g.png"
             cv2.imwrite(str(p), binary)
             try:
-                out = subprocess.run([exe, str(p), "stdout", "--psm", "7", "-c", "tessedit_char_whitelist=0123456789", "tsv"],
+                out = subprocess.run([exe, str(p), "stdout", "--psm", str(psm), "-c", "tessedit_char_whitelist=0123456789", "tsv"],
                                      capture_output=True, timeout=30).stdout
             except (subprocess.TimeoutExpired, OSError):
                 return "", 0.0
@@ -100,7 +100,7 @@ def build_strip(img, hf, x0: float, x1: float, v_lo: float, v_hi: float):
     return strip, valid, m
 
 
-def paint_binary(strip_bgr: np.ndarray, valid: np.ndarray) -> np.ndarray:
+def paint_binary(strip_bgr: np.ndarray, valid: np.ndarray):
     g = cv2.cvtColor(strip_bgr, cv2.COLOR_BGR2GRAY)
     bg = cv2.GaussianBlur(g, (0, 0), 20)
     contrast = cv2.subtract(g, bg)
@@ -110,13 +110,13 @@ def paint_binary(strip_bgr: np.ndarray, valid: np.ndarray) -> np.ndarray:
     colfrac = (b > 0).mean(axis=0)
     wide = cv2.dilate((colfrac > 0.6).astype(np.uint8).reshape(1, -1), np.ones((1, 5), np.uint8)).ravel() > 0
     b[:, wide] = 0
-    return b
+    return b, colfrac > 0.5
 
 
 def locate_groups(strip_bgr: np.ndarray, valid: np.ndarray):
     """Numeral groups along the strip: list of dicts with centre X (px) and bounding box. Position = group centre
     (the yard line passes between the two digits, so the group centre is the line position)."""
-    b = paint_binary(strip_bgr, valid)
+    b, line_cols = paint_binary(strip_bgr, valid)
     n, _, stats, _ = cv2.connectedComponentsWithStats(b, connectivity=8)
     blobs = []
     for i in range(1, n):
@@ -134,6 +134,26 @@ def locate_groups(strip_bgr: np.ndarray, valid: np.ndarray):
                 g.append(bx); placed = True; break
         if not placed:
             groups.append([bx])
+    # A numeral split in two groups (a digit apart from the other) would be read twice, possibly differently:
+    # merge groups on the same rows whose centres are closer than the width of one numeral.
+    merged = True
+    while merged:
+        merged = False
+        for i in range(len(groups)):
+            for j in range(i + 1, len(groups)):
+                a, c = groups[i], groups[j]
+                ay0, ay1 = min(q[1] for q in a), max(q[3] for q in a); cy0, cy1 = min(q[1] for q in c), max(q[3] for q in c)
+                ax = (min(q[0] for q in a) + max(q[2] for q in a)) / 2.0; cx_ = (min(q[0] for q in c) + max(q[2] for q in c)) / 2.0
+                width = max(max(q[2] for q in a + c) - min(q[0] for q in a + c), 0)
+                height = max(ay1, cy1) - min(ay0, cy0)
+                if (min(ay1, cy1) - max(ay0, cy0) > 0.5 * min(ay1 - ay0, cy1 - cy0) and abs(ax - cx_) < 3.5 * PPY
+                        and width <= 5.0 * PPY and height <= 3.0 * PPY):
+                    groups[i] = a + c
+                    del groups[j]
+                    merged = True
+                    break
+            if merged:
+                break
     out = []
     for g in groups:
         if len(g) < 2:      # a two-digit numeral has at least two blobs
@@ -146,7 +166,12 @@ def locate_groups(strip_bgr: np.ndarray, valid: np.ndarray):
         px = strip_bgr[y0:y1, x0:x1][b[y0:y1, x0:x1] > 0].astype(np.float32)
         if len(px) == 0 or float(np.mean(px.min(axis=1) / np.maximum(px.max(axis=1), 1.0))) < 0.62:
             continue
-        out.append({"box": (x0, y0, x1, y1), "cx": (x0 + x1) / 2.0, "area": sum(q[4] for q in g)})
+        # A painted numeral sits on a yard line, which in the strip is a bright column spanning the whole band.
+        cx = (x0 + x1) / 2.0
+        lo, hi = max(0, int(cx - 0.9 * PPY)), min(len(line_cols), int(cx + 0.9 * PPY) + 1)
+        if not line_cols[lo:hi].any():
+            continue
+        out.append({"box": (x0, y0, x1, y1), "cx": cx, "area": sum(q[4] for q in g)})
     return out
 
 
@@ -193,7 +218,9 @@ def parse_value(text: str):
     mt = PATTERN.search(t)
     if mt:
         return int(mt.group(1)) * 10, 1.0
-    lone = re.fullmatch(r"\s*([1-5])\s*", t)
+    # The units digit is always 0 and the bold paint often closes its hole, so the OCR may return only the tens digit
+    # (or the tens digit plus a wrong second character): the tens digit alone is still evidence, at half weight.
+    lone = re.fullmatch(r"\s*([1-5])\s*\d?\s*", t)
     return (int(lone.group(1)) * 10, 0.5) if lone else (None, 0.0)
 
 
@@ -226,11 +253,13 @@ def read_group(strip_bgr: np.ndarray, box, v_scale: float, ocr, variant):
     for h in HEIGHTS:
         for mode in BINARIZE:
             tried += 1
-            text, conf = ocr(binarize(g_by_height[h], mode))
-            val, w = parse_value(text)
-            if val is not None:
-                scores[val] = scores.get(val, 0.0) + max(conf, 0.05) * w
-                hits[val] = hits.get(val, 0) + 1
+            b = binarize(g_by_height[h], mode)
+            for psm in (7, 8):   # 8 = single word: reads the tens digit when the bold 0 defeats the line reader
+                text, conf = ocr(b, psm)
+                val, w = parse_value(text)
+                if val is not None:
+                    scores[val] = scores.get(val, 0.0) + max(conf, 0.05) * w
+                    hits[val] = hits.get(val, 0) + 1
     if not scores:
         return None
     top = max(scores.items(), key=lambda kv: kv[1])[0]
@@ -302,6 +331,7 @@ def run(img: np.ndarray, cal: dict, ocr) -> dict:
     # One orientation per strip (chosen on its biggest numerals), then every numeral is read in that orientation.
     orientations = {}
     readings = []
+    unread = []   # numerals located on a yard line that the OCR could not read
     for side in ("LEFT", "RIGHT"):
         mine = sorted((f for f in found if f["side"] == side), key=lambda f: -f["area"])
         orientations[side] = choose_orientation(strips[side], [f["box"] for f in mine[:6]], 1.0, ocr) if mine else None
@@ -311,12 +341,22 @@ def run(img: np.ndarray, cal: dict, ocr) -> dict:
             r = read_group(strips[side], f["box"], 1.0, ocr, orientations[side])
             if r:
                 readings.append({"side": side, "vTrueYards": round(float(f["vAssumedYards"]), 2), "imagePoint": f["imagePoint"], **r})
+            else:
+                unread.append({"side": side, "vTrueYards": round(float(f["vAssumedYards"]), 2), "imagePoint": f["imagePoint"]})
     left = [r["vTrueYards"] for r in readings if r["side"] == "LEFT"] or [r["vTrueYards"] for r in readings]
     scale = estimate_v_scale(left) if len(left) >= 2 else None
     if scale is not None and not (0.2 <= scale <= 5.0):
         scale = None
+    # Painted numerals sit on a 10-yard lattice: a reading far from the lattice phase shared by most readings is a false
+    # positive (people, banners, shadows) and is dropped.
+    rejected = 0
+    if scale is not None and len(readings) >= 3:
+        ang = [2 * math.pi * ((r["vTrueYards"] * scale) % 10.0) / 10.0 for r in readings]
+        phase = (math.atan2(sum(math.sin(a) for a in ang), sum(math.cos(a) for a in ang)) % (2 * math.pi)) * 10.0 / (2 * math.pi)
+        keep = [r for r in readings if abs(((r["vTrueYards"] * scale - phase) + 5.0) % 10.0 - 5.0) <= 2.0]
+        rejected, readings = len(readings) - len(keep), keep
     result = {
-        "notice": NOTICE, "numeralsLocated": len(found), "readings": readings,
+        "notice": NOTICE, "numeralsLocated": len(found), "readings": readings, "unread": unread, "rejectedOffLattice": rejected,
         "alongFieldScale": scale and round(scale, 3),
         "lineSpacingYardsAsMarked": d0,
         "lineSpacingYardsImpliedByNumerals": scale and round(d0 * scale, 1),
@@ -326,8 +366,18 @@ def run(img: np.ndarray, cal: dict, ocr) -> dict:
         k = scale or 1.0
         base = min(r["vTrueYards"] for r in readings)
         evidence: dict[int, dict[int, float]] = {}
-        for r in readings:   # numerals on both sides of the same line add up: they are the same painted value
+        for r in readings:
             r["step"] = int(round((r["vTrueYards"] - base) * k / 10.0))
+        # Only one numeral can be painted per line and side: when two groups land on the same line (a numeral and a
+        # player in white, say) keep the one the OCR is surer about.
+        best_by_slot: dict[tuple, dict] = {}
+        for r in readings:
+            slot = (r["side"], r["step"])
+            if slot not in best_by_slot or sum(r["scores"].values()) > sum(best_by_slot[slot]["scores"].values()):
+                best_by_slot[slot] = r
+        result["rejectedDuplicates"] = len(readings) - len(best_by_slot)
+        readings[:] = [r for r in readings if best_by_slot[(r["side"], r["step"])] is r]
+        for r in readings:   # numerals on both sides of the same line add up: they are the same painted value
             ev = evidence.setdefault(r["step"], {})
             for val, sc in r["scores"].items():
                 ev[int(val)] = ev.get(int(val), 0.0) + sc
