@@ -17,6 +17,7 @@ import {calibrationProposalConfig,runCalibrationProposal} from '../football/cali
 import {playerProposalConfig,runPlayerProposal} from '../football/playerProposal';
 import {yardNumberReadingConfig,runYardNumberReading,YardNumberRequestCalibrationSchema} from '../football/yardNumberReading';
 import {findDuplicateSnap} from '../football/duplicateSnap';
+import {findPristinePlaceholder} from '../../shared/placeholderSnap';
 import { GamePlanEngine } from '../analytics/gamePlanEngine';
 import { handleCopilotAsk } from '../analytics/copilotRequest';
 import { ExcelExportService } from '../exports/excelService';
@@ -830,6 +831,18 @@ router.post('/snaps', async (req: Request, res: Response) => {
       error: 'Game not found',
       errorCode: 'SNAP_GAME_NOT_FOUND'
     });
+    // The clip's automatic placeholder snap (T=0 guessed, nothing marked) is the play the coach is about to mark: refuse a
+    // second snap and return the placeholder so the UI moves ITS T=0 instead of leaving an empty extra play behind.
+    if (dto.clipId) {
+      const placeholder = findPristinePlaceholder(await FirestoreRepository.getSnaps(uid, gameId), gameId, dto.clipId);
+      if (placeholder && placeholder.snapId !== snapId) {
+        return res.status(409).json({
+          error: 'Este vídeo ainda tem o marcador automático. Use "Marcar T=0" nele para definir a jogada em vez de criar outra.',
+          errorCode: 'PLACEHOLDER_SNAP',
+          existingSnapId: placeholder.snapId
+        });
+      }
+    }
     // One play, one snap: a second snap on the same clip within 0.5 s of an existing one is refused and the
     // existing snap is returned so the UI can select it (to move T=0, correct the existing snap instead).
     if (dto.clipId && typeof dto.snapMomentSeconds === 'number') {

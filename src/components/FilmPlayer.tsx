@@ -22,6 +22,7 @@ import {
   RotateCcw as ResetView
 } from 'lucide-react';
 import { SnapMaster } from '../../server/types/football';
+import { isPristinePlaceholder } from '../../shared/placeholderSnap';
 import {DEFAULT_VIDEO_VIEW,moveVideoPan,setVideoZoom,type VideoViewport} from '../utils/videoPanZoom';
 import { decideVideoStartupRecovery, VIDEO_STARTUP_TIMEOUT_MS } from '../utils/mediaPlaybackRecovery';
 import { versionedEvidenceFrameUrl, timelineToPlayerSeconds, playerToTimelineSeconds } from '../utils/snapMomentPlaybackIsolation';
@@ -705,6 +706,11 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
 
   const handleCreateNewSnapAtCurrentTime = async () => {
     if (!allowSnapMomentConfirmation) return;
+    // The automatic marker of this clip is the play being marked: move its T=0 instead of creating a second snap.
+    if (isPristinePlaceholder(snap)) {
+      await handleMarkSnapMoment();
+      return;
+    }
     const newSnapMoment = Number(currentTime.toFixed(2));
     const newStart = Math.max(0, Number((newSnapMoment - 3.0).toFixed(2)));
     const newEnd = Math.min(duration, Number((newSnapMoment + 6.0).toFixed(2)));
@@ -724,7 +730,10 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
       });
       onSnapCreated?.(created);
     } catch (err: any) {
-      if (err?.body?.errorCode === 'DUPLICATE_SNAP' && typeof err.body.existingSnapId === 'string') {
+      if (err?.body?.errorCode === 'PLACEHOLDER_SNAP' && typeof err.body.existingSnapId === 'string') {
+        onDuplicateSnap?.(err.body.existingSnapId);
+        setSnapMomentActionError('Este vídeo ainda tem o marcador automático; abri ele. Use "Marcar T=0" nele para definir a jogada.');
+      } else if (err?.body?.errorCode === 'DUPLICATE_SNAP' && typeof err.body.existingSnapId === 'string') {
         // Same play already exists: go to it instead of creating a duplicate.
         onDuplicateSnap?.(err.body.existingSnapId);
         setSnapMomentActionError('Já existe uma jogada neste ponto do vídeo; abri essa. Para mudar o T=0, corrija-o nela.');
