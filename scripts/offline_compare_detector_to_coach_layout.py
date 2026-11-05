@@ -57,7 +57,10 @@ def build_mapper(cal):
     wr = float(cal.get("rectangleWidthYards") or w)
     if not (5.0 <= wr <= w):
         raise ValueError("lateral reference width outside the valid range")
-    offset = (w - wr) / 2
+    offset14 = float(cal["rectangleOffsetYards"]) if cal.get("rectangleOffsetYards") is not None else (w - wr) / 2
+    if not (0.0 <= offset14 <= w - wr + 1e-9):
+        raise ValueError("rectangle offset outside the field")
+    offset23 = w - wr - offset14
     if not _convex(pts):
         raise ValueError("calibration points do not form a visible rectangle")
     mirrored = _signed_area(pts) < 0
@@ -66,9 +69,11 @@ def build_mapper(cal):
     ball = _apply(h, (cal["ball"]["x"], cal["ball"]["y"]))
     direction = 1 if cal["attackToward"] == "B" else -1
 
+    side_at_x0 = offset23 if mirrored else offset14   # after mirroring, x = 0 is the edge of points 2 and 3
+
     def to_diagram(p):
         x, y = _apply(h, p)
-        return offset + (wr - x if direction == 1 else x), direction * (y - ball[1])
+        return (w - side_at_x0 - x if direction == 1 else side_at_x0 + x), direction * (y - ball[1])
 
     return to_diagram, w, (direction * (0 - ball[1]), direction * (d - ball[1]))
 

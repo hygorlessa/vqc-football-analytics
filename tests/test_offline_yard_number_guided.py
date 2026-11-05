@@ -102,6 +102,20 @@ class SyntheticReadingTests(unittest.TestCase):
         self.assertIsNotNone(res["sequence"])
         self.assertIn("PROPOSALS ONLY", res["notice"])
 
+    def test_reads_with_a_sideline_to_hash_rectangle(self):
+        frame, h = render_field({10: 30, 20: 40, 30: 50, 40: 40, 50: 30})
+        dist = (FIELD_W - 40 / 3) / 2          # NCAA: sideline to the nearer hash row
+        pts = np.float32([[0, 10 * PX_PER_YD], [dist * PX_PER_YD, 10 * PX_PER_YD],
+                          [dist * PX_PER_YD, 30 * PX_PER_YD], [0, 30 * PX_PER_YD]]).reshape(-1, 1, 2)
+        img = cv2.perspectiveTransform(pts, h).reshape(-1, 2)
+        cal = {"imagePoints": [{"x": float(x) / 1920, "y": float(y) / 1080} for x, y in img], "lineSpacingYards": 20.0,
+               "fieldWidthYards": FIELD_W, "rectangleWidthYards": dist, "rectangleOffsetYards": 0.0}
+        res = guided.run(frame, cal, self.ocr)
+        truth = {10: 30, 20: 40, 30: 50, 40: 40, 50: 30}
+        correct = sum(truth.get(int(round((r["vTrueYards"] + 10) / 10.0)) * 10) == r["value"] for r in res["readings"])
+        self.assertGreaterEqual(correct, 3, res["readings"])
+        self.assertGreaterEqual(len(res["readings"]), 4, res)
+
     def test_wrong_marked_spacing_is_reported_through_the_implied_spacing(self):
         frame, h = render_field({10: 30, 20: 40, 30: 50, 40: 40, 50: 30})
         # The coach typed 80 yd between lines that are really 20 apart: the search retries other distances.

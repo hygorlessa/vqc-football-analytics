@@ -26,6 +26,8 @@ export const CoachFieldCalibrationSchema = z
     fieldWidthYards: z.number().finite().min(40).max(60),
     /** Distance between the lateral reference lines clicked (e.g. the two hash rows); omitted = sideline to sideline. */
     rectangleWidthYards: z.number().finite().min(5).max(60).optional(),
+    /** Yards between the sideline on the side of points 1 and 4 and the rectangle; omitted = centred. */
+    rectangleOffsetYards: z.number().finite().min(0).max(60).optional(),
     attackToward: z.enum(['A', 'B']),
     ball: PointSchema
   })

@@ -23,7 +23,7 @@ export function yardNumberReadingConfig(env: NodeJS.ProcessEnv = process.env): {
 
 /** Only the geometry the script needs; the ball and attack direction are not sent. */
 export const YardNumberRequestCalibrationSchema = CoachFieldCalibrationSchema.pick({
-  imagePoints: true, lineSpacingYards: true, fieldWidthYards: true, rectangleWidthYards: true
+  imagePoints: true, lineSpacingYards: true, fieldWidthYards: true, rectangleWidthYards: true, rectangleOffsetYards: true
 });
 
 const reading = z.object({

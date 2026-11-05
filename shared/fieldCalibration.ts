@@ -39,6 +39,11 @@ export interface FieldCalibrationInput {
    * Omitted = sideline to sideline (= fieldWidthYards). With the hash-mark rows it is the hash span above.
    */
   rectangleWidthYards?: number;
+  /**
+   * Yards between the sideline on the side of points 1 and 4 and the clicked rectangle. Omitted = the rectangle is centred
+   * on the field. 0 = points 1 and 4 sit ON a sideline (the other edge on a hash row, say); (W - width) = points 2 and 3 do.
+   */
+  rectangleOffsetYards?: number;
   attackToward: AttackToward;
   ball: Pt;
 }
@@ -146,7 +151,13 @@ export function buildFieldMapper(cal: FieldCalibrationInput): FieldMapperResult 
   if (!(Wr >= MIN_RECTANGLE_WIDTH_YARDS && Wr <= W)) {
     return { ok: false, reason: 'Largura entre as linhas de referência laterais fora do intervalo válido.' };
   }
-  const offset = (W - Wr) / 2; // yards between each sideline and the clicked rectangle (symmetric about the field centre)
+  // Yards between each sideline and the clicked rectangle: symmetric about the field centre unless the coach clicked from a
+  // sideline to a hash row (then one edge is on a sideline).
+  const offset14 = cal.rectangleOffsetYards ?? (W - Wr) / 2; // side of points 1 and 4
+  if (!(offset14 >= 0 && offset14 <= W - Wr + 1e-9)) {
+    return { ok: false, reason: 'Posição do retângulo em relação à lateral fora do campo.' };
+  }
+  const offset23 = W - Wr - offset14;                         // side of points 2 and 3
   if (!isConvex(imagePoints)) {
     return { ok: false, reason: 'Os 4 pontos não formam um retângulo visível (ordem errada ou pontos alinhados).' };
   }
@@ -168,10 +179,12 @@ export function buildFieldMapper(cal: FieldCalibrationInput): FieldMapperResult 
   const ballField = applyHomography(h, cal.ball);
   if (!ballField) return { ok: false, reason: 'Posição da bola inválida.' };
   const dir = cal.attackToward === 'B' ? 1 : -1;
+  // After mirroring, x = 0 is the edge of points 2 and 3 instead of 1 and 4.
+  const sideAtX0 = mirrored ? offset23 : offset14;
   const toDiagram = (p: Pt) => {
     const f = applyHomography(h, p);
     if (!f) return { u: NaN, d: NaN };
-    return { u: offset + (dir === -1 ? f.x : Wr - f.x), d: dir * (f.y - ballField.y) };
+    return { u: dir === -1 ? sideAtX0 + f.x : W - sideAtX0 - f.x, d: dir * (f.y - ballField.y) };
   };
   return {
     ok: true,

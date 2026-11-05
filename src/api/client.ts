@@ -388,7 +388,7 @@ export const api = {
         body: JSON.stringify({ frameIndex })
       }),
   readFieldNumbers: (id: string, frameIndex: number, calibration: {
-    imagePoints: { x: number; y: number }[]; lineSpacingYards: number; fieldWidthYards: number; rectangleWidthYards?: number;
+    imagePoints: { x: number; y: number }[]; lineSpacingYards: number; fieldWidthYards: number; rectangleWidthYards?: number; rectangleOffsetYards?: number;
   }) =>
     fetchJson<{ frameIndex: number; evidenceVersion: number; result: YardNumberReading }>(
       `/api/snaps/${encodeURIComponent(id)}/field-layout/number-reading`, {

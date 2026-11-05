@@ -314,9 +314,12 @@ def fit_sequence(evidence: dict[int, dict[int, float]]):
 
 def run(img: np.ndarray, cal: dict, ocr) -> dict:
     hf, wr, fw, d0 = field_homography(img.shape, cal)
-    offset = (fw - wr) / 2
+    # Sidelines sit at x = -offset14 (side of points 1 and 4) and x = wr + offset23 (side of points 2 and 3): centred
+    # unless the coach clicked from a sideline to a hash row (rectangleOffsetYards).
+    offset14 = float(cal["rectangleOffsetYards"]) if cal.get("rectangleOffsetYards") is not None else (fw - wr) / 2
+    offset23 = fw - wr - offset14
     v_lo, v_hi = visible_v_range(hf, img.shape)
-    sides = (("LEFT", -offset + BAND_NEAR, -offset + BAND_FAR), ("RIGHT", wr + offset - BAND_FAR, wr + offset - BAND_NEAR))
+    sides = (("LEFT", -offset14 + BAND_NEAR, -offset14 + BAND_FAR), ("RIGHT", wr + offset23 - BAND_FAR, wr + offset23 - BAND_NEAR))
     strips = {}
     found = []
     for side, x0, x1 in sides:
