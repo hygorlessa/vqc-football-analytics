@@ -1,7 +1,7 @@
 """Offline evaluation of the automatic proposals against several coach-marked plays (DEVELOPMENT only).
 
 Reads a folder of exported coach layouts (*.layout.json, each {"snapId", "framePath", "layout": {...}}), runs
-the calibration proposal and the player proposals on each frame and compares them with what the coach marked.
+the player proposals on each frame and compares them with what the coach marked.
 Read-only and offline: it writes one report JSON and never touches Film Tagger, RawObservations, SnapMaster,
 Firestore, GCS, QC, Tendency or Game Plan, never uploads and never downloads weights.
 
@@ -10,7 +10,7 @@ clips must never be used here). Nothing in this report is a validation: it is an
 provided. Precision is not reported (referees, coaches and sideline people are detected too).
 
 Fixed before any run: matching tolerance 2.0 yards (offline_compare_detector_to_coach_layout), detector
-config "tiles" and the colour grouping of offline_player_proposals, calibration proposal constants.
+config "tiles" and the colour grouping of offline_player_proposals.
 """
 from __future__ import annotations
 
@@ -23,7 +23,6 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import offline_compare_detector_to_coach_layout as cmp  # noqa: E402
-import offline_field_calibration_proposal as calib  # noqa: E402
 
 
 DUPLICATE_TOLERANCE_SECONDS = 0.5  # same as server/football/duplicateSnap.ts
@@ -63,17 +62,8 @@ def colour_purity(matched_sides: list[dict]):
 
 def evaluate_play(image: np.ndarray, layout: dict, boxes: list[dict]) -> dict:
     """boxes: detector boxes (normalised x1,y1,x2,y2,score[,group])."""
-    proposal = calib.propose(image)
-    calibration = calib.compare_to_coach(proposal, layout)
     players = cmp.compare(layout, {"boxes": boxes})
     return {
-        "calibration": {
-            "proposalOk": bool(proposal.get("ok")),
-            "reason": proposal.get("reason"),
-            "maxErrorNormalised": calibration.get("maxErrorNormalised"),
-            # The suggested spacing is NOT compared with the coach's: it spans the first to the last detected
-            # yard line, while the coach marks an arbitrary pair of lines, so the two are not comparable.
-        },
         "players": {
             "coachPlayers": players["coachPlayers"],
             "matched": players["matched"],
@@ -89,14 +79,9 @@ def evaluate_play(image: np.ndarray, layout: dict, boxes: list[dict]) -> dict:
 def aggregate(plays: list[dict]) -> dict:
     total = sum(p["players"]["coachPlayers"] for p in plays)
     matched = sum(p["players"]["matched"] for p in plays)
-    cal_err = [p["calibration"]["maxErrorNormalised"] for p in plays
-               if p["calibration"]["proposalOk"] and p["calibration"]["maxErrorNormalised"] is not None]
     purities = [p["players"]["colourPurity"] for p in plays if p["players"]["colourPurity"] is not None]
     return {
         "plays": len(plays),
-        "calibrationProposedOk": sum(1 for p in plays if p["calibration"]["proposalOk"]),
-        "calibrationMaxErrorNormalisedMedian": round(float(np.median(cal_err)), 4) if cal_err else None,
-        "calibrationMaxErrorNormalisedWorst": round(max(cal_err), 4) if cal_err else None,
         "playersCoachMarked": total,
         "playersMatched": matched,
         "recallMicro": round(matched / total, 3) if total else None,
@@ -131,7 +116,7 @@ def main(argv=None) -> int:
         res = evaluate_play(image, item["layout"], boxes)
         res["snapId"] = item["snapId"]
         results.append(res)
-        print(f"{item['snapId']}: recall={res['players']['recall']} cal_ok={res['calibration']['proposalOk']}")
+        print(f"{item['snapId']}: recall={res['players']['recall']}")
     report = {"kind": "OFFLINE_PROPOSAL_EVALUATION", "aggregate": aggregate(results),
               "duplicatesSkipped": duplicates, "plays": results}
     a.out.write_text(json.dumps(report, indent=1), encoding="utf-8")
