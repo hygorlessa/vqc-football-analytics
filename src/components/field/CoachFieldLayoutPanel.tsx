@@ -5,6 +5,7 @@ import { estimateSpacingFromNeighbourLine, HASH_MARK_SPAN_YARDS, MIN_RECTANGLE_W
 import { api } from '../../api/client';
 import { CoachFieldLayoutBoard } from './CoachFieldLayoutBoard';
 import { selectFieldProposals } from './playerProposalLogic';
+import { summarizeNumberReading, type NumberReadingSummary } from './yardNumberLogic';
 import type { PlayerProposal } from '../../../server/football/playerProposal';
 
 type Player = CoachFieldLayoutInput['players'][number];
@@ -86,6 +87,8 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
   const [rawPlayers, setRawPlayers] = useState<PlayerProposal | null>(null);
   const [playersPending, setPlayersPending] = useState(false);
   const [proposingPlayers, setProposingPlayers] = useState(false);
+  const [readingNumbers, setReadingNumbers] = useState(false);
+  const [numberSummary, setNumberSummary] = useState<NumberReadingSummary | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
 
   // A new snap or new evidence starts from what the server says is current, never from another snap.
@@ -218,6 +221,23 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
       setProposingPlayers(false);
     }
   };
+  const readNumbers = async () => {
+    if (readingNumbers || calPts.length !== 4 || spacing === null || !rectWidthValid) return;
+    setReadingNumbers(true); setError(''); setNotice(''); setNumberSummary(null);
+    try {
+      const { result } = await api.readFieldNumbers(snap.snapId, frameIndex, {
+        imagePoints: calPts.map(p => ({ x: p.x, y: p.y })), lineSpacingYards: spacing, fieldWidthYards: width,
+        ...(rectWidth !== undefined && rectWidth !== null ? { rectangleWidthYards: rectWidth } : {})
+      });
+      setNumberSummary(summarizeNumberReading(result, spacing));
+    } catch (e: any) {
+      setError(e?.body?.errorCode === 'YARD_NUMBER_READING_UNAVAILABLE'
+        ? 'A leitura dos números só está disponível no ambiente local configurado (Python + Tesseract).'
+        : (e?.body?.error || e?.message || 'Não foi possível ler os números do campo.'));
+    } finally {
+      setReadingNumbers(false);
+    }
+  };
   const chooseOffenseGroup = (group: 0 | 1) => {
     if (!rawPlayers || calPts.length !== 4) return;
     const sel = selectFieldProposals(rawPlayers.boxes, calPts, group);
@@ -233,7 +253,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
     );
   };
   const changeFrame = (index: number) => {
-    setScalePt(null); setScaleInfo('');
+    setScalePt(null); setScaleInfo(''); setNumberSummary(null);
     setRawPlayers(null); setPlayersPending(false);
     setProposalPending(false); setProposedSpacing(null);
     setFrameIndex(index);
@@ -364,7 +384,29 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
             </button>
             <button type="button" onClick={() => { setPlayers([]); setSelected(null); setRawPlayers(null); setPlayersPending(false); }}
               className="rounded border border-slate-700 px-2 py-1 text-slate-400 hover:text-white">Limpar jogadores</button>
+            <button type="button" onClick={() => void readNumbers()}
+              disabled={readingNumbers || calPts.length !== 4 || spacing === null || !rectWidthValid}
+              title={calPts.length !== 4 || spacing === null ? 'Calibre o campo e informe a distância A-B primeiro' : undefined}
+              className="rounded border border-amber-700 px-2 py-1 text-amber-200 hover:text-white disabled:opacity-40">
+              {readingNumbers ? 'Lendo números...' : 'Ler números do campo (automático)'}
+            </button>
           </div>
+          {numberSummary && (
+            <p role="status" className={`flex flex-wrap items-center gap-2 ${numberSummary.level === 'warn' ? 'text-amber-300' : 'text-emerald-300'}`}>
+              {numberSummary.text}
+              {numberSummary.suggestedSpacing !== null && (
+                <button type="button"
+                  onClick={() => {
+                    setSpacing(numberSummary.suggestedSpacing);
+                    setNotice(`Distância A-B ajustada para ${numberSummary.suggestedSpacing} jardas pela leitura dos números. Confira o diagrama e salve só se estiver certo.`);
+                    setNumberSummary(null);
+                  }}
+                  className="rounded border border-amber-700 px-2 py-0.5 text-amber-200 hover:text-white">
+                  Usar {numberSummary.suggestedSpacing} jardas entre A e B
+                </button>
+              )}
+            </p>
+          )}
           {spacing === null && (
             <p role="status" className="text-amber-300">
               Informe a distância entre as linhas A e B: conte os intervalos de 5 jardas entre elas no vídeo e multiplique por 5.

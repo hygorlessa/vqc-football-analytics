@@ -15,6 +15,7 @@ import {OptionalDownDistanceCoachSchema,deriveOptionalSnapSituation} from '../fo
 import {CoachFieldLayoutInputSchema} from '../football/coachFieldLayout';
 import {calibrationProposalConfig,runCalibrationProposal} from '../football/calibrationProposal';
 import {playerProposalConfig,runPlayerProposal} from '../football/playerProposal';
+import {yardNumberReadingConfig,runYardNumberReading,YardNumberRequestCalibrationSchema} from '../football/yardNumberReading';
 import {findDuplicateSnap} from '../football/duplicateSnap';
 import { GamePlanEngine } from '../analytics/gamePlanEngine';
 import { handleCopilotAsk } from '../analytics/copilotRequest';
@@ -1119,6 +1120,41 @@ router.post('/snaps/:id/field-layout/player-proposal', async (req: Request, res:
   } catch (err: any) {
     console.error('[PlayerProposal] error:', err?.message || 'unknown');
     return res.status(500).json({ error: 'Não foi possível propor os jogadores.', errorCode: 'PLAYER_PROPOSAL_FAILED' });
+  } finally {
+    releaseExpensiveRouteSlot(uid);
+  }
+});
+
+/**
+ * Development-only, PROPOSAL-only reading of the painted yard numbers, guided by the coach's calibration
+ * (the geometry tells where to look). Nothing is stored; the panel shows what was read for the coach to confirm.
+ */
+router.post('/snaps/:id/field-layout/number-reading', async (req: Request, res: Response) => {
+  const uid = req.user!.uid;
+  const config = yardNumberReadingConfig();
+  if (!config || !CloudStorageService.isLocalStorageMode()) {
+    return res.status(501).json({
+      error: 'A leitura dos números do campo só existe no ambiente local de desenvolvimento (VQC_PROPOSAL_PYTHON e Tesseract OCR).',
+      errorCode: 'YARD_NUMBER_READING_UNAVAILABLE'
+    });
+  }
+  const frameIndex = Number((req.body || {}).frameIndex);
+  const calibration = YardNumberRequestCalibrationSchema.safeParse((req.body || {}).calibration);
+  if (!Number.isInteger(frameIndex) || frameIndex < 0 || !calibration.success) {
+    return res.status(400).json({ error: 'frameIndex ou calibração inválidos.', errorCode: 'FIELD_LAYOUT_INVALID' });
+  }
+  const slot = acquireExpensiveRouteSlot(uid);
+  if (!slot.allowed) return res.status(429).json({ error: slot.reason });
+  try {
+    const frame = await readOwnedFrame(uid, req.params.id, frameIndex);
+    if (!frame.ok) return res.status(frame.status).json(frame.body);
+    const result = await runYardNumberReading(config, frame.image, calibration.data);
+    if (!result) return res.status(502).json({ error: 'A leitura dos números devolveu um resultado inválido.', errorCode: 'YARD_NUMBER_READING_INVALID' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ frameIndex, evidenceVersion: frame.evidenceVersion, result });
+  } catch (err: any) {
+    console.error('[YardNumberReading] error:', err?.message || 'unknown');
+    return res.status(500).json({ error: 'Não foi possível ler os números do campo.', errorCode: 'YARD_NUMBER_READING_FAILED' });
   } finally {
     releaseExpensiveRouteSlot(uid);
   }
