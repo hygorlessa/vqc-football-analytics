@@ -53,15 +53,23 @@ export async function runOfflineScriptJson(
   config: { python: string; script: string },
   image: Buffer,
   extraArgs: string[] = [],
-  timeoutMs = 30_000
+  timeoutMs = 30_000,
+  /** Optional JSON input written to a temp file and passed as `<flag> <path>` (e.g. the coach's calibration). */
+  jsonInput?: { flag: string; value: unknown }
 ): Promise<unknown> {
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), `vqc-offline-${crypto.randomBytes(4).toString('hex')}-`));
   const imgPath = path.join(dir, 'frame.jpg');
   const outPath = path.join(dir, 'result.json');
   try {
     await fs.promises.writeFile(imgPath, image);
+    const inputArgs: string[] = [];
+    if (jsonInput) {
+      const inPath = path.join(dir, 'input.json');
+      await fs.promises.writeFile(inPath, JSON.stringify(jsonInput.value), 'utf8');
+      inputArgs.push(jsonInput.flag, inPath);
+    }
     await new Promise<void>((resolve, reject) => {
-      execFile(config.python, ['-I', config.script, '--image', imgPath, '--out', outPath, ...extraArgs],
+      execFile(config.python, ['-I', config.script, '--image', imgPath, '--out', outPath, ...inputArgs, ...extraArgs],
         { timeout: timeoutMs, windowsHide: true, maxBuffer: 1 << 20 },
         (err) => {
           // exit code 1 = "no proposal" (ok=false is still written); anything else without output is an error.

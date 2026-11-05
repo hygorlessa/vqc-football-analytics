@@ -43,6 +43,7 @@ import { getCurrentIdToken } from '../auth/firebaseClient';
 import type { CoachFieldLayoutInput } from '../../server/football/coachFieldLayout';
 import type { CalibrationProposal } from '../../server/football/calibrationProposal';
 import type { PlayerProposal } from '../../server/football/playerProposal';
+import type { YardNumberReading } from '../../server/football/yardNumberReading';
 
 export type { MediaPlaybackStatus, SnapMediaUrlsResponse };
 
@@ -385,6 +386,14 @@ export const api = {
       `/api/snaps/${encodeURIComponent(id)}/field-layout/player-proposal`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ frameIndex })
+      }),
+  readFieldNumbers: (id: string, frameIndex: number, calibration: {
+    imagePoints: { x: number; y: number }[]; lineSpacingYards: number; fieldWidthYards: number; rectangleWidthYards?: number;
+  }) =>
+    fetchJson<{ frameIndex: number; evidenceVersion: number; result: YardNumberReading }>(
+      `/api/snaps/${encodeURIComponent(id)}/field-layout/number-reading`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ frameIndex, calibration })
       }),
   deleteSnap: (id: string) =>
     fetchJson<{ message: string }>(`/api/snaps/${id}`, { method: 'DELETE' }),
