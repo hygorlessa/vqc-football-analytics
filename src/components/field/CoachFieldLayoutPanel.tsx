@@ -6,6 +6,7 @@ import { api } from '../../api/client';
 import { CoachFieldLayoutBoard } from './CoachFieldLayoutBoard';
 import { selectFieldProposals } from './playerProposalLogic';
 import { summarizeNumberReading, type NumberReadingSummary } from './yardNumberLogic';
+import { LATERAL_LABEL, isSidelineToHash, lateralFromSaved, lateralGeometry, type LateralRef, type SidelineAt } from './lateralReference';
 import type { PlayerProposal } from '../../../server/football/playerProposal';
 
 type Player = CoachFieldLayoutInput['players'][number];
@@ -13,32 +14,17 @@ type Mode = 'CAL' | 'SCALE' | 'BALL' | 'OFFENSE' | 'DEFENSE';
 type Drag = { kind: 'cal'; index: number } | { kind: 'ball' } | { kind: 'player'; id: string } | null;
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
-/** Which pair of lateral lines the four corners were clicked on. Hash rows are centred on the field. */
-type LateralRef = 'SIDELINES' | 'HASH_NFL' | 'HASH_NCAA' | 'HASH_HS' | 'CUSTOM';
-const LATERAL_LABEL: Record<LateralRef, string> = {
-  SIDELINES: 'Laterais (campo inteiro)',
-  HASH_NFL: 'Hash marks NFL (6,17 jd)',
-  HASH_NCAA: 'Hash marks NCAA (13,33 jd)',
-  HASH_HS: 'Hash marks ensino médio (17,78 jd)',
-  CUSTOM: 'Outra largura (centrada)'
+/** What lies on the side of points 1 and 4 and on the side of points 2 and 3. */
+const lineNames = (ref: LateralRef, sidelineAt: SidelineAt): { side14: string; side23: string } => {
+  if (isSidelineToHash(ref)) return sidelineAt === 'P14' ? { side14: 'lateral', side23: 'fileira de hash' } : { side14: 'fileira de hash', side23: 'lateral' };
+  const one = ref === 'SIDELINES' ? 'lateral' : 'fileira de hash';
+  return { side14: one, side23: one };
 };
-const lateralWidth = (ref: LateralRef, custom: number | null): number | undefined | null =>
-  ref === 'SIDELINES' ? undefined
-    : ref === 'HASH_NFL' ? HASH_MARK_SPAN_YARDS.NFL
-    : ref === 'HASH_NCAA' ? HASH_MARK_SPAN_YARDS.NCAA
-    : ref === 'HASH_HS' ? HASH_MARK_SPAN_YARDS.HIGH_SCHOOL
-    : custom;
-const lateralFromSaved = (w: number | undefined): { ref: LateralRef; custom: number | null } => {
-  if (w === undefined) return { ref: 'SIDELINES', custom: null };
-  for (const [ref, span] of [['HASH_NFL', HASH_MARK_SPAN_YARDS.NFL], ['HASH_NCAA', HASH_MARK_SPAN_YARDS.NCAA], ['HASH_HS', HASH_MARK_SPAN_YARDS.HIGH_SCHOOL]] as const) {
-    if (Math.abs(w - span) < 0.01) return { ref, custom: null };
-  }
-  return { ref: 'CUSTOM', custom: w };
-};
-const modeHelp = (mode: Mode, ref: LateralRef): string => {
-  const line = ref === 'SIDELINES' ? 'lateral' : 'fileira de hash';
+const modeHelp = (mode: Mode, ref: LateralRef, sidelineAt: SidelineAt): string => {
+  const { side14, side23 } = lineNames(ref, sidelineAt);
+  const line = side14;
   switch (mode) {
-    case 'CAL': return `Clique nos 4 cantos de um retângulo do campo, nesta ordem: 1) linha A × ${line} 1, 2) linha A × ${line} 2, 3) linha B × ${line} 2, 4) linha B × ${line} 1.`
+    case 'CAL': return `Clique nos 4 cantos de um retângulo do campo, nesta ordem: 1) linha A × ${side14} (lado dos pontos 1 e 4), 2) linha A × ${side23}, 3) linha B × ${side23}, 4) linha B × ${side14}.`
       + (ref === 'SIDELINES' ? '' : ' As laterais não precisam aparecer no vídeo: o campo é completado pela largura padrão.');
     case 'SCALE': return `Clique onde a linha pintada VIZINHA da linha A (a primeira depois dela, em direção à B, 5 jardas adiante) cruza a ${line} 1, a mesma dos pontos 1 e 4. A distância entre A e B é calculada pela perspectiva.`;
     case 'BALL': return 'Clique onde está a bola (linha de scrimmage).';
@@ -64,8 +50,10 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
   // No default: a wrong distance silently stretches the whole diagram, so the coach must state it.
   const [spacing, setSpacing] = useState<number | null>(saved?.calibration.lineSpacingYards ?? null);
   const [width, setWidth] = useState<number>(saved?.calibration.fieldWidthYards ?? 53.33);
-  const initialLateral = lateralFromSaved(saved?.calibration.rectangleWidthYards);
+  const initialLateral = lateralFromSaved(saved?.calibration.rectangleWidthYards, saved?.calibration.rectangleOffsetYards, saved?.calibration.fieldWidthYards ?? 53.33);
   const [lateralRef, setLateralRef] = useState<LateralRef>(initialLateral.ref);
+  // Only for 'lateral até hash': which pair of corners lies on the sideline.
+  const [sidelineAt, setSidelineAt] = useState<SidelineAt>(initialLateral.sidelineAt);
   // The reference only changes how the four clicked corners are read; it does not move them.
   const [lateralChanged, setLateralChanged] = useState(false);
   const [customWidth, setCustomWidth] = useState<number | null>(initialLateral.custom);
@@ -97,13 +85,16 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
     setError('');
   }, [snap.snapId, snap.evidenceVersion, snap.snapMomentSeconds]);
 
-  const rectWidth = lateralWidth(lateralRef, customWidth); // undefined = sidelines, null = custom not filled in yet
+  const lateral = lateralGeometry(lateralRef, customWidth, width, sidelineAt);
+  const rectWidth = lateral.width; // undefined = sidelines, null = custom not filled in yet
+  const rectOffset = lateral.offset; // undefined = rectangle centred on the field
   const rectWidthValid = rectWidth === undefined || (rectWidth !== null && rectWidth >= MIN_RECTANGLE_WIDTH_YARDS && rectWidth <= width);
   const calibration: FieldCalibrationInput | null =
     calPts.length === 4 && ball && spacing !== null && spacing >= 5 && rectWidthValid
       ? {
           imagePoints: calPts as FieldCalibrationInput['imagePoints'], lineSpacingYards: spacing, fieldWidthYards: width, attackToward, ball,
-          ...(rectWidth === undefined || rectWidth === null ? {} : { rectangleWidthYards: Number(rectWidth.toFixed(4)) })
+          ...(rectWidth === undefined || rectWidth === null ? {} : { rectangleWidthYards: Number(rectWidth.toFixed(4)) }),
+          ...(rectOffset === undefined ? {} : { rectangleOffsetYards: Number(rectOffset.toFixed(4)) })
         }
       : null;
 
@@ -135,7 +126,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
       const r = estimateSpacingFromNeighbourLine(calPts as FieldCalibrationInput['imagePoints'], pt);
       if (!r.ok) {
         setScaleInfo('');
-        setError(`Esse clique não fica entre as linhas A e B na ${lateralRef === 'SIDELINES' ? 'lateral' : 'fileira de hash'} 1. Clique onde a linha vizinha da A cruza a mesma linha dos pontos 1 e 4.`);
+        setError(`Esse clique não fica entre as linhas A e B na ${lineNames(lateralRef, sidelineAt).side14} 1. Clique onde a linha vizinha da A cruza a mesma linha dos pontos 1 e 4.`);
         return;
       }
       const rounded = Math.min(100, Math.max(5, Math.round(r.spacingYards / 5) * 5));
@@ -227,7 +218,8 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
     try {
       const { result } = await api.readFieldNumbers(snap.snapId, frameIndex, {
         imagePoints: calPts.map(p => ({ x: p.x, y: p.y })), lineSpacingYards: spacing, fieldWidthYards: width,
-        ...(rectWidth !== undefined && rectWidth !== null ? { rectangleWidthYards: rectWidth } : {})
+        ...(rectWidth !== undefined && rectWidth !== null ? { rectangleWidthYards: rectWidth } : {}),
+        ...(rectOffset !== undefined ? { rectangleOffsetYards: rectOffset } : {})
       });
       setNumberSummary(summarizeNumberReading(result, spacing));
     } catch (e: any) {
@@ -345,6 +337,15 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
                 {(Object.keys(LATERAL_LABEL) as LateralRef[]).map(k => <option key={k} value={k}>{LATERAL_LABEL[k]}</option>)}
               </select>
             </label>
+            {isSidelineToHash(lateralRef) && (
+              <label className="text-slate-300">Qual é a lateral?
+                <select value={sidelineAt} onChange={e => { setSidelineAt(e.target.value as SidelineAt); if (calPts.length === 4) setLateralChanged(true); }}
+                  className="mt-1 block rounded border border-slate-700 bg-slate-900 p-1.5">
+                  <option value="P14">Pontos 1 e 4 na lateral, 2 e 3 no hash</option>
+                  <option value="P23">Pontos 2 e 3 na lateral, 1 e 4 no hash</option>
+                </select>
+              </label>
+            )}
             {lateralRef === 'CUSTOM' && (
               <label className="text-slate-300">Distância entre elas (jardas)
                 <input type="number" min={MIN_RECTANGLE_WIDTH_YARDS} max={width} step={0.01} value={customWidth ?? ''} placeholder="obrigatório"
@@ -451,12 +452,12 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
           {lateralChanged && (
             <p role="alert" className="rounded border border-amber-600/60 bg-amber-950/30 p-2 text-amber-200">
               Você trocou a referência lateral depois de clicar os 4 pontos. Isso só muda como o app lê os pontos: eles continuam onde estavam,
-              então o diagrama fica errado. Clique em "Refazer calibração" e marque os 4 cantos sobre {lateralRef === 'SIDELINES' ? 'as laterais' : 'as duas fileiras de hash'}.
+              então o diagrama fica errado. Clique em "Refazer calibração" e marque os 4 cantos sobre {lateralRef === 'SIDELINES' ? 'as laterais' : isSidelineToHash(lateralRef) ? 'uma lateral e a fileira de hash (ver a ordem acima)' : 'as duas fileiras de hash'}.
               A bola e os jogadores já marcados são mantidos.
             </p>
           )}
           {scaleInfo && <p role="status" className="text-violet-300">{scaleInfo}</p>}
-          <p className="text-cyan-200">{modeHelp(mode, lateralRef)}</p>
+          <p className="text-cyan-200">{modeHelp(mode, lateralRef, sidelineAt)}</p>
 
           <div ref={boxRef} data-testid="field-layout-frame"
             className={`relative w-full select-none overflow-hidden rounded border border-slate-700 ${drag ? 'cursor-grabbing' : 'cursor-crosshair'}`}
