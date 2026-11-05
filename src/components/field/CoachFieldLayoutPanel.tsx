@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { SnapMaster } from '../../../server/types/football';
 import { isLayoutCurrent, type CoachFieldLayoutInput } from '../../../server/football/coachFieldLayout';
-import { estimateSpacingFromNeighbourLine, type FieldCalibrationInput, type Pt } from '../../../shared/fieldCalibration';
+import { estimateSpacingFromNeighbourLine, HASH_MARK_SPAN_YARDS, MIN_RECTANGLE_WIDTH_YARDS, type FieldCalibrationInput, type Pt } from '../../../shared/fieldCalibration';
 import { api } from '../../api/client';
 import { CoachFieldLayoutBoard } from './CoachFieldLayoutBoard';
 import { selectFieldProposals } from './playerProposalLogic';
@@ -12,12 +12,38 @@ type Mode = 'CAL' | 'SCALE' | 'BALL' | 'OFFENSE' | 'DEFENSE';
 type Drag = { kind: 'cal'; index: number } | { kind: 'ball' } | { kind: 'player'; id: string } | null;
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
-const MODE_HELP: Record<Mode, string> = {
-  CAL: 'Clique nos 4 cantos de um retângulo do campo, nesta ordem: 1) linha A × lateral 1, 2) linha A × lateral 2, 3) linha B × lateral 2, 4) linha B × lateral 1.',
-  SCALE: 'Clique onde a linha pintada VIZINHA da linha A (a primeira depois dela, em direção à B, 5 jardas adiante) cruza a lateral 1, a mesma lateral dos pontos 1 e 4. A distância entre A e B é calculada pela perspectiva.',
-  BALL: 'Clique onde está a bola (linha de scrimmage).',
-  OFFENSE: 'Clique nos pés de cada jogador do ATAQUE (até 11). Arraste para ajustar.',
-  DEFENSE: 'Clique nos pés de cada jogador da DEFESA (até 11). Arraste para ajustar.'
+/** Which pair of lateral lines the four corners were clicked on. Hash rows are centred on the field. */
+type LateralRef = 'SIDELINES' | 'HASH_NFL' | 'HASH_NCAA' | 'HASH_HS' | 'CUSTOM';
+const LATERAL_LABEL: Record<LateralRef, string> = {
+  SIDELINES: 'Laterais (campo inteiro)',
+  HASH_NFL: 'Hash marks NFL (6,17 jd)',
+  HASH_NCAA: 'Hash marks NCAA (13,33 jd)',
+  HASH_HS: 'Hash marks ensino médio (17,78 jd)',
+  CUSTOM: 'Outra largura (centrada)'
+};
+const lateralWidth = (ref: LateralRef, custom: number | null): number | undefined | null =>
+  ref === 'SIDELINES' ? undefined
+    : ref === 'HASH_NFL' ? HASH_MARK_SPAN_YARDS.NFL
+    : ref === 'HASH_NCAA' ? HASH_MARK_SPAN_YARDS.NCAA
+    : ref === 'HASH_HS' ? HASH_MARK_SPAN_YARDS.HIGH_SCHOOL
+    : custom;
+const lateralFromSaved = (w: number | undefined): { ref: LateralRef; custom: number | null } => {
+  if (w === undefined) return { ref: 'SIDELINES', custom: null };
+  for (const [ref, span] of [['HASH_NFL', HASH_MARK_SPAN_YARDS.NFL], ['HASH_NCAA', HASH_MARK_SPAN_YARDS.NCAA], ['HASH_HS', HASH_MARK_SPAN_YARDS.HIGH_SCHOOL]] as const) {
+    if (Math.abs(w - span) < 0.01) return { ref, custom: null };
+  }
+  return { ref: 'CUSTOM', custom: w };
+};
+const modeHelp = (mode: Mode, ref: LateralRef): string => {
+  const line = ref === 'SIDELINES' ? 'lateral' : 'fileira de hash';
+  switch (mode) {
+    case 'CAL': return `Clique nos 4 cantos de um retângulo do campo, nesta ordem: 1) linha A × ${line} 1, 2) linha A × ${line} 2, 3) linha B × ${line} 2, 4) linha B × ${line} 1.`
+      + (ref === 'SIDELINES' ? '' : ' As laterais não precisam aparecer no vídeo: o campo é completado pela largura padrão.');
+    case 'SCALE': return `Clique onde a linha pintada VIZINHA da linha A (a primeira depois dela, em direção à B, 5 jardas adiante) cruza a ${line} 1, a mesma dos pontos 1 e 4. A distância entre A e B é calculada pela perspectiva.`;
+    case 'BALL': return 'Clique onde está a bola (linha de scrimmage).';
+    case 'OFFENSE': return 'Clique nos pés de cada jogador do ATAQUE (até 11). Arraste para ajustar.';
+    default: return 'Clique nos pés de cada jogador da DEFESA (até 11). Arraste para ajustar.';
+  }
 };
 
 export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap: SnapMaster) => void }> = ({ snap, onSaved }) => {
@@ -37,6 +63,9 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
   // No default: a wrong distance silently stretches the whole diagram, so the coach must state it.
   const [spacing, setSpacing] = useState<number | null>(saved?.calibration.lineSpacingYards ?? null);
   const [width, setWidth] = useState<number>(saved?.calibration.fieldWidthYards ?? 53.33);
+  const initialLateral = lateralFromSaved(saved?.calibration.rectangleWidthYards);
+  const [lateralRef, setLateralRef] = useState<LateralRef>(initialLateral.ref);
+  const [customWidth, setCustomWidth] = useState<number | null>(initialLateral.custom);
   const [attackToward, setAttackToward] = useState<'A' | 'B'>(saved?.calibration.attackToward ?? 'B');
   const [mode, setMode] = useState<Mode>(saved ? 'OFFENSE' : 'CAL');
   const [selected, setSelected] = useState<string | null>(null);
@@ -63,9 +92,14 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
     setError('');
   }, [snap.snapId, snap.evidenceVersion, snap.snapMomentSeconds]);
 
+  const rectWidth = lateralWidth(lateralRef, customWidth); // undefined = sidelines, null = custom not filled in yet
+  const rectWidthValid = rectWidth === undefined || (rectWidth !== null && rectWidth >= MIN_RECTANGLE_WIDTH_YARDS && rectWidth <= width);
   const calibration: FieldCalibrationInput | null =
-    calPts.length === 4 && ball && spacing !== null && spacing >= 5
-      ? { imagePoints: calPts as FieldCalibrationInput['imagePoints'], lineSpacingYards: spacing, fieldWidthYards: width, attackToward, ball }
+    calPts.length === 4 && ball && spacing !== null && spacing >= 5 && rectWidthValid
+      ? {
+          imagePoints: calPts as FieldCalibrationInput['imagePoints'], lineSpacingYards: spacing, fieldWidthYards: width, attackToward, ball,
+          ...(rectWidth === undefined || rectWidth === null ? {} : { rectangleWidthYards: Number(rectWidth.toFixed(4)) })
+        }
       : null;
 
   const toNorm = (e: React.PointerEvent): Pt => {
@@ -92,7 +126,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
       const r = estimateSpacingFromNeighbourLine(calPts as FieldCalibrationInput['imagePoints'], pt);
       if (!r.ok) {
         setScaleInfo('');
-        setError('Esse clique não fica entre as linhas A e B na lateral 1. Clique onde a linha vizinha da A cruza a mesma lateral dos pontos 1 e 4.');
+        setError(`Esse clique não fica entre as linhas A e B na ${lateralRef === 'SIDELINES' ? 'lateral' : 'fileira de hash'} 1. Clique onde a linha vizinha da A cruza a mesma linha dos pontos 1 e 4.`);
         return;
       }
       const rounded = Math.min(100, Math.max(5, Math.round(r.spacingYards / 5) * 5));
@@ -279,6 +313,19 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
                 onChange={e => setWidth(Number(e.target.value))}
                 className="mt-1 block w-24 rounded border border-slate-700 bg-slate-900 p-1.5" />
             </label>
+            <label className="text-slate-300">Linhas laterais clicadas nos pontos 1 a 4
+              <select value={lateralRef} onChange={e => setLateralRef(e.target.value as LateralRef)}
+                className="mt-1 block rounded border border-slate-700 bg-slate-900 p-1.5">
+                {(Object.keys(LATERAL_LABEL) as LateralRef[]).map(k => <option key={k} value={k}>{LATERAL_LABEL[k]}</option>)}
+              </select>
+            </label>
+            {lateralRef === 'CUSTOM' && (
+              <label className="text-slate-300">Distância entre elas (jardas)
+                <input type="number" min={MIN_RECTANGLE_WIDTH_YARDS} max={width} step={0.01} value={customWidth ?? ''} placeholder="obrigatório"
+                  onChange={e => setCustomWidth(e.target.value === '' ? null : Number(e.target.value))}
+                  className={`mt-1 block w-28 rounded border bg-slate-900 p-1.5 ${rectWidthValid ? 'border-slate-700' : 'border-amber-500'}`} />
+              </label>
+            )}
             <label className="text-slate-300">O ataque avança para a linha
               <select value={attackToward} onChange={e => setAttackToward(e.target.value as 'A' | 'B')}
                 className="mt-1 block rounded border border-slate-700 bg-slate-900 p-1.5">
@@ -353,7 +400,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
             </p>
           )}
           {scaleInfo && <p role="status" className="text-violet-300">{scaleInfo}</p>}
-          <p className="text-cyan-200">{MODE_HELP[mode]}</p>
+          <p className="text-cyan-200">{modeHelp(mode, lateralRef)}</p>
 
           <div ref={boxRef} data-testid="field-layout-frame"
             className={`relative w-full select-none overflow-hidden rounded border border-slate-700 ${drag ? 'cursor-grabbing' : 'cursor-crosshair'}`}

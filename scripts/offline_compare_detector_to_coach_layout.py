@@ -53,17 +53,22 @@ def _apply(h, p):
 def build_mapper(cal):
     pts = [(q["x"], q["y"]) for q in cal["imagePoints"]]
     d, w = float(cal["lineSpacingYards"]), float(cal["fieldWidthYards"])
+    # Lateral reference lines (e.g. the two rows of hash marks) are centred on the field; default = sidelines.
+    wr = float(cal.get("rectangleWidthYards") or w)
+    if not (5.0 <= wr <= w):
+        raise ValueError("lateral reference width outside the valid range")
+    offset = (w - wr) / 2
     if not _convex(pts):
         raise ValueError("calibration points do not form a visible rectangle")
     mirrored = _signed_area(pts) < 0
-    target = ([(w, 0), (0, 0), (0, d), (w, d)] if mirrored else [(0, 0), (w, 0), (w, d), (0, d)])
+    target = ([(wr, 0), (0, 0), (0, d), (wr, d)] if mirrored else [(0, 0), (wr, 0), (wr, d), (0, d)])
     h = _homography(pts, target)
     ball = _apply(h, (cal["ball"]["x"], cal["ball"]["y"]))
     direction = 1 if cal["attackToward"] == "B" else -1
 
     def to_diagram(p):
         x, y = _apply(h, p)
-        return (w - x if direction == 1 else x), direction * (y - ball[1])
+        return offset + (wr - x if direction == 1 else x), direction * (y - ball[1])
 
     return to_diagram, w, (direction * (0 - ball[1]), direction * (d - ball[1]))
 

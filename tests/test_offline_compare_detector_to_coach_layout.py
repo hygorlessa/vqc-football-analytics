@@ -33,6 +33,26 @@ class CompareTests(unittest.TestCase):
         self.assertAlmostEqual(da, -8, places=6)
         self.assertAlmostEqual(db, 12, places=6)
 
+    def test_hash_mark_rectangle_matches_the_sideline_rectangle(self):
+        span = 40 / 3  # NCAA hash rows, centred on the field
+        left = (W - span) / 2
+        g = [(left, 0), (left + span, 0), (left + span, D), (left, D)]
+        cal = {"imagePoints": [pt(p) for p in g], "lineSpacingYards": D, "fieldWidthYards": W,
+               "rectangleWidthYards": span, "attackToward": "B", "ball": pt((26, 8))}
+        side = c.build_mapper(calibration())[0]
+        hashed = c.build_mapper(cal)[0]
+        for gp in [(36, 3), (10, 14), (26, 8), (50, 18)]:
+            a, b = side(ground_to_image(*gp)), hashed(ground_to_image(*gp))
+            self.assertAlmostEqual(a[0], b[0], places=5)
+            self.assertAlmostEqual(a[1], b[1], places=5)
+
+    def test_invalid_lateral_reference_width_is_rejected(self):
+        for bad in (W + 1, 3.0):
+            cal = calibration()
+            cal["rectangleWidthYards"] = bad
+            with self.assertRaises(ValueError):
+                c.build_mapper(cal)
+
     def test_counter_clockwise_click_order_is_not_mirrored(self):
         a = c.build_mapper(calibration("cw"))[0](ground_to_image(12, 4))
         b = c.build_mapper(calibration("ccw"))[0](ground_to_image(12, 4))

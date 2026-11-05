@@ -24,10 +24,21 @@ export interface Pt {
 
 export type AttackToward = 'A' | 'B';
 
+/** Narrowest lateral reference allowed (NFL hash marks are 6.17 yd apart). */
+export const MIN_RECTANGLE_WIDTH_YARDS = 5;
+
+/** Standard distances between the two rows of hash marks (yards). */
+export const HASH_MARK_SPAN_YARDS = { NFL: 18.5 / 3, NCAA: 40 / 3, HIGH_SCHOOL: 160 / 9 } as const;
+
 export interface FieldCalibrationInput {
   imagePoints: [Pt, Pt, Pt, Pt];
   lineSpacingYards: number;
   fieldWidthYards: number;
+  /**
+   * Distance between the two lateral reference lines the corners were clicked on, centred on the field.
+   * Omitted = sideline to sideline (= fieldWidthYards). With the hash-mark rows it is the hash span above.
+   */
+  rectangleWidthYards?: number;
   attackToward: AttackToward;
   ball: Pt;
 }
@@ -123,12 +134,19 @@ const inUnit = (p: Pt) =>
 
 export function buildFieldMapper(cal: FieldCalibrationInput): FieldMapperResult {
   const { imagePoints, lineSpacingYards: D, fieldWidthYards: W } = cal;
+  // The clicked rectangle spans the whole field (sideline to sideline) unless the coach used another pair of
+  // lateral reference lines (the two rows of hash marks), which are centred on the field.
+  const Wr = cal.rectangleWidthYards ?? W;
   if (!imagePoints.every(inUnit) || !inUnit(cal.ball)) {
     return { ok: false, reason: 'Pontos fora da imagem.' };
   }
   if (!(D >= 5 && D <= 100) || !(W >= 40 && W <= 60)) {
     return { ok: false, reason: 'Distância entre linhas ou largura do campo fora do intervalo válido.' };
   }
+  if (!(Wr >= MIN_RECTANGLE_WIDTH_YARDS && Wr <= W)) {
+    return { ok: false, reason: 'Largura entre as linhas de referência laterais fora do intervalo válido.' };
+  }
+  const offset = (W - Wr) / 2; // yards between each sideline and the clicked rectangle (symmetric about the field centre)
   if (!isConvex(imagePoints)) {
     return { ok: false, reason: 'Os 4 pontos não formam um retângulo visível (ordem errada ou pontos alinhados).' };
   }
@@ -136,8 +154,8 @@ export function buildFieldMapper(cal: FieldCalibrationInput): FieldMapperResult 
   // image order is counter-clockwise so the diagram is never a mirror image of reality.
   const mirrored = signedArea(imagePoints) < 0;
   const target: Pt[] = mirrored
-    ? [{ x: W, y: 0 }, { x: 0, y: 0 }, { x: 0, y: D }, { x: W, y: D }]
-    : [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: D }, { x: 0, y: D }];
+    ? [{ x: Wr, y: 0 }, { x: 0, y: 0 }, { x: 0, y: D }, { x: Wr, y: D }]
+    : [{ x: 0, y: 0 }, { x: Wr, y: 0 }, { x: Wr, y: D }, { x: 0, y: D }];
   const h = computeHomography(imagePoints, target);
   if (!h) return { ok: false, reason: 'Calibração degenerada.' };
   // Round-trip check of the four corners.
@@ -153,7 +171,7 @@ export function buildFieldMapper(cal: FieldCalibrationInput): FieldMapperResult 
   const toDiagram = (p: Pt) => {
     const f = applyHomography(h, p);
     if (!f) return { u: NaN, d: NaN };
-    return { u: dir === -1 ? f.x : W - f.x, d: dir * (f.y - ballField.y) };
+    return { u: offset + (dir === -1 ? f.x : Wr - f.x), d: dir * (f.y - ballField.y) };
   };
   return {
     ok: true,
