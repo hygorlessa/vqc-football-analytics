@@ -11,7 +11,7 @@ const good = (overrides: Record<string, unknown> = {}) => ({
   alongFieldScale: 1,
   lineSpacingYardsAsMarked: 10,
   lineSpacingYardsImpliedByNumerals: 10,
-  sequence: { firstNumeralYard: 20, direction: 1, supportingLines: 3, contradictions: 0, status: 'VERIFIED', note: 'n' },
+  sequence: { peak: 50, peakStep: 3, plateau: false, margin: 3, supportingLines: 3, contradictions: 0, status: 'VERIFIED', note: 'n' },
   ...overrides
 });
 
@@ -49,7 +49,7 @@ test('summary: agreement, disagreement with the marked spacing, weak sequence an
   assert.equal(off.level, 'warn');
   assert.match(off.text, /cerca de 30 jardas.*marcou 5/);
 
-  const weak = summarizeNumberReading(parseYardNumberReading(good({ sequence: { firstNumeralYard: 0, direction: 1, supportingLines: 1, contradictions: 2, status: 'WEAK', note: 'n' } }))!, 10);
+  const weak = summarizeNumberReading(parseYardNumberReading(good({ sequence: { peak: 30, peakStep: 0, plateau: true, supportingLines: 1, contradictions: 2, status: 'WEAK', note: 'n' } }))!, 10);
   assert.equal(weak.level, 'warn');
   assert.match(weak.text, /não use para ajustar/);
 

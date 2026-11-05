@@ -1,4 +1,4 @@
-﻿"""Calibration-GUIDED reading of the painted yard numbers (PROPOSALS ONLY).
+"""Calibration-GUIDED reading of the painted yard numbers (PROPOSALS ONLY).
 
 The coach has already clicked the four calibration corners, so the field plane is known up to the along-field scale.
 For each sideline this script rectifies ONE long strip (the band 4..18 yards from the sideline, where numerals are
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -41,16 +42,26 @@ def find_tesseract() -> str | None:
 
 
 def make_tesseract_ocr(exe: str):
-    def ocr(binary: np.ndarray) -> str:
+    def ocr(binary: np.ndarray) -> tuple[str, float]:
+        """(digits read, mean confidence 0..1) from Tesseract's TSV output."""
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "g.png"
             cv2.imwrite(str(p), binary)
             try:
-                out = subprocess.run([exe, str(p), "stdout", "--psm", "7", "-c", "tessedit_char_whitelist=0123456789"],
+                out = subprocess.run([exe, str(p), "stdout", "--psm", "7", "-c", "tessedit_char_whitelist=0123456789", "tsv"],
                                      capture_output=True, timeout=30).stdout
-                return (out or b"").decode("utf-8", errors="replace").strip()
             except (subprocess.TimeoutExpired, OSError):
-                return ""
+                return "", 0.0
+        words, confs = [], []
+        for line in (out or b"").decode("utf-8", errors="replace").splitlines()[1:]:
+            parts = line.split("\t")
+            if len(parts) >= 12 and parts[0] == "5" and parts[11].strip():
+                words.append(parts[11].strip())
+                try:
+                    confs.append(max(0.0, float(parts[10])) / 100.0)
+                except ValueError:
+                    pass
+        return " ".join(words), (sum(confs) / len(confs) if confs else 0.0)
     return ocr
 
 
@@ -131,36 +142,100 @@ def locate_groups(strip_bgr: np.ndarray, valid: np.ndarray):
         # Across the field the scale is the known lateral one: a painted numeral is about 2 yards (6 ft) tall.
         if not (1.4 * PPY <= (y1 - y0) <= 3.0 * PPY) or (x1 - x0) < 0.8 * PPY or sum(q[4] for q in g) < 0.25 * PPY * PPY:
             continue
+        # Paint is white-ish (all channels close); foliage, dirt and shadows are coloured. Drop the coloured groups.
+        px = strip_bgr[y0:y1, x0:x1][b[y0:y1, x0:x1] > 0].astype(np.float32)
+        if len(px) == 0 or float(np.mean(px.min(axis=1) / np.maximum(px.max(axis=1), 1.0))) < 0.62:
+            continue
         out.append({"box": (x0, y0, x1, y1), "cx": (x0 + x1) / 2.0, "area": sum(q[4] for q in g)})
     return out
 
 
-def read_group(strip_bgr: np.ndarray, box, v_scale: float, ocr):
-    """Tesseract votes for one numeral; `v_scale` stretches the along-field axis (true yards / assumed yards)."""
+VARIANTS = [(f, r) for f in (None, 0, 1, -1) for r in (0, 180)]   # mirror/rotation of the rectified crop
+HEIGHTS = (70, 100, 130)                                           # glyph heights (px) tried for the OCR
+BINARIZE = ("otsu", "adaptive")
+
+
+def orient(g: np.ndarray, variant) -> np.ndarray:
+    flip, rot = variant
+    out = g if flip is None else cv2.flip(g, flip)
+    return out if rot == 0 else cv2.rotate(out, cv2.ROTATE_180)
+
+
+def numeral_gray(strip_bgr: np.ndarray, box, v_scale: float, height_px: int) -> np.ndarray:
     x0, y0, x1, y1 = box
     m = int(0.5 * PPY)
     crop = strip_bgr[max(0, y0 - m): y1 + m, max(0, x0 - m): x1 + m]
     g = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
-    f = max(1.0, 90.0 / max(1, g.shape[0]))
-    g = cv2.resize(g, None, fx=f * v_scale, fy=f, interpolation=cv2.INTER_CUBIC)
-    votes: dict[int, int] = {}
+    f = max(1.0, height_px / max(1, g.shape[0]))
+    return cv2.resize(g, None, fx=f * v_scale, fy=f, interpolation=cv2.INTER_CUBIC)
+
+
+def binarize(gray: np.ndarray, mode: str) -> np.ndarray:
+    if mode == "adaptive":
+        k = (gray.shape[0] // 6) | 1
+        thr = cv2.adaptiveThreshold(cv2.GaussianBlur(gray, (0, 0), 1.0), 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, k, -6)
+    else:
+        thr = cv2.threshold(cv2.GaussianBlur(gray, (0, 0), 1.0), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
+    # The painted yard line crosses the numeral between its two digits and glues them together for the OCR: it is the
+    # bright column that spans the whole crop height, near the middle. Erase it so the digits separate.
+    cols = (thr > 0).mean(axis=0)
+    mid = slice(int(len(cols) * 0.25), int(len(cols) * 0.75))
+    if cols[mid].size and cols[mid].max() > 0.7:
+        c = int(len(cols) * 0.25) + int(np.argmax(cols[mid]))
+        half = max(2, int(len(cols) * 0.025))
+        thr[:, max(0, c - half): c + half + 1] = 0
+    return cv2.copyMakeBorder(255 - thr, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255)
+
+
+def parse_value(text: str):
+    """(value, weight): a full 'tens + 0' reading weighs 1; a lone tens digit (the 0 was lost) weighs 0.5."""
+    t = text.translate(LOOKALIKE)
+    mt = PATTERN.search(t)
+    if mt:
+        return int(mt.group(1)) * 10, 1.0
+    lone = re.fullmatch(r"\s*([1-5])\s*", t)
+    return (int(lone.group(1)) * 10, 0.5) if lone else (None, 0.0)
+
+
+def choose_orientation(strip_bgr: np.ndarray, boxes: list, v_scale: float, ocr, max_boxes: int = 16):
+    """One mirror/rotation per strip: all numerals of a strip are rectified the same way, so the variant that makes the
+    most numerals parse (weighted by OCR confidence) is the right one for all of them. Stops early once one variant
+    clearly leads (vegetation and players also form groups, so a few boxes are not enough)."""
+    totals = {v: 0.0 for v in VARIANTS}
+    hits = {v: 0 for v in VARIANTS}
+    for i, box in enumerate(boxes[:max_boxes]):
+        g = numeral_gray(strip_bgr, box, v_scale, HEIGHTS[1])
+        for v in VARIANTS:
+            text, conf = ocr(binarize(orient(g, v), "otsu"))
+            val, w = parse_value(text)
+            if val is not None:
+                totals[v] += conf * w + 0.01
+                hits[v] += 1
+        ranked = sorted(hits.values(), reverse=True)
+        if i >= 3 and ranked[0] >= 3 and ranked[0] - ranked[1] >= 2:
+            break
+    best = max(totals.items(), key=lambda kv: kv[1])
+    return best[0] if best[1] > 0 else None
+
+def read_group(strip_bgr: np.ndarray, box, v_scale: float, ocr, variant):
+    """Per-value evidence for one numeral: OCR confidence summed over several sizes/binarisations in one orientation."""
+    g_by_height = {h: orient(numeral_gray(strip_bgr, box, v_scale, h), variant) for h in HEIGHTS}
+    scores: dict[int, float] = {}
+    hits: dict[int, int] = {}
     tried = 0
-    for flip in (None, 0, 1, -1):               # rectified strips may come out mirrored depending on the click order
-        gg = g if flip is None else cv2.flip(g, flip)
-        for rot in (0, 180):
-            gr = gg if rot == 0 else cv2.rotate(gg, cv2.ROTATE_180)
-            thr = cv2.threshold(cv2.GaussianBlur(gr, (0, 0), 1.0), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)[1]
+    for h in HEIGHTS:
+        for mode in BINARIZE:
             tried += 1
-            raw = ocr(cv2.copyMakeBorder(255 - thr, 20, 20, 20, 20, cv2.BORDER_CONSTANT, value=255))
-            mt = PATTERN.search(raw.translate(LOOKALIKE))
-            if mt:
-                val = int(mt.group(1)) * 10
-                votes[val] = votes.get(val, 0) + 1
-    if not votes:
+            text, conf = ocr(binarize(g_by_height[h], mode))
+            val, w = parse_value(text)
+            if val is not None:
+                scores[val] = scores.get(val, 0.0) + max(conf, 0.05) * w
+                hits[val] = hits.get(val, 0) + 1
+    if not scores:
         return None
-    value, n = max(votes.items(), key=lambda kv: kv[1])
-    return {"value": value, "votes": n, "otherVotes": sum(votes.values()) - n, "tried": tried,
-            "alternatives": sorted(v for v in votes if v != value)}
+    top = max(scores.items(), key=lambda kv: kv[1])[0]
+    return {"value": top, "votes": hits[top], "otherVotes": sum(hits.values()) - hits[top], "tried": tried,
+            "alternatives": sorted(v for v in scores if v != top), "scores": {str(k): round(v, 3) for k, v in sorted(scores.items())}}
 
 
 def estimate_v_scale(positions_yards: list[float]) -> float | None:
@@ -174,26 +249,39 @@ def estimate_v_scale(positions_yards: list[float]) -> float | None:
     return 10.0 / float(np.median(near))
 
 
-def solve_sequence(readings: list[dict]):
-    """Best (yard of the first numeral's line, direction) so that fold(yard + dir*10*k) matches the readings."""
-    best = None
-    for yard0 in range(0, 101, 10):
-        for direction in (1, -1):
-            hits, bad = [], []
-            score = 0.0
-            for r in readings:
-                y = yard0 + direction * 10 * r["step"]
-                if 0 <= y <= 100 and fold(y) == r["value"]:
-                    hits.append(r); score += 1.0
-                elif 0 <= y <= 100 and fold(y) in r.get("alternatives", []):
-                    hits.append(r); score += 0.5        # a minority vote agrees with the pattern (e.g. 5 read as 4)
-                else:
-                    bad.append(r)
-            key = (score, -len(bad))
-            if best is None or key > best[0]:
-                best = (key, yard0, direction, hits, bad)
-    return best
+def mountain_value(peak: int, peak_step: int, plateau: bool, step: int):
+    """Painted number at a 10-yard step for a field whose numbers rise to `peak` and fall again. With `plateau` the
+    peak value is painted on two neighbouring lines (fields with no 50 show 40 and 40)."""
+    d = step - peak_step
+    if plateau and d > 0:
+        d -= 1
+    v = peak - 10 * abs(d)
+    return v if 10 <= v <= 50 else None
 
+
+def fit_sequence(evidence: dict[int, dict[int, float]]):
+    """Mountain pattern that best explains the OCR evidence (`evidence[step][value]` = summed OCR score of the numerals at
+    that 10-yard step). Returns (log-likelihood, params, margin over the best DIFFERENT pattern)."""
+    steps = sorted(evidence)
+    cands: dict[tuple, tuple] = {}
+    for peak in (20, 30, 40, 50):
+        for peak_step in range(steps[0] - 2, steps[-1] + 3):
+            for plateau in (False, True):
+                vals, ll = [], 0.0
+                for s in steps:
+                    v = mountain_value(peak, peak_step, plateau, s)
+                    if v is None:
+                        ll -= 6.0
+                    else:
+                        ev = evidence[s]
+                        ll += math.log((ev.get(v, 0.0) + 0.05) / (sum(ev.values()) + 0.25))
+                    vals.append(v)
+                key = tuple(vals)
+                if key not in cands or ll > cands[key][0]:
+                    cands[key] = (ll, {"peak": peak, "peakStep": peak_step, "plateau": plateau})
+    ranked = sorted(cands.values(), key=lambda c: c[0], reverse=True)
+    margin = ranked[0][0] - ranked[1][0] if len(ranked) > 1 else float("inf")
+    return ranked[0][0], ranked[0][1], margin
 
 def run(img: np.ndarray, cal: dict, ocr) -> dict:
     hf, wr, fw, d0 = field_homography(img.shape, cal)
@@ -209,14 +297,20 @@ def run(img: np.ndarray, cal: dict, ocr) -> dict:
         for grp in locate_groups(strip, valid):
             bx = grp["box"]
             p = inv @ np.array([grp["cx"], (bx[1] + bx[3]) / 2.0, 1.0])
-            found.append({"side": side, "vAssumedYards": v_lo + grp["cx"] / PPY, "box": bx,
+            found.append({"side": side, "vAssumedYards": v_lo + grp["cx"] / PPY, "box": bx, "area": grp["area"],
                           "imagePoint": {"x": round(float(p[0] / p[2]) / img.shape[1], 4), "y": round(float(p[1] / p[2]) / img.shape[0], 4)}})
-    # Read at the marked scale first; the scale is then estimated only from numerals that were actually read.
+    # One orientation per strip (chosen on its biggest numerals), then every numeral is read in that orientation.
+    orientations = {}
     readings = []
-    for f in found:
-        r = read_group(strips[f["side"]], f["box"], 1.0, ocr)
-        if r:
-            readings.append({"side": f["side"], "vTrueYards": round(float(f["vAssumedYards"]), 2), "imagePoint": f["imagePoint"], **r})
+    for side in ("LEFT", "RIGHT"):
+        mine = sorted((f for f in found if f["side"] == side), key=lambda f: -f["area"])
+        orientations[side] = choose_orientation(strips[side], [f["box"] for f in mine[:6]], 1.0, ocr) if mine else None
+        if orientations[side] is None:
+            continue
+        for f in mine:
+            r = read_group(strips[side], f["box"], 1.0, ocr, orientations[side])
+            if r:
+                readings.append({"side": side, "vTrueYards": round(float(f["vAssumedYards"]), 2), "imagePoint": f["imagePoint"], **r})
     left = [r["vTrueYards"] for r in readings if r["side"] == "LEFT"] or [r["vTrueYards"] for r in readings]
     scale = estimate_v_scale(left) if len(left) >= 2 else None
     if scale is not None and not (0.2 <= scale <= 5.0):
@@ -231,22 +325,32 @@ def run(img: np.ndarray, cal: dict, ocr) -> dict:
     if readings:
         k = scale or 1.0
         base = min(r["vTrueYards"] for r in readings)
-        for r in readings:
+        evidence: dict[int, dict[int, float]] = {}
+        for r in readings:   # numerals on both sides of the same line add up: they are the same painted value
             r["step"] = int(round((r["vTrueYards"] - base) * k / 10.0))
-        key, yard0, direction, hits, bad = solve_sequence(readings)
-        # A reading that lost the vote but whose runner-up value is what the field pattern requires is corrected,
-        # and flagged, so the coach can see it was settled by the pattern rather than by the OCR alone.
-        for r in readings:
-            expected = yard0 + direction * 10 * r["step"]
-            if 0 <= expected <= 100 and fold(expected) != r["value"] and fold(expected) in r.get("alternatives", []):
-                r["valueRead"], r["value"], r["correctedBySequence"] = r["value"], fold(expected), True
-        bad = [r for r in bad if not r.get("correctedBySequence")]
-        steps = len({r["step"] for r in readings if r not in bad})
+            ev = evidence.setdefault(r["step"], {})
+            for val, sc in r["scores"].items():
+                ev[int(val)] = ev.get(int(val), 0.0) + sc
+        _, params, margin = fit_sequence(evidence)
+        expected = {s: mountain_value(params["peak"], params["peakStep"], params["plateau"], s) for s in evidence}
+        agree = {s for s, ev in evidence.items() if max(ev.items(), key=lambda kv: kv[1])[0] == expected[s]}
+        lines = len(evidence)
+        status = ("VERIFIED" if lines >= 3 and len(agree) >= max(3, 0.6 * lines) and margin >= 2.0
+                  else "TENTATIVE" if lines >= 2 and len(agree) >= 2 and margin >= 1.0 else "WEAK")
+        # The OCR leads; the pattern only breaks a near tie: a reading is changed when the value the pattern wants was a
+        # close runner-up (>= 60% of the winner's score) and the pattern itself is clearly better than the alternatives.
+        if status != "WEAK":
+            for r in readings:
+                want = expected[r["step"]]
+                if want is not None and want != r["value"] and r["scores"].get(str(want), 0.0) >= 0.6 * r["scores"][str(r["value"])]:
+                    r["valueRead"], r["value"], r["correctedBySequence"] = r["value"], want, True
         result["sequence"] = {
-            "firstNumeralYard": yard0, "direction": direction, "supportingLines": steps, "contradictions": len(bad),
-            "status": "VERIFIED" if steps >= 3 and not bad else ("TENTATIVE" if steps >= 2 and len(bad) <= len(hits) // 2 else "WEAK"),
-            "note": "Yard-line positions are 0..100 from one goal line; the half of the field is not read, so a position and "
-                    "100 minus it are equivalent. direction=+1: positions grow with increasing along-field coordinate."}
+            **params, "supportingLines": len(agree), "contradictions": lines - len(agree),
+            "margin": round(margin, 2), "orientations": {s: (None if v is None else list(v)) for s, v in orientations.items()},
+            "status": status,
+            "note": "The numbers are expected to rise to a peak and fall again (a field with no 50 shows 40 and 40, so a repeated "
+                    "peak is allowed). Which half of the field is NOT read. Values marked correctedBySequence were a close "
+                    "runner-up in the OCR that the pattern preferred."}
     return result
 
 

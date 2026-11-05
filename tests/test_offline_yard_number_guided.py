@@ -62,18 +62,23 @@ class PureFunctionTests(unittest.TestCase):
         self.assertAlmostEqual(guided.estimate_v_scale([0, 5, 10, 15]), 2.0)
         self.assertIsNone(guided.estimate_v_scale([3.0]))
 
-    def test_sequence_solver_flags_contradiction(self):
-        good = [{"step": i, "value": v} for i, v in enumerate((30, 40, 50, 40))]
-        key, yard0, direction, hits, bad = guided.solve_sequence(good)
-        self.assertEqual((len(hits), len(bad)), (4, 0))
-        wrong = good[:3] + [{"step": 3, "value": 10}]
-        _, _, _, hits, bad = guided.solve_sequence(wrong)
-        self.assertEqual(len(bad), 1)
+    def test_mountain_values(self):
+        vals = [guided.mountain_value(50, 3, False, s) for s in range(0, 7)]
+        self.assertEqual(vals, [20, 30, 40, 50, 40, 30, 20])
+        plateau = [guided.mountain_value(40, 3, True, s) for s in range(0, 7)]
+        self.assertEqual(plateau, [10, 20, 30, 40, 40, 30, 20])   # a field with no 50 paints 40 twice
+        self.assertIsNone(guided.mountain_value(20, 0, False, 5))
 
-    def test_minority_vote_counts_half(self):
-        reads = [{"step": 0, "value": 30}, {"step": 1, "value": 40}, {"step": 2, "value": 40, "alternatives": [50]}]
-        _, _, _, hits, bad = guided.solve_sequence(reads)
-        self.assertEqual(len(bad), 0)
+    def test_fit_prefers_the_pattern_the_evidence_supports(self):
+        ev = {s: {v: 1.0} for s, v in enumerate((10, 20, 30, 40, 40, 30, 20))}
+        _, params, margin = guided.fit_sequence(ev)
+        self.assertEqual((params["peak"], params["plateau"]), (40, True))
+        self.assertGreater(margin, 1.0)
+
+    def test_parse_value_weights_a_lone_tens_digit_less(self):
+        self.assertEqual(guided.parse_value("30"), (30, 1.0))
+        self.assertEqual(guided.parse_value("4"), (40, 0.5))
+        self.assertEqual(guided.parse_value("9"), (None, 0.0))
 
 
 @unittest.skipUnless(guided.find_tesseract(), "Tesseract OCR not installed")

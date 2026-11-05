@@ -44,8 +44,10 @@ export const YardNumberReadingSchema = z.object({
   lineSpacingYardsAsMarked: z.number().finite(),
   lineSpacingYardsImpliedByNumerals: z.number().finite().nullable().optional(),
   sequence: z.object({
-    firstNumeralYard: z.number().int(),
-    direction: z.union([z.literal(1), z.literal(-1)]),
+    peak: z.number().int().min(20).max(50),
+    peakStep: z.number().int(),
+    plateau: z.boolean(),
+    margin: z.number().finite().optional(),
     supportingLines: z.number().int().min(0),
     contradictions: z.number().int().min(0),
     status: z.enum(['VERIFIED', 'TENTATIVE', 'WEAK']),
