@@ -21,6 +21,7 @@ import { api } from '../api/client';
 import { SnapMaster, ClipRecord, FilmIngestContext } from '../../server/types/football';
 import { buildOptionalCoachFilmIngestContext, JerseyColorSchema } from '../../server/analytics/filmIngestContext';
 import { StorageConfigStatus } from '../../server/services/cloudStorageService';
+import { applyPreUploadToAll } from './videoUploadBulk';
 import {
   DirectResumableUploader,
   UploadProgressState,
@@ -51,6 +52,18 @@ interface FileUploadTask {
   };
 }
 
+const CAMERA_ANGLE_OPTIONS: ReadonlyArray<readonly [string, string]> = [
+  ['ALL-22', 'All-22 / Coaches film (22 jogadores, se visíveis)'],
+  ['ENDZONE', 'Endzone (atrás de uma das endzones)'],
+  ['DRONE', 'Drone (visão aérea)'],
+  ['TV', 'Transmissão / Broadcast'],
+  ['WIDE', 'Wide / lateral aberta'],
+  ['SIDELINE', 'Sideline / press box'],
+  ['HANDHELD', 'Câmera móvel / arquibancada'],
+  ['OTHER', 'Outro / ângulos mistos'],
+  ['UNKNOWN', 'Desconhecido'],
+];
+
 export const VideoUploadZone: React.FC<Props> = ({
   gameId,
   opponent,
@@ -68,6 +81,9 @@ export const VideoUploadZone: React.FC<Props> = ({
   const [globalError, setGlobalError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const initialFilesProcessedRef = useRef<boolean>(false);
+
+  const applyToAll = (field: keyof FileUploadTask['preUpload'], value: string) =>
+    setTasks(list => applyPreUploadToAll(list, field, value));
 
   useEffect(() => {
     loadStorageStatus();
@@ -483,6 +499,30 @@ export const VideoUploadZone: React.FC<Props> = ({
             </div>
           </div>
 
+          {tasks.length > 1 && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 border border-cyan-900 rounded bg-slate-950 p-2 text-[11px]">
+              <label className="text-slate-300">Aplicar a todos: ângulo
+                <select aria-label="Ângulo para todos os clipes" value="" disabled={isUploadingAll}
+                  onChange={e=>applyToAll('cameraAngle',e.target.value)}
+                  className="block w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-white">
+                  <option value="">Escolher…</option>
+                  {CAMERA_ANGLE_OPTIONS.map(([v,label])=><option key={v} value={v}>{label}</option>)}
+                </select>
+              </label>
+              {(['offenseJerseyColor','defenseJerseyColor'] as const).map(field=>(
+                <label key={field} className="text-slate-300">{field==='offenseJerseyColor'?'Aplicar a todos: uniforme do ataque':'Aplicar a todos: uniforme da defesa'}
+                  <select aria-label={field==='offenseJerseyColor'?'Ataque para todos os clipes':'Defesa para todos os clipes'} value="" disabled={isUploadingAll}
+                    onChange={e=>applyToAll(field,e.target.value)}
+                    className="block w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-white">
+                    <option value="">Escolher…</option>
+                    {JerseyColorSchema.options.map(color=><option key={color} value={color}>{color}</option>)}
+                  </select>
+                </label>
+              ))}
+              <p className="col-span-full text-[10px] text-slate-500">Vale para os clipes que ainda não começaram a subir; você pode ajustar um clipe depois.</p>
+            </div>
+          )}
+
           <div className="space-y-2 pr-1">
             {tasks.map((task) => {
               const { state } = task;
@@ -568,15 +608,7 @@ export const VideoUploadZone: React.FC<Props> = ({
                           onChange={e=>setTasks(list=>list.map(t=>t.id===task.id?{...t,preUpload:{...t.preUpload,cameraAngle:e.target.value as FilmIngestContext['cameraAngle']}}:t))}
                           disabled={isUploadingAll || Boolean(task.uploader)} className="block w-full rounded border border-slate-700 bg-slate-900 p-1.5 text-white">
                           <option value="">Não informar (análise normal)</option>
-                          <option value="ALL-22">All-22 / Coaches film (22 jogadores, se visíveis)</option>
-                          <option value="ENDZONE">Endzone (atrás de uma das endzones)</option>
-                          <option value="DRONE">Drone (visão aérea)</option>
-                          <option value="TV">Transmissão / Broadcast</option>
-                          <option value="WIDE">Wide / lateral aberta</option>
-                          <option value="SIDELINE">Sideline / press box</option>
-                          <option value="HANDHELD">Câmera móvel / arquibancada</option>
-                          <option value="OTHER">Outro / ângulos mistos</option>
-                          <option value="UNKNOWN">Desconhecido</option>
+                          {CAMERA_ANGLE_OPTIONS.map(([v,label])=><option key={v} value={v}>{label}</option>)}
                         </select>
                       </label>
                       {(['offenseJerseyColor','defenseJerseyColor'] as const).map(field=>(
