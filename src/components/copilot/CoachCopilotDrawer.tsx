@@ -18,6 +18,7 @@ import { api } from '../../api/client';
 import { fill } from '../../../shared/i18n';
 import { useLocale } from '../../i18n/LocaleContext';
 import { parseCvCandidateFile, type CvFileReadResult } from './cvCandidateFile';
+import { makeTranslate } from '../../../server/analytics/copilotText';
 
 export interface ChatMessage {
   id: string;
@@ -174,12 +175,14 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
     setMascotMood('idle');
   };
 
+  // The quick questions are sent in the interface language, so the Copilot reads them the way the coach sees them.
+  const qt = makeTranslate(locale);
   const quickPrompts = [
-    { label: tr('⚡ Principais Tendências'), query: 'quais as principais tendências observadas?' },
-    { label: tr('🎯 3ª Descida Longa'), query: 'qual a cobertura em 3ª descida longa?' },
-    { label: tr('🛡️ Resposta vs Trips (3x1)'), query: 'como eles reagem contra formações Trips?' },
-    { label: tr('💥 Tendência de Blitz / Rush'), query: 'eles costumam mandar blitz com frequência?' },
-    { label: tr('🎯 Onde Atacar (Vulnerabilidade)'), query: 'onde estão as maiores vulnerabilidades do adversário?' }
+    { label: tr('⚡ Principais Tendências'), query: qt('q_trends') },
+    { label: tr('🎯 3ª Descida Longa'), query: qt('q_covLong3rd') },
+    { label: tr('🛡️ Resposta vs Trips (3x1)'), query: qt('q_tripsForm') },
+    { label: tr('💥 Tendência de Blitz / Rush'), query: qt('q_blitzFreq') },
+    { label: tr('🎯 Onde Atacar (Vulnerabilidade)'), query: qt('q_vuln') }
   ];
 
   if (!isOpen) return null;

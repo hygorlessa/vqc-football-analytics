@@ -63,7 +63,7 @@ export function buildGlossary(source: string): GlossaryEntry[] {
 
 export const GLOSSARY: GlossaryEntry[] = buildGlossary(VQC_PRO_COACHING_CURRICULUM);
 
-const EXPLAINER = /\b(o que (e|sao|significa|quer dizer)|significa|significado|defin\w*|expli[cq]\w*|conceito de|como funciona\w*|me (fale|conte) sobre)\b/;
+const EXPLAINER = /\b(o que (e|sao|significa|quer dizer)|significa|significado|defin\w*|expli[cq]\w*|conceito de|como funciona\w*|me (fale|conte) sobre|what (is|are|does|do)|what s|meaning of|tell me about|how does .{1,40} work|que (es|son|significa|quiere decir)|significado de|cuentame sobre|como funciona\w*)\b/;
 
 export function isExplainerQuestion(normQ: string): boolean {
   return EXPLAINER.test(normQ);
