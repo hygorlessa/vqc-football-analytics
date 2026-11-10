@@ -760,6 +760,17 @@ router.patch('/games/:id', async (req: Request, res: Response) => {
   }
 });
 
+// Deletes a whole game (Film Room) and everything in it: clips, snaps, their artifacts and media files. Owner only.
+router.delete('/games/:id', async (req: Request, res: Response) => {
+  try {
+    const deleted = await FirestoreRepository.deleteGame(req.user!.uid, req.params.id);
+    if (!deleted) return res.status(404).json({ error: 'Game not found' });
+    res.json({ message: 'Game deleted successfully', ...deleted });
+  } catch (err: any) {
+    res.status(500).json({ error: 'Failed to delete game' });
+  }
+});
+
 router.post('/games/:id/reconcile-counts', async (req: Request, res: Response) => {
   try {
     const updated = await FirestoreRepository.recomputeGameCounts(req.user!.uid, req.params.id);

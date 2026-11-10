@@ -537,6 +537,35 @@ export class FirestoreRepository {
     return true;
   }
 
+  /**
+   * Deletes a whole game (a "Film Room") with everything that belongs to it: its clips, their snaps and every snap's
+   * artifacts and media files, the audit jobs and the audit lock. Scoped to the owner. The game document goes LAST, so a failure
+   * half-way leaves the game visible and the delete can simply be repeated. Returns how many clips and snaps it held, or null when
+   * the game does not exist for this owner.
+   */
+  public static async deleteGame(ownerId: string, gameId: string): Promise<{ clips: number; snaps: number } | null> {
+    const game = await this.getGameById(ownerId, gameId);
+    if (!game) return null;
+
+    const [clips, snapsBefore] = await Promise.all([this.getClips(ownerId, gameId), this.getSnaps(ownerId, gameId)]);
+    for (const clip of clips) {
+      await this.deleteClip(ownerId, clip.clipId); // also removes the snaps linked to the clip
+    }
+    for (const snap of await this.getSnaps(ownerId, gameId)) {
+      await this.deleteSnap(ownerId, snap.snapId); // snaps that had no clip
+    }
+
+    const jobs = await this.db.collection('gameAuditJobs').where('ownerId', '==', ownerId).where('gameId', '==', gameId).get();
+    const batch = this.db.batch();
+    jobs.docs.forEach((d) => batch.delete(d.ref));
+    const lockRef = this.db.collection('gameAuditJobs').doc(`LOCK_${ownerId}_${gameId}`);
+    const lock = await lockRef.get();
+    if (lock.exists && (lock.data() as { ownerId?: string }).ownerId === ownerId) batch.delete(lockRef);
+    batch.delete(this.db.collection('games').doc(gameId));
+    await batch.commit();
+    return { clips: clips.length, snaps: snapsBefore.length };
+  }
+
   // ---------------- SNAPS ----------------
   public static async getSnaps(ownerId: string, gameId?: string): Promise<SnapMaster[]> {
     let query: FirebaseFirestore.Query = this.db

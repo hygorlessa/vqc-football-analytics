@@ -15,7 +15,8 @@ import {
   FolderPlus,
   ShieldCheck,
   RotateCcw,
-  AlertTriangle
+  AlertTriangle,
+  Trash2
 } from 'lucide-react';
 import { GameRecord, OpponentRecord, GameAuditJob } from '../../server/types/football';
 import { api } from '../api/client';
@@ -51,6 +52,17 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
   // Dedicated Upload Modal for an existing Game
   const [uploadTargetGame, setUploadTargetGame] = useState<GameRecord | null>(null);
   const [stagedFilesForUpload, setStagedFilesForUpload] = useState<File[]>([]);
+
+  // Delete a whole game (Film Room) straight from the list, after an explicit confirmation.
+  const [deleteTargetGame, setDeleteTargetGame] = useState<GameRecord | null>(null);
+  const [deletingGame, setDeletingGame] = useState<boolean>(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!deleteTargetGame || deletingGame) return;
+    const onEscape = (e: KeyboardEvent) => { if (e.key === 'Escape') setDeleteTargetGame(null); };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [deleteTargetGame, deletingGame]);
 
   useEffect(() => {
     void loadGames(false);
@@ -206,6 +218,28 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
     }
   };
 
+  const handleDeleteGame = async () => {
+    const game = deleteTargetGame;
+    if (!game || deletingGame) return;
+    setDeletingGame(true);
+    setDeleteError(null);
+    try {
+      const result = await api.deleteGame(game.gameId);
+      setGames((prev) => prev.filter((x) => x.gameId !== game.gameId));
+      setAuditJobsByGameId((prev) => {
+        const { [game.gameId]: _removed, ...rest } = prev;
+        return rest;
+      });
+      setDeleteTargetGame(null);
+      setStatusMessage(`Film Room apagado: ${result.clips} clipe(s) e ${result.snaps} jogada(s) removidos.`);
+      setTimeout(() => setStatusMessage(null), 5000);
+    } catch (err: any) {
+      setDeleteError(err?.body?.error || err?.message || 'Não foi possível apagar. Nada foi perdido além do que já havia sido removido; tente de novo.');
+    } finally {
+      setDeletingGame(false);
+    }
+  };
+
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       const files = Array.from(e.target.files);
@@ -324,6 +358,17 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                   </div>
 
                   <div className="flex flex-col items-end gap-1">
+                    <button
+                      type="button"
+                      onClick={() => { setDeleteError(null); setDeleteTargetGame(g); }}
+                      disabled={isAnalyzing}
+                      className="mb-0.5 flex items-center gap-1 rounded border border-slate-700 px-1.5 py-1 text-[10px] text-slate-400 transition hover:border-rose-700 hover:bg-rose-950/60 hover:text-rose-300 disabled:cursor-not-allowed disabled:opacity-40"
+                      title={isAnalyzing ? 'Aguarde a auditoria terminar para apagar' : 'Apagar este Film Room (sem precisar abri-lo)'}
+                      aria-label={`Apagar o Film Room vs ${g.opponent}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Apagar</span>
+                    </button>
                     <span className="text-xs font-bold text-cyan-300 bg-cyan-950/80 px-2 py-0.5 rounded border border-cyan-800">
                       {auditRate}% Audited ({auditedSnaps}/{g.totalSnaps})
                     </span>
@@ -536,6 +581,43 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
           );
         })}
       </div>
+
+      {/* DELETE GAME CONFIRMATION */}
+      {deleteTargetGame && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="delete-game-title" className="w-full max-w-md space-y-3 rounded-lg border border-rose-800 bg-slate-900 p-5 font-mono text-xs shadow-2xl">
+            <h3 id="delete-game-title" className="flex items-center gap-2 text-sm font-bold text-white">
+              <Trash2 className="h-4 w-4 text-rose-400" />
+              Apagar o Film Room vs {deleteTargetGame.opponent}?
+            </h3>
+            <p className="text-slate-300">
+              Isso apaga {deleteTargetGame.totalClips} clipe(s) e {deleteTargetGame.totalSnaps} jogada(s), com as marcações, os T=0, as análises e os arquivos de vídeo enviados.
+            </p>
+            <p className="font-bold text-rose-300">Não dá para desfazer.</p>
+            {deleteError && <div role="alert" className="rounded border border-rose-700 bg-rose-950/60 px-2.5 py-1.5 text-rose-200">{deleteError}</div>}
+            <div className="flex justify-end gap-2 border-t border-slate-800 pt-3">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setDeleteTargetGame(null)}
+                disabled={deletingGame}
+                className="rounded bg-slate-800 px-3 py-1.5 text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => { void handleDeleteGame(); }}
+                disabled={deletingGame}
+                className="flex items-center gap-1.5 rounded border border-rose-600 bg-rose-700 px-3 py-1.5 font-bold text-white hover:bg-rose-600 disabled:opacity-60"
+              >
+                {deletingGame ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                {deletingGame ? 'Apagando...' : 'Apagar definitivamente'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* CREATE GAME & UPLOAD MODAL */}
       {showCreateModal && (
