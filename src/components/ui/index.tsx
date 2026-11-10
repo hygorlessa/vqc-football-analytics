@@ -91,6 +91,49 @@ export const Skeleton: React.FC<{ className?: string }> = ({ className = '' }) =
   <div aria-hidden="true" className={`animate-pulse rounded-xl bg-white/10 ${className}`} />
 );
 
+/** Grey cards that stand in for a list of cards while it loads. The label is what a screen reader announces. */
+export const CardSkeletons: React.FC<{ label: string; count?: number; columns?: 1 | 2 | 3 }> = ({ label, count = 3, columns = 1 }) => (
+  <div role="status" aria-label={label} className={`grid gap-4 ${columns === 3 ? 'md:grid-cols-2 xl:grid-cols-3' : columns === 2 ? 'md:grid-cols-2' : 'grid-cols-1'}`}>
+    {Array.from({ length: count }, (_, i) => (
+      <div key={i} aria-hidden="true" className="space-y-3 rounded-2xl border border-white/10 bg-slate-900/70 p-5">
+        <Skeleton className="h-5 w-2/3" />
+        <Skeleton className="h-3 w-full" />
+        <Skeleton className="h-3 w-5/6" />
+        <Skeleton className="h-20 w-full" />
+      </div>
+    ))}
+  </div>
+);
+
+/** The shape of a screen while its data loads: a title, then the kind of content the screen shows. */
+export const PageSkeleton: React.FC<{ label: string; variant?: 'cards' | 'list' | 'form' | 'detail' | 'film' }> = ({ label, variant = 'cards' }) => (
+  <div role="status" aria-label={label} className="min-w-0 flex-1 overflow-y-auto bg-slate-950">
+    <div aria-hidden="true" className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-8">
+      {variant === 'film' ? (
+        <>
+          <Skeleton className="h-12 w-full" />
+          <div className="flex gap-2 overflow-hidden">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-14 w-24 shrink-0" />)}</div>
+          <Skeleton className="aspect-video w-full max-w-3xl" />
+          <Skeleton className="h-12 w-full" />
+        </>
+      ) : (
+        <>
+          <div className="space-y-2"><Skeleton className="h-9 w-56" /><Skeleton className="h-4 w-80 max-w-full" /></div>
+          {variant === 'cards' && <div className="grid gap-4 md:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-44" />)}</div>}
+          {variant === 'list' && <div className="space-y-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28" />)}</div>}
+          {variant === 'form' && <div className="grid gap-6 xl:grid-cols-2"><Skeleton className="h-80" /><Skeleton className="h-80" /></div>}
+          {variant === 'detail' && (
+            <>
+              <div className="grid gap-4 md:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-24" />)}</div>
+              <Skeleton className="h-72 w-full" />
+            </>
+          )}
+        </>
+      )}
+    </div>
+  </div>
+);
+
 /** A hint for jargon: native tooltip plus an accessible name, reachable by keyboard. */
 export const InfoTip: React.FC<{ text: string }> = ({ text }) => (
   <span tabIndex={0} role="img" aria-label={text} title={text} className="-m-1.5 inline-flex cursor-help p-1.5 align-middle text-slate-500 hover:text-slate-300">

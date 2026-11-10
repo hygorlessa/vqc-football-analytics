@@ -4,7 +4,7 @@ import { OpponentRecord } from '../../server/types/football';
 import { api } from '../api/client';
 import { useLocale } from '../i18n/LocaleContext';
 import { fill } from '../../shared/i18n';
-import { Badge, Button, Card, EmptyState, PageHeader } from '../components/ui';
+import { Badge, Button, Card, EmptyState, PageHeader, PageSkeleton } from '../components/ui';
 
 const fieldClass =
   'min-h-11 w-full rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-cyan-400/60';
@@ -63,12 +63,7 @@ export const OpponentsView: React.FC = () => {
   };
 
   if (loading) {
-    return (
-      <div className="flex flex-1 items-center justify-center bg-slate-950 text-sm text-slate-400">
-        <RefreshCw className="mr-2 h-5 w-5 animate-spin text-cyan-300" />
-        {tr('Loading Opponents Library...')}
-      </div>
-    );
+    return <PageSkeleton label={tr('Loading Opponents Library...')} variant="cards" />;
   }
 
   return (

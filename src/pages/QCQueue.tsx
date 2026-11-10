@@ -20,7 +20,7 @@ import { api } from '../api/client';
 import { useLocale } from '../i18n/LocaleContext';
 import { fill } from '../../shared/i18n';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
-import { Badge, Button, Card, EmptyState, PageHeader } from '../components/ui';
+import { Badge, Button, Card, EmptyState, PageHeader, CardSkeletons } from '../components/ui';
 import { CoachTip } from '../components/copilot/CoachTip';
 
 interface Props {
@@ -438,12 +438,7 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
         {/* Review Queue Cards */}
         <div className="space-y-4">
           {loading ? (
-            <Card>
-              <div role="status" className="flex items-center justify-center gap-2 py-10 text-sm text-slate-400">
-                <RefreshCw className="h-5 w-5 animate-spin text-cyan-300" />
-                {tr('Loading the QC queue...')}
-              </div>
-            </Card>
+            <CardSkeletons label={tr('Loading the QC queue...')} count={3} />
           ) : filteredSnaps.length === 0 ? (
             <Card>
               <EmptyState mascot="celebrating" icon={<CheckCircle2 className="h-10 w-10 text-emerald-400" />} title={tr('QC Review Queue is clear. All snaps are validated or audited.')} />

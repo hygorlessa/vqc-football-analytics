@@ -4,7 +4,7 @@ import { EngineConfig, RuleLibraryEntry } from '../../server/types/football';
 import { api } from '../api/client';
 import { LanguageSelector, useLocale } from '../i18n/LocaleContext';
 import { fill } from '../../shared/i18n';
-import { Badge, Button, Card, CardHeader, InfoTip, PageHeader } from '../components/ui';
+import { Badge, Button, Card, CardHeader, InfoTip, PageHeader, PageSkeleton } from '../components/ui';
 import type { ModelMetadataReadiness } from '../../server/ai/modelReadiness';
 import type { FlagshipInferenceSmokeResult } from '../../server/ai/flagshipInferenceSmoke';
 
@@ -92,10 +92,7 @@ export const SettingsView: React.FC = () => {
   };
 
   if (loading || !config) {
-    return (
-      <div className="flex flex-1 items-center justify-center bg-slate-950 text-sm text-slate-400">
-        <RefreshCw className="mr-2 h-5 w-5 animate-spin text-cyan-300" />{t('Loading System Engine Configuration...')}</div>
-    );
+    return <PageSkeleton label={t('Loading System Engine Configuration...')} variant="form" />;
   }
 
   const selectedRule = rules.find((r) => r.ruleId === selectedRuleId) || rules[0];

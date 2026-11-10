@@ -4,7 +4,7 @@ import { STSnapRecord, STType } from '../../server/types/football';
 import { api } from '../api/client';
 import { useLocale } from '../i18n/LocaleContext';
 import { fill } from '../../shared/i18n';
-import { Card, EmptyState, PageHeader } from '../components/ui';
+import { Card, EmptyState, PageHeader, PageSkeleton } from '../components/ui';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
 
 export const SpecialTeamsView: React.FC = () => {
@@ -42,12 +42,7 @@ export const SpecialTeamsView: React.FC = () => {
   const seconds = (v?: number | null) => (v ? `${v}s` : 'N/A');
 
   if (loading) {
-    return (
-      <div className="flex flex-1 items-center justify-center bg-slate-950 text-sm text-slate-400">
-        <RefreshCw className="mr-2 h-5 w-5 animate-spin text-cyan-300" />
-        {tr('Loading Special Teams Scout Modules...')}
-      </div>
-    );
+    return <PageSkeleton label={tr('Loading Special Teams Scout Modules...')} variant="list" />;
   }
 
   return (

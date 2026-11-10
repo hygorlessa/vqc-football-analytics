@@ -6,7 +6,7 @@ import { useLocale } from '../i18n/LocaleContext';
 import { fill } from '../../shared/i18n';
 import { resolveRecordOpponent } from '../utils/recordOpponent';
 import { CoachCopilotLauncher } from '../components/copilot/CoachCopilotLauncher';
-import { Badge, Button, Card, CardHeader, EmptyState, InfoTip, PageHeader, type Tone } from '../components/ui';
+import { Badge, Button, Card, CardHeader, EmptyState, InfoTip, PageHeader, type Tone, PageSkeleton } from '../components/ui';
 
 const STRENGTH_FILTERS: { value: string; label: string }[] = [
   { value: 'ALL', label: 'All Strengths' },
@@ -111,12 +111,7 @@ export const TendencyEngineView: React.FC = () => {
   const pct = (x: number, digits = 0) => `${(x * 100).toFixed(digits)}%`;
 
   if (loading) {
-    return (
-      <div className="flex flex-1 items-center justify-center bg-slate-950 text-sm text-slate-400">
-        <RefreshCw className="mr-2 h-5 w-5 animate-spin text-cyan-300" />
-        {tr('Loading tendencies...')}
-      </div>
-    );
+    return <PageSkeleton label={tr('Loading tendencies...')} variant="list" />;
   }
 
   return (

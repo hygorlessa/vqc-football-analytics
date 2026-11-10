@@ -27,7 +27,7 @@ import { buildCreateGamePayload } from '../utils/gameCreationPayload';
 import { filterGames, formatGameDate, sortGames, type GameSortKey } from '../utils/gameList';
 import { CoachTip } from '../components/copilot/CoachTip';
 import { fill } from '../../shared/i18n';
-import { ActionMenu, Badge, Button, Card, EmptyState, PageHeader, ProgressBar, type ActionMenuItem } from '../components/ui';
+import { ActionMenu, Badge, Button, Card, EmptyState, PageHeader, ProgressBar, type ActionMenuItem, CardSkeletons } from '../components/ui';
 
 interface Props {
   onOpenFilmRoom: (gameId: string) => void;
@@ -321,6 +321,8 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
             <span>{statusMessage}</span>
           </div>
         )}
+
+        {loading && games.length === 0 && <CardSkeletons label={tr('Loading games...')} count={4} columns={2} />}
 
         {!loading && games.length === 0 && (
           <Card>
