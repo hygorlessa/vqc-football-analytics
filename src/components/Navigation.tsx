@@ -1,6 +1,6 @@
 ﻿import React, {useState} from 'react';
 import {
-  ChevronLeft,ChevronRight,Film,ShieldCheck,Compass,TrendingUp,Target,IdCard,Swords,ClipboardList,UsersRound,Goal,
+  ChevronLeft,ChevronRight,Film,ShieldCheck,Binoculars,TrendingUp,ShieldAlert,IdCard,Swords,ClipboardList,UsersRound,
   FileSpreadsheet,Settings,LayoutDashboard,BookOpen,
   LogOut,ScanSearch,BarChart3,Menu,X
 } from 'lucide-react';
@@ -22,19 +22,21 @@ interface Props {
   userLabel?:string;
   onSignOut?:()=>void;
 }
+/** Football field-goal uprights (lucide has none): base post, crossbar and two uprights. */
+const FieldGoalPost:React.FC<{className?:string}>=({className})=><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><path d="M12 22v-9M5 13h14M5 13V3M19 13V3"/></svg>;
 const items:{tab:AppTab;label:string;icon:React.ReactNode}[]=[
   {tab:'dashboard',label:'Dashboard',icon:<LayoutDashboard className="h-[18px] w-[18px]"/>},
   {tab:'games',label:'Games & Film',icon:<Film className="h-[18px] w-[18px]"/>},
   {tab:'qc',label:'QC Queue',icon:<ShieldCheck className="h-[18px] w-[18px]"/>},
-  {tab:'advance-scout',label:'Advance Scout',icon:<Compass className="h-[18px] w-[18px]"/>},
+  {tab:'advance-scout',label:'Advance Scout',icon:<Binoculars className="h-[18px] w-[18px]"/>},
   {tab:'tactical-intelligence',label:'Tactical Intelligence',icon:<ScanSearch className="h-[18px] w-[18px]"/>},
   {tab:'benchmark-center',label:'Benchmark Center',icon:<BarChart3 className="h-[18px] w-[18px]"/>},
   {tab:'tendencies',label:'Tendency Engine',icon:<TrendingUp className="h-[18px] w-[18px]"/>},
-  {tab:'vulnerabilities',label:'Vulnerabilities',icon:<Target className="h-[18px] w-[18px]"/>},
+  {tab:'vulnerabilities',label:'Vulnerabilities',icon:<ShieldAlert className="h-[18px] w-[18px]"/>},
   {tab:'game-plan',label:'Game Plan Board',icon:<ClipboardList className="h-[18px] w-[18px]"/>},
   {tab:'playbook',label:'Playbook Studio',icon:<BookOpen className="h-[18px] w-[18px]"/>},
   {tab:'players',label:'Player Profiles',icon:<IdCard className="h-[18px] w-[18px]"/>},
-  {tab:'special-teams',label:'Special Teams',icon:<Goal className="h-[18px] w-[18px]"/>},
+  {tab:'special-teams',label:'Special Teams',icon:<FieldGoalPost className="h-[18px] w-[18px]"/>},
   {tab:'opponents',label:'Opponents',icon:<Swords className="h-[18px] w-[18px]"/>},
   {tab:'exports',label:'Exports (V4 / V5)',icon:<FileSpreadsheet className="h-[18px] w-[18px]"/>},
   {tab:'settings',label:'Config & Rules',icon:<Settings className="h-[18px] w-[18px]"/>},
