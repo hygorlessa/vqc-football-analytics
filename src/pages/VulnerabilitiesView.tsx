@@ -1,18 +1,43 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Target,
-  Sparkles,
-  ArrowRight,
-  TrendingUp,
-  RefreshCw,
-  Info
-} from 'lucide-react';
+import { RefreshCw, Target } from 'lucide-react';
 import { VulnerabilityRecord } from '../../server/types/football';
 import { api } from '../api/client';
-import {useLocale} from '../i18n/LocaleContext';
+import { useLocale } from '../i18n/LocaleContext';
+import { fill } from '../../shared/i18n';
+import { Badge, Card, EmptyState, InfoTip, PageHeader, type Tone } from '../components/ui';
+
+const SCALE: { range: string; label: string; tone: string }[] = [
+  { range: '17–20', label: 'PRIMARY TARGET', tone: 'border-cyan-400/30 bg-cyan-500/10 text-cyan-100' },
+  { range: '13–16', label: 'STRONG TARGET', tone: 'border-emerald-400/30 bg-emerald-500/10 text-emerald-100' },
+  { range: '9–12', label: 'SECONDARY IDEA', tone: 'border-amber-400/30 bg-amber-500/10 text-amber-100' },
+  { range: '5–8', label: 'WATCH LIST', tone: 'border-white/10 bg-white/5 text-slate-300' },
+  { range: '0–4', label: 'DO NOT BUILD AROUND', tone: 'border-rose-400/30 bg-rose-500/10 text-rose-100' }
+];
+
+const Dots: React.FC<{ value: number }> = ({ value }) => (
+  <span className="inline-flex gap-1" aria-hidden="true">
+    {[1, 2, 3, 4, 5].map((i) => (
+      <span key={i} className={`h-2 w-4 rounded-full ${i <= value ? 'bg-cyan-400' : 'bg-white/10'}`} />
+    ))}
+  </span>
+);
+
+const Factor: React.FC<{ label: string; value: number; tip: string; note?: string }> = ({ label, value, tip, note }) => (
+  <div className="rounded-xl border border-white/10 bg-slate-950/50 p-3">
+    <div className="flex items-center gap-1 text-xs text-slate-400">
+      {label}
+      <InfoTip text={tip} />
+    </div>
+    <div className="mt-1.5 flex items-center justify-between gap-2">
+      <Dots value={value} />
+      <strong className="text-sm text-white">{value} / 5</strong>
+    </div>
+    {note && <div className="mt-1 text-xs text-slate-500">{note}</div>}
+  </div>
+);
 
 export const VulnerabilitiesView: React.FC = () => {
-  const {t: tr}=useLocale();
+  const { t: tr } = useLocale();
   const [vulnerabilities, setVulnerabilities] = useState<VulnerabilityRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -34,166 +59,134 @@ export const VulnerabilitiesView: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
-        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
-        {tr("Calculating Vulnerability Priority Scores (VPS)...")}
+      <div className="flex flex-1 items-center justify-center bg-slate-950 text-sm text-slate-400">
+        <RefreshCw className="mr-2 h-5 w-5 animate-spin text-cyan-300" />
+        {tr('Calculating Vulnerability Priority Scores (VPS)...')}
       </div>
     );
   }
 
   return (
-    <div className="flex-1 p-6 bg-slate-950 text-slate-200 overflow-y-auto font-mono space-y-6">
-      {/* Header */}
-      <div className="flex justify-between items-center bg-slate-900 border border-slate-800 p-4 rounded-lg">
-        <div>
-          <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
-            <Target className="w-5 h-5 text-cyan-400" />
-            {tr("Vulnerability Priority Score (VPS) Board")}
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            VPS (0–20) = Frequency (1-5) + Confidence (1-5) + Inducibility (1-5) + Exploitability (1-5)
-          </p>
-        </div>
+    <div className="min-w-0 flex-1 overflow-y-auto bg-slate-950 text-slate-200">
+      <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-8">
+        <PageHeader
+          title={tr('Vulnerabilities')}
+          subtitle={tr('Where the opponent can be beaten, ranked from the best target to the weakest')}
+          actions={<Badge tone="neutral">{fill(tr('Targets: {n}'), { n: vulnerabilities.length })}</Badge>}
+        />
 
-        <div className="text-xs text-slate-400 bg-slate-950 px-3 py-1.5 rounded border border-slate-800">
-          {tr("Total Exploitable Targets:")} <strong className="text-white">{vulnerabilities.length}</strong>
-        </div>
-      </div>
+        <Card>
+          <div className="mb-3 flex items-center gap-1 text-sm font-medium text-white">
+            {tr('How the score works')}
+            <InfoTip text={tr('VPS (0–20) = Frequency + Confidence + Inducibility + Exploitability, each from 1 to 5.')} />
+          </div>
+          <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-5">
+            {SCALE.map((s) => (
+              <div key={s.range} className={`rounded-xl border p-2.5 ${s.tone}`}>
+                <strong className="block text-base">{s.range}</strong>
+                <span className="text-xs">{tr(s.label)}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
 
-      {/* VPS Score Scale Guide */}
-      <div className="grid grid-cols-5 gap-2 text-center text-xs">
-        <div className="p-2 rounded bg-cyan-950/80 border border-cyan-600 text-cyan-300">
-          <strong className="block text-sm">17–20</strong>
-          <span className="text-[10px]">{tr("PRIMARY TARGET")}</span>
-        </div>
-        <div className="p-2 rounded bg-emerald-950/80 border border-emerald-600 text-emerald-300">
-          <strong className="block text-sm">13–16</strong>
-          <span className="text-[10px]">{tr("STRONG TARGET")}</span>
-        </div>
-        <div className="p-2 rounded bg-amber-950/80 border border-amber-600 text-amber-300">
-          <strong className="block text-sm">9–12</strong>
-          <span className="text-[10px]">{tr("SECONDARY IDEA")}</span>
-        </div>
-        <div className="p-2 rounded bg-slate-900 border border-slate-800 text-slate-400">
-          <strong className="block text-sm">5–8</strong>
-          <span className="text-[10px]">{tr("WATCH LIST")}</span>
-        </div>
-        <div className="p-2 rounded bg-rose-950/60 border border-rose-900 text-rose-400">
-          <strong className="block text-sm">0–4</strong>
-          <span className="text-[10px]">{tr("DO NOT BUILD AROUND")}</span>
-        </div>
-      </div>
+        {vulnerabilities.length === 0 ? (
+          <Card>
+            <EmptyState
+              icon={<Target className="h-10 w-10" />}
+              title={tr('No vulnerabilities found yet')}
+              hint={tr('Validate plays from the opponent film so the engine can find where they can be beaten.')}
+            />
+          </Card>
+        ) : (
+          <div className="space-y-4">
+            {vulnerabilities.map((v) => {
+              const isPrimary = v.priority === 'PRIMARY GAME PLAN TARGET';
+              const isStrong = v.priority === 'STRONG TARGET';
+              const isProvisional = v.isProvisional || v.priority === 'PROVISIONAL VPS';
+              const priorityTone: Tone = isPrimary ? 'accent' : isStrong ? 'success' : isProvisional ? 'warning' : 'neutral';
 
-      {/* Vulnerabilities Cards */}
-      <div className="space-y-4">
-        {vulnerabilities.map((v) => {
-          const isPrimary = v.priority === 'PRIMARY GAME PLAN TARGET';
-          const isStrong = v.priority === 'STRONG TARGET';
-          const isProvisional = v.isProvisional || v.priority === 'PROVISIONAL VPS';
-
-          return (
-            <div
-              key={v.vulnerabilityId}
-              className={`bg-slate-900 border rounded-lg p-5 space-y-3 transition ${
-                isPrimary
-                  ? 'border-cyan-500 shadow-lg shadow-cyan-950/40'
-                  : isStrong
-                  ? 'border-emerald-600/70'
-                  : isProvisional
-                  ? 'border-amber-700/70'
-                  : 'border-slate-800'
-              }`}
-            >
-              {/* Header */}
-              <div className="flex justify-between items-start">
-                <div>
-                  <div className="text-[10px] text-slate-400 uppercase flex items-center gap-2">
-                    <span>{tr("TRIGGER CONTEXT:")} <strong className="text-white">{v.triggerContext}</strong></span>
-                    <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${
-                      isProvisional
-                        ? 'bg-amber-950/80 border-amber-700 text-amber-300'
-                        : 'bg-emerald-950/80 border-emerald-700 text-emerald-300'
-                    }`}>
-                      {isProvisional ? 'PROVISIONAL (GENERIC RULE LIBRARY)' : 'VALIDATED OPPONENT FILM EVIDENCE'}
-                    </span>
+              return (
+                <Card key={v.vulnerabilityId}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                        <span>
+                          {tr('TRIGGER CONTEXT:')} <strong className="text-white">{v.triggerContext}</strong>
+                        </span>
+                        <Badge tone={isProvisional ? 'warning' : 'success'}>
+                          {isProvisional ? tr('Provisional (generic rule library)') : tr('Validated opponent film evidence')}
+                        </Badge>
+                      </div>
+                      <h3 className="mt-1 text-base font-semibold text-white">{fill(tr('Target: {t}'), { t: v.playerOrStructure })}</h3>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-2xl font-semibold text-white">
+                        {v.vps}
+                        <span className="text-sm font-normal text-slate-400"> / 20</span>
+                      </div>
+                      <Badge tone={priorityTone}>{tr(v.priority)}</Badge>
+                    </div>
                   </div>
-                  <h3 className="text-base font-bold text-cyan-300 mt-0.5">
-                    Target: {v.playerOrStructure}
-                  </h3>
-                </div>
 
-                <div className="flex items-center gap-2">
-                  <div className="text-right">
-                    <span className="text-sm font-black text-amber-400 bg-amber-950/80 px-2 py-0.5 rounded border border-amber-800">
-                      VPS: {v.vps} / 20
-                    </span>
-                    <div className="text-[10px] text-slate-400 mt-1">{v.priority}</div>
+                  <div className="mt-4 space-y-1.5 rounded-xl border border-white/10 bg-slate-950/50 p-3 text-sm text-slate-300">
+                    <div>
+                      <span className="text-slate-500">{tr('Observed Opponent Evidence:')}</span> {v.observedBehavior}
+                    </div>
+                    <div>
+                      <span className="text-slate-500">{tr('Conflict Assessment:')}</span>{' '}
+                      <strong className="text-white">{v.conflictCreated}</strong>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-400">
+                      <span>{fill(tr('Sample: {n}'), { n: v.sampleN })}</span>
+                      {v.opponentEvidence && (
+                        <span>
+                          {tr('Observed Breakdowns on Film:')} <strong className="text-white">{v.opponentEvidence.observedBreakdowns}</strong>
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </div>
 
-              {/* Behavior & Conflict */}
-              <div className="space-y-1 text-xs text-slate-300 bg-slate-950 p-3 rounded border border-slate-800">
-                <div><span className="text-slate-500">{tr("Observed Opponent Evidence:")}</span> {v.observedBehavior}</div>
-                <div><span className="text-slate-500">{tr("Conflict Assessment:")}</span> <strong className="text-white">{v.conflictCreated}</strong></div>
-                <div className="text-[11px] text-cyan-400 pt-1 flex items-center justify-between">
-                  <span>Sample Evidence: {v.sampleN}</span>
-                  {v.opponentEvidence && (
-                    <span className="text-slate-400">
-                      {tr("Observed Breakdowns on Film:")} <strong className="text-white">{v.opponentEvidence.observedBreakdowns}</strong>
-                    </span>
-                  )}
-                </div>
-              </div>
+                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    <Factor label={tr('Frequency')} value={v.frequency1to5} tip={tr('How often this weakness shows up on film.')} />
+                    <Factor label={tr('Confidence')} value={v.confidence1to5} tip={tr('How sure we are, given the sample and its quality.')} />
+                    <Factor
+                      label={tr('Inducibility')}
+                      value={v.inducibility1to5}
+                      tip={tr('How easily we can make the opponent get into this situation.')}
+                      note={fill(tr('Film: {o} · Rule: {r}'), { o: v.observedInducibility1to5 ?? 'N/A', r: v.theoreticalInducibility1to5 ?? v.inducibility1to5 })}
+                    />
+                    <Factor
+                      label={tr('Exploitability')}
+                      value={v.exploitability1to5}
+                      tip={tr('How much we gain when the opponent falls into it.')}
+                      note={fill(tr('Film: {o} · Rule: {r}'), { o: v.observedExploitability1to5 ?? 'N/A', r: v.theoreticalExploitability1to5 ?? v.exploitability1to5 })}
+                    />
+                  </div>
 
-              {/* VPS 4-Factor Breakdown */}
-              <div className="grid grid-cols-4 gap-2 text-center text-xs">
-                <div className="p-1.5 bg-slate-950 rounded border border-slate-800/80">
-                  <span className="text-[10px] text-slate-500 block">FREQUENCY (1-5)</span>
-                  <strong className="text-white">{v.frequency1to5} / 5</strong>
-                </div>
-                <div className="p-1.5 bg-slate-950 rounded border border-slate-800/80">
-                  <span className="text-[10px] text-slate-500 block">CONFIDENCE (1-5)</span>
-                  <strong className="text-white">{v.confidence1to5} / 5</strong>
-                </div>
-                <div className="p-1.5 bg-slate-950 rounded border border-slate-800/80">
-                  <span className="text-[10px] text-slate-500 block">INDUCIBILITY (1-5)</span>
-                  <strong className="text-cyan-400">{v.inducibility1to5} / 5</strong>
-                  <span className="block text-[9px] text-slate-500">
-                    Obs: {v.observedInducibility1to5 ?? 'N/A'} | Rule: {v.theoreticalInducibility1to5 ?? v.inducibility1to5}
-                  </span>
-                </div>
-                <div className="p-1.5 bg-slate-950 rounded border border-slate-800/80">
-                  <span className="text-[10px] text-slate-500 block">EXPLOITABILITY (1-5)</span>
-                  <strong className="text-emerald-400">{v.exploitability1to5} / 5</strong>
-                  <span className="block text-[9px] text-slate-500">
-                    Obs: {v.observedExploitability1to5 ?? 'N/A'} | Rule: {v.theoreticalExploitability1to5 ?? v.exploitability1to5}
-                  </span>
-                </div>
-              </div>
-
-              {/* 3-Step Game Plan Attack & Counter (Mandatory Counter-Counter) */}
-              <div className="grid grid-cols-3 gap-3 text-xs pt-2 border-t border-slate-800/80">
-                <div className="p-2.5 bg-slate-950/60 rounded border border-slate-800">
-                  <span className="text-[10px] font-bold text-slate-400 block mb-1">{tr("1. HOW TO INDUCE IT:")}</span>
-                  <p className="text-slate-200 text-[11px]">{v.inductionMethod}</p>
-                </div>
-
-                <div className="p-2.5 bg-cyan-950/30 rounded border border-cyan-800/60">
-                  <span className="text-[10px] font-bold text-cyan-400 block mb-1">
-                    2. PRIMARY ATTACK {v.ruleLibrarySuggestion ? `(RULE ${v.ruleLibrarySuggestion.ruleId})` : ''}:
-                  </span>
-                  <p className="text-cyan-200 text-[11px] font-semibold">{v.primaryAttack}</p>
-                </div>
-
-                <div className="p-2.5 bg-emerald-950/30 rounded border border-emerald-800/60">
-                  <span className="text-[10px] font-bold text-emerald-400 block mb-1">{tr("3. COUNTER DEFENSIVE ANSWER:")}</span>
-                  <p className="text-emerald-200 text-[11px]">{v.counter}</p>
-                </div>
-              </div>
-            </div>
-          );
-        })}
+                  <div className="mt-4 grid grid-cols-1 gap-3 border-t border-white/10 pt-4 lg:grid-cols-3">
+                    <div className="rounded-xl border border-white/10 bg-slate-950/50 p-3">
+                      <span className="mb-1 block text-xs font-medium text-slate-400">{tr('1. HOW TO INDUCE IT:')}</span>
+                      <p className="text-sm text-slate-200">{v.inductionMethod}</p>
+                    </div>
+                    <div className="rounded-xl border border-cyan-400/20 bg-cyan-500/5 p-3">
+                      <span className="mb-1 block text-xs font-medium text-cyan-300">
+                        {v.ruleLibrarySuggestion
+                          ? fill(tr('2. PRIMARY ATTACK (rule {r}):'), { r: v.ruleLibrarySuggestion.ruleId })
+                          : tr('2. PRIMARY ATTACK:')}
+                      </span>
+                      <p className="text-sm font-medium text-slate-100">{v.primaryAttack}</p>
+                    </div>
+                    <div className="rounded-xl border border-emerald-400/20 bg-emerald-500/5 p-3">
+                      <span className="mb-1 block text-xs font-medium text-emerald-300">{tr('3. COUNTER DEFENSIVE ANSWER:')}</span>
+                      <p className="text-sm text-slate-200">{v.counter}</p>
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
