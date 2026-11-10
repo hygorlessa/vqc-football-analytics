@@ -1,19 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Flag,
-  Clock,
-  Shield,
-  ArrowRight,
-  TrendingUp,
-  RefreshCw
-} from 'lucide-react';
+import { Flag, RefreshCw } from 'lucide-react';
 import { STSnapRecord, STType } from '../../server/types/football';
 import { api } from '../api/client';
-import {useLocale} from '../i18n/LocaleContext';
+import { useLocale } from '../i18n/LocaleContext';
+import { fill } from '../../shared/i18n';
+import { Card, EmptyState, PageHeader } from '../components/ui';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
 
 export const SpecialTeamsView: React.FC = () => {
-  const {t: tr}=useLocale();
+  const { t: tr } = useLocale();
   const [stSnaps, setStSnaps] = useState<STSnapRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<STType>('PUNT');
@@ -43,123 +38,110 @@ export const SpecialTeamsView: React.FC = () => {
   ];
 
   const filteredSnaps = stSnaps.filter((s) => s.stType === activeTab);
+  const notRecorded = tr('Not recorded');
+  const seconds = (v?: number | null) => (v ? `${v}s` : 'N/A');
 
   if (loading) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
-        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
-        {tr("Loading Special Teams Scout Modules...")}
+      <div className="flex flex-1 items-center justify-center bg-slate-950 text-sm text-slate-400">
+        <RefreshCw className="mr-2 h-5 w-5 animate-spin text-cyan-300" />
+        {tr('Loading Special Teams Scout Modules...')}
       </div>
     );
   }
 
   return (
-    <div className="flex-1 p-6 bg-slate-950 text-slate-200 overflow-y-auto font-mono space-y-6">
-      {/* Header */}
-      <div className="flex justify-between items-center bg-slate-900 border border-slate-800 p-4 rounded-lg">
-        <div>
-          <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
-            <Flag className="w-5 h-5 text-cyan-400" />
-            {tr("Special Teams Scout (Section 39-40)")}
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Hang Times • Operation Speeds (Snap-to-Punt & Snap-Hold-Kick) • Lane Discipline • Hold-Up Release
-          </p>
-        </div>
-      </div>
+    <div className="min-w-0 flex-1 overflow-y-auto bg-slate-950 text-slate-200">
+      <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-8">
+        <PageHeader
+          title={tr('Special teams')}
+          subtitle={tr('Hang time, operation speed, lane discipline and gunner release, by unit')}
+        />
 
-      {/* ST Unit Tabs */}
-      <div className="flex items-center gap-2 border-b border-slate-800 pb-2 text-xs">
-        {tabs.map((tab) => (
-          <button
-            key={tab.type}
-            onClick={() => setActiveTab(tab.type)}
-            className={`px-3 py-1.5 rounded transition ${
-              activeTab === tab.type
-                ? 'bg-cyan-950 text-cyan-300 border border-cyan-800 font-bold'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            {tab.label} ({stSnaps.filter((s) => s.stType === tab.type).length})
-          </button>
-        ))}
-      </div>
-
-      {/* Snap Records List */}
-      <div className="space-y-4">
-        {filteredSnaps.length === 0 ? (
-          <div className="bg-slate-900 border border-slate-800 rounded-lg p-8 text-center text-slate-500 text-xs">
-            No {activeTab} snaps logged in current game film.
-          </div>
-        ) : (
-          filteredSnaps.map((snap) => (
-            <div
-              key={snap.stRecordId}
-              className="bg-slate-900 border border-slate-800 rounded-lg p-5 space-y-3"
+        <div role="tablist" aria-label={tr('Special teams units')} className="flex flex-wrap gap-2">
+          {tabs.map((tab) => (
+            <button
+              key={tab.type}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.type}
+              onClick={() => setActiveTab(tab.type)}
+              className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
+                activeTab === tab.type
+                  ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100'
+                  : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+              }`}
             >
-              <div className="flex justify-between items-start">
-                <div>
-                  <div className="text-[10px] text-cyan-400 font-bold uppercase">
-                    RECORD {snap.stRecordId} • SNAP {snap.snapId}
+              {tr(tab.label)} ({stSnaps.filter((s) => s.stType === tab.type).length})
+            </button>
+          ))}
+        </div>
+
+        {filteredSnaps.length === 0 ? (
+          <Card>
+            <EmptyState
+              icon={<Flag className="h-10 w-10" />}
+              title={fill(tr('No {unit} snaps logged in the current game film.'), { unit: tr(tabs.find((x) => x.type === activeTab)?.label ?? activeTab) })}
+            />
+          </Card>
+        ) : (
+          <div className="space-y-4">
+            {filteredSnaps.map((snap) => (
+              <Card key={snap.stRecordId}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="break-all text-xs font-medium uppercase tracking-wide text-cyan-300">
+                      {fill(tr('Record {r} · Snap {s}'), { r: snap.stRecordId, s: snap.snapId })}
+                    </div>
+                    <h3 className="mt-1 text-base font-semibold text-white">
+                      {snap.stType}: {snap.result}
+                    </h3>
                   </div>
-                  <h3 className="text-sm font-bold text-white mt-0.5">
-                    {snap.stType}: {snap.result}
-                  </h3>
+                  <ConfidenceBadge level={snap.confidence} size="sm" />
                 </div>
-                <ConfidenceBadge level={snap.confidence} size="sm" />
-              </div>
 
-              {/* Timing & Operation Metrics */}
-              <div className="grid grid-cols-4 gap-3 text-xs bg-slate-950 p-3 rounded border border-slate-800">
-                <div>
-                  <span className="text-slate-500 text-[10px] block">HANG TIME (SEC):</span>
-                  <strong className="text-cyan-300 text-sm">
-                    {snap.hangTimeSeconds ? `${snap.hangTimeSeconds}s` : 'N/A'}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-slate-500 text-[10px] block">SNAP-TO-PUNT TIME:</span>
-                  <strong className="text-white text-sm">
-                    {snap.snapToPuntSeconds ? `${snap.snapToPuntSeconds}s` : 'N/A'}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-slate-500 text-[10px] block">SNAP-HOLD-KICK:</span>
-                  <strong className="text-white text-sm">
-                    {snap.snapHoldKickSeconds ? `${snap.snapHoldKickSeconds}s` : 'N/A'}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-slate-500 text-[10px] block">KICK PLACEMENT:</span>
-                  <strong className="text-emerald-400 text-sm">
-                    {snap.kickLocation || 'Middle'}
-                  </strong>
-                </div>
-              </div>
+                <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                  <div className="rounded-xl border border-white/10 bg-slate-950/50 p-3">
+                    <dt className="text-xs text-slate-400">{tr('Hang time')}</dt>
+                    <dd className="mt-1 text-base font-semibold text-cyan-200">{seconds(snap.hangTimeSeconds)}</dd>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-slate-950/50 p-3">
+                    <dt className="text-xs text-slate-400">{tr('Snap to punt')}</dt>
+                    <dd className="mt-1 text-base font-semibold text-white">{seconds(snap.snapToPuntSeconds)}</dd>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-slate-950/50 p-3">
+                    <dt className="text-xs text-slate-400">{tr('Snap, hold, kick')}</dt>
+                    <dd className="mt-1 text-base font-semibold text-white">{seconds(snap.snapHoldKickSeconds)}</dd>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-slate-950/50 p-3">
+                    <dt className="text-xs text-slate-400">{tr('Kick placement')}</dt>
+                    <dd className="mt-1 text-base font-semibold text-emerald-300">{snap.kickLocation || notRecorded}</dd>
+                  </div>
+                </dl>
 
-              {/* Lane Discipline & Mechanics */}
-              <div className="grid grid-cols-3 gap-3 text-[11px] text-slate-300 pt-1">
-                <div>
-                  <span className="text-slate-500 block text-[10px]">COVERAGE ALIGNMENT:</span>
-                  {snap.coverageAlignment || 'Standard spread'}
-                </div>
-                <div>
-                  <span className="text-slate-500 block text-[10px]">LANE DISCIPLINE / CONTAIN:</span>
-                  {snap.laneDiscipline} ({snap.contain})
-                </div>
-                <div>
-                  <span className="text-slate-500 block text-[10px]">GUNNER / VICE RELEASE:</span>
-                  {snap.releaseResult || 'Clean release'}
-                </div>
-              </div>
+                <dl className="mt-4 grid grid-cols-1 gap-3 text-sm text-slate-300 sm:grid-cols-3">
+                  <div>
+                    <dt className="text-xs text-slate-400">{tr('Coverage alignment')}</dt>
+                    <dd>{snap.coverageAlignment || notRecorded}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-slate-400">{tr('Lane discipline / contain')}</dt>
+                    <dd>{snap.laneDiscipline} ({snap.contain})</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-slate-400">{tr('Gunner / vice release')}</dt>
+                    <dd>{snap.releaseResult || notRecorded}</dd>
+                  </div>
+                </dl>
 
-              {snap.notes && (
-                <div className="p-2.5 bg-slate-950 rounded border border-slate-800 text-[11px] text-slate-300">
-                  <strong className="text-cyan-400">{tr("SCOUT NOTE:")}</strong> {snap.notes}
-                </div>
-              )}
-            </div>
-          ))
+                {snap.notes && (
+                  <div className="mt-4 rounded-xl border border-white/10 bg-slate-950/50 p-3 text-sm text-slate-300">
+                    <strong className="text-cyan-300">{tr('SCOUT NOTE:')}</strong> {snap.notes}
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
         )}
       </div>
     </div>
