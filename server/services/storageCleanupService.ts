@@ -4,6 +4,7 @@
  * and provides orphan detection for administrative maintenance.
  */
 
+import fs from 'fs';
 import { GCPConfig } from '../config/gcpConfig';
 import { CloudStorageService } from './cloudStorageService';
 import { ClipRecord, SnapMaster } from '../types/football';
@@ -17,6 +18,18 @@ export class StorageCleanupService {
     storageObjectPath: string
   ): Promise<boolean> {
     if (!storageBucket || !storageObjectPath) return false;
+    if (CloudStorageService.isLocalMediaBucket(storageBucket)) {
+      // Development disk storage: only a file that really lives inside VQC_LOCAL_MEDIA_ROOT (resolveLocalMediaPath confines it).
+      const localPath = CloudStorageService.resolveLocalMediaPath(storageBucket, storageObjectPath);
+      if (!localPath) return false;
+      try {
+        await fs.promises.unlink(localPath);
+        return true;
+      } catch (err: any) {
+        console.warn(`[StorageCleanupService] Failed to delete the local file ${storageObjectPath}: ${err.message || err}`);
+        return false;
+      }
+    }
     try {
       const storage = GCPConfig.getStorage();
       const bucket = storage.bucket(storageBucket);
@@ -35,7 +48,7 @@ export class StorageCleanupService {
    * Deletes all GCS artifacts associated with a SnapMaster (sliced snap sub-clip + all extracted JPEG frames).
    */
   public static async deleteSnapArtifacts(snap: SnapMaster): Promise<number> {
-    const defaultBucket = CloudStorageService.getBucketName();
+    const defaultBucket = CloudStorageService.defaultStorageBucket(); // 'LOCAL' in development disk mode, else the GCS bucket
     let deletedCount = 0;
 
     if (snap.snapClipObjectPath) {

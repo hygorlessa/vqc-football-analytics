@@ -337,6 +337,8 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data)
     }),
+  deleteGame: (id: string) =>
+    fetchJson<{ message: string; clips: number; snaps: number }>(`/api/games/${id}`, { method: 'DELETE' }),
 
   // Opponents
   getOpponents: () => fetchJson<OpponentRecord[]>('/api/opponents'),
