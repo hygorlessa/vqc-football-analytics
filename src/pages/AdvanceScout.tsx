@@ -19,7 +19,7 @@ import {useLocale} from '../i18n/LocaleContext';
 import { useTeamContext } from '../teams/TeamContext';
 import {projectScoutPresentationP7G1041} from '../../server/football/scoutPresentationProvenanceP7G1041';
 import { fill } from '../../shared/i18n';
-import { Badge, Button, Card, CardHeader, EmptyState, PageHeader } from '../components/ui';
+import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, PageSkeleton } from '../components/ui';
 
 export const AdvanceScout: React.FC = () => {
   const {t: tr}=useLocale();
@@ -62,12 +62,7 @@ export const AdvanceScout: React.FC = () => {
   };
 
   if (loading) {
-    return (
-      <div className="flex flex-1 items-center justify-center bg-slate-950 text-sm text-slate-400">
-        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
-        {tr("Generating Advance Scout Intelligence Dossier...")}
-      </div>
-    );
+    return <PageSkeleton label={tr("Generating Advance Scout Intelligence Dossier...")} variant="detail" />;
   }
 
   const oppSnapIds = new Set(snaps.filter((s) => s.opponent === selectedOpponent).map((s) => s.snapId));

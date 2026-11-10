@@ -3,7 +3,7 @@ import { ShieldCheck, AlertTriangle, RefreshCw, Film, Activity, Video } from 'lu
 import { api } from '../api/client';
 import { useLocale } from '../i18n/LocaleContext';
 import { fill } from '../../shared/i18n';
-import { Badge, Button, Card, CardHeader, EmptyState, PageHeader } from '../components/ui';
+import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, CardSkeletons } from '../components/ui';
 import type { FormationBenchmark, BenchmarkPartition, BenchmarkMetric } from '../../server/analytics/formationBenchmark';
 import type { TacticalBenchmarkReport } from '../../server/analytics/tacticalSchemeBenchmark';
 
@@ -178,11 +178,7 @@ export const BenchmarkCenter: React.FC<{ onOpenFilmRoom: (gameId: string) => voi
             {error}
           </p>
         )}
-        {loading && (
-          <p role="status" className="flex items-center gap-2 text-sm text-cyan-200">
-            <RefreshCw className="h-4 w-4 animate-spin" /> {tr('Carregando registros auditáveis do Firestore...')}
-          </p>
-        )}
+        {loading && <CardSkeletons label={tr('Carregando registros auditáveis do Firestore...')} count={3} columns={3} />}
 
         {/* FORMATIONS TAB CONTENT */}
         {activeTab === 'FORMATIONS' && formationData && !loading && (

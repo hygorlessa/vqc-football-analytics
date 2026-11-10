@@ -6,7 +6,7 @@ import { useLocale } from '../i18n/LocaleContext';
 import { fill } from '../../shared/i18n';
 import { resolveRecordOpponent } from '../utils/recordOpponent';
 import { CoachCopilotLauncher } from '../components/copilot/CoachCopilotLauncher';
-import { Badge, Card, EmptyState, InfoTip, PageHeader, type Tone } from '../components/ui';
+import { Badge, Card, EmptyState, InfoTip, PageHeader, type Tone, PageSkeleton } from '../components/ui';
 
 const SCALE: { range: string; label: string; tone: string }[] = [
   { range: '17–20', label: 'PRIMARY TARGET', tone: 'border-cyan-400/30 bg-cyan-500/10 text-cyan-100' },
@@ -63,12 +63,7 @@ export const VulnerabilitiesView: React.FC = () => {
   };
 
   if (loading) {
-    return (
-      <div className="flex flex-1 items-center justify-center bg-slate-950 text-sm text-slate-400">
-        <RefreshCw className="mr-2 h-5 w-5 animate-spin text-cyan-300" />
-        {tr('Calculating Vulnerability Priority Scores (VPS)...')}
-      </div>
-    );
+    return <PageSkeleton label={tr('Calculating Vulnerability Priority Scores (VPS)...')} variant="list" />;
   }
 
   return (

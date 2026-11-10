@@ -18,7 +18,7 @@ import { useTeamContext } from '../teams/TeamContext';
 import { useAuth } from '../auth/AuthContext';
 import { CUSTOM_DESIGNS_BASE, readScopedList, scopedStorageKey, writeScopedList } from '../components/playbook/customPlayStore';
 import { FormationCounterCardView } from '../components/FormationCounterCardView';
-import { Badge, Button, Card, EmptyState, PageHeader } from '../components/ui';
+import { Badge, Button, Card, EmptyState, PageHeader, PageSkeleton, CardSkeletons } from '../components/ui';
 import { CoachCopilotLauncher } from '../components/copilot/CoachCopilotLauncher';
 import { FormationCounterCard, DefensiveFront, CoverageCall } from '../../server/types/football';
 
@@ -176,12 +176,7 @@ export const GamePlanBoard: React.FC = () => {
   };
 
   if (loading || !gamePlan) {
-    return (
-      <div className="flex flex-1 items-center justify-center bg-slate-950 text-sm text-slate-400">
-        <RefreshCw className="mr-2 h-5 w-5 animate-spin text-cyan-300" />
-        {tr('Synthesizing Tactical Game Plan Board...')}
-      </div>
-    );
+    return <PageSkeleton label={tr('Synthesizing Tactical Game Plan Board...')} variant="cards" />;
   }
 
   const { attackCards, alertCards, avoidCards, situationalSections } = gamePlan;
@@ -276,10 +271,7 @@ export const GamePlanBoard: React.FC = () => {
             )}
 
             {matrixLoading ? (
-              <div className="py-16 text-center text-sm text-slate-400">
-                <RefreshCw className="mx-auto mb-2 h-5 w-5 animate-spin text-cyan-300" />
-                {tr('Calculando tendências por formação e cheques de playbook...')}
-              </div>
+              <CardSkeletons label={tr('Calculando tendências por formação e cheques de playbook...')} count={3} columns={3} />
             ) : matrixCards.length === 0 ? (
               <Card>
                 <EmptyState

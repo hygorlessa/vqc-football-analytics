@@ -198,6 +198,7 @@ const pairs: Array<readonly [string, string, string]> = [
   ['Search tendencies', 'Buscar tendências', 'Buscar tendencias'],
   ['Search tendencies (e.g. 3rd & 7+, Cover 3, Over)...', 'Buscar tendências (ex.: 3rd & 7+, Cover 3, Over)...', 'Buscar tendencias (ej.: 3rd & 7+, Cover 3, Over)...'],
   ['Game Plan', 'Game Plan', 'Game Plan'],
+  ['Loading games...', 'Carregando jogos...', 'Cargando juegos...'],
   ['Loading your teams...', 'Carregando suas equipes...', 'Cargando tus equipos...'],
   ['First steps', 'Primeiros passos', 'Primeros pasos'],
   ['From film to game plan in five steps. Each step is checked from your real data.', 'Do filme ao game plan em cinco passos. Cada passo é conferido nos seus dados reais.', 'De la película al game plan en cinco pasos. Cada paso se comprueba con tus datos reales.'],

@@ -50,7 +50,7 @@ import { FilmShortcutHelp } from '../components/FilmShortcutHelp';
 import { neighborSnapId, resolveFilmKeyDown } from '../components/filmShortcuts';
 import { shortcutTargetFlags } from '../components/useFilmPlayerShortcuts';
 import { fill } from '../../shared/i18n';
-import { ActionMenu, Badge, Button } from '../components/ui';
+import { ActionMenu, Badge, Button, PageSkeleton } from '../components/ui';
 import { AgentHeader, Panel, QcFlag, WinTile } from '../components/FilmRoomParts';
 import { CoachTip } from '../components/copilot/CoachTip';
 
@@ -332,12 +332,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   };
 
   if (loading) {
-    return (
-      <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
-        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />
-        {tr("Loading Film Room Snaps...")}
-      </div>
-    );
+    return <PageSkeleton label={tr("Loading Film Room Snaps...")} variant="film" />;
   }
 
   if (snaps.length === 0) {

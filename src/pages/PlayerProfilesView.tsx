@@ -4,7 +4,7 @@ import { PlayerProfile } from '../../server/types/football';
 import { api } from '../api/client';
 import { useLocale } from '../i18n/LocaleContext';
 import { fill } from '../../shared/i18n';
-import { Badge, Card, EmptyState, InfoTip, PageHeader } from '../components/ui';
+import { Badge, Card, EmptyState, InfoTip, PageHeader, PageSkeleton } from '../components/ui';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
 
 const selectClass = 'min-h-11 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 text-sm text-white focus:border-cyan-400/60';
@@ -37,12 +37,7 @@ export const PlayerProfilesView: React.FC = () => {
   });
 
   if (loading) {
-    return (
-      <div className="flex flex-1 items-center justify-center bg-slate-950 text-sm text-slate-400">
-        <RefreshCw className="mr-2 h-5 w-5 animate-spin text-cyan-300" />
-        {tr('Loading Player Tendency Engine...')}
-      </div>
-    );
+    return <PageSkeleton label={tr('Loading Player Tendency Engine...')} variant="cards" />;
   }
 
   return (
