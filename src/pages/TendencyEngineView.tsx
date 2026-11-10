@@ -129,7 +129,7 @@ export const TendencyEngineView: React.FC = () => {
             title={tr('Test your own idea')}
             subtitle={tr('Pick a situation and a call, and see how often the opponent really does it on film.')}
           />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <label className="block text-sm">
               <span className="mb-1 block text-xs font-medium text-slate-400">{tr('When this happens')}</span>
               <select value={labCondField} onChange={(e) => setLabCondField(e.target.value)} className={fieldClass}>
@@ -202,8 +202,8 @@ export const TendencyEngineView: React.FC = () => {
         </Card>
 
         {/* Filters */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative min-w-0 flex-1">
+        <div className="flex flex-col gap-3">
+          <div className="relative min-w-0">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
               type="text"
@@ -291,7 +291,7 @@ const Stats: React.FC<{
   tr: (s: string) => string;
   items: { label: string; value: string; hint?: string; tip?: string }[];
 }> = ({ items }) => (
-  <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+  <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">
     {items.map((it) => (
       <div key={it.label} className="rounded-xl border border-white/10 bg-slate-950/50 p-3">
         <dt className="flex items-center gap-1 text-xs text-slate-400">
