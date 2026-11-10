@@ -16,13 +16,15 @@ import {
   ShieldCheck,
   RotateCcw,
   AlertTriangle,
-  Trash2
+  Trash2,
+  Search
 } from 'lucide-react';
 import { GameRecord, OpponentRecord, GameAuditJob } from '../../server/types/football';
 import { api } from '../api/client';
 import {useLocale} from '../i18n/LocaleContext';
 import { VideoUploadZone } from '../components/VideoUploadZone';
 import { buildCreateGamePayload } from '../utils/gameCreationPayload';
+import { filterGames, formatGameDate, sortGames, type GameSortKey } from '../utils/gameList';
 import { CoachTip } from '../components/copilot/CoachTip';
 import { fill } from '../../shared/i18n';
 import { ActionMenu, Badge, Button, Card, EmptyState, PageHeader, ProgressBar, type ActionMenuItem } from '../components/ui';
@@ -32,7 +34,9 @@ interface Props {
 }
 
 export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
-  const {t: tr}=useLocale();
+  const {t: tr, locale}=useLocale();
+  const [query, setQuery] = useState<string>('');
+  const [sortKey, setSortKey] = useState<GameSortKey>('recent');
   const [games, setGames] = useState<GameRecord[]>([]);
   const [opponents, setOpponents] = useState<OpponentRecord[]>([]);
   const [auditJobsByGameId, setAuditJobsByGameId] = useState<Record<string, GameAuditJob | null>>({});
@@ -288,6 +292,14 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
   const unitLabel = (unit: string) =>
     unit === 'OFFENSE' ? tr('Opponent offense') : unit === 'SPECIAL_TEAMS' ? tr('Special teams') : tr('Opponent defense');
 
+  const gameAttention = (g: GameRecord): number => {
+    const job = auditJobsByGameId[g.gameId] || null;
+    const audited = g.auditedSnaps ?? g.validatedSnaps;
+    const problems = (g.failedSnaps ?? 0) > 0 || (g.inconsistentSnaps ?? 0) > 0 || job?.status === 'COMPLETED_WITH_ERRORS';
+    return problems ? 2 : g.totalSnaps > 0 && audited < g.totalSnaps ? 1 : 0;
+  };
+  const visibleGames = sortGames(filterGames(games, query), sortKey, gameAttention);
+
   return (
     <div className="min-w-0 flex-1 overflow-y-auto bg-slate-950 text-slate-200">
       <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-8">
@@ -321,9 +333,48 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
           </Card>
         )}
 
+        {/* Search and order, once there is more than one game to choose from */}
+        {games.length > 1 && (
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative min-w-0 flex-1 basis-60">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label={tr('Search games')}
+                placeholder={tr('Search by opponent, season, place or notes')}
+                className="min-h-11 w-full rounded-xl border border-white/10 bg-slate-950/60 py-2 pl-9 pr-3 text-sm text-white placeholder:text-slate-500 focus:border-cyan-400/60 sm:min-h-10"
+              />
+            </div>
+            <select
+              value={sortKey}
+              onChange={(e) => setSortKey(e.target.value as GameSortKey)}
+              aria-label={tr('Sort games')}
+              className="min-h-11 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 text-sm text-white focus:border-cyan-400/60 sm:min-h-10"
+            >
+              <option value="recent">{tr('Most recent first')}</option>
+              <option value="opponent">{tr('Opponent A to Z')}</option>
+              <option value="attention">{tr('Needs attention first')}</option>
+            </select>
+            <span className="text-sm text-slate-400" aria-live="polite">{fill(tr('{shown} of {total} games'), { shown: visibleGames.length, total: games.length })}</span>
+          </div>
+        )}
+
+        {!loading && games.length > 0 && visibleGames.length === 0 && (
+          <Card>
+            <EmptyState
+              icon={<Search className="h-10 w-10" />}
+              title={tr('No games match your search')}
+              hint={tr('Try another word, or clear the search.')}
+              action={<Button variant="secondary" onClick={() => setQuery('')}>{tr('Clear search')}</Button>}
+            />
+          </Card>
+        )}
+
         {/* Games List */}
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-          {games.map((g) => {
+          {visibleGames.map((g) => {
             const auditedSnaps = g.auditedSnaps ?? g.validatedSnaps;
             const auditPct = g.totalSnaps > 0 ? Math.round((auditedSnaps / g.totalSnaps) * 100) : 0;
             const mappedClips = g.mappedClips ?? g.totalClips;
@@ -370,7 +421,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                   <div className="min-w-0">
                     <h2 className="truncate text-lg font-semibold text-white">vs {g.opponent}</h2>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-400">
-                      <span className="flex items-center gap-1.5"><Calendar className="h-4 w-4" /> {g.season}</span>
+                      <span className="flex items-center gap-1.5"><Calendar className="h-4 w-4" /> {formatGameDate(g.date, locale) || g.season}</span>
                       <span className="flex items-center gap-1.5"><MapPin className="h-4 w-4" /> {g.location}</span>
                       <span>{unitLabel(g.targetUnit)}</span>
                     </div>
@@ -380,6 +431,9 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
 
                 {g.notes && <p className="text-sm leading-relaxed text-slate-300">{g.notes}</p>}
 
+                {g.totalSnaps === 0 && g.totalClips === 0 ? (
+                  <p className="rounded-xl border border-dashed border-white/15 px-4 py-3 text-sm text-slate-400">{tr('No plays yet. Add clips to start.')}</p>
+                ) : (
                 <div>
                   <div className="flex items-baseline justify-between gap-3 text-sm">
                     <span className="font-medium text-slate-200">{fill(tr('{a} of {t} plays analyzed'), { a: auditedSnaps, t: g.totalSnaps })}</span>
@@ -397,6 +451,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                     </span>
                   </p>
                 </div>
+                )}
 
                 {chips.length > 0 && (
                   <div className="flex flex-wrap gap-2">
@@ -430,7 +485,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
 
                 {/* Actions: the next step first, rare ones in the menu */}
                 <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-white/10 pt-4">
-                  <Button variant="primary" icon={<Play className="h-4 w-4" />} onClick={() => onOpenFilmRoom(g.gameId)}>
+                  <Button variant="secondary" icon={<Play className="h-4 w-4" />} onClick={() => onOpenFilmRoom(g.gameId)}>
                     {tr('Open Film Room')}
                   </Button>
                   <Button

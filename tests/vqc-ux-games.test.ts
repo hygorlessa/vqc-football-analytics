@@ -11,8 +11,9 @@ const games = fs.readFileSync('src/pages/Games.tsx', 'utf8');
 test('the games screen puts the next step first and rare or risky actions in a menu', () => {
   assert.match(games, /<PageHeader/);
   assert.match(games, /<ActionMenu label=\{tr\('More actions'\)\}/);
-  // open the film room is the primary action; complete audit only appears while the audit is incomplete
-  assert.match(games, /variant="primary" icon=\{<Play/);
+  // one primary button per screen (New game); opening the film room is a plain action on each card
+  assert.match(games, /variant="secondary" icon=\{<Play/);
+  assert.doesNotMatch(games, /variant="primary" icon=\{<Play/);
   assert.match(games, /\(auditIncomplete \|\| latestJob\?\.status === 'RUNNING'\) &&/);
   // delete lives in the menu, keeps its confirmation dialog and its safety tooltip
   assert.match(games, /key: 'delete'[\s\S]*tone: 'danger'/);
