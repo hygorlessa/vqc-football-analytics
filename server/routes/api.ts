@@ -20,6 +20,7 @@ import {findDuplicateSnap} from '../football/duplicateSnap';
 import {findPristinePlaceholder} from '../../shared/placeholderSnap';
 import { GamePlanEngine } from '../analytics/gamePlanEngine';
 import { handleCopilotAsk } from '../analytics/copilotRequest';
+import { appendCopilotQaLog } from '../services/copilotQaLog';
 import { ExcelExportService } from '../exports/excelService';
 import {resolveLocale} from '../../shared/i18n';
 import {
@@ -2654,6 +2655,19 @@ router.post('/copilot/ask', async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'private, no-store');
     const result = handleCopilotAsk(req.body, snaps, tendencies, vulnerabilities, games);
     if (result.status === 400) return res.status(400).json({ error: result.error });
+    const asked = (req.body ?? {}) as Record<string, unknown>;
+    const p = result.payload;
+    appendCopilotQaLog({
+      ownerId: uid,
+      question: String(asked.question ?? ''),
+      opponent: String(asked.opponent ?? ''),
+      previousQuestion: typeof asked.previousQuestion === 'string' ? asked.previousQuestion : undefined,
+      gameIds: Array.isArray(asked.gameIds) ? (asked.gameIds as string[]) : undefined,
+      answer: {
+        answerText: p.answerText, keyMetric: p.keyMetric, tacticalBreakdown: p.tacticalBreakdown, supportingSnapIds: p.supportingSnapIds,
+        suggestedQuestions: p.suggestedQuestions, mascotMood: p.mascotMood, scope: p.scope
+      }
+    });
     return res.json(result.payload);
   } catch (err: any) {
     return res.status(500).json({ error: 'Failed to answer copilot question' });
