@@ -51,6 +51,7 @@ import { neighborSnapId, resolveFilmKeyDown } from '../components/filmShortcuts'
 import { shortcutTargetFlags } from '../components/useFilmPlayerShortcuts';
 import { fill } from '../../shared/i18n';
 import { Badge, Button } from '../components/ui';
+import { AgentHeader, Panel, QcFlag, WinTile } from '../components/FilmRoomParts';
 
 /** A labelled fact: small caption above the value, used by the redesigned panels. */
 const Fact: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
@@ -982,29 +983,25 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
 
             {/* TAB 2: FILM TAGGER (Section 28-30) */}
             {activeTab === 'tagger' && (
-              <div className="space-y-4 font-mono text-xs">
-                <div className="flex justify-between items-center bg-slate-900 p-3 rounded border border-slate-800">
-                  <div>
-                    <h3 className="font-bold text-white text-sm">Film Tagger Agent</h3>
-                    <p className="text-[11px] text-slate-400">Extracts observable physical football facts, then runs an independent formation census before downstream analysis.</p>
-                  </div>
-                  <button
-                    onClick={handleRunFilmTagger}
-                    disabled={!!runningAgent || !snapTimingConfirmed}
-                    className="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs transition disabled:opacity-50"
-                  >
-                    {tr("Re-Run Tagger")}
-                  </button>
-                </div>
+              <div className="space-y-4 text-sm">
+                <AgentHeader
+                  title={tr('Film Tagger Agent')}
+                  description={tr('Extracts observable physical football facts, then runs an independent formation census before downstream analysis.')}
+                  action={
+                    <Button variant="secondary" onClick={handleRunFilmTagger} disabled={!!runningAgent || !snapTimingConfirmed}>
+                      {tr("Re-Run Tagger")}
+                    </Button>
+                  }
+                />
 
                 {/* Camera Limitations Warning */}
                 {selectedSnap.filmAngle === 'ENDZONE' && (
-                  <div className="bg-amber-950/60 border border-amber-800/80 rounded p-3 flex items-start gap-2.5 text-amber-300 text-xs">
-                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
+                  <div className="flex items-start gap-2.5 rounded-xl bg-amber-500/10 p-3 text-amber-100 ring-1 ring-inset ring-amber-400/25">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
                     <div>
-                      <strong>Camera Awareness (Endzone Film):</strong>
-                      <p className="text-[11px] text-amber-400/90 mt-0.5">
-                        Defensive backs are off-screen. Tagger is disciplined: Front and DL techniques are confirmed, but deep secondary coverage remains UNKNOWN.
+                      <strong>{tr('Camera awareness (Endzone film):')}</strong>
+                      <p className="mt-0.5 text-sm text-amber-100/90">
+                        {tr('Defensive backs are off-screen. The tagger stays disciplined: front and DL techniques are confirmed, but deep secondary coverage remains UNKNOWN.')}
                       </p>
                     </div>
                   </div>
@@ -1012,30 +1009,27 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
 
                 {/* Observations List */}
                 <div className="space-y-2">
-                  <h4 className="text-slate-400 text-xs font-bold uppercase tracking-wider">
-                    Observable Evidence ({observations.length} facts)
+                  <h4 className="text-xs font-medium uppercase tracking-wide text-slate-400">
+                    {fill(tr('Observable evidence ({n} facts)'), { n: observations.length })}
                   </h4>
                   {observations.length === 0 ? (
-                    <div className="p-4 bg-slate-900 rounded border border-slate-800 text-slate-500 text-center">
+                    <div className="rounded-2xl border border-dashed border-white/15 p-5 text-center text-slate-400">
                       {tr("No raw observations logged. Click \"Re-Run Tagger\" to extract facts.")}
                     </div>
                   ) : (
                     observations.map((obs) => (
-                      <div
-                        key={obs.observationId}
-                        className="bg-slate-900 border border-slate-800/80 rounded p-2.5 space-y-1 hover:border-slate-700 transition"
-                      >
-                        <div className="flex justify-between items-center text-[10px]">
-                          <span className="text-cyan-400 font-bold">{obs.phase} • {obs.observationType}</span>
+                      <div key={obs.observationId} className="space-y-1 rounded-xl border border-white/10 bg-slate-900/70 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-medium text-cyan-300">{obs.phase} · {obs.observationType}</span>
                           <div className="flex min-w-0 flex-wrap items-center gap-2">
                             <span className="text-slate-500">{obs.sourceAngle}</span>
                             <ConfidenceBadge level={obs.confidence} size="sm" />
                           </div>
                         </div>
-                        <p className="text-slate-200 text-xs">{obs.observedFact}</p>
+                        <p className="text-slate-200">{obs.observedFact}</p>
                         {obs.timestampStart !== undefined && (
-                          <div className="text-[10px] text-slate-500">
-                            Timestamps: T={obs.timestampStart}s → T={obs.timestampEnd}s
+                          <div className="text-xs text-slate-500">
+                            {fill(tr('Timestamps: T={a}s → T={b}s'), { a: obs.timestampStart, b: obs.timestampEnd ?? '?' })}
                           </div>
                         )}
                       </div>
@@ -1047,74 +1041,56 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
 
             {/* TAB 3: TACTICAL ANALYST (Section 31-33) */}
             {activeTab === 'tactical' && (
-              <div className="space-y-4 font-mono text-xs">
-                <div className="flex justify-between items-center bg-slate-900 p-3 rounded border border-slate-800">
-                  <div>
-                    <h3 className="font-bold text-white text-sm">Tactical Analyst Agent</h3>
-                    <p className="text-[11px] text-slate-400">Synthesizes scheme, leverage, conflicts & preserves alternative hypotheses.</p>
-                  </div>
-                  <button
-                    onClick={handleRunTacticalAnalyst}
-                    disabled={!!runningAgent}
-                    className="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs transition disabled:opacity-50"
-                  >
-                    {tr("Re-Run Analyst")}
-                  </button>
-                </div>
+              <div className="space-y-4 text-sm">
+                <AgentHeader
+                  title={tr('Tactical Analyst Agent')}
+                  description={tr('Synthesizes scheme, leverage, conflicts and preserves alternative hypotheses.')}
+                  action={
+                    <Button variant="secondary" onClick={handleRunTacticalAnalyst} disabled={!!runningAgent}>
+                      {tr("Re-Run Analyst")}
+                    </Button>
+                  }
+                />
 
                 {tacticalAnalyses.length === 0 ? (
-                  <div className="p-4 bg-slate-900 rounded border border-slate-800 text-slate-500 text-center">
+                  <div className="rounded-2xl border border-dashed border-white/15 p-5 text-center text-slate-400">
                     {tr("No tactical analysis registered yet.")}
                   </div>
                 ) : (
                   tacticalAnalyses.map((tac) => (
                     <div key={tac.analysisId} className="space-y-3">
                       {/* Primary Hypothesis */}
-                      <div className="bg-slate-900 border border-slate-800 rounded p-3 space-y-2">
-                        <div className="flex justify-between items-center">
-                          <span className="text-slate-400 text-xs font-bold uppercase">PRIMARY TACTICAL HYPOTHESIS</span>
+                      <Panel title={tr('Primary tactical hypothesis')}>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0 text-base font-semibold text-cyan-200">{tac.primaryHypothesis}</div>
                           <ConfidenceBadge level={tac.primaryConfidence} size="md" />
                         </div>
-                        <div className="text-base font-bold text-cyan-300">
-                          {tac.primaryHypothesis}
+                        <div className="space-y-1 border-t border-white/10 pt-2 text-slate-300">
+                          <div><span className="text-slate-500">{tr('Observed action:')}</span> {tac.observedAction}</div>
+                          <div><span className="text-slate-500">{tr('Resulting conflict:')}</span> {tac.resultingConflict}</div>
                         </div>
-                        <div className="text-slate-300 text-[11px] space-y-1 pt-1 border-t border-slate-800">
-                          <div><span className="text-slate-500">Observed Action:</span> {tac.observedAction}</div>
-                          <div><span className="text-slate-500">Resulting Conflict:</span> {tac.resultingConflict}</div>
-                        </div>
-                      </div>
+                      </Panel>
 
                       {/* Alternative Hypothesis Rule (Section 33) */}
                       {tac.alternativeHypothesis && (
-                        <div className="bg-slate-900/90 border border-amber-900/40 rounded p-3 space-y-1.5">
-                          <div className="flex justify-between items-center">
-                            <span className="text-amber-400 text-xs font-bold flex items-center gap-1">
-                              <Info className="w-3.5 h-3.5" /> ALTERNATIVE HYPOTHESIS
-                            </span>
+                        <Panel tone="warning" title={tr('Alternative hypothesis')}>
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0 font-medium text-slate-100">{tac.alternativeHypothesis}</div>
                             <ConfidenceBadge level={tac.alternativeConfidence || 'MEDIUM'} size="sm" />
                           </div>
-                          <div className="text-sm font-semibold text-slate-200">
-                            {tac.alternativeHypothesis}
-                          </div>
                           {tac.uncertaintyReason && (
-                            <p className="text-[11px] text-amber-300/80">
-                              Reason for uncertainty: {tac.uncertaintyReason}
+                            <p className="flex items-start gap-1.5 text-amber-200/90">
+                              <Info className="mt-0.5 h-4 w-4 shrink-0" /> {fill(tr('Reason for uncertainty: {r}'), { r: tac.uncertaintyReason })}
                             </p>
                           )}
-                        </div>
+                        </Panel>
                       )}
 
                       {/* Scheme Win vs Execution Win */}
-                      <div className="grid grid-cols-3 gap-2 text-center text-[11px]">
-                        <div className={`p-2 rounded border ${tac.schemeWin ? 'bg-emerald-950 border-emerald-600 text-emerald-300 font-bold' : 'bg-slate-900 border-slate-800 text-slate-500'}`}>
-                          SCHEME WIN: {tac.schemeWin ? 'YES' : 'NO'}
-                        </div>
-                        <div className={`p-2 rounded border ${tac.executionWin ? 'bg-cyan-950 border-cyan-600 text-cyan-300 font-bold' : 'bg-slate-900 border-slate-800 text-slate-500'}`}>
-                          EXECUTION WIN: {tac.executionWin ? 'YES' : 'NO'}
-                        </div>
-                        <div className={`p-2 rounded border ${tac.opponentError ? 'bg-amber-950 border-amber-600 text-amber-300 font-bold' : 'bg-slate-900 border-slate-800 text-slate-500'}`}>
-                          OPPONENT ERROR: {tac.opponentError ? 'YES' : 'NO'}
-                        </div>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <WinTile label={tr('Scheme win')} on={!!tac.schemeWin} yes={tr('Yes')} no={tr('No')} tone="success" />
+                        <WinTile label={tr('Execution win')} on={!!tac.executionWin} yes={tr('Yes')} no={tr('No')} tone="info" />
+                        <WinTile label={tr('Opponent error')} on={!!tac.opponentError} yes={tr('Yes')} no={tr('No')} tone="warning" />
                       </div>
                     </div>
                   ))
@@ -1124,88 +1100,66 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
 
             {/* TAB 4: QC VALIDATOR (Section 34-36) */}
             {activeTab === 'qc' && (
-              <div className="space-y-4 font-mono text-xs">
-                <div className="flex justify-between items-center bg-slate-900 p-3 rounded border border-slate-800">
-                  <div>
-                    <h3 className="font-bold text-white text-sm">QC Validator (Disprove Audit)</h3>
-                    <p className="text-[11px] text-slate-400">{tr("Actively attempts to disprove conclusions and prevent confirmation bias.")}</p>
-                  </div>
-                  <button
-                    onClick={handleRunQCValidator}
-                    disabled={!!runningAgent}
-                    className="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs transition disabled:opacity-50"
-                  >
-                    {tr("Re-Run QC")}
-                  </button>
-                </div>
+              <div className="space-y-4 text-sm">
+                <AgentHeader
+                  title={tr('QC Validator (Disprove Audit)')}
+                  description={tr("Actively attempts to disprove conclusions and prevent confirmation bias.")}
+                  action={
+                    <Button variant="secondary" onClick={handleRunQCValidator} disabled={!!runningAgent}>
+                      {tr("Re-Run QC")}
+                    </Button>
+                  }
+                />
 
-                <div className="rounded border border-cyan-900/70 bg-cyan-950/30 p-3 text-xs space-y-1">
-                  <strong className="text-cyan-300">QC DA EXECUÇÃO ATIVA</strong>
-                  <div className="text-slate-300">Run {selectedSnap?.currentAnalysisRunId || 'não identificado'} • Evidence version {selectedSnap?.evidenceVersion ?? 1}</div>
-                  <div>Resultado atual: <strong className="text-amber-300">{selectedSnap?.qcStatus}</strong> • Peso estatístico: {selectedSnap?.analyticsWeight ?? 0}</div>
-                  <div className="text-slate-400">Relatórios anteriores não substituem o resultado da execução ativa.</div>
-                </div>
+                <Panel tone="accent" title={tr('QC of the active run')}>
+                  <div className="text-slate-300">{fill(tr('Run {r} · Evidence version {v}'), { r: selectedSnap?.currentAnalysisRunId || tr('not identified'), v: selectedSnap?.evidenceVersion ?? 1 })}</div>
+                  <div>{tr('Current result:')} <strong className="text-amber-300">{selectedSnap?.qcStatus}</strong> · {fill(tr('Statistical weight: {w}'), { w: selectedSnap?.analyticsWeight ?? 0 })}</div>
+                  <div className="text-slate-400">{tr('Earlier reports do not replace the result of the active run.')}</div>
+                </Panel>
                 {selectedSnap && <CoachFormationReferencePanel snap={selectedSnap} />}
                 {qcDisplay.current.length === 0 ? (
-                  <div className="p-4 bg-slate-900 rounded border border-slate-800 text-slate-500 text-center">
-                    Nenhum QC da execução ativa foi encontrado. {qcDisplay.historical.length} registros históricos continuam disponíveis abaixo.
+                  <div className="rounded-2xl border border-dashed border-white/15 p-5 text-center text-slate-400">
+                    {fill(tr('No QC from the active run was found. {n} historical records remain available below.'), { n: qcDisplay.historical.length })}
                   </div>
                 ) : (
                   qcDisplay.current.map((qc) => (
                     <div key={qc.reviewId} className="space-y-3">
                       {/* 6 QC Questions Grid */}
                       <div className="grid min-w-0 grid-cols-1 gap-2 text-[11px] sm:grid-cols-2">
-                        <div className={`p-2 rounded border flex justify-between ${qc.evidenceConflict ? 'bg-rose-950 border-rose-600 text-rose-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}>
-                          <span>1. Evidence Conflict</span>
-                          <strong>{qc.evidenceConflict ? 'YES' : 'CLEAN'}</strong>
-                        </div>
-                        <div className={`p-2 rounded border flex justify-between ${qc.classificationConflict ? 'bg-amber-950 border-amber-600 text-amber-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}>
-                          <span>2. Classification Conflict</span>
-                          <strong>{qc.classificationConflict ? 'YES' : 'CLEAN'}</strong>
-                        </div>
-                        <div className={`p-2 rounded border flex justify-between ${qc.cameraLimitation ? 'bg-amber-950 border-amber-600 text-amber-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}>
-                          <span>3. Camera Limitation</span>
-                          <strong>{qc.cameraLimitation ? 'YES' : 'CLEAN'}</strong>
-                        </div>
-                        <div className={`p-2 rounded border flex justify-between ${qc.assignmentAssumption ? 'bg-rose-950 border-rose-600 text-rose-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}>
-                          <span>4. Assignment Assumption</span>
-                          <strong>{qc.assignmentAssumption ? 'YES' : 'CLEAN'}</strong>
-                        </div>
-                        <div className={`p-2 rounded border flex justify-between ${qc.resultBias ? 'bg-amber-950 border-amber-600 text-amber-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}>
-                          <span>5. Result Bias</span>
-                          <strong>{qc.resultBias ? 'YES' : 'CLEAN'}</strong>
-                        </div>
-                        <div className={`p-2 rounded border flex justify-between ${qc.confidenceInflation ? 'bg-rose-950 border-rose-600 text-rose-300' : 'bg-slate-900 border-slate-800 text-slate-400'}`}>
-                          <span>6. Confidence Inflation</span>
-                          <strong>{qc.confidenceInflation ? 'YES' : 'CLEAN'}</strong>
-                        </div>
+                        <QcFlag label={tr('1. Evidence Conflict')} raised={!!qc.evidenceConflict} yes={tr('YES')} clean={tr('CLEAN')} tone="danger" />
+                        <QcFlag label={tr('2. Classification Conflict')} raised={!!qc.classificationConflict} yes={tr('YES')} clean={tr('CLEAN')} />
+                        <QcFlag label={tr('3. Camera Limitation')} raised={!!qc.cameraLimitation} yes={tr('YES')} clean={tr('CLEAN')} />
+                        <QcFlag label={tr('4. Assignment Assumption')} raised={!!qc.assignmentAssumption} yes={tr('YES')} clean={tr('CLEAN')} tone="danger" />
+                        <QcFlag label={tr('5. Result Bias')} raised={!!qc.resultBias} yes={tr('YES')} clean={tr('CLEAN')} />
+                        <QcFlag label={tr('6. Confidence Inflation')} raised={!!qc.confidenceInflation} yes={tr('YES')} clean={tr('CLEAN')} tone="danger" />
                       </div>
 
                       {/* Concerns list */}
                       {qc.concerns.length > 0 && (
-                        <div className="bg-amber-950/40 border border-amber-800 rounded p-3 space-y-1 text-amber-300 text-[11px]">
-                          <strong className="block text-amber-400">FLAGGED QC CONCERNS:</strong>
-                          {qc.concerns.map((c, i) => (
-                            <div key={i}>• {c}</div>
-                          ))}
-                        </div>
+                        <Panel tone="warning" title={tr('Flagged QC concerns')}>
+                          <ul className="space-y-1 text-amber-100">
+                            {qc.concerns.map((c, i) => (
+                              <li key={i}>• {c}</li>
+                            ))}
+                          </ul>
+                        </Panel>
                       )}
 
-                      <div className="bg-slate-900 border border-slate-800 rounded p-3 text-[11px] text-slate-300 space-y-1">
-                        <div><span className="text-slate-500">Recommended Action:</span> <strong className="text-white">{qc.recommendedAction}</strong></div>
-                        <div><span className="text-slate-500">QC Analyst Comment:</span> {qc.comment}</div>
-                      </div>
+                      <Panel>
+                        <div><span className="text-slate-500">{tr('Recommended action:')}</span> <strong className="text-white">{qc.recommendedAction}</strong></div>
+                        <div className="text-slate-300"><span className="text-slate-500">{tr('QC analyst comment:')}</span> {qc.comment}</div>
+                      </Panel>
                     </div>
                   ))
                 )}
                 {qcDisplay.historical.length > 0 && (
-                  <details className="rounded border border-slate-800 bg-slate-950 p-3 text-xs">
-                    <summary className="cursor-pointer font-semibold text-amber-300">Histórico de QC ({qcDisplay.historical.length}) — não representa a execução ativa</summary>
+                  <details className="rounded-2xl border border-white/10 bg-slate-950/50 p-4 text-sm">
+                    <summary className="cursor-pointer font-medium text-amber-300">{fill(tr('QC history ({n}): does not represent the active run'), { n: qcDisplay.historical.length })}</summary>
                     <div className="mt-3 space-y-2">
                       {qcDisplay.historical.map(qc=>(
-                        <div key={qc.reviewId} className="rounded border border-slate-800 bg-slate-900 p-3 space-y-1">
-                          <div className="text-slate-400">Review {qc.reviewId} • Run {qc.analysisRunId || 'LEGACY'} • Version {qc.evidenceVersion ?? 'N/A'} • {qc.createdAt}</div>
-                          <div>Recomendação histórica: <strong>{qc.recommendedAction}</strong></div>
+                        <div key={qc.reviewId} className="space-y-1 rounded-xl border border-white/10 bg-slate-900/70 p-3">
+                          <div className="break-all text-xs text-slate-400">{fill(tr('Review {id} · Run {run} · Version {v} · {at}'), { id: qc.reviewId, run: qc.analysisRunId || 'LEGACY', v: qc.evidenceVersion ?? 'N/A', at: qc.createdAt })}</div>
+                          <div>{tr('Historical recommendation:')} <strong>{qc.recommendedAction}</strong></div>
                           <div className="text-slate-300">{qc.comment}</div>
                         </div>
                       ))}
@@ -1220,37 +1174,30 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               const evidenceMap = selectedSnap.classificationEvidence || buildClassificationEvidenceMap(selectedSnap);
               const evidenceEntries = Object.entries(evidenceMap);
               return (
-                <div className="space-y-4 font-mono text-xs">
-                  <div className="bg-slate-900 p-3 rounded border border-slate-800 space-y-1">
-                    <h3 className="font-bold text-white text-sm flex items-center gap-1.5">
-                      <Database className="w-4 h-4 text-cyan-400" />
-                      Field-Level Evidence & Traceable Data Lineage
-                    </h3>
-                    <p className="text-[11px] text-slate-400">
-                      Every tactical dimension carries independent confidence, provenance, and observation linkage. Analytics evaluate eligibility per dimension rather than globally excluding snaps.
-                    </p>
-                  </div>
+                <div className="space-y-4 text-sm">
+                  <AgentHeader
+                    icon={<Database className="h-5 w-5 text-cyan-300" />}
+                    title={tr('Field-level evidence and traceable lineage')}
+                    description={tr('Every tactical dimension carries independent confidence, provenance, and observation linkage. Analytics evaluate eligibility per dimension rather than globally excluding snaps.')}
+                  />
 
                   {/* 15-Dimension Field-Level Evidence & Confidence Matrix */}
-                  <div className="bg-slate-900/90 border border-slate-800 rounded p-3 space-y-2">
-                    <div className="flex justify-between items-center border-b border-slate-800 pb-1.5">
-                      <span className="text-cyan-400 font-bold text-xs uppercase">15-Dimension Classification Evidence Matrix</span>
-                      <span className="text-[10px] text-slate-400">Angle: {selectedSnap.filmAngle} • Overall: {selectedSnap.finalConfidence}</span>
-                    </div>
-                    <div className="grid grid-cols-1 gap-1.5 max-h-64 overflow-y-auto pr-1">
+                  <Panel title={tr('15-dimension classification evidence matrix')}>
+                    <div className="text-xs text-slate-400">{fill(tr('Angle: {a} · Overall: {o}'), { a: selectedSnap.filmAngle, o: selectedSnap.finalConfidence })}</div>
+                    <div className="grid max-h-72 grid-cols-1 gap-1.5 overflow-y-auto pr-1">
                       {evidenceEntries.map(([dimKey, item]) => (
-                        <div key={dimKey} className="bg-slate-950 border border-slate-800/80 rounded px-2.5 py-1.5 flex items-center justify-between text-[11px]">
+                        <div key={dimKey} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/50 px-3 py-2">
                           <div className="flex min-w-0 flex-wrap items-center gap-2">
-                            <span className="text-slate-400 w-36 truncate" title={dimKey}>{dimKey}</span>
+                            <span className="w-36 truncate text-slate-400" title={dimKey}>{dimKey}</span>
                             <strong className={item.value === 'UNKNOWN' ? 'text-slate-500' : 'text-white'}>{String(item.value)}</strong>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 text-slate-400">
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="rounded-md border border-white/10 bg-slate-900 px-1.5 py-0.5 text-xs text-slate-400">
                               {item.provenance}
                             </span>
                             {item.sourceObservationIds && item.sourceObservationIds.length > 0 && (
-                              <span className="text-[10px] text-cyan-400" title={item.sourceObservationIds.join(', ')}>
-                                {item.sourceObservationIds.length} obs
+                              <span className="text-xs text-cyan-300" title={item.sourceObservationIds.join(', ')}>
+                                {fill(tr('{n} obs'), { n: item.sourceObservationIds.length })}
                               </span>
                             )}
                             <ConfidenceBadge level={item.confidence} size="sm" />
@@ -1258,7 +1205,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                         </div>
                       ))}
                     </div>
-                  </div>
+                  </Panel>
 
                   {/* Visual Evidence Lineage (Section 20) */}
                   {(() => {
@@ -1268,40 +1215,38 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                       selectedSnap.aiLineage?.FILM_TAGGER?.visualEvidence;
                     if (!vis) return null;
                     return (
-                      <div className="bg-slate-900/80 border border-slate-800 rounded p-3 space-y-1.5 text-[11px]">
-                        <div className="text-cyan-400 font-bold uppercase text-xs">Visual Evidence Lineage (Multimodal Window)</div>
-                        <div className="text-slate-300 truncate" title={vis.snapClipGcsUri || ''}>
-                          <span className="text-slate-500">Sub-Clip URI:</span> {vis.snapClipGcsUri || 'N/A'}
+                      <Panel title={tr('Visual evidence lineage (multimodal window)')}>
+                        <div className="truncate text-slate-300" title={vis.snapClipGcsUri || ''}>
+                          <span className="text-slate-500">{tr('Sub-clip URI:')}</span> {vis.snapClipGcsUri || 'N/A'}
                         </div>
                         <div className="text-slate-300">
-                          <span className="text-slate-500">Extracted Frames:</span> {vis.frameGcsUris.length} frames • Window Key: <code className="text-cyan-300">{vis.mediaWindowKey}</code>
+                          <span className="text-slate-500">{tr('Extracted frames:')}</span> {fill(tr('{n} frames'), { n: vis.frameGcsUris.length })} · {tr('Window key:')} <code className="break-all text-cyan-300">{vis.mediaWindowKey}</code>
                         </div>
                         {vis.frameTimestamps.length > 0 && (
-                          <div className="text-[10px] text-slate-400">
-                            Timestamps (s): [{vis.frameTimestamps.map((t: number) => t.toFixed(2)).join(', ')}]
+                          <div className="text-xs text-slate-400">
+                            {tr('Timestamps (s):')} [{vis.frameTimestamps.map((t: number) => t.toFixed(2)).join(', ')}]
                           </div>
                         )}
-                      </div>
+                      </Panel>
                     );
                   })()}
 
                   {/* AI Execution Lineage & Semantic Warnings (Section 18 & 21) */}
                   {selectedSnap.aiLineage && Object.keys(selectedSnap.aiLineage).length > 0 && (
-                    <div className="bg-slate-900/80 border border-slate-800 rounded p-3 space-y-2 text-[11px]">
-                      <div className="text-cyan-400 font-bold uppercase text-xs">AI Execution Lineage</div>
+                    <Panel title={tr('AI execution lineage')}>
                       {Object.entries(selectedSnap.aiLineage).map(([agentKey, lin]) => {
                         if (!lin) return null;
                         return (
-                          <div key={agentKey} className="bg-slate-950 border border-slate-800 rounded p-2 space-y-1">
-                            <div className="flex justify-between items-center">
+                          <div key={agentKey} className="space-y-1 rounded-xl border border-white/10 bg-slate-950/50 p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                               <strong className="text-white">{lin.agentName}</strong>
-                              <span className="text-[10px] text-slate-400">
-                                {lin.modelName} • Prompt {lin.promptVersion} • {lin.latencyMs ?? 0}ms
+                              <span className="text-xs text-slate-400">
+                                {lin.modelName} · {tr('Prompt')} {lin.promptVersion} · {lin.latencyMs ?? 0}ms
                               </span>
                             </div>
                             {lin.semanticValidationWarnings && lin.semanticValidationWarnings.length > 0 && (
-                              <div className="bg-amber-950/60 border border-amber-800 rounded p-1.5 text-amber-300 text-[10px] space-y-0.5">
-                                <strong className="block text-amber-400">Semantic Validation Warnings:</strong>
+                              <div className="space-y-0.5 rounded-lg bg-amber-500/10 p-2 text-xs text-amber-100">
+                                <strong className="block text-amber-200">{tr('Semantic validation warnings:')}</strong>
                                 {lin.semanticValidationWarnings.map((w: string, idx: number) => (
                                   <div key={idx}>• {w}</div>
                                 ))}
@@ -1311,25 +1256,25 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                         );
                       })}
                       {selectedSnap.aiLineageHistory && selectedSnap.aiLineageHistory.length > 0 && (
-                        <div className="text-[10px] text-amber-400 pt-1">
-                          Archived Prior AI Runs (Superseded by Timestamp Change): {selectedSnap.aiLineageHistory.length}
+                        <div className="pt-1 text-xs text-amber-300">
+                          {fill(tr('Archived prior AI runs (superseded by a timestamp change): {n}'), { n: selectedSnap.aiLineageHistory.length })}
                         </div>
                       )}
-                    </div>
+                    </Panel>
                   )}
 
                   <div className="space-y-2">
-                    <span className="text-slate-400 text-xs font-bold block uppercase">SUPPORTING EVIDENCE OBSERVATIONS ({observations.length})</span>
+                    <span className="block text-xs font-medium uppercase tracking-wide text-slate-400">{fill(tr('Supporting evidence observations ({n})'), { n: observations.length })}</span>
                     {observations.map((obs) => (
-                      <div key={obs.observationId} className="bg-slate-900 border border-slate-800 rounded p-2 text-[11px] space-y-1">
-                        <div className="flex justify-between text-cyan-400 text-[10px]">
-                          <span>{obs.observationId} • {obs.phase}</span>
+                      <div key={obs.observationId} className="space-y-1 rounded-xl border border-white/10 bg-slate-900/70 p-3">
+                        <div className="flex flex-wrap justify-between gap-2 text-xs text-cyan-300">
+                          <span className="break-all">{obs.observationId} · {obs.phase}</span>
                           <ConfidenceBadge level={obs.confidence} size="sm" />
                         </div>
                         <p className="text-slate-300">{obs.observedFact}</p>
-                        <div className="text-[10px] text-slate-500 flex justify-between">
-                          <span>Analyst: {obs.analyst}</span>
-                          <span>Timestamp: {obs.timestampStart ? `T=${obs.timestampStart}s` : 'Pre-snap'}</span>
+                        <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-500">
+                          <span>{fill(tr('Analyst: {a}'), { a: obs.analyst })}</span>
+                          <span>{obs.timestampStart ? fill(tr('Timestamp: T={t}s'), { t: obs.timestampStart }) : tr('Timestamp: Pre-snap')}</span>
                         </div>
                       </div>
                     ))}
@@ -1340,53 +1285,46 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
 
             {/* TAB 6: REVISION LOG (Section 37, Acceptance Test 3) */}
             {activeTab === 'revisions' && (
-              <div className="space-y-4 font-mono text-xs">
-                <div className="bg-slate-900 p-3 rounded border border-slate-800 flex justify-between items-center">
-                  <div>
-                    <h3 className="font-bold text-white text-sm flex items-center gap-1.5">
-                      <History className="w-4 h-4 text-cyan-400" />
-                      {tr("Tactical Revision Audit Log")}
-                    </h3>
-                    <p className="text-[11px] text-slate-400">
-                      Never silently overwrites tactical history. Any human or agent reclassification is permanently logged.
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => setShowReclassifyModal(true)}
-                    className="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs"
-                  >
-                    + Add Reclassification
-                  </button>
-                </div>
+              <div className="space-y-4 text-sm">
+                <AgentHeader
+                  icon={<History className="h-5 w-5 text-cyan-300" />}
+                  title={tr("Tactical Revision Audit Log")}
+                  description={tr('Never silently overwrites tactical history. Any human or agent reclassification is permanently logged.')}
+                  action={
+                    <Button variant="secondary" onClick={() => setShowReclassifyModal(true)}>
+                      {tr('+ Add Reclassification')}
+                    </Button>
+                  }
+                />
 
                 <div className="space-y-2">
                   {revisions.length === 0 ? (
-                    <div className="p-4 bg-slate-900 rounded border border-slate-800 text-slate-500 text-center">
+                    <div className="rounded-2xl border border-dashed border-white/15 p-5 text-center text-slate-400">
                       {tr("No revisions logged on this snap yet.")}
                     </div>
                   ) : (
                     revisions.map((rev) => (
-                      <div key={rev.revisionId} className="bg-slate-900 border border-slate-800 rounded p-3 space-y-1.5">
-                        <div className="flex justify-between items-center text-[10px]">
-                          <span className="text-cyan-400 font-bold">{rev.revisionId} • Field: {rev.fieldName}</span>
+                      <div key={rev.revisionId} className="space-y-2 rounded-xl border border-white/10 bg-slate-900/70 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="break-all font-medium text-cyan-300">{rev.revisionId} · {tr('Field:')} {rev.fieldName}</span>
                           <span className="text-slate-500">{new Date(rev.revisionDate).toLocaleDateString()}</span>
                         </div>
-                        <div className="flex items-center gap-2 text-xs">
-                          <span className="line-through text-slate-500">{rev.oldValue}</span>
-                          <ArrowRight className="w-3.5 h-3.5 text-slate-600" />
-                          <strong className="text-emerald-400">{rev.newValue}</strong>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-slate-500 line-through">{rev.oldValue}</span>
+                          <ArrowRight className="h-4 w-4 text-slate-600" />
+                          <strong className="text-emerald-300">{rev.newValue}</strong>
                           <ConfidenceBadge level={rev.newConfidence} size="sm" />
                         </div>
-                        <p className="text-[11px] text-slate-300">
-                          <span className="text-slate-500">Reason:</span> {rev.reason}
+                        <p className="text-slate-300">
+                          <span className="text-slate-500">{tr('Reason:')}</span> {rev.reason}
                         </p>
                         {rev.newEvidence && (
-                          <div className="text-[10px] text-cyan-400/90">
-                            Evidence: {rev.newEvidence}
+                          <div className="text-xs text-cyan-300/90">
+                            {tr('Evidence:')} {rev.newEvidence}
                           </div>
                         )}
-                        <div className="text-[10px] text-slate-500">
-                          Reviewer: {rev.reviewer}
+                        <div className="text-xs text-slate-500">
+                          {fill(tr('Reviewer: {r}'), { r: rev.reviewer })}
                         </div>
                       </div>
                     ))
