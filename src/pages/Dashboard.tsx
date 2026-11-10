@@ -127,7 +127,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
                   }`}
                 >
                   <span>{item.text}</span>
-                  <Button variant="secondary" className="min-h-9 py-1.5" onClick={() => onNavigateToTab('qc')} icon={<ShieldCheck className="h-4 w-4" />}>
+                  <Button variant="secondary"  onClick={() => onNavigateToTab('qc')} icon={<ShieldCheck className="h-4 w-4" />}>
                     {item.action}
                   </Button>
                 </li>
@@ -137,7 +137,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
         </Card>
 
         {/* Key numbers */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label={t('Plays analyzed')} value={snaps.length} hint={fill(t('{n} fully validated'), { n: validatedSnaps.length })} icon={<Film className="h-5 w-5" />} />
           <StatCard
             label={t('Strong tendencies')}
@@ -164,7 +164,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
               title={t('Your games')}
               icon={<Film className="h-4 w-4" />}
               action={
-                <Button variant="ghost" className="min-h-9 py-1.5" onClick={() => onNavigateToTab('games')} icon={<ArrowRight className="h-4 w-4" />}>
+                <Button variant="ghost"  onClick={() => onNavigateToTab('games')} icon={<ArrowRight className="h-4 w-4" />}>
                   {t('See all')}
                 </Button>
               }
@@ -189,7 +189,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
                             {g.season} · {fill(t('{n} plays · {v} validated'), { n: g.totalSnaps, v: g.validatedSnaps })}
                           </div>
                         </div>
-                        <Button variant="secondary" className="min-h-9 shrink-0 py-1.5" onClick={() => onOpenFilmRoom(g.gameId)} icon={<Film className="h-4 w-4" />}>
+                        <Button variant="secondary" className="shrink-0" onClick={() => onOpenFilmRoom(g.gameId)} icon={<Film className="h-4 w-4" />}>
                           {t('Open Film Room')}
                         </Button>
                       </div>
@@ -210,7 +210,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
               title={t('Tendencies worth knowing')}
               icon={<TrendingUp className="h-4 w-4" />}
               action={
-                <Button variant="ghost" className="min-h-9 py-1.5" onClick={() => onNavigateToTab('tendencies')} icon={<ArrowRight className="h-4 w-4" />}>
+                <Button variant="ghost"  onClick={() => onNavigateToTab('tendencies')} icon={<ArrowRight className="h-4 w-4" />}>
                   {t('See all')}
                 </Button>
               }

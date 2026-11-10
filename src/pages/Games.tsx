@@ -421,7 +421,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
                       </div>
                     </div>
                     {latestJob.status === 'RUNNING' && !isAnalyzing && (
-                      <Button variant="secondary" className="min-h-9 py-1.5" onClick={() => handleCompleteAudit(g.gameId, latestJob.jobId)}>
+                      <Button variant="secondary" onClick={() => handleCompleteAudit(g.gameId, latestJob.jobId)}>
                         {tr('Resume')}
                       </Button>
                     )}

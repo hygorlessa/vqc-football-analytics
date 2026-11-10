@@ -36,7 +36,7 @@ test('no emoji and no text under 12 px in the header, the toolbar and the banner
   assert.doesNotMatch(top.replace(/\/\*[\s\S]*?\*\//g, ''), EMOJI);
   assert.doesNotMatch(top, /text-\[(9|10|11)px\]/);
   assert.doesNotMatch(top, /font-mono/);
-  assert.match(src, /const FIELD_CHIP = 'flex min-h-10 /);
+  assert.match(src, /const FIELD_CHIP = 'flex min-h-11 /);
 });
 
 test('the toolbar texts are translated and the coverage toggle exists once', () => {
