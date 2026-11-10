@@ -10,7 +10,7 @@ export const UserTopBar: React.FC = () => {
   if (!user) return null;
   const name = user.displayName || user.email || 'Coach';
   return (
-    <div role="region" aria-label={t('Signed-in user')} className="flex h-10 shrink-0 items-center justify-end gap-3 border-b border-slate-800 bg-[#0B132B] px-3 text-xs">
+    <div role="region" aria-label={t('Signed-in user')} className="hidden h-10 shrink-0 items-center justify-end gap-3 border-b border-slate-800 bg-[#0B132B] px-3 text-xs lg:flex">
       <span className="flex min-w-0 items-center gap-2 text-cyan-300">
         <UserCheck className="h-4 w-4 shrink-0" />
         <span className="truncate font-medium">{name}</span>

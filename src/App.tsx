@@ -41,7 +41,7 @@ const TeamAccessGate: React.FC<{ children: React.ReactNode }> = ({ children }) =
 };
 
 function AuthenticatedWorkspace() {
-  const { user, loading } = useAuth();
+  const { user, loading, signOut } = useAuth();
   const { t } = useLocale();
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
   const [filmRoomGameId, setFilmRoomGameId] = useState<string | null>(null);
@@ -98,6 +98,8 @@ function AuthenticatedWorkspace() {
           setActiveTab(tab);
         }}
         pendingQCCount={pendingQCCount}
+        userLabel={user.displayName || user.email || 'Coach'}
+        onSignOut={() => { void signOut(); }}
       />
 
       {/* Main Content Area */}
