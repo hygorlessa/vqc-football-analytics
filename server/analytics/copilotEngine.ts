@@ -4,7 +4,34 @@
  * computed tendencies, and vulnerability records with strict Zero-Fabrication integrity.
  */
 
-import { SnapMaster, TendencyRecord, VulnerabilityRecord } from '../types/football';
+import { GameRecord, SnapMaster, TendencyRecord, VulnerabilityRecord } from '../types/football';
+import {
+  detectTopics,
+  gameLabel,
+  hasScopeWording,
+  inferOpponent,
+  isFollowUp,
+  normalizeText,
+  parseGameScope,
+  sortGamesNewestFirst,
+  type CopilotTopic
+} from './copilotLanguage';
+
+export interface CopilotScope {
+  reason: string;
+  gameCount: number;
+  snapCount: number;
+  labels: string[];
+}
+
+export interface CopilotAskOptions {
+  /** The caller's games (film rooms); used to resolve "último jogo", dates and to combine several film rooms. */
+  games?: GameRecord[];
+  /** Explicit film-room selection from the UI; wins over the wording of the question. */
+  gameIds?: string[];
+  /** The previous question of the same conversation, used only for short follow-ups such as "e em 2ª descida?". */
+  previousQuestion?: string;
+}
 
 export interface KeyMetricSummary {
   metric: string;
@@ -21,7 +48,24 @@ export interface CopilotResponse {
   supportingSnapIds: string[];
   suggestedQuestions: string[];
   mascotMood: 'idle' | 'thinking' | 'talking' | 'celebrating' | 'puzzled';
+  /** Which film rooms the numbers come from (present whenever the caller's games are known). */
+  scope?: CopilotScope;
 }
+
+const TOPIC_QUESTION: Record<Exclude<CopilotTopic, 'COMPARE'>, string> = {
+  DOWN_DISTANCE: 'Qual a cobertura em 3ª descida?',
+  COVERAGE: 'Qual a cobertura predominante?',
+  PRESSURE: 'Eles costumam mandar blitz?',
+  FORMATION: 'Como eles reagem contra Trips (3x1)?',
+  VULNERABILITY: 'Onde estão as maiores vulnerabilidades?'
+};
+const TOPIC_NAME: Record<Exclude<CopilotTopic, 'COMPARE'>, string> = {
+  DOWN_DISTANCE: 'descida e distância',
+  COVERAGE: 'cobertura',
+  PRESSURE: 'pressão',
+  FORMATION: 'formação',
+  VULNERABILITY: 'vulnerabilidades'
+};
 
 function computeTopMode(values: string[]): { value: string; count: number; total: number; rate: number } | null {
   const valid = values.filter((v) => v && v !== 'UNKNOWN' && v !== 'NONE');
@@ -58,11 +102,7 @@ export class CopilotEngine {
    * Normalizes text for intent matching (removes accents, lowercase, trim)
    */
   public static normalize(text: string): string {
-    return text
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim();
+    return normalizeText(text);
   }
 
   /**
@@ -82,14 +122,130 @@ export class CopilotEngine {
   }
 
   /**
-   * Main query resolution method
+   * Main query resolution. Understands incomplete or misspelled questions, short follow-ups, a missing opponent, and can
+   * read several film rooms (games) of the same opponent at once. Every number still comes from audited, validated snaps.
    */
   public static ask(
     query: string,
     opponent: string,
     snaps: SnapMaster[],
     tendencies: TendencyRecord[] = [],
-    vulnerabilities: VulnerabilityRecord[] = []
+    vulnerabilities: VulnerabilityRecord[] = [],
+    options: CopilotAskOptions = {}
+  ): CopilotResponse {
+    let opp = opponent.trim();
+    const known = Array.from(new Set(snaps.map((s) => s.opponent).filter(Boolean)));
+    let effectiveQuery = query;
+    const normOriginal = CopilotEngine.normalize(query);
+    if (detectTopics(normOriginal).length === 0 && options.previousQuestion && isFollowUp(normOriginal) && hasScopeWording(normOriginal)) {
+      effectiveQuery = `${options.previousQuestion} ${query}`;
+    }
+    const normQ = CopilotEngine.normalize(effectiveQuery);
+    if (!opp) {
+      opp = inferOpponent(normQ, known) ?? (known.length === 1 ? known[0] : '');
+      if (!opp) {
+        return {
+          answerText: known.length === 0
+            ? 'Ainda não há snaps na sua base para eu consultar.'
+            : 'Sobre qual adversário? Escolha um deles para eu responder com os dados certos.',
+          tacticalBreakdown: known.length ? [`Adversários com snaps: ${known.join(', ')}.`] : ['Envie e valide clipes no Film Room primeiro.'],
+          supportingSnapIds: [],
+          suggestedQuestions: known.slice(0, 4).map((o) => `Quais as principais tendências de ${o}?`),
+          mascotMood: 'puzzled'
+        };
+      }
+    }
+    const normOpp = CopilotEngine.normalize(opp);
+    const oppGames = (options.games ?? []).filter((g) => CopilotEngine.normalize(g.opponent) === normOpp);
+    const scopeSel = parseGameScope(normQ, oppGames, options.gameIds);
+    const partial = scopeSel.gameIds !== null && scopeSel.gameIds.length < oppGames.length;
+    const idSet = new Set(scopeSel.gameIds ?? []);
+    const scopedSnaps = scopeSel.gameIds === null
+      ? snaps
+      : snaps.filter((s) => CopilotEngine.normalize(s.opponent) !== normOpp || idSet.has(s.gameId));
+    const scopedSnapIds = new Set(scopedSnaps.map((s) => s.snapId));
+    // Tendencies and vulnerabilities are computed over every game; for a partial scope keep only records fully backed by in-scope snaps.
+    const inScope = (r: { supportingSnapIds?: string[] }) =>
+      Array.isArray(r.supportingSnapIds) && r.supportingSnapIds.length > 0 && r.supportingSnapIds.every((id) => scopedSnapIds.has(id));
+    const scopedTendencies = partial ? tendencies.filter(inScope) : tendencies;
+    const scopedVulns = partial ? vulnerabilities.filter(inScope) : vulnerabilities;
+
+    const topics = detectTopics(normQ);
+    const eligible = CopilotEngine.getEligibleSnaps(scopedSnaps, opp);
+    const scopeGames = scopeSel.gameIds === null ? oppGames : oppGames.filter((g) => idSet.has(g.gameId));
+    const perGame = sortGamesNewestFirst(scopeGames).map((g) => ({ game: g, snaps: eligible.filter((s) => s.gameId === g.gameId) }));
+
+    let response: CopilotResponse;
+    if (topics.includes('COMPARE')) {
+      response = CopilotEngine.compareGames(opp, perGame, scopeSel.gameIds === null ? 'todos os film rooms' : scopeSel.reason);
+    } else {
+      response = CopilotEngine.answer(effectiveQuery, opp, scopedSnaps, scopedTendencies, scopedVulns);
+      const extras = topics.filter((t): t is Exclude<CopilotTopic, 'COMPARE'> => t !== 'COMPARE').slice(1);
+      if (extras.length > 0) {
+        response = {
+          ...response,
+          tacticalBreakdown: [...response.tacticalBreakdown, `Você também falou de ${extras.map((t) => TOPIC_NAME[t]).join(' e ')}; pergunte separadamente para eu detalhar cada um.`],
+          suggestedQuestions: [...extras.map((t) => TOPIC_QUESTION[t]), ...response.suggestedQuestions].slice(0, 4)
+        };
+      }
+    }
+
+    if (oppGames.length > 0) {
+      const used = perGame.filter((p) => p.snaps.length > 0);
+      const lines = [...response.tacticalBreakdown];
+      if (partial || used.length > 1) {
+        lines.push(`Escopo (${scopeSel.reason}): ${used.length} film room(s) com snaps validados — ${used.map((p) => `${gameLabel(p.game)} (${p.snaps.length})`).join('; ') || 'nenhum'}.`);
+      }
+      if (partial) lines.push('Tendências e vulnerabilidades pré-calculadas cobrem todos os jogos; com um recorte, só as que se apoiam inteiramente nesses snaps são usadas.');
+      response = {
+        ...response,
+        tacticalBreakdown: lines,
+        scope: { reason: scopeSel.reason, gameCount: used.length, snapCount: eligible.length, labels: used.map((p) => gameLabel(p.game)) }
+      };
+    }
+    return response;
+  }
+
+  /** Game-by-game comparison of the same opponent: descriptive, with each film room's own sample size. */
+  private static compareGames(
+    opponent: string,
+    perGame: Array<{ game: GameRecord; snaps: SnapMaster[] }>,
+    reason: string
+  ): CopilotResponse {
+    const withSnaps = perGame.filter((p) => p.snaps.length > 0);
+    if (withSnaps.length < 2) {
+      return {
+        answerText: `Para comparar film rooms de **${opponent}** preciso de pelo menos 2 jogos com snaps validados; no recorte atual há ${withSnaps.length}.`,
+        tacticalBreakdown: ['Nenhuma comparação foi estimada sem dados nos dois lados.'],
+        supportingSnapIds: [],
+        suggestedQuestions: ['Quais as principais tendências observadas?', 'Qual a cobertura predominante?'],
+        mascotMood: 'puzzled'
+      };
+    }
+    const lines = withSnaps.map(({ game, snaps }) => {
+      const cov = computeTopMode(snaps.map((s) => s.coverage));
+      const front = computeTopMode(snaps.map((s) => s.front));
+      const idPress = snaps.filter((s) => s.pressureType && s.pressureType !== 'UNKNOWN');
+      const blitz = idPress.filter((s) => (s.pressureType !== '4-MAN' && s.pressureType !== 'NONE') || (typeof s.pressureCount === 'number' && s.pressureCount >= 5));
+      return `**${gameLabel(game)}** (N=${snaps.length}): cobertura ${cov ? `${cov.value} ${(cov.rate * 100).toFixed(0)}% (${cov.count}/${cov.total})` : 'UNKNOWN'}; frente ${front ? `${front.value} (${front.count}/${front.total})` : 'UNKNOWN'}; pressão 5+ ${idPress.length ? `${((blitz.length / idPress.length) * 100).toFixed(0)}% (${blitz.length}/${idPress.length})` : 'sem snaps identificáveis'}.`;
+    });
+    const supporting = withSnaps.flatMap((p) => p.snaps.slice(0, 1).map((s) => s.snapId)).slice(0, 4);
+    return {
+      answerText: `Comparativo de **${opponent}** entre ${withSnaps.length} film rooms (${reason}), jogo a jogo, cada um com a sua amostra.`,
+      tacticalBreakdown: [...lines, 'Amostras pequenas por jogo são descritivas: uma diferença entre jogos não prova mudança de plano.'],
+      supportingSnapIds: supporting,
+      suggestedQuestions: ['Qual a cobertura em 3ª descida?', 'Eles costumam mandar blitz?', 'Onde estão as maiores vulnerabilidades?'],
+      mascotMood: 'talking'
+    };
+  }
+
+  /** Answers one question over the snaps it is given (already scoped to the film rooms the coach asked for). */
+  private static answer(
+    query: string,
+    opponent: string,
+    snaps: SnapMaster[],
+    tendencies: TendencyRecord[],
+    vulnerabilities: VulnerabilityRecord[]
   ): CopilotResponse {
     const normQ = CopilotEngine.normalize(query);
     const normOpp = CopilotEngine.normalize(opponent);
@@ -140,16 +296,13 @@ export class CopilotEngine {
 
     // Topic intents are resolved first so a topical question that also says "tendência" ("tendência em 3ª descida",
     // "tendência de blitz") reaches its topic and is not swallowed by the generic summary below.
-    const isDownDistanceIntent =
-      /\b(3a|3rd|terceira|1a|1st|2a|2nd|4a|4th)\b/.test(normQ) ||
-      /\b(descida|down|distancia|longa|curta)\b/.test(normQ);
-    const isCoverageIntent = /\b(cobertura|coberturas|cover|safety|safeties|shell|secundaria|palms|quarters)\b/.test(normQ);
-    const isPressureIntent =
-      /\b(pressao|blitz|blitzes|rush|frente|front|tite|mint)\b/.test(normQ) ||
-      /(?:^|[^\d])(3-4|4-3)(?:[^\d]|$)/.test(normQ) || normQ.includes('linha defensiva');
-    const isFormationIntent =
-      /\b(trips|3x1|formacao|formacoes|personnel|empty|bunch)\b/.test(normQ) || /\b11p?\b/.test(normQ);
-    const isVulnerabilityIntent = /\b(vulnerabil\w*|atacar|fraqueza|fraquezas|plano|explorar)\b/.test(normQ) || normQ.includes('game plan');
+    // Typo-tolerant topic detection (copilotLanguage.ts): "cobertua", "blits", "vulnerab", "3a e longa" still land on their topic.
+    const topics = detectTopics(normQ);
+    const isDownDistanceIntent = topics.includes('DOWN_DISTANCE');
+    const isCoverageIntent = topics.includes('COVERAGE');
+    const isPressureIntent = topics.includes('PRESSURE');
+    const isFormationIntent = topics.includes('FORMATION');
+    const isVulnerabilityIntent = topics.includes('VULNERABILITY');
     const hasTopicIntent =
       isDownDistanceIntent || isCoverageIntent || isPressureIntent || isFormationIntent || isVulnerabilityIntent;
 
