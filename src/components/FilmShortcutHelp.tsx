@@ -16,13 +16,13 @@ export const FilmShortcutHelp: React.FC<Props> = ({ open, onOpenChange }) => (
         type="button"
         onClick={() => onOpenChange(true)}
         className="fixed bottom-[calc(var(--vqc-mobile-tabbar-height)+env(safe-area-inset-bottom)+1rem)] right-4 z-40 lg:bottom-6 lg:right-6 flex items-center gap-2 rounded-2xl border-2 border-cyan-500 bg-slate-900/95 p-2 pr-3 shadow-[0_0_24px_rgba(6,182,212,0.35)] backdrop-blur-md transition hover:scale-105 hover:border-cyan-400 active:scale-95"
-        title="Atalhos de teclado do Film Room (?)"
+        title="Atalhos de teclado do Film Room (tecla /)"
         aria-label="Abrir os atalhos de teclado do Film Room"
       >
         <PixelFootballMascot size="sm" mood="idle" />
         <span className="hidden text-left sm:block">
           <span className="block text-[10px] font-black uppercase tracking-wider text-white">Coach Pigskin</span>
-          <span className="block text-[10px] text-cyan-400">Atalhos <kbd className="rounded border border-slate-600 bg-slate-800 px-1">?</kbd></span>
+          <span className="block text-[10px] text-cyan-400">Atalhos <kbd className="rounded border border-slate-600 bg-slate-800 px-1">/</kbd></span>
         </span>
       </button>
     )}

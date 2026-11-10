@@ -45,8 +45,9 @@ export function resolveFilmKeyDown(input: {
     case 'ArrowRight': return input.shiftKey ? null : 'ARROW_RIGHT';
     case ' ': return input.interactiveTarget ? null : 'PLAY_PAUSE';
     case 'Enter': return input.interactiveTarget ? null : 'CONFIRM_T0';
+    // The slash alone (also the numeric keypad's divide key) opens the help, no Shift needed; ? and Shift+/ keep working.
+    case '/':
     case '?': return 'TOGGLE_HELP';
-    case '/': return input.shiftKey ? 'TOGGLE_HELP' : null; // the same key where a layout or remote keyboard reports Shift+/ instead of ?
     default: break;
   }
   switch (input.key.toLowerCase()) {
@@ -124,5 +125,5 @@ export const FILM_SHORTCUT_HELP: ReadonlyArray<{ commands: FilmKeyCommand[]; key
   { commands: ['ARROW_LEFT'], keys: '← (segurar)', action: 'Retrocede em alta velocidade (4×); ao soltar, fica pausado' },
   { commands: ['MARK_T0'], keys: 'T', action: 'Marcar o T=0 no cursor (se já estiver nele, só confirma)' },
   { commands: ['CONFIRM_T0'], keys: 'Enter', action: 'Confirmar o T=0 existente' },
-  { commands: ['TOGGLE_HELP'], keys: '?', action: 'Mostrar ou esconder esta ajuda' }
+  { commands: ['TOGGLE_HELP'], keys: '/', action: 'Mostrar ou esconder esta ajuda (também funciona com ?)' }
 ];

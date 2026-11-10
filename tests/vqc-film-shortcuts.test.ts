@@ -19,10 +19,12 @@ test('each key maps to its command, letters in either case', () => {
   assert.equal(key('Escape'), null);
 });
 
-test('the help also opens when a layout reports Shift+/ instead of ?, and a plain / does nothing', () => {
+test('the help opens with the slash alone, with Shift+/ and with ?, but never while typing', () => {
+  assert.equal(key('/'), 'TOGGLE_HELP', 'plain slash, also the numeric keypad divide key');
   assert.equal(key('/', { shiftKey: true }), 'TOGGLE_HELP');
-  assert.equal(key('/'), null);
-  assert.equal(key('/', { shiftKey: true, editableTarget: true }), null);
+  assert.equal(key('?'), 'TOGGLE_HELP');
+  assert.equal(key('/', { editableTarget: true }), null, 'typing a slash in a field must not open it');
+  assert.equal(key('/', { ctrlKey: true }), null);
 });
 
 test('typing, sliders and modifier combinations are never hijacked', () => {
