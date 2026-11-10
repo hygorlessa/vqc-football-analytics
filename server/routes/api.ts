@@ -5,6 +5,7 @@ import {validateInitiateUploadP03} from '../football/resumableUploadAdmissionP03
 import { getAuth } from 'firebase-admin/auth';
 import crypto from 'crypto';
 import { FirestoreRepository } from '../db/firestoreRepository';
+import { isSafeOpponentId } from '../db/opponentId';
 import { GeminiAIService } from '../ai/geminiClient';
 import {deriveWindowedPaidVertexRequestIdP0,fingerprintPaidVertexSourceP0}
   from '../services/paidVertexRequestIdentityP0';
@@ -791,6 +792,8 @@ router.post('/opponents', async (req: Request, res: Response) => {
     const opp = req.body || {};
     if (!opp.opponentId) {
       opp.opponentId = `OPP-${crypto.randomUUID()}`;
+    } else if (!isSafeOpponentId(opp.opponentId)) {
+      return res.status(400).json({ error: 'Invalid opponentId' });
     }
     const created = await FirestoreRepository.createOpponent(req.user!.uid, opp);
     res.status(201).json(created);

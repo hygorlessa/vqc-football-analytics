@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { GCPConfig } from '../config/gcpConfig';
+import { isSafeOpponentId } from './opponentId';
 import {
   GameRecord,
   OpponentRecord,
@@ -439,6 +440,9 @@ export class FirestoreRepository {
 
   public static async createOpponent(ownerId: string, opp: OpponentRecord): Promise<OpponentRecord> {
     const opponentId = opp.opponentId || `OPP-${crypto.randomUUID()}`;
+    if (!isSafeOpponentId(opponentId)) {
+      throw Object.assign(new Error('Invalid opponentId'), { httpStatus: 400 });
+    }
     await this.assertCanWriteDoc('opponents', opponentId, ownerId);
     const record: OpponentRecord = {
       ...opp,
