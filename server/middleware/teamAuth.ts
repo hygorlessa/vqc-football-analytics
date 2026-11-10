@@ -124,6 +124,28 @@ export function requireTeamAuth(allowedRoles?: TeamStaffRole[]) {
   };
 }
 
+/**
+ * May this caller attach NEW records to `teamId`? Same allowance as requireTeamAuth: the caller's own token team (a signed claim or team_<uid>),
+ * or an ACTIVE membership of that team. For write routes that take a teamId in the body, where requireTeamAuth is not mounted.
+ * Fails closed: a lookup error means no.
+ */
+export async function callerMayUseTeam(user: { uid: string; teamId?: string }, teamId: string): Promise<boolean> {
+  if (user.teamId === teamId) return true;
+  try {
+    const membership = await FirestoreRepository.getTeamMembership(teamId, user.uid);
+    return membership?.status === 'ACTIVE';
+  } catch {
+    return false;
+  }
+}
+
+export function respondTeamMembershipRequired(res: Response): Response {
+  return res.status(403).json({
+    error: 'Access denied: you are not an active member of that team.',
+    errorCode: 'TEAM_MEMBERSHIP_REQUIRED'
+  });
+}
+
 export function requireTeamMaster() {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
