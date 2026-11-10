@@ -49,6 +49,33 @@
   --color-indigo-950: color-mix(in srgb, var(--team-accent) 17%, #0b132b);
 }
 
+/* A red team: error and danger messages use rose/red, which would look like the team's own color. For these teams the
+   whole rose and red scales become the opposite color on the wheel (cyan, fixed values so the team color does not leak in). */
+.team-themed[data-team-red="true"] {
+  --color-rose-50: #ecfeff;
+  --color-rose-100: #cffafe;
+  --color-rose-200: #a5f3fc;
+  --color-rose-300: #67e8f9;
+  --color-rose-400: #22d3ee;
+  --color-rose-500: #06b6d4;
+  --color-rose-600: #0891b2;
+  --color-rose-700: #0e7490;
+  --color-rose-800: #155e75;
+  --color-rose-900: #164e63;
+  --color-rose-950: #083344;
+  --color-red-50: #ecfeff;
+  --color-red-100: #cffafe;
+  --color-red-200: #a5f3fc;
+  --color-red-300: #67e8f9;
+  --color-red-400: #22d3ee;
+  --color-red-500: #06b6d4;
+  --color-red-600: #0891b2;
+  --color-red-700: #0e7490;
+  --color-red-800: #155e75;
+  --color-red-900: #164e63;
+  --color-red-950: #083344;
+}
+
 /* Keep text on solid brand buttons readable for both light and dark team colors. */
 .team-themed [class~="bg-cyan-400"],
 .team-themed [class~="bg-cyan-500"],
