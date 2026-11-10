@@ -1,4 +1,4 @@
-﻿import test from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CopilotEngine } from '../server/analytics/copilotEngine';
 import { GLOSSARY, localizedDefinition } from '../server/analytics/copilotGlossary';
@@ -35,7 +35,7 @@ test('terms keep their football wording while the explanation follows the langua
   assert.match(en.answerText, /^\*\*TITE FRONT\*\*: Three down linemen/);
   assert.match(pt.answerText, /^\*\*TITE FRONT\*\*: Três linemen/);
   assert.match(es.answerText, /^\*\*TITE FRONT\*\*: Tres linemen/);
-  assert.match(en.tacticalBreakdown.join(' '), /in Georgia Tech's validated snaps: \d+\/\d+/);
+  assert.match(en.tacticalBreakdown.join(' '), /in the validated snaps of Georgia Tech: \d+\/\d+/);
   assert.match(pt.tacticalBreakdown.join(' '), /nos snaps validados de Georgia Tech: \d+\/\d+/);
   assert.match(es.tacticalBreakdown.join(' '), /en los snaps validados de Georgia Tech: \d+\/\d+/);
   assert.match(en.tacticalBreakdown.join(' '), /Definition from the VQC coaching curriculum/);

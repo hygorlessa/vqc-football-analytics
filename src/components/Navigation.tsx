@@ -2,9 +2,8 @@ import React, {useState} from 'react';
 import {
   ChevronLeft,ChevronRight,Film,ShieldCheck,Compass,TrendingUp,Target,Users,Flag,
   FileSpreadsheet,Settings,LayoutDashboard,Sparkles,BookOpen,
-  LogOut,UserCheck,ScanSearch,BarChart3,Wallet,Menu,X
+  UserCheck,ScanSearch,BarChart3,Menu,X
 } from 'lucide-react';
-import {useAuth} from '../auth/AuthContext';
 import {APP_VERSION} from '../../server/types/football';
 import {LanguageSelector,useLocale} from '../i18n/LocaleContext';
 
@@ -27,7 +26,7 @@ const items:{tab:AppTab;label:string;icon:React.ReactNode}[]=[
   {tab:'advance-scout',label:'Advance Scout',icon:<Compass className="h-4 w-4"/>},
   {tab:'tactical-intelligence',label:'Tactical Intelligence',icon:<ScanSearch className="h-4 w-4"/>},
   {tab:'benchmark-center',label:'Benchmark Center',icon:<BarChart3 className="h-4 w-4"/>},
-  {tab:'cost-intelligence',label:'Cost & Token Intelligence',icon:<Wallet className="h-4 w-4"/>},
+
   {tab:'tendencies',label:'Tendency Engine',icon:<TrendingUp className="h-4 w-4"/>},
   {tab:'vulnerabilities',label:'Vulnerabilities',icon:<Target className="h-4 w-4"/>},
   {tab:'game-plan',label:'Game Plan Board',icon:<Sparkles className="h-4 w-4"/>},
@@ -44,7 +43,6 @@ const labelFor=(tab:AppTab)=>items.find(i=>i.tab===tab)?.label||'VQC';
 export const Navigation:React.FC<Props>=({
   activeTab,onSelectTab,pendingQCCount=0
 })=>{
-  const {user,signOut}=useAuth();
   const {t}=useLocale();
   const [menuOpen,setMenuOpen]=useState(false);
   const [collapsed,setCollapsed]=useState<boolean>(()=>{
@@ -67,6 +65,16 @@ export const Navigation:React.FC<Props>=({
     onSelectTab(tab);
     setMenuOpen(false);
   };
+  // Language and service status live at the end of the scrolling menu (the signed-in user is in the top bar).
+  const extras=(
+    <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
+      <div className="rounded-lg border border-slate-800 bg-slate-900 p-2"><LanguageSelector /></div>
+      <div className="rounded-lg border border-slate-800 bg-slate-900 p-2 text-[10px] text-slate-400">
+        <span className="block font-bold text-slate-300">{t('Service status not verified')}</span>
+        {t('Firestore and Vertex require a session, permissions and environment validation.')}
+      </div>
+    </div>
+  );
   const navList=(mobile:boolean)=>(
     <nav className={mobile?'grid grid-cols-1 gap-1 p-3':'flex-1 space-y-1 overflow-y-auto p-2'}
          aria-label={mobile?t('All sections'):t('Main navigation')}>
@@ -86,30 +94,8 @@ export const Navigation:React.FC<Props>=({
             </span>}
         </button>
       ))}
+      {extras}
     </nav>
-  );
-  const footer=(
-    <div className="shrink-0 space-y-2 border-t border-slate-800 p-3">
-      {user&&<div className="flex items-center justify-between gap-2 rounded-lg bg-slate-900 p-2">
-        <div className="min-w-0">
-          <span className="flex items-center gap-2 truncate text-xs text-cyan-300">
-            <UserCheck className="h-4 w-4 shrink-0"/>
-            <span className="truncate">{user.displayName||user.email||'Coach'}</span>
-          </span>
-          <span className="block truncate text-[10px] text-slate-500">{user.email}</span>
-        </div>
-        <button type="button" onClick={()=>{setMenuOpen(false);void signOut();}}
-          className="min-h-11 min-w-11 rounded-lg border border-slate-700 p-3 text-slate-300"
-          aria-label={t("Sign out")} title={t("Sign out")}>
-          <LogOut className="h-4 w-4"/>
-        </button>
-      </div>}
-      <div className="rounded-lg border border-slate-800 bg-slate-900 p-2"><LanguageSelector /></div>
-      <div className="rounded-lg border border-slate-800 bg-slate-900 p-2 text-[10px] text-slate-400">
-        <span className="block font-bold text-slate-300">{t('Service status not verified')}</span>
-        {t('Firestore and Vertex require a session, permissions and environment validation.')}
-      </div>
-    </div>
   );
   return <>
     <header className="z-20 flex h-[var(--vqc-mobile-header-height)] shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-[#0B132B] px-3 lg:hidden"
@@ -180,27 +166,8 @@ export const Navigation:React.FC<Props>=({
             </button>
           );
         })}
+        {!collapsed && extras}
       </nav>
-      {/* Desktop Footer */}
-      <div className={`shrink-0 border-t border-slate-800 p-2 ${collapsed ? 'space-y-2 flex flex-col items-center' : 'space-y-2 p-3'}`}>
-        {collapsed ? (
-          <>
-            {user && (
-              <button
-                type="button"
-                onClick={() => { void signOut(); }}
-                className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:text-white"
-                title={`${user.email} - ${t("Sign out")}`}
-                aria-label={t("Sign out")}
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            )}
-          </>
-        ) : (
-          footer
-        )}
-      </div>
     </aside>
     <nav aria-label={t("Mobile quick navigation")}
       className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--vqc-mobile-tabbar-height)+env(safe-area-inset-bottom))] grid-cols-5 border-t border-slate-700 bg-[#0B132B] pb-[env(safe-area-inset-bottom)] lg:hidden">
@@ -231,7 +198,6 @@ export const Navigation:React.FC<Props>=({
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">{navList(true)}</div>
-        {footer}
       </aside>
     </div>}
   </>;
