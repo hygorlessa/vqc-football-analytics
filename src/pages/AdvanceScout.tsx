@@ -315,7 +315,7 @@ export const AdvanceScout: React.FC = () => {
                   <span>
                     <span className="block text-sm font-semibold text-amber-200">{tr('Formation evidence preview (AI hypotheses)')}</span>
                     <span className="mt-0.5 block text-sm text-slate-400">
-                      {tr('Read-only. Not reviewed by a coach, not a tendency and not used in game-plan statistics. Unknown means there is not enough independent evidence.')}
+                      {tr('Read-only. Not coach verified, not a tendency and not eligible for game-plan statistics. Unknown means there is not enough independent evidence.')}
                     </span>
                   </span>
                   <span className="shrink-0 rounded-full bg-white/5 px-3 py-1 text-xs font-medium text-slate-300 group-open:hidden">{fill(tr('Show {n} plays'), { n: scoutPreview.length })}</span>
@@ -341,7 +341,7 @@ export const AdvanceScout: React.FC = () => {
                           );
                         })}
                       </div>
-                      <p className="text-xs text-slate-500">{fill(tr('Not verified by a coach · source: {s}'), { s: report.inputSource })}</p>
+                      <p className="text-xs text-slate-500">{fill(tr('Not coach verified · source: {s}'), { s: report.inputSource })}</p>
                     </div>
                   ))}
                 </div>

@@ -26,7 +26,8 @@ test('the AI formation preview is collapsed by default, labelled as hypotheses a
   const details = scout.slice(scout.indexOf('<details'), scout.indexOf('</details>'));
   assert.ok(details.length > 200);
   assert.match(details, /Formation evidence preview \(AI hypotheses\)/);
-  assert.match(details, /Not verified by a coach/);
+  assert.match(details, /Not coach verified/);
+  assert.match(details, /eligible for game-plan statistics/);
   assert.match(details, /Model claim/);
   assert.doesNotMatch(scout, /<details[^>]*\bopen\b/);
   assert.match(scout, /aria-label="Provisional scout formation provenance"/);
