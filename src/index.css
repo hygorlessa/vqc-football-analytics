@@ -95,6 +95,9 @@
   background-color: color-mix(in srgb, var(--team-primary) 5%, #0b132b) !important;
 }
 
+@keyframes vqc-load { 0% { transform: translateX(-120%); } 100% { transform: translateX(320%); } }
+@media (prefers-reduced-motion: reduce) { .animate-pulse, [class*="animate-[vqc-load"] { animation: none !important; } }
+
 /* ---- Design foundation -------------------------------------------------------------------------------------------
    The interface used monospace for everything. Text is now a clean sans; numbers keep aligned columns through tabular
    figures, and real code or hashes can opt in with `font-code`. */

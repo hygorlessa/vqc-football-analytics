@@ -19,6 +19,7 @@ import { fill } from '../../../shared/i18n';
 import { useLocale } from '../../i18n/LocaleContext';
 import { parseCvCandidateFile, type CvFileReadResult } from './cvCandidateFile';
 import { makeTranslate } from '../../../server/analytics/copilotText';
+import { remainingSearchDelay, SEARCH_STEP_MS, TALKING_MS } from './searchTiming';
 
 export interface ChatMessage {
   id: string;
@@ -72,7 +73,7 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
   const [loadingStep, setLoadingStep] = useState(0);
   useEffect(() => {
     if (!loading) { setLoadingStep(0); return; }
-    const id = window.setInterval(() => setLoadingStep((s) => (s + 1) % 3), 1400);
+    const id = window.setInterval(() => setLoadingStep((s) => (s + 1) % 3), SEARCH_STEP_MS);
     return () => window.clearInterval(id);
   }, [loading]);
 
@@ -129,17 +130,21 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
     setMascotMood('writing');
 
     try {
+      const searchStartedAt = Date.now();
       const res = await api.askCopilot(q, opponent, cvAttachment?.result.records, {
         gameIds: pickedGameIds,
         previousQuestion: lastQuestionRef.current,
         locale
       });
       lastQuestionRef.current = q;
+      // Keep him visibly at work for a moment even when the answer was instant (see searchTiming.ts).
+      const wait = remainingSearchDelay(searchStartedAt, Date.now());
+      if (wait > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, wait));
 
       setMascotMood('talking');
       setTimeout(() => {
         setMascotMood(res.mascotMood || 'idle');
-      }, 2500);
+      }, TALKING_MS);
 
       const copilotMsg: ChatMessage = {
         id: `msg-copilot-${Date.now()}`,
@@ -405,7 +410,7 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
 
         {loading && (
           <div className="flex items-center gap-2 p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-300 animate-pulse">
-            <PixelFootballMascot mood="writing" size="md" />
+            <PixelFootballMascot mood="writing" size="lg" />
             <span className="text-[11px] text-cyan-400 font-bold" aria-live="polite">
               {loadingStep === 0
                 ? (snaps && snaps.length > 0
