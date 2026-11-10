@@ -19,7 +19,7 @@ test('the side menu no longer lists cost and tokens', () => {
 
 test('the side menu has no user card or sign-out; the language selector sits inside the scrolling nav', () => {
   const src = read('src/components/Navigation.tsx');
-  assert.doesNotMatch(src, /signOut|useAuth|LogOut/);
+  assert.doesNotMatch(src, /useAuth|user\.email/); // the menu itself reads no user; the phone header gets it as props
   const html = render('pt-BR');
   assert.ok(!html.includes('Sair'), 'sign out is not in the side menu');
   // inside the first scrolling <nav> (desktop), after the last menu item and before it closes
@@ -35,4 +35,18 @@ test('the signed-in user is shown at the top of the page, above the content', ()
   const bar = read('src/components/UserTopBar.tsx');
   assert.match(bar, /signOut/);
   assert.match(bar, /user\.email/);
+});
+
+test('on the phone the user and sign out live in the header, so the extra top bar row is desktop only', () => {
+  const bar = read('src/components/UserTopBar.tsx');
+  assert.match(bar, /className="hidden h-10[^"]*lg:flex"/);
+  assert.match(read('src/App.tsx'), /userLabel=\{user\.displayName \|\| user\.email \|\| 'Coach'\}/);
+  const html = renderToString(React.createElement(LocaleProvider, {
+    fixedInitialLocale: 'pt-BR',
+    children: React.createElement(Navigation, { activeTab: 'dashboard', onSelectTab: () => {}, userLabel: 'coach@x.test', onSignOut: () => {} })
+  }));
+  const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+  assert.match(header, /coach@x\.test/);
+  assert.match(header, /aria-label="Sair"/);
+  assert.match(header, /aria-label="Abrir todas as seções"|aria-label="[^"]*seç[^"]*"/);
 });

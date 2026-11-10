@@ -2,7 +2,7 @@ import React, {useState} from 'react';
 import {
   ChevronLeft,ChevronRight,Film,ShieldCheck,Compass,TrendingUp,Target,Users,Flag,
   FileSpreadsheet,Settings,LayoutDashboard,Sparkles,BookOpen,
-  UserCheck,ScanSearch,BarChart3,Menu,X
+  LogOut,UserCheck,ScanSearch,BarChart3,Menu,X
 } from 'lucide-react';
 import {APP_VERSION} from '../../server/types/football';
 import {LanguageSelector,useLocale} from '../i18n/LocaleContext';
@@ -18,6 +18,9 @@ interface Props {
   activeTab:AppTab;
   onSelectTab:(tab:AppTab)=>void;
   pendingQCCount?:number;
+  /** Mobile header only: the signed-in coach and sign out (on desktop they live in the top bar). */
+  userLabel?:string;
+  onSignOut?:()=>void;
 }
 const items:{tab:AppTab;label:string;icon:React.ReactNode}[]=[
   {tab:'dashboard',label:'Dashboard',icon:<LayoutDashboard className="h-4 w-4"/>},
@@ -41,7 +44,7 @@ const items:{tab:AppTab;label:string;icon:React.ReactNode}[]=[
 const mainTabs:AppTab[]=['dashboard','games','qc','advance-scout'];
 const labelFor=(tab:AppTab)=>items.find(i=>i.tab===tab)?.label||'VQC';
 export const Navigation:React.FC<Props>=({
-  activeTab,onSelectTab,pendingQCCount=0
+  activeTab,onSelectTab,pendingQCCount=0,userLabel,onSignOut
 })=>{
   const {t}=useLocale();
   const [menuOpen,setMenuOpen]=useState(false);
@@ -103,15 +106,24 @@ export const Navigation:React.FC<Props>=({
       <span className="flex min-w-0 items-center gap-2">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-500 to-emerald-600 text-xs font-black">VQC</span>
         <span className="min-w-0">
-          <span className="block text-[10px] font-semibold uppercase tracking-wide text-cyan-400">Virtual Quality Control</span>
+          {userLabel
+            ? <span className="block truncate text-[10px] font-semibold text-cyan-300">{userLabel}</span>
+            : <span className="block text-[10px] font-semibold uppercase tracking-wide text-cyan-400">Virtual Quality Control</span>}
           <span className="block truncate text-sm font-bold text-white">{t(labelFor(activeTab))}</span>
         </span>
       </span>
-      <button type="button" onClick={()=>setMenuOpen(true)}
-        aria-label={t("Open all sections")} aria-expanded={menuOpen}
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-700 text-white">
-        <Menu className="h-5 w-5"/>
-      </button>
+      <span className="flex shrink-0 items-center gap-2">
+        {onSignOut&&<button type="button" onClick={onSignOut}
+          aria-label={t("Sign out")} title={t("Sign out")}
+          className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-700 text-slate-300">
+          <LogOut className="h-4 w-4"/>
+        </button>}
+        <button type="button" onClick={()=>setMenuOpen(true)}
+          aria-label={t("Open all sections")} aria-expanded={menuOpen}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-700 text-white">
+          <Menu className="h-5 w-5"/>
+        </button>
+      </span>
     </header>
     <aside className={`hidden h-full w-64 shrink-0 flex-col border-r border-slate-800 bg-[#0B132B] lg:flex transition-all duration-300 ${collapsed ? '!w-16' : ''}`}
       aria-label="Menu desktop VQC">
