@@ -84,7 +84,7 @@ export const OpponentsView: React.FC = () => {
 
         {opponents.length === 0 ? (
           <Card>
-            <EmptyState
+            <EmptyState mascot="idle"
               icon={<Users className="h-10 w-10" />}
               title={tr('No opponents yet')}
               hint={tr('Add the teams you will face so films and scouting can be grouped by opponent.')}

@@ -4,6 +4,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Info, MoreHorizontal } from 'lucide-react';
+import { PixelFootballMascot, type MascotMood } from '../copilot/PixelFootballMascot';
 
 export type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'info';
 
@@ -103,9 +104,10 @@ export const StatCard: React.FC<{ label: string; value: React.ReactNode; hint?: 
   </div>
 );
 
-export const EmptyState: React.FC<{ icon?: React.ReactNode; title: string; hint?: string; action?: React.ReactNode }> = ({ icon, title, hint, action }) => (
+/** With `mascot`, Coach Pigskin stands in for the icon: used where an empty screen is the coach's first step, not an error. */
+export const EmptyState: React.FC<{ icon?: React.ReactNode; title: string; hint?: string; action?: React.ReactNode; mascot?: MascotMood }> = ({ icon, title, hint, action, mascot }) => (
   <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-white/15 px-4 py-8 text-center">
-    {icon && <span className="text-slate-500">{icon}</span>}
+    {mascot ? <PixelFootballMascot size="md" mood={mascot} /> : icon && <span className="text-slate-500">{icon}</span>}
     <p className="text-sm font-medium text-slate-200">{title}</p>
     {hint && <p className="max-w-sm text-sm text-slate-400">{hint}</p>}
     {action}

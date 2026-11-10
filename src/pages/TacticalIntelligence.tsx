@@ -64,7 +64,7 @@ export const TacticalIntelligence: React.FC = () => {
 
       {busy && <div role="status" className="flex items-center gap-2 text-sm text-cyan-200"><RefreshCw className="h-4 w-4 animate-spin"/> {tr('Validating current evidence...')}</div>}
       {error && <div role="alert" className="rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-100 ring-1 ring-inset ring-rose-400/25">{error}</div>}
-      {!opponents.length && <Card><EmptyState icon={<Film className="h-10 w-10" />} title={tr('No opponents with film yet')} hint={tr('Import games and snaps first.')} /></Card>}
+      {!opponents.length && <Card><EmptyState mascot="idle" icon={<Film className="h-10 w-10" />} title={tr('No opponents with film yet')} hint={tr('Import games and snaps first.')} /></Card>}
 
       {dossier && <section className="space-y-4">
         <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-3">

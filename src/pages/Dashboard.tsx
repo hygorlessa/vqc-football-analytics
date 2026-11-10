@@ -170,7 +170,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
               }
             />
             {games.length === 0 ? (
-              <EmptyState
+              <EmptyState mascot="idle"
                 icon={<Film className="h-8 w-8" />}
                 title={t('No games yet')}
                 hint={t('Upload your first film to start.')}
