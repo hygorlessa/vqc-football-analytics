@@ -19,6 +19,12 @@ test('each key maps to its command, letters in either case', () => {
   assert.equal(key('Escape'), null);
 });
 
+test('the help also opens when a layout reports Shift+/ instead of ?, and a plain / does nothing', () => {
+  assert.equal(key('/', { shiftKey: true }), 'TOGGLE_HELP');
+  assert.equal(key('/'), null);
+  assert.equal(key('/', { shiftKey: true, editableTarget: true }), null);
+});
+
 test('typing, sliders and modifier combinations are never hijacked', () => {
   for (const k of ['n', 'p', 't', ' ', 'Enter', '?', 'ArrowDown', 'ArrowLeft']) {
     assert.equal(key(k, { editableTarget: true }), null, 'editable target: ' + k);

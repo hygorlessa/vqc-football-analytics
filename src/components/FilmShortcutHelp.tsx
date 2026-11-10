@@ -15,7 +15,7 @@ export const FilmShortcutHelp: React.FC<Props> = ({ open, onOpenChange }) => (
       <button
         type="button"
         onClick={() => onOpenChange(true)}
-        className="fixed bottom-6 right-6 z-40 flex items-center gap-2 rounded-2xl border-2 border-cyan-500 bg-slate-900/95 p-2 pr-3 shadow-[0_0_24px_rgba(6,182,212,0.35)] backdrop-blur-md transition hover:scale-105 hover:border-cyan-400 active:scale-95"
+        className="fixed bottom-[calc(var(--vqc-mobile-tabbar-height)+env(safe-area-inset-bottom)+1rem)] right-4 z-40 lg:bottom-6 lg:right-6 flex items-center gap-2 rounded-2xl border-2 border-cyan-500 bg-slate-900/95 p-2 pr-3 shadow-[0_0_24px_rgba(6,182,212,0.35)] backdrop-blur-md transition hover:scale-105 hover:border-cyan-400 active:scale-95"
         title="Atalhos de teclado do Film Room (?)"
         aria-label="Abrir os atalhos de teclado do Film Room"
       >
@@ -30,7 +30,7 @@ export const FilmShortcutHelp: React.FC<Props> = ({ open, onOpenChange }) => (
       <div
         role="dialog"
         aria-label="Atalhos de teclado do Film Room"
-        className="fixed bottom-6 right-6 z-40 w-[min(92vw,400px)] rounded-2xl border-2 border-cyan-500 bg-slate-900/98 p-3 text-slate-200 shadow-[0_0_30px_rgba(6,182,212,0.4)] backdrop-blur-md"
+        className="fixed bottom-[calc(var(--vqc-mobile-tabbar-height)+env(safe-area-inset-bottom)+1rem)] right-4 z-40 lg:bottom-6 lg:right-6 w-[min(92vw,400px)] rounded-2xl border-2 border-cyan-500 bg-slate-900/98 p-3 text-slate-200 shadow-[0_0_30px_rgba(6,182,212,0.4)] backdrop-blur-md"
       >
         <div className="mb-2 flex items-center gap-2">
           <PixelFootballMascot size="sm" mood="talking" />

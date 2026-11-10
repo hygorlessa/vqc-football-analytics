@@ -46,6 +46,7 @@ export function resolveFilmKeyDown(input: {
     case ' ': return input.interactiveTarget ? null : 'PLAY_PAUSE';
     case 'Enter': return input.interactiveTarget ? null : 'CONFIRM_T0';
     case '?': return 'TOGGLE_HELP';
+    case '/': return input.shiftKey ? 'TOGGLE_HELP' : null; // the same key where a layout or remote keyboard reports Shift+/ instead of ?
     default: break;
   }
   switch (input.key.toLowerCase()) {
