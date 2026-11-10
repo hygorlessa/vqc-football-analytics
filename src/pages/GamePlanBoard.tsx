@@ -19,6 +19,7 @@ import { useAuth } from '../auth/AuthContext';
 import { CUSTOM_DESIGNS_BASE, readScopedList, scopedStorageKey, writeScopedList } from '../components/playbook/customPlayStore';
 import { FormationCounterCardView } from '../components/FormationCounterCardView';
 import { Badge, Button, Card, EmptyState, PageHeader } from '../components/ui';
+import { CoachCopilotLauncher } from '../components/copilot/CoachCopilotLauncher';
 import { FormationCounterCard, DefensiveFront, CoverageCall } from '../../server/types/football';
 
 type TabKey = 'cards' | 'situational' | 'designer' | 'formation-matrix';
@@ -204,6 +205,7 @@ export const GamePlanBoard: React.FC = () => {
         <PageHeader
           title={tr('Game Plan')}
           subtitle={tr('What to run, what to watch for and what to avoid against each opponent, built from validated film')}
+          actions={<CoachCopilotLauncher opponent={opponent} />}
         />
 
         <div role="tablist" aria-label={tr('Game plan sections')} className="flex flex-wrap gap-2">

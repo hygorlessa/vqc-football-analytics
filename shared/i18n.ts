@@ -197,6 +197,7 @@ const pairs: Array<readonly [string, string, string]> = [
   ['Search tendencies', 'Buscar tendências', 'Buscar tendencias'],
   ['Search tendencies (e.g. 3rd & 7+, Cover 3, Over)...', 'Buscar tendências (ex.: 3rd & 7+, Cover 3, Over)...', 'Buscar tendencias (ej.: 3rd & 7+, Cover 3, Over)...'],
   ['Game Plan', 'Game Plan', 'Game Plan'],
+  ['Choose an opponent first', 'Escolha um adversário primeiro', 'Elige un rival primero'],
   ['Film Tagger Agent', 'Agente Film Tagger', 'Agente Film Tagger'],
   ['Extracts observable physical football facts, then runs an independent formation census before downstream analysis.', 'Extrai fatos físicos observáveis do futebol e faz um censo de formação independente antes da análise seguinte.', 'Extrae hechos físicos observables del fútbol y hace un censo de formación independiente antes del análisis siguiente.'],
   ['Camera awareness (Endzone film):', 'Atenção à câmera (filme de endzone):', 'Atención a la cámara (video de endzone):'],
