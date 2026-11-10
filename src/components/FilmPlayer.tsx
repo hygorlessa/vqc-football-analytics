@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { SnapMaster } from '../../server/types/football';
 import { isPristinePlaceholder } from '../../shared/placeholderSnap';
+import { useFilmPlayerShortcuts, type FilmPlayerShortcutActions } from './useFilmPlayerShortcuts';
 import {DEFAULT_VIDEO_VIEW,moveVideoPan,setVideoZoom,type VideoViewport} from '../utils/videoPanZoom';
 import { decideVideoStartupRecovery, VIDEO_STARTUP_TIMEOUT_MS } from '../utils/mediaPlaybackRecovery';
 import { versionedEvidenceFrameUrl, timelineToPlayerSeconds, playerToTimelineSeconds } from '../utils/snapMomentPlaybackIsolation';
@@ -240,6 +241,13 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
   const recoveryAttemptRef = useRef<string>('');
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(snap.snapMomentSeconds ?? 3.0);
+  // Keyboard shortcuts (see filmShortcuts.ts): they call the same functions as the buttons. The ref holds the latest ones.
+  const timeRef = useRef<number>(currentTime);
+  useEffect(() => { timeRef.current = currentTime; }, [currentTime]);
+  const shortcutActions = useRef<FilmPlayerShortcutActions>({
+    enabled: false, togglePlay() {}, pause() {}, restartPaused() {}, step() {}, seekBy() {}, markT0() {}, confirmT0() {}, canConfirmT0: () => false
+  });
+  useFilmPlayerShortcuts(shortcutActions);
   const [playbackRate, setPlaybackRate] = useState<number>(1.0);
   const [activeFrameIndex, setActiveFrameIndex] = useState<number>(3);
   const [playbackSrc, setPlaybackSrc] = useState<string>('');
@@ -594,6 +602,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
         clamped,activeSourceType,snap.clipStartSeconds??0
       );
     }
+    timeRef.current = clamped;
     setCurrentTime(clamped);
   };
 
@@ -790,6 +799,22 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
       default:
         return <Database className="w-5 h-5 text-slate-400 shrink-0" />;
     }
+  };
+
+  const pauseVideo = () => {
+    if (videoRef.current && !videoRef.current.paused) videoRef.current.pause();
+    setIsPlaying(false);
+  };
+  shortcutActions.current = {
+    enabled: isVideoPlaybackVerified,
+    togglePlay,
+    pause: pauseVideo,
+    restartPaused: () => { pauseVideo(); seekTo(0); },
+    step: (forward) => seekTo(timeRef.current + (forward ? 0.04 : -0.04)), // the same 0.04 s as stepFrame
+    seekBy: (seconds) => seekTo(timeRef.current + seconds),
+    markT0: () => { void handleMarkSnapMoment(); },
+    confirmT0: () => { void handleConfirmRecordedMoment(); },
+    canConfirmT0: () => snap.segmentationStatus !== 'COACH_CONFIRMED'
   };
 
   return (

@@ -46,6 +46,9 @@ import { ConfidenceBadge } from '../components/ConfidenceBadge';
 import { VideoUploadZone } from '../components/VideoUploadZone';
 import { CoachFieldLayoutPanel } from '../components/field/CoachFieldLayoutPanel';
 import { TacticalField2D } from '../components/field/TacticalField2D';
+import { FilmShortcutHelp } from '../components/FilmShortcutHelp';
+import { neighborSnapId, resolveFilmKeyDown } from '../components/filmShortcuts';
+import { shortcutTargetFlags } from '../components/useFilmPlayerShortcuts';
 
 interface Props {
   selectedGameId?: string;
@@ -73,6 +76,37 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
 
   // Upload Clips Modal
   const [showUploadModal, setShowUploadModal] = useState<boolean>(false);
+
+  // Keyboard shortcuts of the strip (N, P) and of the help panel (?, Esc). The player's own keys live in FilmPlayer.
+  const [helpOpen, setHelpOpen] = useState<boolean>(false);
+  useEffect(() => {
+    if (showUploadModal) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && helpOpen) { setHelpOpen(false); return; }
+      const command = resolveFilmKeyDown({
+        key: event.key, shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey,
+        ...shortcutTargetFlags(event.target)
+      });
+      if (command === 'TOGGLE_HELP') {
+        event.preventDefault();
+        if (!event.repeat) setHelpOpen((open) => !open);
+        return;
+      }
+      if (command !== 'NEXT_SNAP' && command !== 'PREV_SNAP') return;
+      event.preventDefault();
+      if (event.repeat) return;
+      const currentId = snaps.find((s) => s.snapId === selectedSnapId)?.snapId ?? snaps[0]?.snapId;
+      const id = neighborSnapId(snaps, currentId, command === 'NEXT_SNAP' ? 1 : -1);
+      if (id) setSelectedSnapId(id);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [snaps, selectedSnapId, helpOpen, showUploadModal]);
+  // Keep the selected play visible in the horizontal strip when N or P moves it.
+  useEffect(() => {
+    if (!selectedSnapId || typeof CSS === 'undefined') return;
+    document.querySelector(`[data-snap-id="${CSS.escape(selectedSnapId)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selectedSnapId]);
 
   // Lineage data
   const [observations, setObservations] = useState<RawObservation[]>([]);
@@ -656,6 +690,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               return (
                 <button
                   key={s.snapId}
+                  data-snap-id={s.snapId}
                   onClick={() => setSelectedSnapId(s.snapId)}
                   className={`shrink-0 px-2.5 py-1.5 rounded text-left font-mono transition border ${
                     isSelected
@@ -1499,6 +1534,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           </div>
         </div>
       )}
+      <FilmShortcutHelp open={helpOpen} onOpenChange={setHelpOpen} />
     </div>
   );
 };
