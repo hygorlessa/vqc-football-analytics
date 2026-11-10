@@ -217,6 +217,18 @@ export type FormationPreset =
   | 'I_FORM_PRO'
   | 'HEAVY_ACE';
 
+/** Button look shared by the field toolbar: 40 px tall, 12 px text, state shown by color and, for layers, by a dot. */
+const FIELD_CHIP = 'flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors';
+const FIELD_CHIP_ON = {
+  cyan: 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100',
+  purple: 'border-purple-400/50 bg-purple-500/15 text-purple-100',
+  rose: 'border-rose-400/50 bg-rose-500/15 text-rose-100',
+  emerald: 'border-emerald-400/50 bg-emerald-500/15 text-emerald-100',
+  amber: 'border-amber-400/60 bg-amber-500/15 text-amber-100'
+} as const;
+const fieldChipTone = (on: boolean, tone: keyof typeof FIELD_CHIP_ON) =>
+  on ? FIELD_CHIP_ON[tone] : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10';
+
 export const TacticalField2D: React.FC<TacticalField2DProps> = ({
   baseFront = 'OVER',
   baseCoverage = 'COVER 3 SKY',
@@ -2359,15 +2371,15 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                   {title || tr('Campinho Tático 2D — Estrutura Pré-Snap')}
                 </h3>
                 {snapId && (
-                  <span className="rounded bg-cyan-500/10 border border-cyan-500/30 px-1.5 py-0.5 text-[9px] font-semibold text-cyan-300 font-mono">
+                  <span className="rounded bg-cyan-500/10 border border-cyan-500/30 px-1.5 py-0.5 text-xs font-semibold text-cyan-300">
                     Snap {snapId}
                   </span>
                 )}
-                <span className="rounded bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-400">
+                <span className="rounded bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-xs font-semibold text-emerald-400">
                   {selectedPreset !== 'AUTO_AI' ? tr('Simulação Manual') : illustrative ? tr('Exemplo ilustrativo (sem dados)') : tr('IA & Vídeo Sincronizados')}
                 </span>
               </div>
-              <p className="text-[10px] text-slate-400">
+              <p className="text-xs text-slate-400">
                 {subtitle || tr('Alinhamento verificado no T=0 a partir da visão computacional e auditado pelo modelo')}
               </p>
             </div>
@@ -2375,24 +2387,26 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
 
           {/* Controles de Visualização Rápidos */}
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowCoverageZones(!showCoverageZones)}
-              className={`flex items-center gap-1.5 rounded border px-2.5 py-1 text-[11px] font-semibold transition ${
-                showCoverageZones
-                  ? 'border-purple-500/40 bg-purple-950/40 text-purple-300'
-                  : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
-              }`}
-              title={tr('Exibir ou ocultar zonas de cobertura defensiva')}
-            >
-              <Layers className="h-3.5 w-3.5" />
-              <span>{tr('Zonas de Cobertura')}</span>
-            </button>
+            {!temporalTrackingEnabled && (
+              <button
+                type="button"
+                onClick={() => setShowCoverageZones(!showCoverageZones)}
+                className={`flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-semibold transition ${
+                  showCoverageZones
+                    ? 'border-purple-500/40 bg-purple-950/40 text-purple-300'
+                    : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
+                }`}
+                title={tr('Exibir ou ocultar zonas de cobertura defensiva')}
+              >
+                <Layers className="h-3.5 w-3.5" />
+                <span>{tr('Zonas de Cobertura')}</span>
+              </button>
+            )}
 
             <button
               type="button"
               onClick={() => setIsExpanded(!isExpanded)}
-              className="flex items-center gap-1 rounded border border-slate-800 bg-slate-900 px-2 py-1 text-[11px] text-slate-400 hover:text-white transition"
+              className="flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 px-2 text-xs text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
               title={isExpanded ? tr('Minimizar campinho') : tr('Expandir campinho em tela cheia')}
             >
               {isExpanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
@@ -2405,7 +2419,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         {/* Desenhada para ser ultra-legível, moderna e sem poluir a UX/UI     */}
         {/* ----------------------------------------------------------------- */}
         {snapId && selectedPreset === 'AUTO_AI' && (
-          <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-2 text-[11px] text-amber-200">
+          <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-2 text-xs text-amber-200">
             {formation && formation !== 'UNKNOWN'
               ? tr('Esquema ilustrativo: as posições no campo são um modelo gerado a partir do rótulo de formação, não posições medidas no vídeo.')
               : tr('Formação não identificada neste lance: o campo mostra apenas um modelo genérico, que não reflete o vídeo.')}
@@ -2413,11 +2427,11 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         )}
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 pt-1">
           {/* Card Legenda Ataque */}
-          <div className="flex items-center justify-between rounded-lg border border-cyan-500/20 bg-gradient-to-r from-cyan-950/30 to-slate-900/60 p-2.5">
+          <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-cyan-500/20 bg-gradient-to-r from-cyan-950/30 to-slate-900/60 p-2.5">
             <div className="flex items-center gap-2.5">
               <span className="flex h-3 w-3 items-center justify-center rounded-full bg-cyan-400 ring-4 ring-cyan-400/20" />
               <div>
-                <span className="text-[9px] font-bold uppercase tracking-widest text-cyan-400">
+                <span className="text-xs font-bold uppercase tracking-wide text-cyan-400">
                   {snapId ? tr('Formação do Lance (rótulo da IA)') : tr('Formação Base Ofensiva')}
                 </span>
                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-white">
@@ -2425,8 +2439,8 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                     {formation && formation !== 'UNKNOWN' ? formation : `${baseOffensivePersonnel} ${effectiveGeometry} ${effectiveStrength}`}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] text-slate-400">
-                  <span className="rounded bg-slate-800/80 px-1.5 py-0.2 text-cyan-300 font-mono">
+                <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs text-slate-400">
+                  <span className="rounded bg-slate-800/80 px-1.5 py-0.2 text-cyan-300">
                     {baseOffensivePersonnel || '11P'}
                   </span>
                   <span>• {effectiveBackfield}</span>
@@ -2443,7 +2457,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
               aria-label={tr('Selecionar formação ou simulação')}
               value={selectedPreset}
               onChange={(e) => setSelectedPreset(e.target.value as FormationPreset)}
-              className="rounded border border-cyan-900/50 bg-slate-950 px-2 py-1 text-[11px] font-bold text-cyan-300 focus:outline-none focus:border-cyan-400"
+              className="rounded border border-cyan-900/50 bg-slate-950 px-2 py-1 text-xs font-bold text-cyan-300 focus:outline-none focus:border-cyan-400"
             >
               <option value="AUTO_AI">{illustrative ? tr('Exemplo (sem dados)') : tr('Auto (Vídeo / IA)')}</option>
               <option value="TRIPS_RIGHT">11P Trips Right</option>
@@ -2458,11 +2472,11 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           </div>
 
           {/* Card Legenda Defesa */}
-          <div className="flex items-center justify-between rounded-lg border border-rose-500/20 bg-gradient-to-r from-rose-950/30 to-slate-900/60 p-2.5">
+          <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-rose-500/20 bg-gradient-to-r from-rose-950/30 to-slate-900/60 p-2.5">
             <div className="flex items-center gap-2.5">
               <span className="flex h-3 w-3 items-center justify-center rounded-full bg-rose-500 ring-4 ring-rose-500/20" />
               <div>
-                <span className="text-[9px] font-bold uppercase tracking-widest text-rose-400">
+                <span className="text-xs font-bold uppercase tracking-wide text-rose-400">
                   {snapId ? tr('Defesa do Lance (Vídeo & IA)') : tr('Formação Base Defensiva')}
                 </span>
                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-white">
@@ -2470,11 +2484,11 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                     {baseDefensivePersonnel || '4-2-5 NICKEL'} • {activeFront} Front
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] text-slate-400">
-                  <span className="rounded bg-purple-950/60 border border-purple-500/30 px-1.5 py-0.2 text-purple-300 font-mono">
+                <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs text-slate-400">
+                  <span className="rounded bg-purple-950/60 border border-purple-500/30 px-1.5 py-0.2 text-purple-300">
                     {activeCoverage}
                   </span>
-                  <span className="rounded bg-rose-950/60 border border-rose-500/30 px-1.5 py-0.2 text-rose-300 font-mono">
+                  <span className="rounded bg-rose-950/60 border border-rose-500/30 px-1.5 py-0.2 text-rose-300">
                     {fill(tr('Box: {count} Homens'), { count: displayBoxCount })}
                   </span>
                   <span className="text-slate-400">
@@ -2486,8 +2500,8 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
 
             {/* Status Indicador de Alinhamento */}
             <div className="text-right">
-              <span className="text-[9px] uppercase tracking-wider text-slate-500 block">Status Front</span>
-              <span className="text-[11px] font-bold text-emerald-400">{tr('Auditado T=0')}</span>
+              <span className="text-xs uppercase tracking-wider text-slate-500 block">Status Front</span>
+              <span className="text-xs font-bold text-emerald-400">{tr('Auditado T=0')}</span>
             </div>
           </div>
         </div>
@@ -2495,158 +2509,206 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
 
       {/* ========================================================= */}
       {/* BARRA DA FASE 2: TRACKING TEMPORAL & LINHA DO TEMPO       */}
+      {/* Três grupos: Reprodução, Camadas (liga/desliga) e Ferramentas */}
       {/* ========================================================= */}
       {temporalTrackingEnabled && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/80 px-3 py-1.5 font-mono text-[11px] backdrop-blur-md">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-cyan-400 font-bold flex items-center gap-1.5">
-              <Activity className="h-3.5 w-3.5 animate-pulse text-cyan-400" />
+        <div className="flex flex-col gap-3 border-b border-slate-800 bg-slate-900/80 px-3 py-3 text-sm backdrop-blur-md sm:px-4">
+          {/* Reprodução */}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <Activity className="h-4 w-4 text-cyan-400" />
               <span>{tr('Tracking Temporal:')}</span>
             </span>
-            <div className="flex items-center gap-1 bg-slate-950 rounded-lg p-0.5 border border-slate-800">
+            <div role="group" aria-label={tr('Momento da jogada')} className="flex max-w-full overflow-x-auto rounded-xl border border-white/10 bg-slate-950/60 p-0.5">
               <button
                 type="button"
+                aria-pressed={effectiveTemporalPhase === 'PRE_SNAP'}
                 onClick={() => {
                   setTemporalPhase('PRE_SNAP');
                   if (onSeekVideo) onSeekVideo(Math.max(0, snapMoment - 1.5));
                 }}
-                className={`px-2.5 py-1 rounded text-[10px] font-semibold transition ${
-                  effectiveTemporalPhase === 'PRE_SNAP'
-                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-sm'
-                    : 'text-slate-400 hover:text-white'
+                className={`min-h-10 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors ${
+                  effectiveTemporalPhase === 'PRE_SNAP' ? 'bg-cyan-500/20 text-cyan-100' : 'text-slate-300 hover:bg-white/10'
                 }`}
                 title={tr('Ir para o momento pré-snap (-1.5s)')}
               >
-                {tr('⏪ 1. Pré-Snap')}
+                {tr('1. Pré-snap')}
               </button>
               <button
                 type="button"
+                aria-pressed={effectiveTemporalPhase === 'AT_SNAP'}
                 onClick={() => {
                   setTemporalPhase('AT_SNAP');
                   if (onSeekVideo) onSeekVideo(snapMoment);
                 }}
-                className={`px-2.5 py-1 rounded text-[10px] font-semibold transition ${
-                  effectiveTemporalPhase === 'AT_SNAP'
-                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm'
-                    : 'text-slate-400 hover:text-white'
+                className={`min-h-10 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors ${
+                  effectiveTemporalPhase === 'AT_SNAP' ? 'bg-amber-500/20 text-amber-100' : 'text-slate-300 hover:bg-white/10'
                 }`}
                 title={tr('Ir para o momento exato do snap (T=0)')}
               >
-                ⏸️ 2. No Snap (T=0)
+                {tr('2. No snap (T=0)')}
               </button>
               <button
                 type="button"
+                aria-pressed={effectiveTemporalPhase === 'POST_SNAP'}
                 onClick={() => {
                   setTemporalPhase('POST_SNAP');
                   if (onSeekVideo) onSeekVideo(snapMoment + 2.0);
                 }}
-                className={`px-2.5 py-1 rounded text-[10px] font-semibold transition ${
-                  effectiveTemporalPhase === 'POST_SNAP'
-                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm'
-                    : 'text-slate-400 hover:text-white'
+                className={`min-h-10 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors ${
+                  effectiveTemporalPhase === 'POST_SNAP' ? 'bg-emerald-500/20 text-emerald-100' : 'text-slate-300 hover:bg-white/10'
                 }`}
                 title={tr('Ir para o desenvolvimento pós-snap (+2.0s)')}
               >
-                {tr('▶️ 3. Pós-Snap (Rotas)')}
+                {tr('3. Pós-snap (rotas)')}
               </button>
             </div>
 
             {/* Botão de Sincronização em Tempo Real com o Vídeo (Opção 1) */}
             <button
               type="button"
+              aria-pressed={videoSyncEnabled && videoCurrentTime != null}
               onClick={() => setVideoSyncEnabled(!videoSyncEnabled)}
-              className={`flex items-center gap-1.5 rounded border px-2.5 py-1 text-[10px] font-semibold transition ${
-                videoSyncEnabled && videoCurrentTime != null
-                  ? 'border-cyan-500/60 bg-cyan-950/60 text-cyan-300 shadow-sm shadow-cyan-950/50'
-                  : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200'
-              }`}
+              className={`${FIELD_CHIP} ${fieldChipTone(videoSyncEnabled && videoCurrentTime != null, 'cyan')}`}
               title={tr('Sincronizar a animação e fases do campinho em tempo real com o reprodutor de vídeo')}
             >
               {videoSyncEnabled && videoCurrentTime != null ? (
                 <>
-                  <Link2 className="h-3 w-3 text-cyan-400 animate-pulse" />
+                  <Link2 className="h-4 w-4" />
                   <span>{fill(tr('Vídeo Sync: ON (T={time}s)'), { time: videoCurrentTime.toFixed(2) })}</span>
                   {syncState.phase === 'POST_SNAP' && (
-                    <span className="text-[9px] text-emerald-400 ml-1 font-mono">
+                    <span className="text-xs text-emerald-300">
                       [{Math.round(syncState.routeProgress * 100)}%]
                     </span>
                   )}
                   {syncState.phase === 'PRE_SNAP' && Boolean(motion && motion !== 'NONE' && motion !== 'UNKNOWN') && (
-                    <span className="text-[9px] text-amber-400 ml-1 font-mono">
+                    <span className="text-xs text-amber-300">
                       [Motion: {Math.round(syncState.motionProgress * 100)}%]
                     </span>
                   )}
                 </>
               ) : (
                 <>
-                  <Unlink className="h-3 w-3 text-slate-500" />
+                  <Unlink className="h-4 w-4" />
                   <span>{tr('Vídeo Sync: OFF')}</span>
                 </>
               )}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Conceito Tático Identificado */}
-            <div className="flex items-center gap-1 text-[10px] bg-slate-950/80 border border-slate-800 px-2 py-0.5 rounded">
-              <span className="text-slate-400">{tr('Conceito:')}</span>
-              <span className="font-bold text-white">
-                {effectivePlayType === 'RUN' ? effectiveRunFamily : effectivePassConcept}
-              </span>
-            </div>
-
-            {/* Botão Gerador de Contra-Ataques pelo Copilot (Opção 3) */}
-            <button
-              type="button"
-              onClick={() => {
-                const next = !autoCounterActive;
-                setAutoCounterActive(next);
-                setToastMessage(
-                  next
-                    ? fill(tr('⚡ Contra-Ataque IA Ativado: {concept}'), { concept: aiAutoCounter.conceptName })
-                    : tr('Retornado ao alinhamento original do snap')
-                );
-              }}
-              className={`flex items-center gap-1.5 rounded border px-3 py-1 text-[10px] font-bold transition shadow-sm ${
-                autoCounterActive
-                  ? 'border-amber-400 bg-amber-950/80 text-amber-300 shadow-amber-950/60 ring-1 ring-amber-400/50 animate-pulse'
-                  : 'border-cyan-500/50 bg-gradient-to-r from-cyan-950/60 via-slate-900 to-cyan-950/60 text-cyan-300 hover:border-cyan-400 hover:text-white hover:shadow-cyan-950/50'
-              }`}
-              title={tr('Gerar automaticamente o contra-ataque tático ideal pela IA contra a cobertura adversária')}
-            >
-              <Zap className={`h-3.5 w-3.5 ${autoCounterActive ? 'text-amber-400 fill-amber-400' : 'text-cyan-400'}`} />
-              <span>{autoCounterActive ? fill(tr('⚡ Contra-Ataque: {concept}'), { concept: aiAutoCounter.conceptName.split(' ')[0] }) : tr('⚡ Contra-Ataque IA')}</span>
             </button>
 
             {/* Loop Animado */}
             <button
               type="button"
+              aria-pressed={isPlayingTimeline}
               onClick={() => setIsPlayingTimeline(!isPlayingTimeline)}
-              className={`flex items-center gap-1.5 rounded border px-2.5 py-1 text-[10px] font-semibold transition ${
-                isPlayingTimeline
-                  ? 'border-emerald-500/50 bg-emerald-950/50 text-emerald-300 animate-pulse'
-                  : 'border-slate-800 bg-slate-950 text-slate-300 hover:text-white'
-              }`}
+              className={`${FIELD_CHIP} ${fieldChipTone(isPlayingTimeline, 'emerald')}`}
               title={tr('Reproduzir animação contínua da jogada (Pré-snap -> Snap -> Rotas)')}
             >
-              <span>{isPlayingTimeline ? tr('⏸️ Pausar') : tr('🔄 Animar Jogada')}</span>
+              <span>{isPlayingTimeline ? tr('Pausar') : tr('Animar jogada')}</span>
+            </button>
+
+            {/* Conceito Tático Identificado */}
+            <div className="flex items-center gap-1.5 text-xs sm:ml-auto">
+              <span className="text-slate-400">{tr('Conceito:')}</span>
+              <span className="font-semibold text-white">
+                {effectivePlayType === 'RUN' ? effectiveRunFamily : effectivePassConcept}
+              </span>
+            </div>
+          </div>
+
+          {/* Camadas: cada botão liga ou desliga uma camada do campo; o ponto e a cor mostram o estado */}
+          <div role="group" aria-label={tr('Camadas do campo')} className="flex flex-wrap items-center gap-2">
+            <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-400">{tr('Camadas')}</span>
+            <button
+              type="button"
+              aria-pressed={showCoverageZones}
+              onClick={() => setShowCoverageZones(!showCoverageZones)}
+              className={`${FIELD_CHIP} ${fieldChipTone(showCoverageZones, 'purple')}`}
+              title={tr('Exibir ou ocultar zonas de cobertura defensiva')}
+            >
+              <span aria-hidden="true" className={`h-2 w-2 rounded-full ${showCoverageZones ? 'bg-current' : 'bg-slate-600'}`} />
+              <Layers className="h-4 w-4" />
+              <span>{tr('Zonas de Cobertura')}</span>
+            </button>
+
+            {/* Toggle do Heatmap de Conflito Defensivo (Opção 3) */}
+            <button
+              type="button"
+              aria-pressed={showConflictHeatmap}
+              onClick={() => setShowConflictHeatmap(!showConflictHeatmap)}
+              className={`${FIELD_CHIP} ${fieldChipTone(showConflictHeatmap, 'rose')}`}
+              title={tr('Ativar heatmap de conflito e defensores vulneráveis')}
+            >
+              <span aria-hidden="true" className={`h-2 w-2 rounded-full ${showConflictHeatmap ? 'bg-current' : 'bg-slate-600'}`} />
+              <Flame className="h-4 w-4" />
+              <span>{tr('Conflito')}</span>
+            </button>
+
+            {/* Toggle de Trajetórias Visuais */}
+            <button
+              type="button"
+              aria-pressed={showTrajectories}
+              onClick={() => setShowTrajectories(!showTrajectories)}
+              className={`${FIELD_CHIP} ${fieldChipTone(showTrajectories, 'cyan')}`}
+              title={tr('Exibir ou ocultar linhas de rotas e pass rush')}
+            >
+              <span aria-hidden="true" className={`h-2 w-2 rounded-full ${showTrajectories ? 'bg-current' : 'bg-slate-600'}`} />
+              <span>{tr('Rotas')}</span>
+            </button>
+
+            {/* Toggle da Matriz de Gaps e Box Advantage (Opção 4) */}
+            <button
+              type="button"
+              aria-pressed={showGapMatrix}
+              onClick={() => {
+                const next = !showGapMatrix;
+                setShowGapMatrix(next);
+                setToastMessage(next ? tr('Matriz de gaps e run-fit ativada') : tr('Matriz de Gaps Ocultada'));
+              }}
+              className={`${FIELD_CHIP} ${fieldChipTone(showGapMatrix, 'emerald')}`}
+              title={tr('Exibir Matriz de Gaps (Run-Fit & Box Advantage) com alocação de técnicas e vantagem numérica')}
+            >
+              <span aria-hidden="true" className={`h-2 w-2 rounded-full ${showGapMatrix ? 'bg-current' : 'bg-slate-600'}`} />
+              <Scale className="h-4 w-4" />
+              <span>{tr('Gaps')}</span>
+            </button>
+          </div>
+
+          {/* Ferramentas: ações que geram, desenham ou exportam */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-400">{tr('Ferramentas')}</span>
+
+            {/* Botão Gerador de Contra-Ataques pelo Copilot (Opção 3) */}
+            <button
+              type="button"
+              aria-pressed={autoCounterActive}
+              onClick={() => {
+                const next = !autoCounterActive;
+                setAutoCounterActive(next);
+                setToastMessage(
+                  next
+                    ? fill(tr('Contra-ataque IA ativado: {concept}'), { concept: aiAutoCounter.conceptName })
+                    : tr('Retornado ao alinhamento original do snap')
+                );
+              }}
+              className={`${FIELD_CHIP} ${fieldChipTone(autoCounterActive, 'amber')}`}
+              title={tr('Gerar automaticamente o contra-ataque tático ideal pela IA contra a cobertura adversária')}
+            >
+              <Zap className="h-4 w-4" />
+              <span>{autoCounterActive ? fill(tr('Contra-ataque: {concept}'), { concept: aiAutoCounter.conceptName.split(' ')[0] }) : tr('Contra-ataque IA')}</span>
             </button>
 
             {/* Botão do Modo Designer / Prancheta */}
             {enableDesignerMode && (
-              <div className="flex items-center gap-1.5 border-l border-slate-800 pl-2">
+              <>
                 <button
                   type="button"
+                  aria-pressed={isDesignerMode}
                   onClick={() => setIsDesignerMode(!isDesignerMode)}
-                  className={`flex items-center gap-1.5 rounded border px-2.5 py-1 text-[10px] font-semibold transition ${
-                    isDesignerMode
-                      ? 'border-emerald-500 bg-emerald-950/70 text-emerald-300 shadow-sm shadow-emerald-950/50'
-                      : 'border-slate-800 bg-slate-950 text-slate-300 hover:text-white hover:border-slate-700'
-                  }`}
+                  className={`${FIELD_CHIP} ${fieldChipTone(isDesignerMode, 'emerald')}`}
                   title={tr('Ativar prancheta interativa para arrastar jogadores e ajustar rotas')}
                 >
-                  <Edit3 className="h-3 w-3 text-emerald-400" />
-                  <span>{isDesignerMode ? tr('Prancheta ATIVA') : '✏️ Play Designer'}</span>
+                  <Edit3 className="h-4 w-4" />
+                  <span>{isDesignerMode ? tr('Prancheta ATIVA') : tr('Play Designer')}</span>
                 </button>
 
                 {isDesignerMode && (
@@ -2654,10 +2716,10 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                     <button
                       type="button"
                       onClick={handleResetAlignment}
-                      className="flex items-center gap-1 rounded border border-slate-800 bg-slate-950 px-2 py-1 text-[10px] text-slate-400 hover:text-white transition"
+                      className={`${FIELD_CHIP} ${fieldChipTone(false, 'cyan')}`}
                       title={tr('Restaurar alinhamento original da IA')}
                     >
-                      <RotateCcw className="h-3 w-3" />
+                      <RotateCcw className="h-4 w-4" />
                       <span>{tr('Resetar')}</span>
                     </button>
 
@@ -2667,10 +2729,10 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                         setNewPlayName(`${selectedPreset !== 'AUTO_AI' ? selectedPreset : (formation || 'Custom')} - ${effectivePlayType === 'RUN' ? effectiveRunFamily : effectivePassConcept}`);
                         setSaveModalOpen(true);
                       }}
-                      className="flex items-center gap-1 rounded border border-cyan-500/50 bg-cyan-950/60 px-2.5 py-1 text-[10px] font-bold text-cyan-300 hover:bg-cyan-900/60 transition shadow-sm"
+                      className={`${FIELD_CHIP} ${fieldChipTone(true, 'cyan')}`}
                       title={tr('Salvar esta jogada desenhada no Game Plan')}
                     >
-                      <Save className="h-3 w-3 text-cyan-400" />
+                      <Save className="h-4 w-4" />
                       <span>{tr('Salvar no Game Plan')}</span>
                     </button>
                   </>
@@ -2680,88 +2742,25 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                   <button
                     type="button"
                     onClick={() => setSavedDrawerOpen(true)}
-                    className="flex items-center gap-1 rounded border border-slate-800 bg-slate-950 px-2 py-1 text-[10px] text-amber-300 hover:text-white transition"
+                    className={`${FIELD_CHIP} ${fieldChipTone(false, 'amber')}`}
                     title={tr('Ver pranchetas salvas')}
                   >
-                    <FolderOpen className="h-3 w-3 text-amber-400" />
+                    <FolderOpen className="h-4 w-4" />
                     <span>{fill(tr('Salvas ({count})'), { count: savedDesigns.length })}</span>
                   </button>
                 )}
-              </div>
+              </>
             )}
-
-            {/* Toggle de Zonas de Cobertura */}
-            <button
-              type="button"
-              onClick={() => setShowCoverageZones(!showCoverageZones)}
-              className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-semibold transition ${
-                showCoverageZones
-                  ? 'border-purple-500/40 bg-purple-950/40 text-purple-300'
-                  : 'border-slate-800 bg-slate-950 text-slate-500'
-              }`}
-              title={tr('Exibir ou ocultar zonas de cobertura defensiva')}
-            >
-              <Layers className="h-3 w-3 text-purple-400" />
-              <span>{fill(tr('Zonas {state}'), { state: showCoverageZones ? 'ON' : 'OFF' })}</span>
-            </button>
-
-            {/* Toggle do Heatmap de Conflito Defensivo (Opção 3) */}
-            <button
-              type="button"
-              onClick={() => setShowConflictHeatmap(!showConflictHeatmap)}
-              className={`flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-semibold transition ${
-                showConflictHeatmap
-                  ? 'border-rose-500/50 bg-rose-950/50 text-rose-300 shadow-sm shadow-rose-950/50'
-                  : 'border-slate-800 bg-slate-950 text-slate-500'
-              }`}
-              title={tr('Ativar heatmap de conflito e defensores vulneráveis')}
-            >
-              <Flame className={`h-3 w-3 ${showConflictHeatmap ? 'text-rose-400 animate-pulse' : 'text-slate-500'}`} />
-              <span>{fill(tr('Conflito {state}'), { state: showConflictHeatmap ? 'ON' : 'OFF' })}</span>
-            </button>
-
-            {/* Toggle da Matriz de Gaps e Box Advantage (Opção 4) */}
-            <button
-              type="button"
-              onClick={() => {
-                const next = !showGapMatrix;
-                setShowGapMatrix(next);
-                setToastMessage(next ? tr('🛡️ Matriz de Gaps e Run-Fit Ativada') : tr('Matriz de Gaps Ocultada'));
-              }}
-              className={`flex items-center gap-1.5 rounded border px-2.5 py-1 text-[10px] font-semibold transition ${
-                showGapMatrix
-                  ? 'border-emerald-500/70 bg-emerald-950/70 text-emerald-300 shadow-sm shadow-emerald-950/60 ring-1 ring-emerald-500/40'
-                  : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200'
-              }`}
-              title={tr('Exibir Matriz de Gaps (Run-Fit & Box Advantage) com alocação de técnicas e vantagem numérica')}
-            >
-              <Scale className={`h-3 w-3 ${showGapMatrix ? 'text-emerald-400' : 'text-slate-500'}`} />
-              <span>Gaps {showGapMatrix ? 'ON' : 'OFF'}</span>
-            </button>
 
             {/* Botão de Exportar Playcard (Opção 4) */}
             <button
               type="button"
               onClick={handleOpenPlaycardModal}
-              className="flex items-center gap-1.5 rounded border border-cyan-500/50 bg-cyan-950/50 px-2.5 py-1 text-[10px] font-bold text-cyan-300 hover:bg-cyan-900/60 hover:text-white transition shadow-sm"
+              className={`${FIELD_CHIP} ${fieldChipTone(false, 'cyan')}`}
               title={tr('Gerar e exportar prancha tática (Playcard) em PNG ou PDF para impressão')}
             >
-              <Printer className="h-3 w-3 text-cyan-400" />
-              <span>🖨️ Playcard</span>
-            </button>
-
-            {/* Toggle de Trajetórias Visuais */}
-            <button
-              type="button"
-              onClick={() => setShowTrajectories(!showTrajectories)}
-              className={`flex items-center gap-1.5 rounded border px-2 py-1 text-[10px] font-semibold transition ${
-                showTrajectories
-                  ? 'border-cyan-500/40 bg-cyan-950/40 text-cyan-300'
-                  : 'border-slate-800 bg-slate-950 text-slate-500'
-              }`}
-              title={tr('Exibir ou ocultar linhas de rotas e pass rush')}
-            >
-              <span>{fill(tr('Rotas {state}'), { state: showTrajectories ? 'ON' : 'OFF' })}</span>
+              <Printer className="h-4 w-4" />
+              <span>{tr('Playcard')}</span>
             </button>
           </div>
         </div>
@@ -2769,7 +2768,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
 
       {/* Banner Informativo do Modo Designer Ativo */}
       {isDesignerMode && (
-        <div className="flex items-center justify-between gap-2 border-b border-emerald-500/30 bg-emerald-950/40 px-3 py-1 text-[10px] text-emerald-300 font-mono">
+        <div className="flex items-center justify-between gap-2 border-b border-emerald-500/30 bg-emerald-950/40 px-3 py-1 text-xs text-emerald-300 ">
           {showConflictHeatmap && (
             <div className="flex items-center gap-1.5 text-rose-400 font-bold">
               <span className="h-2 w-2 rounded-full bg-rose-500 animate-ping" />
@@ -2779,10 +2778,10 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           <div className="flex items-center gap-1.5">
             <Move className="h-3.5 w-3.5 text-emerald-400 animate-pulse" />
             <span>
-              <strong>{tr('MODO PRANCHETA:')}</strong> Clique e arraste jogadores ou pontas de rotas para desenhar a jogada.
+              <strong>{tr('MODO PRANCHETA:')}</strong> {tr('Clique e arraste jogadores ou pontas de rotas para desenhar a jogada.')}
             </span>
           </div>
-          <span className="text-[9px] text-emerald-400/80">
+          <span className="text-xs text-emerald-400/80">
             {fill(tr('{moved} atletas movidos • {routes} rotas ajustadas'), { moved: Object.keys(customPositions).length, routes: Object.keys(customRoutes).length })}
           </span>
         </div>
@@ -2790,7 +2789,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
 
       {/* Banner de Análise de Conflito Tático (Opção 3) */}
       {showConflictHeatmap && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-500/30 bg-rose-950/30 px-3 py-1.5 text-[10px] text-rose-200 font-mono backdrop-blur-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-500/30 bg-rose-950/30 px-3 py-1.5 text-xs text-rose-200  backdrop-blur-sm">
           <div className="flex items-center gap-2">
             <span className="flex items-center gap-1 text-rose-400 font-bold uppercase tracking-wider">
               <Flame className="h-3.5 w-3.5 text-rose-400 animate-pulse" />
@@ -2800,7 +2799,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
               {tr('Estressando')} <strong className="text-amber-300 underline underline-offset-2">{conflictAnalysis.defenderLabel}</strong>
             </span>
           </div>
-          <p className="text-[10px] text-rose-300/90 hidden md:block max-w-xl truncate">
+          <p className="text-xs text-rose-300/90 hidden md:block max-w-xl truncate">
             {conflictAnalysis.coachingRead}
           </p>
         </div>
@@ -4010,8 +4009,8 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
             </div>
           </div>
         ) : (
-          <div className="pointer-events-none absolute bottom-2.5 right-3 text-[10px] font-mono text-slate-500 bg-slate-950/70 px-2 py-0.5 rounded border border-slate-800">
-            {tr('💡 Dica: Clique em qualquer jogador para inspecionar alinhamento e técnica')}
+          <div className="pointer-events-none absolute bottom-2.5 right-3 text-xs text-slate-400 bg-slate-950/80 px-2 py-0.5 rounded border border-slate-800">
+            {tr('Dica: clique em qualquer jogador para inspecionar alinhamento e técnica')}
           </div>
         )}
       </div>
@@ -4308,7 +4307,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       {/* ========================================================= */}
       {/* FOOTER DA LEGENDA: IDENTIFICADORES TÉCNICOS ADICIONAIS    */}
       {/* ========================================================= */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 bg-slate-900/40 px-3 py-2 text-[10px] text-slate-400 font-mono">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 bg-slate-900/40 px-3 py-2 text-xs text-slate-400">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-cyan-400" />

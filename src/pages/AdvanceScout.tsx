@@ -350,25 +350,6 @@ export const AdvanceScout: React.FC = () => {
           </>
         )}
       </div>
-      {/* Floating Mascot Launcher */}
-      {!copilotOpen && (
-        <button
-          type="button"
-          onClick={() => setCopilotOpen(true)}
-          className="fixed bottom-6 right-6 p-3 bg-slate-900/95 hover:bg-slate-800/95 border-2 border-cyan-500 hover:border-cyan-400 rounded-2xl shadow-[0_0_30px_rgba(6,182,212,0.4)] flex items-center gap-3 transition-all hover:scale-105 active:scale-95 z-40 group select-none backdrop-blur-md"
-          title="Fale com Coach Pigskin"
-        >
-          <PixelFootballMascot size="md" mood="idle" />
-          <div className="text-left pr-2 hidden sm:block">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-black text-white uppercase tracking-wider">Coach Pigskin</span>
-              <span className="px-1 py-0.2 bg-cyan-950 border border-cyan-800 text-[8px] text-cyan-300 font-bold rounded">AI</span>
-            </div>
-            <span className="text-[10px] text-cyan-400 block font-normal">Tire dúvidas com o Copiloto</span>
-          </div>
-        </button>
-      )}
-
       {/* Copilot Drawer */}
       <CoachCopilotDrawer
         isOpen={copilotOpen}
