@@ -37,6 +37,8 @@ interface CoachCopilotDrawerProps {
   tendencies?: TendencyRecord[];
   vulnerabilities?: VulnerabilityRecord[];
   onSelectSnap?: (snapId: string) => void;
+  /** A question to send once when the drawer opens (the id makes the same question sendable again). */
+  autoAsk?: { id: number; question: string } | null;
 }
 
 export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
@@ -46,7 +48,8 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
   snaps,
   tendencies,
   vulnerabilities,
-  onSelectSnap
+  onSelectSnap,
+  autoAsk
 }) => {
   const { t: tr, locale } = useLocale();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -163,6 +166,14 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
       setLoading(false);
     }
   };
+
+  // A question handed over by the page ("ask about this card") is sent once, as if the coach had typed it.
+  const handledAskRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!isOpen || !autoAsk || handledAskRef.current === autoAsk.id) return;
+    handledAskRef.current = autoAsk.id;
+    void handleSend(autoAsk.question);
+  }, [isOpen, autoAsk]);
 
   const handleClearHistory = () => {
     setMessages([

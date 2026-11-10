@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { FlaskConical, RefreshCw, Search, Sparkles, TrendingUp } from 'lucide-react';
-import { TendencyRecord } from '../../server/types/football';
+import { TendencyRecord, SnapMaster } from '../../server/types/football';
 import { api } from '../api/client';
 import { useLocale } from '../i18n/LocaleContext';
 import { fill } from '../../shared/i18n';
+import { resolveRecordOpponent } from '../utils/recordOpponent';
+import { CoachCopilotLauncher } from '../components/copilot/CoachCopilotLauncher';
 import { Badge, Button, Card, CardHeader, EmptyState, InfoTip, PageHeader, type Tone } from '../components/ui';
 
 const STRENGTH_FILTERS: { value: string; label: string }[] = [
@@ -48,6 +50,9 @@ export const TendencyEngineView: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [filterStrength, setFilterStrength] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState<string>('');
+  // Only used to know which opponent a card belongs to; a failure just hides the Pigskin buttons.
+  const [snaps, setSnaps] = useState<SnapMaster[]>([]);
+  useEffect(() => { api.getSnaps().then(setSnaps).catch(() => setSnaps([])); }, []);
 
   // Custom Pattern Lab State (Section 63)
   const [labCondField, setLabCondField] = useState<string>('formationFamily');
@@ -271,6 +276,12 @@ export const TendencyEngineView: React.FC = () => {
                     ]}
                   />
                 </div>
+
+                {resolveRecordOpponent(tend, snaps) && tend.primaryValue && (
+                  <div className="mt-3 flex justify-end">
+                    <CoachCopilotLauncher opponent={resolveRecordOpponent(tend, snaps)} question={fill(tr('What is {term}?'), { term: tend.primaryValue })} />
+                  </div>
+                )}
 
                 {tend.primaryAttack && (
                   <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
