@@ -7,12 +7,12 @@ import {
   Sparkles,
   ArrowRight,
   Database,
-  Compass,
+  Upload,
   AlertTriangle,
+  CheckCircle2,
   RefreshCw
 } from 'lucide-react';
 import {
-  APP_VERSION,
   SnapMaster,
   TendencyRecord,
   VulnerabilityRecord,
@@ -22,16 +22,19 @@ import {
   isFailedSnapRecord
 } from '../../server/types/football';
 import { api } from '../api/client';
-import {useLocale} from '../i18n/LocaleContext';
-import { ConfidenceBadge } from '../components/ConfidenceBadge';
+import { useLocale } from '../i18n/LocaleContext';
+import { fill } from '../../shared/i18n';
+import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, ProgressBar, StatCard } from '../components/ui';
 
 interface Props {
   onNavigateToTab: (tab: any) => void;
   onOpenFilmRoom: (gameId: string) => void;
 }
 
+const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 100) : 0);
+
 export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) => {
-  const {t}=useLocale();
+  const { t } = useLocale();
   const [games, setGames] = useState<GameRecord[]>([]);
   const [snaps, setSnaps] = useState<SnapMaster[]>([]);
   const [tendencies, setTendencies] = useState<TendencyRecord[]>([]);
@@ -39,21 +42,16 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
   const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, []);
 
   const loadData = async () => {
     try {
       setLoading(true);
-      const [g, s, t, v] = await Promise.all([
-        api.getGames(),
-        api.getSnaps(),
-        api.getTendencies(),
-        api.getVulnerabilities()
-      ]);
+      const [g, s, tr, v] = await Promise.all([api.getGames(), api.getSnaps(), api.getTendencies(), api.getVulnerabilities()]);
       setGames(g);
       setSnaps(s);
-      setTendencies(t);
+      setTendencies(tr);
       setVulnerabilities(v);
     } catch (err) {
       console.error('Failed to load dashboard:', err);
@@ -64,256 +62,213 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
 
   if (loading) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
-        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />{t("Loading VQC Intelligence Center...")}</div>
+      <div className="flex flex-1 items-center justify-center bg-slate-950 text-sm text-slate-400">
+        <RefreshCw className="mr-2 h-5 w-5 animate-spin text-cyan-400" />
+        {t('Loading your dashboard…')}
+      </div>
     );
   }
 
-  const terminalAuditedSnaps = snaps.filter((s) => isTerminalAuditedSnapRecord(s));
-  const validatedSnaps = snaps.filter(
-    (s) => (s.qcStatus === 'VALIDATED' || s.qcStatus === 'RECLASSIFIED') && !isFailedSnapRecord(s)
-  );
-  const limitedSnaps = snaps.filter((s) => s.qcStatus === 'LIMITED' && !isFailedSnapRecord(s));
+  const validatedSnaps = snaps.filter((s) => (s.qcStatus === 'VALIDATED' || s.qcStatus === 'RECLASSIFIED') && !isFailedSnapRecord(s));
   const contestedSnaps = snaps.filter((s) => s.qcStatus === 'CONTESTED' && !isFailedSnapRecord(s));
   const pendingQCSnaps = snaps.filter((s) => isPendingAuditSnapRecord(s));
   const failedSnaps = snaps.filter((s) => isFailedSnapRecord(s));
+  const auditedSnaps = snaps.filter((s) => isTerminalAuditedSnapRecord(s));
 
-  // Identifiable Rates
   const identifiableCoverage = snaps.filter((s) => s.coverage && s.coverage !== 'UNKNOWN').length;
   const identifiableFront = snaps.filter((s) => s.front && s.front !== 'UNKNOWN').length;
-  const coverageIdentRate = snaps.length > 0 ? ((identifiableCoverage / snaps.length) * 100).toFixed(0) : '0';
-  const frontIdentRate = snaps.length > 0 ? ((identifiableFront / snaps.length) * 100).toFixed(0) : '0';
 
-  const strongTendencies = tendencies.filter((t) => t.strength === 'STRONG TENDENCY');
+  const strongTendencies = tendencies.filter((x) => x.strength === 'STRONG TENDENCY');
   const primaryTargets = vulnerabilities.filter((v) => v.priority === 'PRIMARY GAME PLAN TARGET');
 
+  const attention: Array<{ key: string; tone: 'warning' | 'danger'; text: string; action: string }> = [];
+  if (pendingQCSnaps.length > 0) attention.push({ key: 'qc', tone: 'warning', text: fill(t('{n} plays waiting for QC review'), { n: pendingQCSnaps.length }), action: t('Review now') });
+  if (failedSnaps.length > 0) attention.push({ key: 'failed', tone: 'danger', text: fill(t('{n} plays failed processing'), { n: failedSnaps.length }), action: t('Review now') });
+  if (contestedSnaps.length > 0) attention.push({ key: 'contested', tone: 'warning', text: fill(t('{n} plays contested by QC'), { n: contestedSnaps.length }), action: t('Review now') });
+
   return (
-    <div className="min-w-0 flex-1 space-y-5 overflow-y-auto bg-slate-950 p-3 font-mono text-slate-200 sm:p-6">
-      {/* Header Banner */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-gradient-to-r from-[#0B132B] to-[#1C2541] p-5 rounded-lg border border-slate-800 shadow-xl">
-        <div>
-          <h1 className="text-xl font-black tracking-wider text-white uppercase flex items-center gap-2.5">
-            <span>{t("VQC Command Center")}</span>
-            <span className="text-[11px] px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800 font-normal">{t("College & Pro Film System")}</span>
-          </h1>
-          <p className="text-xs text-slate-400 mt-1">{t("Evidence-First Analytics • Identifiable Denominators • Zero Fake Precision")}</p>
-        </div>
+    <div className="min-w-0 flex-1 overflow-y-auto bg-slate-950 text-slate-200">
+      <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-8">
+        <PageHeader
+          title={t('Dashboard')}
+          subtitle={t('Where your film analysis stands and what to do next')}
+          actions={
+            <>
+              <Button variant="secondary" icon={<Upload className="h-4 w-4" />} onClick={() => onNavigateToTab('games')}>
+                {t('Upload film')}
+              </Button>
+              <Button variant="primary" icon={<Sparkles className="h-4 w-4" />} onClick={() => onNavigateToTab('game-plan')}>
+                {t('Open Game Plan Board')}
+              </Button>
+            </>
+          }
+        />
 
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => onNavigateToTab('game-plan')}
-            className="px-3.5 py-2 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white rounded text-xs font-bold transition flex items-center gap-1.5 shadow"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>{t("Open Game Plan Board")}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Top Level Metric Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {/* Total Snaps, Terminal Audited & Full-Weight Validated (P1-4) */}
-        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-2">
-          <div className="flex justify-between items-center text-slate-400 text-xs">
-            <span>{t("TOTAL SNAPS")}</span>
-            <Film className="w-4 h-4 text-cyan-400" />
-          </div>
-          <div className="text-2xl font-bold text-white flex items-baseline gap-2 flex-wrap">
-            <span>{snaps.length}</span>
-            <span className="text-xs font-normal text-cyan-300">
-              ({terminalAuditedSnaps.length} terminal audited)
-            </span>
-          </div>
-          <div className="text-[11px] text-slate-400">
-            <span className="text-emerald-400 font-bold">{validatedSnaps.length} full-weight validated</span> •{' '}
-            {limitedSnaps.length} limited (0.5 wt)
-            {contestedSnaps.length > 0 ? ` • ${contestedSnaps.length} contested` : ''}
-            {failedSnaps.length > 0 ? ` • ${failedSnaps.length} failed` : ''}
-          </div>
-        </div>
-
-        {/* Strong Tendencies */}
-        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-2">
-          <div className="flex justify-between items-center text-slate-400 text-xs">
-            <span>{t("STRONG TENDENCIES")}</span>
-            <TrendingUp className="w-4 h-4 text-emerald-400" />
-          </div>
-          <div className="text-2xl font-bold text-emerald-400">
-            {strongTendencies.length}
-          </div>
-          <div className="text-[11px] text-slate-400">
-            N ≥ 6, Rate ≥ 65%, Lift ≥ 1.35x
-          </div>
-        </div>
-
-        {/* Actionable VPS Targets */}
-        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-2">
-          <div className="flex justify-between items-center text-slate-400 text-xs">
-            <span>{t("PRIMARY TARGETS (VPS 17-20)")}</span>
-            <Target className="w-4 h-4 text-cyan-400" />
-          </div>
-          <div className="text-2xl font-bold text-cyan-300">
-            {primaryTargets.length}
-          </div>
-          <div className="text-[11px] text-slate-400">
-            Repeatable • Inducible • Punishable
-          </div>
-        </div>
-
-        {/* Pending QC Queue */}
-        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-2">
-          <div className="flex justify-between items-center text-slate-400 text-xs">
-            <span>{t("PENDING QC REVIEW")}</span>
-            <ShieldCheck className="w-4 h-4 text-amber-400" />
-          </div>
-          <div className="text-2xl font-bold text-amber-400">
-            {pendingQCSnaps.length}
-          </div>
-          <div className="text-[11px] text-slate-400">
-            {failedSnaps.length > 0
-              ? `${failedSnaps.length} failed • ${contestedSnaps.length} contested`
-              : t('Disprove audit required before full weight')}
-          </div>
-        </div>
-      </div>
-
-      {/* SECTION 109: DATA QUALITY DASHBOARD */}
-      <div className="bg-slate-900/90 border border-slate-800 rounded-lg p-4 space-y-3">
-        <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-          <div className="flex items-center gap-2">
-            <Database className="w-4 h-4 text-cyan-400" />
-            <h2 className="text-xs font-bold text-white uppercase tracking-wider">{t("Data Quality & Evidence Discipline Dashboard")}</h2>
-          </div>
-          <span className="text-[10px] text-slate-500">
-            Prevents apparent tactical insights from hiding poor data quality
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 text-xs xl:grid-cols-4">
-          <div className="p-3 bg-slate-950 rounded border border-slate-800 space-y-1">
-            <span className="text-slate-500 block text-[10px]">{t("COVERAGE IDENTIFIABLE:")}</span>
-            <div className="text-base font-bold text-white">
-              {coverageIdentRate}%{' '}
-              <span className="text-xs font-normal text-slate-400">
-                ({identifiableCoverage} / {snaps.length})
+        {/* What needs attention */}
+        <Card>
+          <CardHeader
+            title={t('Needs your attention')}
+            icon={attention.length > 0 ? <AlertTriangle className="h-4 w-4 text-amber-300" /> : <CheckCircle2 className="h-4 w-4 text-emerald-300" />}
+          />
+          {attention.length === 0 ? (
+            <div className="flex items-center gap-3 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200 ring-1 ring-inset ring-emerald-400/20">
+              <CheckCircle2 className="h-5 w-5 shrink-0" />
+              <span>
+                <strong className="font-semibold">{t('Everything is up to date')}</strong> — {t('No plays are waiting for review.')}
               </span>
             </div>
-            <p className="text-[10px] text-slate-500">{t("Only identifiable reps used in coverage denominators!")}</p>
-          </div>
-
-          <div className="p-3 bg-slate-950 rounded border border-slate-800 space-y-1">
-            <span className="text-slate-500 block text-[10px]">{t("FRONT IDENTIFIABLE:")}</span>
-            <div className="text-base font-bold text-white">
-              {frontIdentRate}%{' '}
-              <span className="text-xs font-normal text-slate-400">
-                ({identifiableFront} / {snaps.length})
-              </span>
-            </div>
-            <p className="text-[10px] text-slate-500">{t("Endzone clips confirm fronts even when DBs are off-screen.")}</p>
-          </div>
-
-          <div className="p-3 bg-slate-950 rounded border border-slate-800 space-y-1">
-            <span className="text-slate-500 block text-[10px]">{t("ANALYTICS WEIGHT LOGIC:")}</span>
-            <div className="text-base font-bold text-emerald-400">
-              {validatedSnaps.length} <span className="text-xs text-slate-400">at 1.0 weight</span>
-            </div>
-            <p className="text-[10px] text-slate-500">{t("Limited snaps receive 0.5 weight; Excluded receive 0.")}</p>
-          </div>
-
-          <div className="p-3 bg-slate-950 rounded border border-slate-800 space-y-1">
-            <span className="text-slate-500 block text-[10px]">{t("DISPROVE CRITERIA:")}</span>
-            <div className="text-base font-bold text-cyan-400">
-              6-Pillar Audit Active
-            </div>
-            <p className="text-[10px] text-slate-500">
-              Guards against result bias & assignment speculation.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Grid: Active Games & Actionable Game Plan Leaderboard */}
-      <div className="grid grid-cols-2 gap-6">
-        {/* Active Opponents & Games */}
-        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-3">
-          <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-            <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-              <Film className="w-4 h-4 text-cyan-400" />
-              Game Film Library
-            </h3>
-            <button
-              onClick={() => onNavigateToTab('games')}
-              className="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
-            >
-              Manage Games <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="space-y-2">
-            {games.map((g) => (
-              <div
-                key={g.gameId}
-                className="bg-slate-950 border border-slate-800 rounded p-3 flex justify-between items-center hover:border-slate-700 transition"
-              >
-                <div>
-                  <div className="text-xs font-bold text-white">
-                    vs {g.opponent} ({g.season})
-                  </div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    {g.totalSnaps} snaps • {g.validatedSnaps} validated • Unit: {g.targetUnit}
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => onOpenFilmRoom(g.gameId)}
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 rounded text-xs font-mono border border-slate-700 flex items-center gap-1.5 transition"
+          ) : (
+            <ul className="space-y-2">
+              {attention.map((item) => (
+                <li
+                  key={item.key}
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm ring-1 ring-inset ${
+                    item.tone === 'danger' ? 'bg-rose-500/10 text-rose-100 ring-rose-400/20' : 'bg-amber-500/10 text-amber-100 ring-amber-400/20'
+                  }`}
                 >
-                  <Film className="w-3.5 h-3.5" />
-                  Film Room
-                </button>
-              </div>
-            ))}
-          </div>
+                  <span>{item.text}</span>
+                  <Button variant="secondary" className="min-h-9 py-1.5" onClick={() => onNavigateToTab('qc')} icon={<ShieldCheck className="h-4 w-4" />}>
+                    {item.action}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        {/* Key numbers */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard label={t('Plays analyzed')} value={snaps.length} hint={fill(t('{n} fully validated'), { n: validatedSnaps.length })} icon={<Film className="h-5 w-5" />} />
+          <StatCard
+            label={t('Strong tendencies')}
+            value={strongTendencies.length}
+            hint={t('Patterns that repeat consistently')}
+            info={t('At least 6 plays, 65% repetition and 1.35x above the average.')}
+            icon={<TrendingUp className="h-5 w-5" />}
+            tone="success"
+          />
+          <StatCard label={t('Priority targets')} value={primaryTargets.length} hint={t('Weak spots worth attacking in the game plan')} icon={<Target className="h-5 w-5" />} tone="accent" />
+          <StatCard
+            label={t('Awaiting QC')}
+            value={pendingQCSnaps.length}
+            hint={t('Reviews that unlock full weight in the stats')}
+            icon={<ShieldCheck className="h-5 w-5" />}
+            tone={pendingQCSnaps.length > 0 ? 'warning' : 'neutral'}
+          />
         </div>
 
-        {/* Actionable Tendency Highlights */}
-        <div className="bg-slate-900 border border-slate-800 rounded-lg p-4 space-y-3">
-          <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-            <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-              <TrendingUp className="w-4 h-4 text-emerald-400" />{t("High-Lift Tendencies")}</h3>
-            <button
-              onClick={() => onNavigateToTab('tendencies')}
-              className="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
-            >{t("All Tendencies")}<ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
+        <div className="grid gap-6 lg:grid-cols-2">
+          {/* Games */}
+          <Card>
+            <CardHeader
+              title={t('Your games')}
+              icon={<Film className="h-4 w-4" />}
+              action={
+                <Button variant="ghost" className="min-h-9 py-1.5" onClick={() => onNavigateToTab('games')} icon={<ArrowRight className="h-4 w-4" />}>
+                  {t('See all')}
+                </Button>
+              }
+            />
+            {games.length === 0 ? (
+              <EmptyState
+                icon={<Film className="h-8 w-8" />}
+                title={t('No games yet')}
+                hint={t('Upload your first film to start.')}
+                action={<Button variant="primary" icon={<Upload className="h-4 w-4" />} onClick={() => onNavigateToTab('games')}>{t('Upload film')}</Button>}
+              />
+            ) : (
+              <ul className="space-y-3">
+                {games.slice(0, 5).map((g) => {
+                  const done = pct(g.validatedSnaps, g.totalSnaps);
+                  return (
+                    <li key={g.gameId} className="rounded-xl border border-white/10 bg-slate-950/40 p-4">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-semibold text-white">vs {g.opponent}</div>
+                          <div className="mt-0.5 text-sm text-slate-400">
+                            {g.season} · {fill(t('{n} plays · {v} validated'), { n: g.totalSnaps, v: g.validatedSnaps })}
+                          </div>
+                        </div>
+                        <Button variant="secondary" className="min-h-9 shrink-0 py-1.5" onClick={() => onOpenFilmRoom(g.gameId)} icon={<Film className="h-4 w-4" />}>
+                          {t('Open Film Room')}
+                        </Button>
+                      </div>
+                      <div className="mt-3 flex items-center gap-3">
+                        <ProgressBar value={done} tone={done === 100 ? 'success' : 'accent'} label={`${g.opponent} ${done}%`} />
+                        <span className="w-10 shrink-0 text-right text-xs font-medium text-slate-400">{done}%</span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Card>
 
-          <div className="space-y-2">
-            {tendencies.slice(0, 3).map((t) => (
-              <div
-                key={t.tendencyId}
-                className="bg-slate-950 border border-slate-800 rounded p-3 space-y-1.5"
-              >
-                <div className="flex justify-between items-center text-xs">
-                  <span className="font-bold text-white">{t.scoutStatement}</span>
-                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 font-bold">
-                    Score: {t.score}/100
-                  </span>
-                </div>
-                <div className="text-[11px] text-cyan-300 flex items-center gap-3">
-                  <span>N: {t.numeratorN}/{t.denominatorN} ({(t.rate * 100).toFixed(0)}%)</span>
-                  <span>Baseline: {(t.baselineRate * 100).toFixed(0)}%</span>
-                  <span className="text-emerald-400 font-bold">Lift: {t.lift}x</span>
-                </div>
-                {t.primaryAttack && (
-                  <div className="text-[11px] text-slate-400 pt-1 border-t border-slate-900">
-                    <strong className="text-slate-300">Attack:</strong> {t.primaryAttack}
+          {/* Tendencies */}
+          <Card>
+            <CardHeader
+              title={t('Tendencies worth knowing')}
+              icon={<TrendingUp className="h-4 w-4" />}
+              action={
+                <Button variant="ghost" className="min-h-9 py-1.5" onClick={() => onNavigateToTab('tendencies')} icon={<ArrowRight className="h-4 w-4" />}>
+                  {t('See all')}
+                </Button>
+              }
+            />
+            {tendencies.length === 0 ? (
+              <EmptyState icon={<TrendingUp className="h-8 w-8" />} title={t('No strong tendencies yet')} hint={t('They appear as more plays are validated.')} />
+            ) : (
+              <ul className="space-y-3">
+                {tendencies.slice(0, 3).map((tr) => (
+                  <li key={tr.tendencyId} className="rounded-xl border border-white/10 bg-slate-950/40 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="text-sm font-semibold leading-snug text-white">{tr.scoutStatement}</p>
+                      <Badge tone="success">{fill(t('{lift}x above average'), { lift: tr.lift })}</Badge>
+                    </div>
+                    <p className="mt-2 text-sm text-slate-400">
+                      {fill(t('{n} of {d} plays ({r}%)'), { n: tr.numeratorN, d: tr.denominatorN, r: (tr.rate * 100).toFixed(0) })} ·{' '}
+                      {fill(t('baseline {b}%'), { b: (tr.baselineRate * 100).toFixed(0) })}
+                    </p>
+                    {tr.primaryAttack && (
+                      <p className="mt-2 border-t border-white/10 pt-2 text-sm text-slate-300">
+                        <span className="font-medium text-slate-200">{t('How to attack:')}</span> {tr.primaryAttack}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+
+        {/* Data quality */}
+        <Card>
+          <CardHeader title={t('Data quality')} subtitle={t('How much of your film the system could read clearly')} icon={<Database className="h-4 w-4" />} />
+          <div className="grid gap-5 sm:grid-cols-3">
+            {[
+              { label: t('Coverage identified'), n: identifiableCoverage, hint: t('Only plays with a visible secondary count in coverage stats.') },
+              { label: t('Front identified'), n: identifiableFront, hint: t('End-zone clips can confirm fronts even when the defensive backs are off-screen.') },
+              { label: t('Fully validated'), n: validatedSnaps.length, hint: t('Limited plays count half; excluded plays count zero.') }
+            ].map((m) => {
+              const v = pct(m.n, snaps.length);
+              return (
+                <div key={m.label}>
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-sm font-medium text-slate-200">{m.label}</span>
+                    <span className="text-sm text-slate-400">
+                      <strong className="text-base font-semibold text-white">{v}%</strong> ({m.n}/{snaps.length})
+                    </span>
                   </div>
-                )}
-              </div>
-            ))}
+                  <div className="mt-2">
+                    <ProgressBar value={v} tone={v >= 80 ? 'success' : v >= 50 ? 'accent' : 'warning'} label={m.label} />
+                  </div>
+                  <p className="mt-2 text-xs leading-relaxed text-slate-500">{m.hint}</p>
+                </div>
+              );
+            })}
           </div>
-        </div>
+          <p className="mt-4 text-xs text-slate-500">{fill(t('{n} plays have a finished audit.'), { n: auditedSnaps.length })}</p>
+        </Card>
       </div>
     </div>
   );
