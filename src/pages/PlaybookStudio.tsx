@@ -5,6 +5,7 @@ import { useTeamContext } from '../teams/TeamContext';
 import { canEditPlaybook } from '../components/playbook/playbookPermissions';
 import { fill } from '../../shared/i18n';
 import { useLocale } from '../i18n/LocaleContext';
+import { PageSkeleton } from '../components/ui';
 import { PlayDiagramEditor } from '../components/playbook/PlayDiagramEditor';
 import { PlayLibrary } from '../components/playbook/PlayLibrary';
 import { InstallBuilder } from '../components/playbook/InstallBuilder';
@@ -245,7 +246,7 @@ export const PlaybookStudio: React.FC = () => {
       </div>
       {error && <div role="alert" className="mx-4 mt-3 flex items-center gap-2 rounded-xl border border-rose-800 bg-rose-950/70 px-4 py-3 text-sm text-rose-200"><ShieldAlert className="h-4 w-4" />{error}<button className="ml-auto underline" onClick={() => void load()}>{tr('Tentar novamente')}</button></div>}
       {notice && <div role="status" className="mx-4 mt-3 rounded-xl border border-emerald-800 bg-emerald-950/60 px-4 py-2 text-sm text-emerald-200">{notice}</div>}
-      {loading ? <div className="m-auto text-sm text-slate-400">{tr('Carregando playbook…')}</div> : section === 'PLAYS' ? (
+      {loading ? <div className="w-full"><PageSkeleton label={tr('Carregando playbook…')} variant="cards" /></div> : section === 'PLAYS' ? (
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex flex-wrap gap-2 border-b border-white/10 bg-slate-950 px-4 py-2">
             {units.map((item) => <button key={item.value} onClick={() => setUnit(item.value)} aria-pressed={unit === item.value}

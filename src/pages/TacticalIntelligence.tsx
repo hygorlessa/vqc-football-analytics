@@ -6,7 +6,7 @@ import type { buildTacticalDossier } from '../../server/analytics/tacticalDossie
 import type { buildMultimodalReview } from '../../server/analytics/multimodalReview';
 import { useLocale } from '../i18n/LocaleContext';
 import { fill } from '../../shared/i18n';
-import { Badge, Card, CardHeader, EmptyState, InfoTip, PageHeader } from '../components/ui';
+import { Badge, Card, CardHeader, CardSkeletons, EmptyState, InfoTip, PageHeader } from '../components/ui';
 
 type Dossier = ReturnType<typeof buildTacticalDossier>;
 type Review = ReturnType<typeof buildMultimodalReview>;
@@ -21,6 +21,7 @@ export const TacticalIntelligence: React.FC = () => {
   const [dossier,setDossier]=useState<Dossier|null>(null);
   const [review,setReview]=useState<Review|null>(null);
   const [busy,setBusy]=useState(false);
+  const [snapsLoaded,setSnapsLoaded]=useState(false);
   const [error,setError]=useState('');
   useEffect(()=>{let live=true;
     api.getSnaps().then(all=>{if(!live)return;setSnaps(all);const first=[...new Set(all.map(s=>s.opponent).filter(Boolean))].sort()[0];if(first)setOpponent(first);})
@@ -62,9 +63,10 @@ export const TacticalIntelligence: React.FC = () => {
         }
       />
 
-      {busy && <div role="status" className="flex items-center gap-2 text-sm text-cyan-200"><RefreshCw className="h-4 w-4 animate-spin"/> {tr('Validating current evidence...')}</div>}
+      {(!snapsLoaded || (busy && !dossier)) && <CardSkeletons label={tr('Validating current evidence...')} count={3} columns={3} />}
+      {busy && dossier && <div role="status" className="flex items-center gap-2 text-sm text-cyan-200"><RefreshCw className="h-4 w-4 animate-spin"/> {tr('Validating current evidence...')}</div>}
       {error && <div role="alert" className="rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-100 ring-1 ring-inset ring-rose-400/25">{error}</div>}
-      {!opponents.length && <Card><EmptyState mascot="idle" icon={<Film className="h-10 w-10" />} title={tr('No opponents with film yet')} hint={tr('Import games and snaps first.')} /></Card>}
+      {snapsLoaded && !opponents.length && <Card><EmptyState mascot="idle" icon={<Film className="h-10 w-10" />} title={tr('No opponents with film yet')} hint={tr('Import games and snaps first.')} /></Card>}
 
       {dossier && <section className="space-y-4">
         <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-3">

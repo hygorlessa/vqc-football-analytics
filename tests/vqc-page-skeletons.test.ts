@@ -49,3 +49,11 @@ test('lists that load inside a screen show card skeletons too: QC, benchmark, ga
   assert.notEqual(translate('pt-BR', 'Loading games...'), 'Loading games...');
   assert.notEqual(translate('es-MX', 'Loading games...'), 'Loading games...');
 });
+
+test('the last screens that waited with plain text or a spinner now show skeletons: playbook, team settings, tactical intelligence', () => {
+  assert.match(read('src/pages/PlaybookStudio.tsx'), /<PageSkeleton label=\{tr\('Carregando playbook…'\)\} variant="cards" \/>/);
+  assert.match(read('src/pages/TeamSettings.tsx'), /<PageSkeleton label=\{tr\('Carregando configurações da equipe…'\)\} variant="form" \/>/);
+  const intel = read('src/pages/TacticalIntelligence.tsx');
+  assert.match(intel, /<CardSkeletons label=\{tr\('Validating current evidence\.\.\.'\)\} count=\{3\} columns=\{3\} \/>/);
+  assert.match(intel, /snapsLoaded && !opponents\.length/, 'the empty state waits for the snaps to load');
+});
