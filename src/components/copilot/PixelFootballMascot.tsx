@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type MascotMood = 'idle' | 'thinking' | 'talking' | 'celebrating';
+export type MascotMood = 'idle' | 'thinking' | 'talking' | 'celebrating' | 'puzzled';
 
 interface PixelFootballMascotProps {
   mood?: MascotMood;
@@ -63,7 +63,17 @@ export const PixelFootballMascot: React.FC<PixelFootballMascotProps> = ({
         .vqc-blink { animation: vqc-mascot-blink 4s infinite; transform-origin: center; }
         .vqc-mouth-talk { animation: vqc-mascot-talk 0.3s ease-in-out infinite; transform-origin: center; }
         .vqc-mic-led { animation: vqc-mascot-led 1s ease-in-out infinite; }
-      `}</style>
+        @keyframes vqc-mascot-dot { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
+        @keyframes vqc-mascot-sparkle { 0%, 100% { opacity: 0; transform: scale(0.6); } 50% { opacity: 1; transform: scale(1); } }
+        @keyframes vqc-mascot-wobble { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+        .vqc-dot-1 { animation: vqc-mascot-dot 1s infinite; }
+        .vqc-dot-2 { animation: vqc-mascot-dot 1s 0.2s infinite; }
+        .vqc-dot-3 { animation: vqc-mascot-dot 1s 0.4s infinite; }
+        .vqc-sparkle { animation: vqc-mascot-sparkle 0.9s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+        .vqc-puzzled { animation: vqc-mascot-wobble 2.4s ease-in-out infinite; }
+        @media (prefers-reduced-motion: reduce) {
+          .vqc-float, .vqc-celebrate, .vqc-thinking, .vqc-puzzled, .vqc-blink, .vqc-mouth-talk, .vqc-mic-led, .vqc-dot-1, .vqc-dot-2, .vqc-dot-3, .vqc-sparkle { animation: none !important; }
+        }      `}</style>
 
       {/* SVG Retro Pixel Art Football (24x24 pixel grid) */}
       <svg
@@ -76,6 +86,8 @@ export const PixelFootballMascot: React.FC<PixelFootballMascotProps> = ({
             ? 'vqc-celebrate'
             : mood === 'thinking'
             ? 'vqc-thinking'
+            : mood === 'puzzled'
+            ? 'vqc-puzzled'
             : 'vqc-float'
         }`}
       >
@@ -191,11 +203,37 @@ export const PixelFootballMascot: React.FC<PixelFootballMascotProps> = ({
             <rect x="10" y="14" width="4" height="2" fill="#1E293B" />
             <rect x="11" y="15" width="2" height="1" fill="#F43F5E" />
           </g>
+        ) : mood === 'puzzled' ? (
+          /* Flat, unsure mouth */
+          <rect x="10" y="15" width="4" height="1" fill="#271306" />
         ) : (
           /* Smirk / Confident Coach Smile */
           <g>
             <rect x="11" y="15" width="3" height="1" fill="#271306" />
             <rect x="13" y="14" width="1" height="1" fill="#271306" />
+          </g>
+        )}
+        {/* --- MOOD OVERLAYS --- */}
+        {mood === 'thinking' && (
+          <g fill="#38BDF8">
+            <rect className="vqc-dot-1" x="9" y="0" width="1" height="1" />
+            <rect className="vqc-dot-2" x="11" y="0" width="1" height="1" />
+            <rect className="vqc-dot-3" x="13" y="0" width="1" height="1" />
+          </g>
+        )}
+        {mood === 'celebrating' && (
+          <g fill="#FDE047">
+            <rect className="vqc-sparkle" x="1" y="2" width="1" height="1" />
+            <rect className="vqc-sparkle" x="22" y="3" width="1" height="1" style={{ animationDelay: '0.3s' }} />
+            <rect className="vqc-sparkle" x="20" y="0" width="1" height="1" style={{ animationDelay: '0.6s' }} />
+          </g>
+        )}
+        {mood === 'puzzled' && (
+          <g fill="#FDE047">
+            <rect x="19" y="0" width="2" height="1" />
+            <rect x="21" y="1" width="1" height="1" />
+            <rect x="20" y="2" width="1" height="1" />
+            <rect x="20" y="4" width="1" height="1" />
           </g>
         )}
       </svg>

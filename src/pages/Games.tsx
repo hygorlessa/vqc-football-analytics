@@ -23,6 +23,7 @@ import { api } from '../api/client';
 import {useLocale} from '../i18n/LocaleContext';
 import { VideoUploadZone } from '../components/VideoUploadZone';
 import { buildCreateGamePayload } from '../utils/gameCreationPayload';
+import { CoachTip } from '../components/copilot/CoachTip';
 
 interface Props {
   onOpenFilmRoom: (gameId: string) => void;
@@ -284,6 +285,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
 
   return (
     <div className="min-w-0 flex-1 space-y-5 overflow-y-auto bg-slate-950 p-3 font-mono text-slate-200 sm:p-6">
+      <CoachTip page="games" />
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-slate-900 border border-slate-800 p-4 rounded-lg">
         <div>

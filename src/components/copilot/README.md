@@ -7,7 +7,7 @@ Interactive AI coaching copilot drawer and animated retro pixel mascot providing
 - `[CoachCopilotDrawer.tsx:CoachCopilotDrawer]`: React functional component rendering sliding copilot drawer for opponent scouting Q&A.
 - `[CoachCopilotDrawer.tsx:ChatMessage]`: Interface representing user and copilot messages with optional `CopilotResponse` payload.
 - `[PixelFootballMascot.tsx:PixelFootballMascot]`: React functional component rendering 24x24 pixel-grid SVG football mascot.
-- `[PixelFootballMascot.tsx:MascotMood]`: Type definition for mascot animation states (`'idle' | 'thinking' | 'talking' | 'celebrating'`).
+- `[PixelFootballMascot.tsx:MascotMood]`: Type definition for mascot animation states (`'idle' | 'thinking' | 'talking' | 'celebrating' | 'puzzled'`; `puzzled` is used when the question could not be linked to a supported topic; animations stop under `prefers-reduced-motion`).
 
 ## Invariants
 - Mascot mood transitions strictly between idle, thinking during `api.askCopilot`, and celebrating/talking upon response receipt `[CoachCopilotDrawer.tsx:setMascotMood]`.
@@ -21,3 +21,5 @@ Interactive AI coaching copilot drawer and animated retro pixel mascot providing
 ## Verification
 - Run: `npm test`
 
+
+- `[CoachTip.tsx:CoachTip]` / `[coachTips.ts]`: dismissible contextual hints from Coach Pigskin per page (Games). Pure data, no AI; dismissals live in this browser's localStorage only.
