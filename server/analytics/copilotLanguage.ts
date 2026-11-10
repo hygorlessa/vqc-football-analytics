@@ -4,7 +4,9 @@
  */
 import type { GameRecord } from '../types/football';
 
-export type CopilotTopic = 'DOWN_DISTANCE' | 'COVERAGE' | 'PRESSURE' | 'FORMATION' | 'VULNERABILITY' | 'COMPARE';
+export type CopilotTopic = 'DOWN_DISTANCE' | 'COVERAGE' | 'PRESSURE' | 'FORMATION' | 'VULNERABILITY' | 'RUN_PASS' | 'PERSONNEL' | 'RESULTS' | 'CONCEPTS' | 'COMPARE';
+/** Data topics that are explicit enough to take precedence over the older ones when named. */
+export const DATA_TOPICS: ReadonlyArray<CopilotTopic> = ['RUN_PASS', 'PERSONNEL', 'RESULTS', 'CONCEPTS'];
 
 export function normalizeText(text: string): string {
   return text
@@ -35,7 +37,11 @@ const LEXICON: Record<Exclude<CopilotTopic, 'COMPARE'>, string[]> = {
   DOWN_DISTANCE: ['descida', 'descidas', 'terceira', 'segunda', 'primeira', 'quarta', 'distancia', 'longa', 'curta', 'down', 'downs', 'third', 'situacional'],
   COVERAGE: ['cobertura', 'coberturas', 'cover', 'safety', 'safeties', 'shell', 'secundaria', 'palms', 'quarters'],
   PRESSURE: ['pressao', 'blitz', 'blitzes', 'rush', 'frente', 'front', 'tite', 'mint'],
-  FORMATION: ['trips', 'formacao', 'formacoes', 'personnel', 'empty', 'bunch'],
+  FORMATION: ['trips', 'formacao', 'formacoes', 'empty', 'bunch'],
+  RUN_PASS: ['corrida', 'corridas', 'correm', 'correr', 'passam', 'passar', 'balanceamento', 'terrestre'],
+  PERSONNEL: ['personnel', 'personal'],
+  RESULTS: ['explosiva', 'explosivas', 'explosivo', 'turnover', 'turnovers', 'sucesso', 'jardas', 'yards', 'eficiencia', 'eficiente'],
+  CONCEPTS: ['conceito', 'conceitos', 'concept', 'concepts', 'protecao', 'protecoes'],
   VULNERABILITY: ['vulnerabilidade', 'vulnerabilidades', 'atacar', 'fraqueza', 'fraquezas', 'fragilidade', 'fraco', 'fraca', 'fracos', 'plano', 'explorar', 'alvo', 'alvos']
 };
 const COMPARE_WORDS = ['comparar', 'compare', 'compara', 'comparativo', 'comparacao', 'evolucao', 'evoluiu', 'mudou', 'mudaram', 'diferenca', 'diferencas'];
@@ -62,10 +68,14 @@ export function detectTopics(normQ: string): CopilotTopic[] {
   if (/\b(3a|3rd|1a|1st|2a|2nd|4a|4th)\b/.test(normQ) || hit('DOWN_DISTANCE')) found.add('DOWN_DISTANCE');
   if (hit('COVERAGE')) found.add('COVERAGE');
   if (hit('PRESSURE') || /(?:^|[^\d])(3-4|4-3)(?:[^\d]|$)/.test(normQ) || normQ.includes('linha defensiva')) found.add('PRESSURE');
-  if (hit('FORMATION') || /\b(3x1|1x3|2x2|11p?|12p|21p|10p)\b/.test(normQ)) found.add('FORMATION');
+  if (hit('RUN_PASS') || /\b(run pass|passa ou corre|passe ou corrida|corre ou passa)\b/.test(normQ)) found.add('RUN_PASS');
+  if (hit('PERSONNEL') || /\b(10|11|12|13|20|21|22)p\b/.test(normQ)) found.add('PERSONNEL');
+  if (hit('RESULTS')) found.add('RESULTS');
+  if (hit('CONCEPTS')) found.add('CONCEPTS');
+  if (hit('FORMATION') || /\b(3x1|1x3|2x2)\b/.test(normQ)) found.add('FORMATION');
   if (hit('VULNERABILITY') || normQ.includes('game plan')) found.add('VULNERABILITY');
   if (tokens.some((t) => COMPARE_WORDS.some((w) => tokenMatches(t, w))) || /\b(jogo a jogo|por jogo|entre os jogos)\b/.test(normQ)) found.add('COMPARE');
-  const order: CopilotTopic[] = ['DOWN_DISTANCE', 'COVERAGE', 'PRESSURE', 'FORMATION', 'VULNERABILITY', 'COMPARE'];
+  const order: CopilotTopic[] = ['DOWN_DISTANCE', 'COVERAGE', 'PRESSURE', 'FORMATION', 'VULNERABILITY', 'RUN_PASS', 'PERSONNEL', 'RESULTS', 'CONCEPTS', 'COMPARE'];
   return order.filter((t) => found.has(t));
 }
 
