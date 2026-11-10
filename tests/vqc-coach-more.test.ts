@@ -18,7 +18,9 @@ test('the Film Room tips lead with the T=0 rule and the QC active-run rule, and 
 
 test('the Film Room shows the tip outside focus mode and the Game Plan opens Pigskin for the chosen opponent', () => {
   const film = read('src/pages/FilmRoom.tsx');
-  assert.match(film, /viewMode !== 'focus' && <div className="px-3 pt-3 sm:px-5"><CoachTip page="filmRoom" skipIds=\{snapTimingConfirmed \? \[\] : \['film-t0-agents'\]\} \/><\/div>/);
+  const analysis = film.slice(film.indexOf('data-testid="vqc-film-analysis"'));
+  assert.match(analysis, /viewMode !== 'focus' && <div className="px-3 pt-3 sm:px-5"><CoachTip page="filmRoom" skipIds=\{snapTimingConfirmed \? \[\] : \['film-t0-agents'\]\} \/><\/div>[\s\S]{0,60}Analysis Tabs/);
+  assert.doesNotMatch(film.slice(0, film.indexOf('data-testid="vqc-film-analysis"')), /<CoachTip/);
   const board = read('src/pages/GamePlanBoard.tsx');
   assert.match(board, /actions=\{<CoachCopilotLauncher opponent=\{opponent\} \/>\}/);
 });

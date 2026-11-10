@@ -50,7 +50,7 @@ import { FilmShortcutHelp } from '../components/FilmShortcutHelp';
 import { neighborSnapId, resolveFilmKeyDown } from '../components/filmShortcuts';
 import { shortcutTargetFlags } from '../components/useFilmPlayerShortcuts';
 import { fill } from '../../shared/i18n';
-import { Badge, Button } from '../components/ui';
+import { ActionMenu, Badge, Button } from '../components/ui';
 import { AgentHeader, Panel, QcFlag, WinTile } from '../components/FilmRoomParts';
 import { CoachTip } from '../components/copilot/CoachTip';
 
@@ -441,7 +441,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           >
             {tr("← Games")}
           </button>
-          <span className="text-slate-700">|</span>
+          <span className="hidden text-slate-700 sm:inline">|</span>
           <div className="min-w-0">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <span className="text-base font-semibold text-white">{selectedSnap?.opponent || tr('Opponent scout')}</span>
@@ -478,7 +478,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
         </div>
 
         {/* Multi-Agent Trigger & Upload Buttons */}
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="flex w-full min-w-0 flex-nowrap items-center gap-2 sm:w-auto sm:flex-wrap">
           {runningAgent && (
             <span className="mr-2 flex items-center gap-1.5 text-sm text-cyan-300">
               <RefreshCw className="h-4 w-4 animate-spin" />
@@ -486,6 +486,20 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
             </span>
           )}
 
+          {/* Phones: the two secondary actions live in one menu so the header stays short. */}
+          <div className="sm:hidden">
+            <ActionMenu
+              label={tr('More actions')}
+              items={[
+                { key: 'upload', label: tr('Upload Clips'), icon: <UploadCloud className="h-4 w-4" />, onClick: () => setShowUploadModal(true) },
+                ...(!isEvidenceVerifiedComplete
+                  ? [{ key: 'resume', label: fill(tr('Resume ({s})'), { s: firstMissingStage }), icon: <RotateCcw className="h-4 w-4" />, onClick: handleResumeAudit, disabled: !!runningAgent || !snapTimingConfirmed, title: !snapTimingConfirmed ? tr('Confirm the Snap Moment (T=0) first') : undefined }]
+                  : [])
+              ]}
+            />
+          </div>
+
+          <span className="hidden sm:contents">
           <Button
             variant="secondary"
             onClick={() => setShowUploadModal(true)}
@@ -506,9 +520,11 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               <span>Resume ({firstMissingStage})</span>
             </Button>
           )}
+          </span>
 
           <Button
             variant="primary"
+            className="min-w-0 flex-1 sm:flex-none"
             onClick={handleRunFullPipeline}
             disabled={
               !!runningAgent ||
@@ -532,26 +548,29 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       </div>
 
       {!snapTimingConfirmed && (
-        <div role="alert" className="flex items-start gap-3 border-b border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-100 sm:px-5">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-300" />
-          <p>
+        <div role="alert" className="flex items-start gap-3 border-b border-rose-400/20 bg-rose-500/10 px-4 py-2 text-sm text-rose-100 sm:px-5">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />
+          <div className="min-w-0">
             <strong className="font-semibold">{tr('Snap moment not confirmed.')}</strong>{' '}
-            {tr('Mark the exact T=0 in the film player (key T or Enter) before running the visual agents. Formation census, line first step and pressure timing depend on it.')}
-          </p>
+            <span className="hidden lg:inline">{tr('Mark the exact T=0 in the film player (key T or Enter) before running the visual agents. Formation census, line first step and pressure timing depend on it.')}</span>
+            <details className="lg:hidden">
+              <summary className="cursor-pointer text-rose-200 underline">{tr('What to do')}</summary>
+              <p className="mt-1">{tr('Mark the exact T=0 in the film player (key T or Enter) before running the visual agents. Formation census, line first step and pressure timing depend on it.')}</p>
+            </details>
+          </div>
         </div>
       )}
 
-      {viewMode !== 'focus' && <div className="px-3 pt-3 sm:px-5"><CoachTip page="filmRoom" skipIds={snapTimingConfirmed ? [] : ['film-t0-agents']} /></div>}
       {/* VQC 7.1 Evidence Artifact Verification Strip */}
       <div className="flex w-full min-w-0 flex-col gap-2 border-b border-slate-800 bg-slate-900/90 px-3 py-3 text-sm sm:px-5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">{tr('Audit pipeline')}</span>
-          {[
+        {(() => {
+          const stages = [
             { ok: stageMediaOk, bad: !stageMediaOk, label: fill(tr('1. Media ({n} frames)'), { n: selectedSnap?.extractedFrames?.length || 0 }) },
             { ok: stageTaggerOk, bad: false, label: fill(tr('2. Film Tagger + Formation Verifier ({n} obs)'), { n: observations.length }) },
             { ok: stageTacticalOk, bad: false, label: fill(tr('3. Tactical ({n})'), { n: tacticalAnalyses.length }) },
             { ok: stageQcOk, bad: false, label: fill(tr('4. QC Validator ({n})'), { n: qcReviews.length }) }
-          ].map((step, index) => (
+          ];
+          const chips = stages.map((step, index) => (
             <React.Fragment key={index}>
               {index > 0 && <ArrowRight className="h-3.5 w-3.5 text-slate-600" />}
               <Badge tone={step.ok ? 'success' : step.bad ? 'danger' : 'neutral'}>
@@ -561,8 +580,22 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                 </span>
               </Badge>
             </React.Fragment>
-          ))}
-        </div>
+          ));
+          return (
+            <>
+              <div className="hidden min-w-0 flex-wrap items-center gap-2 lg:flex">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">{tr('Audit pipeline')}</span>
+                {chips}
+              </div>
+              <details className="min-w-0 lg:hidden">
+                <summary className="cursor-pointer text-xs font-semibold uppercase tracking-wide text-slate-300">
+                  {fill(tr('Audit pipeline: {n} of 4 steps'), { n: stages.filter((s) => s.ok).length })}
+                </summary>
+                <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">{chips}</div>
+              </details>
+            </>
+          );
+        })()}
 
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {isEvidenceVerifiedComplete ? (
@@ -660,22 +693,22 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-[#0B132B] px-3 py-1.5 text-sm sm:px-5" role="group" aria-label="Modo de exibição do vídeo">
-        <span className="mr-1 text-slate-400">Exibição:</span>
+      <div className="flex shrink-0 flex-nowrap items-center gap-2 overflow-x-auto overscroll-x-contain whitespace-nowrap border-b border-white/10 bg-[#0B132B] px-3 py-1.5 text-sm sm:px-5" role="group" aria-label="Modo de exibição do vídeo">
+        <span className="mr-1 hidden text-slate-400 sm:inline">Exibição:</span>
                 <button type="button" aria-pressed={viewMode==='normal'} onClick={()=>setViewMode('normal')}
-          className={`flex min-h-10 items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-medium transition-colors lg:min-h-9 ${viewMode==='normal' ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
+          className={`flex min-h-10 shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-medium transition-colors lg:min-h-9 ${viewMode==='normal' ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
           <Monitor className="h-4 w-4"/> Normal
         </button>
         <button type="button" aria-pressed={viewMode==='theater'} onClick={()=>setViewMode('theater')}
-          className={`flex min-h-10 items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-medium transition-colors lg:min-h-9 ${viewMode==='theater' ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
+          className={`flex min-h-10 shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-medium transition-colors lg:min-h-9 ${viewMode==='theater' ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
           <PanelsTopLeft className="h-4 w-4"/> Teatro
         </button>
         <button type="button" aria-pressed={showTacticalField} onClick={()=>setShowTacticalField(!showTacticalField)}
-          className={`flex min-h-10 items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-medium transition-colors lg:min-h-9 ${showTacticalField ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
+          className={`flex min-h-10 shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-medium transition-colors lg:min-h-9 ${showTacticalField ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
           <Compass className="h-4 w-4"/> Campinho 2D
         </button>
         <button type="button" aria-pressed={viewMode==='focus'} onClick={()=>setViewMode(mode=>mode==='focus'?'normal':'focus')}
-          className={`flex min-h-10 items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-medium transition-colors lg:min-h-9 ${viewMode==='focus' ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
+          className={`flex min-h-10 shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-medium transition-colors lg:min-h-9 ${viewMode==='focus' ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
           {viewMode==='focus'?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>} {viewMode==='focus'?'Sair do foco':'Foco ampliado'}
         </button>
         <span className="hidden text-xs text-slate-500 xl:inline">Uma única rolagem • análises abaixo do vídeo • Teatro amplia a mídia</span>
@@ -801,6 +834,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
 
         {/* Full-width analysis directly beneath film, shared page scroll on desktop. */}
         <div data-testid="vqc-film-analysis" className="flex w-full min-w-0 flex-none flex-col bg-slate-950">
+          {viewMode !== 'focus' && <div className="px-3 pt-3 sm:px-5"><CoachTip page="filmRoom" skipIds={snapTimingConfirmed ? [] : ['film-t0-agents']} /></div>}
           {/* Analysis Tabs */}
           <div className="flex min-h-12 w-full min-w-0 shrink-0 items-center gap-1 overflow-x-auto overscroll-x-contain whitespace-nowrap border-b border-white/10 bg-slate-900/60 px-2 text-sm">
             <button
