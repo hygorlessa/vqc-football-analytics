@@ -8,6 +8,7 @@ import type { CopilotResponse } from './copilotEngine';
 
 const KNOWN = (v: unknown) => typeof v === 'string' && v !== '' && v !== 'UNKNOWN' && v !== 'NONE';
 const pct = (n: number, d: number) => (d > 0 ? `${((n / d) * 100).toFixed(1)}%` : 'n/d');
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const small = (n: number) => (n < 10 ? ' Amostra pequena: leia como descrição, não como tendência.' : '');
 
 function top(values: string[], limit = 3): Array<{ value: string; count: number }> {
@@ -38,7 +39,7 @@ export function answerRunPass(opponent: string, snaps: SnapMaster[], situation: 
     answerText: `Contra a defesa de **${opponent}**${situation ? ` em **${situation}**` : ''}, nos ${plays.length} snaps validados: **${pass.length} passes (${pct(pass.length, plays.length)})** e **${run.length} corridas (${pct(run.length, plays.length)})**.`,
     keyMetric: { metric: 'Passe vs corrida', value: pass.length >= run.length ? 'PASS' : 'RUN', rate: pct(Math.max(pass.length, run.length), plays.length), lift: '1.00x', sample: plays.length },
     tacticalBreakdown: [
-      ...byDown.map(({ d, xs }) => `${d}ª descida: ${xs.filter((s) => s.playType === 'PASS').length} passes / ${xs.filter((s) => s.playType === 'RUN').length} corridas (N=${xs.length}).`),
+      ...byDown.map(({ d, xs }) => `${d}ª descida: ${plural(xs.filter((s) => s.playType === 'PASS').length, 'passe', 'passes')} / ${plural(xs.filter((s) => s.playType === 'RUN').length, 'corrida', 'corridas')} (N=${xs.length}).`),
       covPass ? `Cobertura mais vista contra passe: **${covPass.value}** (${covPass.count}/${pass.length}).` : 'Cobertura contra passe não identificável.',
       covRun ? `Cobertura mais vista contra corrida: **${covRun.value}** (${covRun.count}/${run.length}).` : 'Cobertura contra corrida não identificável.',
       `Esta é a proporção das nossas jogadas contra essa defesa, não uma tendência da defesa.${small(plays.length)}`
@@ -85,7 +86,7 @@ export function answerPersonnel(opponent: string, snaps: SnapMaster[], code: str
   };
 }
 
-export function answerResults(opponent: string, snaps: SnapMaster[], situation: string): CopilotResponse {
+export function answerResults(opponent: string, snaps: SnapMaster[], situation: string, defensive = false): CopilotResponse {
   if (snaps.length === 0) return none('resultados', opponent, situation);
   const withSuccess = snaps.filter((s) => typeof s.success === 'boolean');
   const ok = withSuccess.filter((s) => s.success === true).length;
@@ -99,10 +100,14 @@ export function answerResults(opponent: string, snaps: SnapMaster[], situation: 
     const xs = snaps.filter((s) => s.coverage === value && typeof s.success === 'boolean');
     return { value, n: xs.length, ok: xs.filter((s) => s.success === true).length };
   }).filter((c) => c.n >= 3);
+  const held = withSuccess.length - ok;
   return {
-    answerText: `Contra **${opponent}**${situation ? ` em **${situation}**` : ''}, a nossa ofensiva teve sucesso em **${pct(ok, withSuccess.length)}** dos snaps com resultado registrado (${ok}/${withSuccess.length}).`,
+    answerText: defensive && withSuccess.length
+      ? `Do ponto de vista defensivo, **${opponent}**${situation ? ` em **${situation}**` : ''} segurou a nossa ofensiva (jogada sem sucesso) em **${pct(held, withSuccess.length)}** dos snaps com resultado registrado (${held}/${withSuccess.length}).`
+      : `Contra **${opponent}**${situation ? ` em **${situation}**` : ''}, a nossa ofensiva teve sucesso em **${pct(ok, withSuccess.length)}** dos snaps com resultado registrado (${ok}/${withSuccess.length}).`,
     keyMetric: withSuccess.length ? { metric: 'Taxa de sucesso da ofensiva', value: `${ok}/${withSuccess.length}`, rate: pct(ok, withSuccess.length), lift: '1.00x', sample: withSuccess.length } : undefined,
     tacticalBreakdown: [
+      `Sucesso da ofensiva: ${ok}/${withSuccess.length} (${pct(ok, withSuccess.length)}); sucesso defensivo (jogada sem sucesso da ofensiva): ${held}/${withSuccess.length} (${pct(held, withSuccess.length)}).`,
       `Jogadas explosivas: ${exp}/${withExp.length} (${pct(exp, withExp.length)}).`,
       `Turnovers: ${to}/${withTo.length}.`,
       avg !== null ? `Jardas por snap (onde registradas): ${avg} em ${yds.length} snaps.` : 'Jardas não registradas.',

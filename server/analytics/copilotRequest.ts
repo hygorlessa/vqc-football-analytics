@@ -11,6 +11,7 @@ import { digestCvCandidates, type CvCandidateRecord } from './cvCandidateContrac
 import type { GameRecord, SnapMaster, TendencyRecord, VulnerabilityRecord } from '../types/football';
 
 import { MAX_CV_CANDIDATES, MAX_CV_PAYLOAD_CHARS } from './cvCandidateLimits';
+import { resolveLocale } from '../../shared/i18n';
 export { MAX_CV_CANDIDATES, MAX_CV_PAYLOAD_CHARS };
 
 export interface CopilotCvEvidence {
@@ -63,7 +64,7 @@ export function handleCopilotAsk(
     candidates = rawCv as unknown as CvCandidateRecord[];
   }
 
-  const answer: CopilotAnswer = { ...CopilotEngine.ask(question, opponent, snaps, tendencies, vulnerabilities, { games, gameIds: rawIds as string[] | undefined, previousQuestion }) };
+  const answer: CopilotAnswer = { ...CopilotEngine.ask(question, opponent, snaps, tendencies, vulnerabilities, { games, gameIds: rawIds as string[] | undefined, previousQuestion, locale: b.locale === undefined ? undefined : resolveLocale(b.locale) }) };
   if (candidates) {
     const eligible = new Set(CopilotEngine.getEligibleSnaps(snaps, opponent).map((s) => s.snapId));
     const digest = digestCvCandidates(candidates, eligible);

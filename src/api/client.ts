@@ -317,7 +317,7 @@ export const api = {
       `/api/snaps/${encodeURIComponent(snapId)}/formation-ontology-annotations`,
       {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),
   // Games
-  askCopilot: (question: string, opponent?: string, cvCandidates?: import('../../server/analytics/cvCandidateContract').CvCandidateRecord[], scope?: { gameIds?: string[]; previousQuestion?: string }) =>
+  askCopilot: (question: string, opponent?: string, cvCandidates?: import('../../server/analytics/cvCandidateContract').CvCandidateRecord[], scope?: { gameIds?: string[]; previousQuestion?: string; locale?: string }) =>
     fetchJson<import('../../server/analytics/copilotRequest').CopilotAnswer>('/api/copilot/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -326,7 +326,8 @@ export const api = {
         opponent,
         ...(cvCandidates && cvCandidates.length ? { cvCandidates } : {}),
         ...(scope?.gameIds && scope.gameIds.length ? { gameIds: scope.gameIds } : {}),
-        ...(scope?.previousQuestion ? { previousQuestion: scope.previousQuestion } : {})
+        ...(scope?.previousQuestion ? { previousQuestion: scope.previousQuestion } : {}),
+        ...(scope?.locale ? { locale: scope.locale } : {})
       })
     }),
   getGames: () => fetchJson<GameRecord[]>('/api/games'),
