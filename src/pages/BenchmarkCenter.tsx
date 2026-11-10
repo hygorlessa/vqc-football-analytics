@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, ShieldCheck, AlertTriangle, RefreshCw, Film, Activity, Video } from 'lucide-react';
+import { ShieldCheck, AlertTriangle, RefreshCw, Film, Activity, Video } from 'lucide-react';
 import { api } from '../api/client';
 import { useLocale } from '../i18n/LocaleContext';
+import { fill } from '../../shared/i18n';
+import { Badge, Button, Card, CardHeader, EmptyState, PageHeader } from '../components/ui';
 import type { FormationBenchmark, BenchmarkPartition, BenchmarkMetric } from '../../server/analytics/formationBenchmark';
-import type { TacticalBenchmarkReport, SchemeDimensionMetric } from '../../server/analytics/tacticalSchemeBenchmark';
+import type { TacticalBenchmarkReport } from '../../server/analytics/tacticalSchemeBenchmark';
 
 const badge = (v: string) =>
   v === 'MATCH'
@@ -14,25 +16,13 @@ const badge = (v: string) =>
     ? 'text-red-300'
     : 'text-amber-300';
 
-const sampleLabel = (m: BenchmarkMetric) => {
-  if (m.agreementRate === null) return `Aguardando amostra (n=${m.scorable})`;
-  return `${m.agreementRate}% de concordância (${m.match}/${m.scorable})`;
-};
+const selectClass = 'mt-1 block min-h-11 w-full min-w-0 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 text-sm text-white focus:border-cyan-400/60 sm:min-w-48';
 
-const dimensionLabel = (dim: string) => {
-  switch (dim) {
-    case 'passConcept':
-      return 'Conceitos de Rota (Pass Concept)';
-    case 'coverage':
-      return 'Regras de Cobertura (Coverage Exact)';
-    case 'coverageFamily':
-      return 'Família de Cobertura (Coverage Match Family)';
-    case 'protection':
-      return 'Proteção de Passe (Pass Protection)';
-    default:
-      return dim;
-  }
-};
+const Bar: React.FC<{ value: number }> = ({ value }) => (
+  <div className="h-2 overflow-hidden rounded-full bg-white/10">
+    <div className="h-full bg-emerald-400" style={{ width: `${value}%` }} />
+  </div>
+);
 
 export const BenchmarkCenter: React.FC<{ onOpenFilmRoom: (gameId: string) => void }> = ({ onOpenFilmRoom }) => {
   const [activeTab, setActiveTab] = useState<'FORMATIONS' | 'DYNAMIC_SCHEMES'>('FORMATIONS');
@@ -44,6 +34,26 @@ export const BenchmarkCenter: React.FC<{ onOpenFilmRoom: (gameId: string) => voi
   const [partition, setPartition] = useState<BenchmarkPartition>('DEVELOPMENT');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const sampleLabel = (m: BenchmarkMetric) => {
+    if (m.agreementRate === null) return fill(tr('Waiting for sample (n={n})'), { n: m.scorable });
+    return fill(tr('{r}% agreement ({m}/{s})'), { r: m.agreementRate, m: m.match, s: m.scorable });
+  };
+
+  const dimensionLabel = (dim: string) => {
+    switch (dim) {
+      case 'passConcept':
+        return tr('Route concepts (Pass Concept)');
+      case 'coverage':
+        return tr('Coverage rules (Coverage Exact)');
+      case 'coverageFamily':
+        return tr('Coverage family (Coverage Match Family)');
+      case 'protection':
+        return tr('Pass protection');
+      default:
+        return dim;
+    }
+  };
 
   const load = async (filter: string) => {
     setLoading(true);
@@ -58,7 +68,7 @@ export const BenchmarkCenter: React.FC<{ onOpenFilmRoom: (gameId: string) => voi
         setTacticalData(tacticalBenchmark);
       }
     } catch (e: any) {
-      setError(e?.body?.error || e?.message || 'Não foi possível carregar o benchmark.');
+      setError(e?.body?.error || e?.message || tr('Could not load the benchmark.'));
     } finally {
       setLoading(false);
     }
@@ -77,290 +87,286 @@ export const BenchmarkCenter: React.FC<{ onOpenFilmRoom: (gameId: string) => voi
   const tacticalCases = (tacticalData?.cases || []).filter((c) => c.partition === partition);
   const tacticalMetrics = (tacticalData?.metrics || []).filter((m) => m.partition === partition);
 
+  const tabs = [
+    { key: 'FORMATIONS' as const, label: tr('Formations (static 7.3)'), icon: <ShieldCheck className="h-4 w-4" /> },
+    { key: 'DYNAMIC_SCHEMES' as const, label: tr('Dynamic schemes (8.0 preview)'), icon: <Video className="h-4 w-4" /> }
+  ];
+
   return (
-    <div className="w-full min-w-0 flex-none space-y-5 overflow-visible bg-slate-950 p-3 font-mono text-xs text-slate-200 sm:p-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-6">
-      <div className="flex flex-wrap justify-between items-start gap-3">
-        <div>
-          <h1 className="flex gap-2 items-center text-2xl font-black text-white">
-            <BarChart3 className="text-cyan-400" /> {tr("Benchmark Center")} <span className="text-cyan-400">8.0</span>
-          </h1>
-          <p className="mt-1 text-slate-400">
-            Comparação auditável de predições da IA contra referências humanas independentes (Ground Truth).
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void load(opponent)}
-          disabled={loading}
-          className="rounded border border-slate-700 bg-slate-900 px-3 py-2 text-cyan-300 flex items-center gap-1 disabled:opacity-40 hover:bg-slate-800"
-        >
-          <RefreshCw className="w-3.5 h-3.5" /> {tr("Atualizar resultados")}
-        </button>
-      </div>
+    <div className="w-full min-w-0 flex-none space-y-5 overflow-visible bg-slate-950 p-3 text-sm text-slate-200 sm:p-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:p-6">
+      <div className="mx-auto w-full max-w-6xl space-y-6">
+        <PageHeader
+          title={tr('Benchmark Center')}
+          subtitle={tr('Auditable comparison of AI predictions against independent human references (ground truth).')}
+          actions={
+            <Button variant="secondary" onClick={() => void load(opponent)} disabled={loading} icon={<RefreshCw className="h-4 w-4" />}>
+              {tr('Atualizar resultados')}
+            </Button>
+          }
+        />
 
-      {/* Primary Tab Navigation */}
-      <div className="flex gap-2 border-b border-slate-800 pb-2">
-        <button
-          type="button"
-          onClick={() => setActiveTab('FORMATIONS')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-t font-bold transition-colors ${
-            activeTab === 'FORMATIONS'
-              ? 'bg-slate-900 text-cyan-300 border-b-2 border-cyan-400'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <ShieldCheck className="w-4 h-4" /> Formações (Estático 7.3)
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('DYNAMIC_SCHEMES')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-t font-bold transition-colors ${
-            activeTab === 'DYNAMIC_SCHEMES'
-              ? 'bg-slate-900 text-cyan-300 border-b-2 border-cyan-400'
-              : 'text-slate-400 hover:text-white'
-          }`}
-        >
-          <Video className="w-4 h-4" /> Esquemas Dinâmicos (8.0 Preview)
-        </button>
-      </div>
-
-      <div className="flex flex-wrap gap-3 items-end border border-slate-800 bg-slate-900 rounded-lg p-4">
-        {activeTab === 'FORMATIONS' && (
-          <label className="text-slate-400">
-            {tr("Adversário")}
-            <select
-              aria-label="Filtrar adversário no benchmark"
-              value={opponent}
-              onChange={(e) => setOpponent(e.target.value)}
-              className="mt-1 block w-full min-w-0 rounded border border-slate-700 bg-slate-950 p-2 text-slate-200 sm:min-w-48"
+        <div role="tablist" aria-label={tr('Benchmark type')} className="flex flex-wrap gap-2">
+          {tabs.map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
+                activeTab === tab.key
+                  ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100'
+                  : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+              }`}
             >
-              <option value="">{tr("Todos")}</option>
-              {opponents.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
+              {tab.icon} {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <Card>
+          <div className="flex flex-wrap items-end gap-4">
+            {activeTab === 'FORMATIONS' && (
+              <label className="text-xs font-medium text-slate-400">
+                {tr('Adversário')}
+                <select
+                  aria-label={tr('Filter opponent in the benchmark')}
+                  value={opponent}
+                  onChange={(e) => setOpponent(e.target.value)}
+                  className={selectClass}
+                >
+                  <option value="">{tr('Todos')}</option>
+                  {opponents.map((o) => (
+                    <option key={o} value={o}>
+                      {o}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="text-xs font-medium text-slate-400">
+              {tr('Conjunto de avaliação')}
+              <select
+                aria-label={tr('Benchmark set')}
+                value={partition}
+                onChange={(e) => setPartition(e.target.value as BenchmarkPartition)}
+                className={selectClass}
+              >
+                <option value="DEVELOPMENT">{tr('Desenvolvimento (conhecido)')}</option>
+                <option value="HOLDOUT">{tr('Teste cego (holdout)')}</option>
+              </select>
+            </label>
+            {activeTab === 'FORMATIONS' && formationData && (
+              <div className="text-sm text-slate-400">
+                {fill(tr('{d} in development · {h} in holdout · {u} not comparable'), {
+                  d: formationData.developmentCount,
+                  h: formationData.holdoutCount,
+                  u: formationData.unscorableReferenceCount
+                })}
+              </div>
+            )}
+            {activeTab === 'DYNAMIC_SCHEMES' && tacticalData && (
+              <div className="text-sm text-slate-400">
+                {fill(tr('{d} in development · {h} in holdout'), { d: tacticalData.developmentCount, h: tacticalData.holdoutCount })}
+              </div>
+            )}
+          </div>
+        </Card>
+
+        {error && (
+          <p role="alert" className="rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-100 ring-1 ring-inset ring-rose-400/25">
+            {error}
+          </p>
+        )}
+        {loading && (
+          <p role="status" className="flex items-center gap-2 text-sm text-cyan-200">
+            <RefreshCw className="h-4 w-4 animate-spin" /> {tr('Carregando registros auditáveis do Firestore...')}
+          </p>
+        )}
+
+        {/* FORMATIONS TAB CONTENT */}
+        {activeTab === 'FORMATIONS' && formationData && !loading && (
+          <>
+            <div className="flex gap-2 rounded-xl bg-amber-500/10 px-4 py-3 text-sm leading-relaxed text-amber-100 ring-1 ring-inset ring-amber-400/25">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>
+                {formationData.warning} {tr('S001, used to improve the prompts, belongs to the development set, not a blind test.')}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+              {formationMetrics.map((m) => (
+                <Card key={m.agent}>
+                  <div className="space-y-2">
+                    <strong className="text-white">{m.agent.replaceAll('_', ' ')}</strong>
+                    <div className="text-lg font-semibold text-white">{sampleLabel(m)}</div>
+                    <Bar value={m.scorable ? (100 * m.match) / m.scorable : 0} />
+                    <div className="text-xs text-slate-400">
+                      {fill(tr('MATCH {a} · MISMATCH {b} · INDETERMINATE {c} · CONFLICT {d} · NO DATA {e}'), {
+                        a: m.match, b: m.mismatch, c: m.abstain, d: m.internalConflict, e: m.missing
+                      })}
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      {fill(tr('Coverage: {c} · {n} cases'), {
+                        c: m.coverageRate === null ? tr('insufficient sample') : m.coverageRate + '%',
+                        n: m.samples
+                      })}
+                    </p>
+                  </div>
+                </Card>
               ))}
-            </select>
-          </label>
+            </div>
+
+            <Card>
+              <CardHeader
+                title={tr('Comparação por versão de prompt/modelo')}
+                subtitle={tr('Coortes retrospectivas não pareadas: diferenças entre versões não demonstram melhora sem a mesma amostra cega.')}
+              />
+              {formationVersions.length === 0 ? (
+                <p className="text-sm text-slate-500">{tr('Nenhuma execução recuperada para este conjunto.')}</p>
+              ) : (
+                <div className="w-full min-w-0 overflow-x-auto overscroll-x-contain">
+                  <table className="min-w-[580px] text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-white/15 text-slate-300">
+                        <th className="p-2">{tr('Agente')}</th>
+                        <th className="p-2">Prompt</th>
+                        <th className="p-2">{tr('Modelo')}</th>
+                        <th className="p-2">{tr('Matches')}</th>
+                        <th className="p-2">{tr('Mismatches')}</th>
+                        <th className="p-2">{tr('Inconclusive')}</th>
+                        <th className="p-2">{tr('Agreement')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {formationVersions.map((v, i) => (
+                        <tr key={i} className="border-b border-white/10">
+                          <td className="p-2">{v.agent}</td>
+                          <td className="p-2">{v.promptVersion}</td>
+                          <td className="p-2">{v.modelName}</td>
+                          <td className="p-2">{v.match}</td>
+                          <td className="p-2">{v.mismatch}</td>
+                          <td className="p-2">{v.abstain + v.internalConflict + v.missing}</td>
+                          <td className="p-2">{v.agreementRate === null ? tr('n too small') : v.agreementRate + '%'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Card>
+
+            <Card>
+              <CardHeader title={fill(tr('Reference cases ({n})'), { n: formationCases.length })} />
+              {formationCases.length === 0 ? (
+                <EmptyState
+                  icon={<Film className="h-10 w-10" />}
+                  title={tr('No snap with a single, current and compatible human reference in this set.')}
+                />
+              ) : (
+                <div className="space-y-2">
+                  {formationCases.map((c) => (
+                    <div key={c.snapId} className="min-w-0 space-y-2 break-words rounded-xl border border-white/10 bg-slate-950/50 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <strong className="text-white">
+                          {c.opponent} / {c.snapId}
+                        </strong>
+                        <Button variant="secondary" onClick={() => onOpenFilmRoom(c.gameId)} icon={<Film className="h-4 w-4" />}>
+                          {tr('Abrir Film Room')}
+                        </Button>
+                      </div>
+                      <div className="text-slate-300">
+                        {tr('Treinador:')} <strong className="text-emerald-300">{c.formation}</strong> ·{' '}
+                        {fill(tr('Angle {a} · QC {q} · Weight {w} · Run {r}'), {
+                          a: c.angle, q: c.qcStatus, w: c.statisticalWeight, r: c.analysisRunId || 'N/A'
+                        })}
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        {c.comparison.agents.map((a) => (
+                          <div key={a.agent} className="rounded-xl border border-white/10 p-2">
+                            <strong className="text-slate-200">{a.agent.replaceAll('_', ' ')}</strong>
+                            <div className={badge(a.verdict)}>{a.verdict}</div>
+                            <div className="text-xs text-slate-400">
+                              {a.claimedDistribution} · {a.claimedTripsSide}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </>
         )}
-        <label className="text-slate-400">
-          {tr("Conjunto de avaliação")}
-          <select
-            aria-label="Conjunto do benchmark"
-            value={partition}
-            onChange={(e) => setPartition(e.target.value as BenchmarkPartition)}
-            className="block mt-1 p-2 rounded bg-slate-950 border border-slate-700 text-slate-200"
-          >
-            <option value="DEVELOPMENT">{tr("Desenvolvimento (conhecido)")}</option>
-            <option value="HOLDOUT">{tr("Teste cego (holdout)")}</option>
-          </select>
-        </label>
-        {activeTab === 'FORMATIONS' && formationData && (
-          <div className="text-slate-400">
-            {formationData.developmentCount} em desenvolvimento • {formationData.holdoutCount} em holdout •{' '}
-            {formationData.unscorableReferenceCount} não comparáveis
-          </div>
-        )}
-        {activeTab === 'DYNAMIC_SCHEMES' && tacticalData && (
-          <div className="text-slate-400">
-            {tacticalData.developmentCount} em desenvolvimento • {tacticalData.holdoutCount} em holdout
-          </div>
+
+        {/* DYNAMIC SCHEMES TAB CONTENT */}
+        {activeTab === 'DYNAMIC_SCHEMES' && tacticalData && !loading && (
+          <>
+            <div className="flex gap-2 rounded-xl bg-sky-500/10 px-4 py-3 text-sm leading-relaxed text-sky-100 ring-1 ring-inset ring-sky-400/25">
+              <Activity className="h-4 w-4 shrink-0" />
+              <span>
+                <strong>VQC 8.0 Dynamic Tactical Scheme Intelligence:</strong>{' '}
+                {tr('Continuous evaluation of routes, coverage rotations and pass protection with native video attention on Gemini 3.1 Pro Preview, anchored to frame-delta time marks.')}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+              {tacticalMetrics.map((m) => (
+                <Card key={m.dimension}>
+                  <div className="space-y-2">
+                    <strong className="text-white">{dimensionLabel(m.dimension)}</strong>
+                    <div className="text-lg font-semibold text-white">
+                      {m.agreementRate !== null ? fill(tr('{p}% agreement'), { p: m.agreementRate }) : tr('Waiting for sample')}
+                    </div>
+                    <Bar value={m.scorable ? (100 * m.exactMatch) / m.scorable : 0} />
+                    <div className="text-xs text-slate-400">
+                      {fill(tr('{e} hits · {m} mismatches · {u} unclassified'), { e: m.exactMatch, m: m.mismatch, u: m.unclassified })}
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      {fill(tr('{s} scored of {n} samples'), { s: m.scorable, n: m.samples })}
+                    </p>
+                  </div>
+                </Card>
+              ))}
+            </div>
+
+            <Card>
+              <CardHeader title={fill(tr('Tactical evaluation cases ({n})'), { n: tacticalCases.length })} />
+              {tacticalCases.length === 0 ? (
+                <EmptyState icon={<Film className="h-10 w-10" />} title={tr('No case recorded for this partition.')} />
+              ) : (
+                <div className="space-y-2">
+                  {tacticalCases.map((c) => (
+                    <div key={c.snapId} className="min-w-0 space-y-2 break-words rounded-xl border border-white/10 bg-slate-950/50 p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <strong className="text-white">{c.snapId}</strong>
+                        <Badge tone="neutral">{tr('Frame-delta citations:')} {c.frameDeltaCitationsCount}</Badge>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+                        <div className="rounded-xl border border-white/10 p-2">
+                          <span className="text-xs text-slate-400">{tr('Pass concept')}</span>
+                          <div>{tr('Treinador:')} <strong className="text-emerald-300">{c.coachPassConcept}</strong></div>
+                          <div>{tr('Model:')} <strong className={c.passConceptMatch ? 'text-emerald-300' : 'text-rose-300'}>{c.modelPassConcept}</strong></div>
+                        </div>
+                        <div className="rounded-xl border border-white/10 p-2">
+                          <span className="text-xs text-slate-400">{tr('Coverage call')}</span>
+                          <div>{tr('Treinador:')} <strong className="text-emerald-300">{c.coachCoverage}</strong></div>
+                          <div>{tr('Model:')} <strong className={c.coverageMatch ? 'text-emerald-300' : c.coverageFamilyMatch ? 'text-amber-300' : 'text-rose-300'}>{c.modelCoverage}</strong></div>
+                        </div>
+                        <div className="rounded-xl border border-white/10 p-2">
+                          <span className="text-xs text-slate-400">{tr('Pass protection')}</span>
+                          <div>{tr('Treinador:')} <strong className="text-emerald-300">{c.coachProtection}</strong></div>
+                          <div>{tr('Model:')} <strong className={c.protectionMatch ? 'text-emerald-300' : 'text-rose-300'}>{c.modelProtection}</strong></div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </>
         )}
       </div>
-
-      {error && (
-        <p role="alert" className="p-3 rounded bg-rose-950 border border-rose-800 text-rose-300">
-          {error}
-        </p>
-      )}
-      {loading && <p role="status" className="text-cyan-300">{tr("Carregando registros auditáveis do Firestore...")}</p>}
-
-      {/* FORMATIONS TAB CONTENT */}
-      {activeTab === 'FORMATIONS' && formationData && !loading && (
-        <>
-          <div className="rounded border border-amber-800 bg-amber-950/30 text-amber-300 p-3 leading-relaxed flex gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span>
-              {formationData.warning} S001, utilizado para melhorar os prompts, pertence ao conjunto de desenvolvimento, não a um teste cego.
-            </span>
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
-            {formationMetrics.map((m) => (
-              <div key={m.agent} className="rounded-lg border border-slate-800 bg-slate-900 p-4 space-y-2">
-                <strong className="text-cyan-300">{m.agent.replaceAll('_', ' ')}</strong>
-                <div className="text-lg font-bold text-white">{sampleLabel(m)}</div>
-                <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-                  <div
-                    className="bg-emerald-500 h-full"
-                    style={{ width: `${m.scorable ? (100 * m.match) / m.scorable : 0}%` }}
-                  />
-                </div>
-                <div className="text-slate-400">
-                  MATCH {m.match} • MISMATCH {m.mismatch} • INDETERMINATE {m.abstain} • CONFLICT {m.internalConflict} • SEM DADOS {m.missing}
-                </div>
-                <p className="text-slate-500">
-                  Cobertura: {m.coverageRate === null ? 'amostra insuficiente' : m.coverageRate + '%'} • {m.samples} casos
-                </p>
-              </div>
-            ))}
-          </div>
-
-          <section className="rounded-lg border border-slate-800 bg-slate-900 p-4 space-y-3">
-            <h2 className="text-base font-bold text-white">{tr("Comparação por versão de prompt/modelo")}</h2>
-            <p className="text-slate-400">
-              {tr("Coortes retrospectivas não pareadas: diferenças entre versões não demonstram melhora sem a mesma amostra cega.")}
-            </p>
-            {formationVersions.length === 0 ? (
-              <p className="text-slate-500">{tr("Nenhuma execução recuperada para este conjunto.")}</p>
-            ) : (
-              <div className="w-full min-w-0 overflow-x-auto overscroll-x-contain">
-                <table className="min-w-[580px] text-left text-xs">
-                  <thead>
-                    <tr className="text-cyan-300 border-b border-slate-700">
-                      <th className="p-2">{tr("Agente")}</th>
-                      <th className="p-2">Prompt</th>
-                      <th className="p-2">{tr("Modelo")}</th>
-                      <th className="p-2">{tr("Matches")}</th>
-                      <th className="p-2">Divergências</th>
-                      <th className="p-2">Não conclusivos</th>
-                      <th className="p-2">Concordância</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {formationVersions.map((v, i) => (
-                      <tr key={i} className="border-b border-slate-800">
-                        <td className="p-2">{v.agent}</td>
-                        <td className="p-2">{v.promptVersion}</td>
-                        <td className="p-2">{v.modelName}</td>
-                        <td className="p-2">{v.match}</td>
-                        <td className="p-2">{v.mismatch}</td>
-                        <td className="p-2">{v.abstain + v.internalConflict + v.missing}</td>
-                        <td className="p-2">{v.agreementRate === null ? 'n insuficiente' : v.agreementRate + '%'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-
-          <section className="rounded-lg border border-slate-800 bg-slate-900 p-4 space-y-3">
-            <h2 className="text-base font-bold text-white">Casos de referência ({formationCases.length})</h2>
-            {formationCases.length === 0 ? (
-              <p className="text-slate-500">
-                Nenhum snap com referência humana única, vigente e compatível neste conjunto.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {formationCases.map((c) => (
-                  <div key={c.snapId} className="min-w-0 space-y-2 break-words rounded border border-slate-800 bg-slate-950 p-3">
-                    <div className="flex justify-between flex-wrap gap-2 items-center">
-                      <strong className="text-cyan-300">
-                        {c.opponent} / {c.snapId}
-                      </strong>
-                      <button
-                        type="button"
-                        className="flex items-center gap-1 border border-slate-700 rounded px-2 py-1 hover:bg-slate-800"
-                        onClick={() => onOpenFilmRoom(c.gameId)}
-                      >
-                        <Film className="w-3 h-3" /> {tr("Abrir Film Room")}
-                      </button>
-                    </div>
-                    <div>
-                      {tr("Treinador:")} <strong className="text-emerald-300">{c.formation}</strong> • Ângulo {c.angle} • QC {c.qcStatus} • Peso {c.statisticalWeight} • Run {c.analysisRunId || 'N/A'}
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      {c.comparison.agents.map((a) => (
-                        <div key={a.agent} className="border border-slate-800 rounded p-2">
-                          <strong className="text-slate-300">{a.agent.replaceAll('_', ' ')}</strong>
-                          <div className={badge(a.verdict)}>{a.verdict}</div>
-                          <div className="text-slate-400">
-                            {a.claimedDistribution} • {a.claimedTripsSide}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </>
-      )}
-
-      {/* DYNAMIC SCHEMES TAB CONTENT */}
-      {activeTab === 'DYNAMIC_SCHEMES' && tacticalData && !loading && (
-        <>
-          <div className="rounded border border-cyan-800 bg-cyan-950/30 text-cyan-300 p-3 leading-relaxed flex gap-2">
-            <Activity className="w-4 h-4 shrink-0" />
-            <span>
-              <strong>VQC 8.0 Dynamic Tactical Scheme Intelligence:</strong> Avaliação contínua de rotas, rotações de cobertura e proteção de passe sob atenção de vídeo nativa no Gemini 3.1 Pro Preview ancorada a marcos temporais de frame-delta.
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-            {tacticalMetrics.map((m) => (
-              <div key={m.dimension} className="rounded-lg border border-slate-800 bg-slate-900 p-4 space-y-2">
-                <strong className="text-cyan-300">{dimensionLabel(m.dimension)}</strong>
-                <div className="text-lg font-bold text-white">
-                  {m.agreementRate !== null ? `${m.agreementRate}% de concordância` : 'Aguardando amostra'}
-                </div>
-                <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
-                  <div
-                    className="bg-emerald-500 h-full"
-                    style={{ width: `${m.scorable ? (100 * m.exactMatch) / m.scorable : 0}%` }}
-                  />
-                </div>
-                <div className="text-slate-400">
-                  {m.exactMatch} acertos • {m.mismatch} divergências • {m.unclassified} não classificados
-                </div>
-                <p className="text-slate-500">
-                  {m.scorable} avaliados de {m.samples} amostras
-                </p>
-              </div>
-            ))}
-          </div>
-
-          <section className="rounded-lg border border-slate-800 bg-slate-900 p-4 space-y-3">
-            <h2 className="text-base font-bold text-white">
-              Casos de Avaliação Tática ({tacticalCases.length})
-            </h2>
-            {tacticalCases.length === 0 ? (
-              <p className="text-slate-500">Nenhum caso registrado para esta partição.</p>
-            ) : (
-              <div className="space-y-2">
-                {tacticalCases.map((c) => (
-                  <div key={c.snapId} className="min-w-0 space-y-2 break-words rounded border border-slate-800 bg-slate-950 p-3">
-                    <div className="flex justify-between flex-wrap gap-2 items-center">
-                      <strong className="text-cyan-300">{c.snapId}</strong>
-                      <span className="text-slate-400">
-                        Citações de Frame-Delta: <strong className="text-white">{c.frameDeltaCitationsCount}</strong>
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                      <div className="border border-slate-800 rounded p-2">
-                        <span className="text-slate-400">Pass Concept:</span>
-                        <div>Treinador: <strong className="text-emerald-300">{c.coachPassConcept}</strong></div>
-                        <div>Modelo: <strong className={c.passConceptMatch ? 'text-emerald-300' : 'text-rose-300'}>{c.modelPassConcept}</strong></div>
-                      </div>
-                      <div className="border border-slate-800 rounded p-2">
-                        <span className="text-slate-400">Coverage Call:</span>
-                        <div>Treinador: <strong className="text-emerald-300">{c.coachCoverage}</strong></div>
-                        <div>Modelo: <strong className={c.coverageMatch ? 'text-emerald-300' : c.coverageFamilyMatch ? 'text-amber-300' : 'text-rose-300'}>{c.modelCoverage}</strong></div>
-                      </div>
-                      <div className="border border-slate-800 rounded p-2">
-                        <span className="text-slate-400">Pass Protection:</span>
-                        <div>Treinador: <strong className="text-emerald-300">{c.coachProtection}</strong></div>
-                        <div>Modelo: <strong className={c.protectionMatch ? 'text-emerald-300' : 'text-rose-300'}>{c.modelProtection}</strong></div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </>
-      )}
     </div>
   );
 };
