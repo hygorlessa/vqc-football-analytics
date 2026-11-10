@@ -5,33 +5,33 @@ import {
   CheckCircle2,
   XCircle,
   Edit3,
-  RefreshCw,
-  Film,
-  Camera,
-  ArrowRight
+  Film
 } from 'lucide-react';
 import {
   SnapMaster,
   QCReview,
   CoverageCall,
-  DefensiveFront,
   isPendingAuditSnapRecord,
   isFailedSnapRecord
 } from '../../server/types/football';
 import { api } from '../api/client';
-import {useLocale} from '../i18n/LocaleContext';
+import { useLocale } from '../i18n/LocaleContext';
+import { fill } from '../../shared/i18n';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
+import { Button, Card, EmptyState, PageHeader } from '../components/ui';
 
 interface Props {
   onOpenFilmRoomSnap: (gameId: string, snapId: string) => void;
 }
 
+type FilterMode = 'pending' | 'attention' | 'limited' | 'all';
+
 export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
-  const {t: tr}=useLocale();
+  const { t: tr } = useLocale();
   const [snaps, setSnaps] = useState<SnapMaster[]>([]);
   const [reviews, setReviews] = useState<Record<string, QCReview>>({});
   const [loading, setLoading] = useState<boolean>(true);
-  const [filterMode, setFilterMode] = useState<'pending' | 'attention' | 'limited' | 'all'>('pending');
+  const [filterMode, setFilterMode] = useState<FilterMode>('pending');
 
   // Reclassification Modal
   const [targetSnap, setTargetSnap] = useState<SnapMaster | null>(null);
@@ -123,190 +123,161 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
     return true;
   });
 
+  const tabs: Array<{ mode: FilterMode; label: string }> = [
+    { mode: 'pending', label: fill(tr('Pending ({n})'), { n: pendingCount }) },
+    { mode: 'attention', label: fill(tr('Needs attention ({n})'), { n: attentionCount }) },
+    { mode: 'limited', label: fill(tr('Limited data ({n})'), { n: limitedCount }) },
+    { mode: 'all', label: fill(tr('All plays ({n})'), { n: snaps.length }) }
+  ];
+
   return (
-    <div className="w-full min-w-0 flex-none space-y-4 overflow-visible bg-slate-950 p-3 font-mono text-slate-200 sm:p-5 lg:flex-1 lg:overflow-y-auto lg:p-6">
-      {/* Header */}
-      <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-slate-800 bg-slate-900 p-3 sm:p-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-amber-400" />
-            {tr("Quality Control Review Queue")}
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            {tr("Strict disproval gate. Enforces camera awareness and prevents confirmation bias.")}
-          </p>
+    <div className="w-full min-w-0 flex-none space-y-4 overflow-visible bg-slate-950 p-4 text-slate-200 sm:p-6 lg:flex-1 lg:overflow-y-auto lg:p-8">
+      <div className="mx-auto w-full max-w-5xl space-y-5">
+        <PageHeader title={tr('QC Queue')} subtitle={tr('Review each play before it counts at full weight in your statistics')} />
+
+        {/* Filters */}
+        <div role="tablist" aria-label={tr('QC Queue')} className="flex w-full min-w-0 flex-wrap items-center gap-1 rounded-2xl border border-white/10 bg-slate-900/70 p-1.5 text-sm">
+          {tabs.map((tab) => (
+            <button
+              key={tab.mode}
+              role="tab"
+              aria-selected={filterMode === tab.mode}
+              onClick={() => setFilterMode(tab.mode)}
+              className={`min-h-10 rounded-xl px-4 py-2 font-medium transition-colors ${
+                filterMode === tab.mode ? 'bg-white/10 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        {/* Filter Pills */}
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-2 rounded border border-slate-800 bg-slate-950 p-2 text-xs lg:w-auto">
-          <button
-            onClick={() => setFilterMode('pending')}
-            className={`min-h-10 px-3 py-2 rounded transition ${
-              filterMode === 'pending'
-                ? 'bg-amber-950 text-amber-300 border border-amber-800 font-bold'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Pending QC ({pendingCount})
-          </button>
-          <button
-            onClick={() => setFilterMode('attention')}
-            className={`min-h-10 px-3 py-2 rounded transition ${
-              filterMode === 'attention'
-                ? 'bg-purple-950 text-purple-300 border border-purple-800 font-bold'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Contested / Failed ({attentionCount})
-          </button>
-          <button
-            onClick={() => setFilterMode('limited')}
-            className={`min-h-10 px-3 py-2 rounded transition ${
-              filterMode === 'limited'
-                ? 'bg-cyan-950 text-cyan-300 border border-cyan-800 font-bold'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            Limited Data ({limitedCount})
-          </button>
-          <button
-            onClick={() => setFilterMode('all')}
-            className={`min-h-10 px-3 py-2 rounded transition ${
-              filterMode === 'all'
-                ? 'bg-slate-800 text-white font-bold'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            All Snaps ({snaps.length})
-          </button>
-        </div>
-      </div>
+        {/* Review Queue Cards */}
+        <div className="space-y-4">
+          {!loading && filteredSnaps.length === 0 ? (
+            <Card>
+              <EmptyState icon={<CheckCircle2 className="h-10 w-10 text-emerald-400" />} title={tr('QC Review Queue is clear. All snaps are validated or audited.')} />
+            </Card>
+          ) : (
+            filteredSnaps.map((snap) => {
+              const qc = reviews[snap.snapId];
+              const hasLimitation = snap.filmAngle === 'ENDZONE' || snap.filmAngle === 'BROADCAST';
 
-      {/* Review Queue Cards */}
-      <div className="space-y-3">
-        {filteredSnaps.length === 0 ? (
-          <div className="bg-slate-900 border border-slate-800 rounded-lg p-8 text-center text-slate-500 text-xs">
-            <CheckCircle2 className="w-8 h-8 mx-auto mb-2 text-emerald-400" />
-            {tr("QC Review Queue is clear. All snaps are validated or audited.")}
-          </div>
-        ) : (
-          filteredSnaps.map((snap) => {
-            const qc = reviews[snap.snapId];
-            const hasLimitation = snap.filmAngle === 'ENDZONE' || snap.filmAngle === 'BROADCAST';
-
-            return (
-              <div
-                key={snap.snapId}
-                className="min-w-0 space-y-3 overflow-hidden rounded-lg border border-slate-800 bg-slate-900 p-3 transition hover:border-slate-700 sm:p-4"
-              >
-                {/* Header row */}
-                <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
-                    <span className="min-w-0 break-all text-sm font-bold text-white">
-                      Snap {snap.snapId} ({snap.opponent})
-                    </span>
-                    <span className="text-xs text-cyan-400">
-                      {snap.downBucket} & {snap.distance ?? '?'} • Yard {snap.yardLine ?? 'UNK'}
-                    </span>
-                    <ConfidenceBadge level={snap.finalConfidence} size="sm" />
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-400">
-                      Angle: {snap.filmAngle}
-                    </span>
-                  </div>
-
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => onOpenFilmRoomSnap(snap.gameId, snap.snapId)}
-                      className="flex min-h-11 items-center gap-2 rounded-md px-2 text-xs font-mono text-cyan-300 hover:bg-slate-800 hover:text-cyan-200"
-                    >
-                      <Film className="w-3.5 h-3.5" /> {tr("Open Film Room")}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Tactical Statement & Concerns */}
-                <div className="grid min-w-0 grid-cols-1 gap-3 text-xs md:grid-cols-2 md:gap-4">
-                  <div className="min-w-0 space-y-1 overflow-wrap-anywhere rounded border border-slate-800/80 bg-slate-950 p-3 break-words">
-                    <span className="text-slate-500 text-[10px] block">{tr("PROPOSED CLASSIFICATION:")}</span>
-                    <div className="text-cyan-300 font-bold">
-                      {snap.coverage} • {snap.front} Front
+              return (
+                <div
+                  key={snap.snapId}
+                  className="min-w-0 space-y-4 overflow-hidden rounded-2xl border border-white/10 bg-slate-900/70 p-4 shadow-sm shadow-black/20 sm:p-5"
+                >
+                  {/* Header row */}
+                  <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+                        <span className="min-w-0 break-all text-sm font-bold text-white">
+                          {snap.downBucket && snap.downBucket !== 'UNKNOWN'
+                            ? fill(tr('{down} & {dist} · yard {yard}'), { down: snap.downBucket, dist: snap.distance ?? '?', yard: snap.yardLine ?? '?' })
+                            : tr('Situation not recorded')}
+                        </span>
+                        <ConfidenceBadge level={snap.finalConfidence} size="sm" />
+                      </div>
+                      <div className="mt-1 break-all text-xs text-slate-400">
+                        {snap.opponent} · Snap {snap.snapId} · {fill(tr('Camera angle: {angle}'), { angle: snap.filmAngle })}
+                      </div>
                     </div>
-                    <div className="text-slate-400 text-[11px]">
-                      Personnel: {snap.offensivePersonnel} vs {snap.defensivePersonnel} ({snap.boxCount ?? 'UNK'} in box)
+
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <Button variant="ghost" className="min-h-11 py-2" onClick={() => onOpenFilmRoomSnap(snap.gameId, snap.snapId)} icon={<Film className="h-4 w-4" />}>
+                        {tr('Open Film Room')}
+                      </Button>
                     </div>
                   </div>
 
-                  <div className="min-w-0 space-y-1 overflow-wrap-anywhere rounded border border-slate-800/80 bg-slate-950 p-3 break-words">
-                    <span className="text-slate-500 text-[10px] block">{tr("QC AUDIT ASSESSMENT:")}</span>
-                    {qc ? (
-                      <p className="break-words text-amber-300 text-xs sm:text-[11px]">{qc.comment}</p>
-                    ) : hasLimitation ? (
-                      <p className="break-words text-amber-300 text-xs sm:text-[11px]">
-                        Camera Limitation: {snap.filmAngle} angle restricts complete secondary view.
-                      </p>
-                    ) : (
-                      <p className="text-slate-400 text-[11px]">{tr("No contradictory evidence detected.")}</p>
-                    )}
+                  {/* Tactical Statement & Concerns */}
+                  <div className="grid min-w-0 grid-cols-1 gap-3 text-xs md:grid-cols-2 md:gap-4">
+                    <div className="min-w-0 space-y-1 break-words rounded-xl border border-white/10 bg-slate-950/50 p-4">
+                      <span className="block text-xs font-medium uppercase tracking-wide text-slate-500">{tr('What the system classified')}</span>
+                      <div className="text-sm font-semibold text-cyan-200">
+                        {fill(tr('{coverage} · {front} front'), { coverage: snap.coverage, front: snap.front })}
+                      </div>
+                      <div className="text-sm text-slate-400">
+                        {fill(tr('Personnel: {o} vs {d} ({b} in the box)'), { o: snap.offensivePersonnel, d: snap.defensivePersonnel, b: snap.boxCount ?? 'UNK' })}
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 space-y-1 break-words rounded-xl border border-white/10 bg-slate-950/50 p-4">
+                      <span className="block text-xs font-medium uppercase tracking-wide text-slate-500">{tr('What QC found')}</span>
+                      {qc ? (
+                        <p className="break-words text-amber-300 text-sm">{qc.comment}</p>
+                      ) : hasLimitation ? (
+                        <p className="break-words text-amber-300 text-sm">
+                          {fill(tr('Camera limitation: the {angle} angle does not show the whole secondary.'), { angle: snap.filmAngle })}
+                        </p>
+                      ) : (
+                        <p className="text-sm text-slate-400">{tr('No contradictory evidence detected.')}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Action Bar */}
+                  <div className="flex min-w-0 flex-col gap-3 border-t border-slate-800/80 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                    <div className="text-sm text-slate-400">
+                      {fill(tr('Counts in the stats at {w} weight ({use})'), { w: snap.analyticsWeight, use: snap.useInAnalytics })}
+                    </div>
+
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <button
+                        onClick={() => handleValidate(snap)}
+                        title={tr('Counts at full weight (1.0)')}
+                        className="min-h-11 px-3 py-2 inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 text-sm font-medium text-white transition-colors hover:bg-emerald-500"
+                      >
+                        <CheckCircle2 className="h-4 w-4" /> {tr('Validate')}
+                      </button>
+                      <button
+                        onClick={() => handleLowerConfidence(snap)}
+                        title={tr('Keeps it, but counts half (0.5) with medium confidence')}
+                        className="min-h-11 px-3 py-2 inline-flex items-center gap-1.5 rounded-xl border border-amber-400/30 bg-amber-500/10 text-sm font-medium text-amber-200 transition-colors hover:bg-amber-500/20"
+                      >
+                        <AlertTriangle className="h-4 w-4" /> {tr('Lower weight')}
+                      </button>
+                      <button
+                        onClick={() => {
+                          setTargetSnap(snap);
+                          setNewCoverage(snap.coverage);
+                        }}
+                        className="min-h-11 px-3 py-2 inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 text-sm font-medium text-slate-100 transition-colors hover:bg-white/10"
+                      >
+                        <Edit3 className="h-4 w-4 text-cyan-300" /> {tr('Reclassify')}
+                      </button>
+                      <button
+                        onClick={() => handleExclude(snap)}
+                        title={tr('Removes it from the statistics (weight 0)')}
+                        className="min-h-11 px-3 py-2 inline-flex items-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/10 text-sm font-medium text-rose-200 transition-colors hover:bg-rose-500/20"
+                      >
+                        <XCircle className="h-4 w-4" /> {tr('Exclude')}
+                      </button>
+                    </div>
                   </div>
                 </div>
-
-                {/* Action Bar */}
-                <div className="flex min-w-0 flex-col gap-3 border-t border-slate-800/80 pt-3 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                  <div className="text-[11px] text-slate-400">
-                    {tr("Analytics Weight:")} <strong className="text-white">{snap.analyticsWeight}</strong> ({snap.useInAnalytics})
-                  </div>
-
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => handleValidate(snap)}
-                      className="min-h-11 px-3 py-2 bg-emerald-950 hover:bg-emerald-900 text-emerald-300 border border-emerald-700 rounded flex items-center gap-1"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" /> {tr("Validate (1.0 wt)")}
-                    </button>
-                    <button
-                      onClick={() => handleLowerConfidence(snap)}
-                      className="min-h-11 px-3 py-2 bg-amber-950 hover:bg-amber-900 text-amber-300 border border-amber-700 rounded flex items-center gap-1"
-                    >
-                      <AlertTriangle className="w-3.5 h-3.5" /> {tr("Lower to Medium (0.5 wt)")}
-                    </button>
-                    <button
-                      onClick={() => {
-                        setTargetSnap(snap);
-                        setNewCoverage(snap.coverage);
-                      }}
-                      className="min-h-11 px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded flex items-center gap-1"
-                    >
-                      <Edit3 className="w-3.5 h-3.5 text-cyan-400" /> {tr("Reclassify")}
-                    </button>
-                    <button
-                      onClick={() => handleExclude(snap)}
-                      className="min-h-11 px-3 py-2 bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-800 rounded flex items-center gap-1"
-                    >
-                      <XCircle className="w-3.5 h-3.5" /> {tr("Exclude (0 wt)")}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })
-        )}
+              );
+            })
+          )}
+        </div>
       </div>
 
       {/* RECLASSIFY MODAL */}
       {targetSnap && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/80 p-3 backdrop-blur-sm sm:p-4">
-          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md space-y-4 overflow-y-auto rounded-lg border border-slate-700 bg-slate-900 p-4 font-mono text-xs shadow-2xl sm:p-5">
-            <h3 className="font-bold text-white text-sm border-b border-slate-800 pb-2">
-              Reclassify Snap {targetSnap.snapId}
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md space-y-4 overflow-y-auto rounded-2xl border border-white/10 bg-slate-900 p-5 text-sm shadow-2xl sm:p-6">
+            <h3 className="border-b border-white/10 pb-3 text-base font-semibold text-white">
+              {fill(tr('Reclassify play {id}'), { id: targetSnap.snapId })}
             </h3>
 
-            <div className="space-y-3">
+            <div className="space-y-4">
               <div>
-                <label className="block text-slate-400 mb-1">{tr("New Coverage Call:")}</label>
+                <label className="mb-1.5 block font-medium text-slate-300">{tr('New Coverage Call:')}</label>
                 <select
                   value={newCoverage}
                   onChange={(e) => setNewCoverage(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                  className="w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2.5 text-white"
                 >
                   <option value="COVER 0">COVER 0</option>
                   <option value="COVER 1">COVER 1</option>
@@ -321,30 +292,20 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1">{tr("Audit Reason:")}</label>
+                <label className="mb-1.5 block font-medium text-slate-300">{tr('Audit Reason:')}</label>
                 <textarea
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   placeholder="Explain why this classification was revised..."
                   rows={3}
-                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
+                  className="w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-2.5 text-white placeholder:text-slate-500"
                 />
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
-              <button
-                onClick={() => setTargetSnap(null)}
-                className="px-3 py-1.5 bg-slate-800 text-slate-300 rounded"
-              >
-                {tr("Cancel")}
-              </button>
-              <button
-                onClick={handleReclassify}
-                className="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded font-bold"
-              >
-                {tr("Reclassify & Update History")}
-              </button>
+            <div className="flex justify-end gap-2 border-t border-white/10 pt-4">
+              <Button variant="secondary" onClick={() => setTargetSnap(null)}>{tr('Cancel')}</Button>
+              <Button variant="primary" onClick={handleReclassify}>{tr('Reclassify & Update History')}</Button>
             </div>
           </div>
         </div>
