@@ -96,3 +96,27 @@ test('the request handler passes games and validates gameIds', () => {
   assert.equal(handleCopilotAsk({ question: 'x', opponent: 'a', gameIds: [1] }, allSnaps, [], [], games).status, 400);
   assert.equal(handleCopilotAsk({ question: 'x', opponent: 'a', gameIds: new Array(101).fill('a') }, allSnaps, [], [], games).status, 400);
 });
+
+test('down and distance are honored: 2nd down, 3rd and long, and the classic 3rd-down question', () => {
+  const second = ask('e a cobertura em 2ª descida?');
+  assert.match(second.answerText, /2ª descida/);
+  assert.doesNotMatch(second.answerText, /3ª descida/);
+  const longThird = ask('qual a cobertura em 3ª descida longa?');
+  assert.match(longThird.answerText + longThird.tacticalBreakdown.join(' '), /3ª descida longa/);
+  const n = (r: ReturnType<typeof ask>) => Number((r.tacticalBreakdown.find((l) => /^Amostra de/.test(l)) || '').match(/: (\d+) snap/)?.[1]);
+  assert.ok(n(longThird) <= n(ask('qual a cobertura em 3ª descida?')), 'long 3rd down is a subset of 3rd down');
+  assert.match(ask('cobertura em 3ª descida curta').answerText, /3ª descida curta/);
+  assert.equal(ask('cobertura em 3ª descida').keyMetric?.metric, 'Cobertura em 3ª Descida');
+  assert.match(ask('o que fazem em descida longa?').answerText, /descidas longas/);
+});
+
+test('a coverage question inside a down-and-distance question does not trigger the also-mentioned note', () => {
+  const res = ask('qual a cobertura em 3ª descida longa?');
+  assert.doesNotMatch(res.tacticalBreakdown.join(' '), /Você também falou/);
+  assert.match(ask('cobertura e blitz').tacticalBreakdown.join(' '), /Você também falou de pressão/);
+});
+
+test('weak-side style wording reaches the vulnerabilities topic', () => {
+  assert.deepEqual(detectTopics(normalizeText('qual o lado mais fraco deles?')), ['VULNERABILITY']);
+  assert.deepEqual(detectTopics(normalizeText('onde é o ponto fraco?')), ['VULNERABILITY']);
+});

@@ -36,7 +36,7 @@ const LEXICON: Record<Exclude<CopilotTopic, 'COMPARE'>, string[]> = {
   COVERAGE: ['cobertura', 'coberturas', 'cover', 'safety', 'safeties', 'shell', 'secundaria', 'palms', 'quarters'],
   PRESSURE: ['pressao', 'blitz', 'blitzes', 'rush', 'frente', 'front', 'tite', 'mint'],
   FORMATION: ['trips', 'formacao', 'formacoes', 'personnel', 'empty', 'bunch'],
-  VULNERABILITY: ['vulnerabilidade', 'vulnerabilidades', 'atacar', 'fraqueza', 'fraquezas', 'plano', 'explorar', 'alvo', 'alvos']
+  VULNERABILITY: ['vulnerabilidade', 'vulnerabilidades', 'atacar', 'fraqueza', 'fraquezas', 'fragilidade', 'fraco', 'fraca', 'fracos', 'plano', 'explorar', 'alvo', 'alvos']
 };
 const COMPARE_WORDS = ['comparar', 'compare', 'compara', 'comparativo', 'comparacao', 'evolucao', 'evoluiu', 'mudou', 'mudaram', 'diferenca', 'diferencas'];
 
@@ -67,6 +67,22 @@ export function detectTopics(normQ: string): CopilotTopic[] {
   if (tokens.some((t) => COMPARE_WORDS.some((w) => tokenMatches(t, w))) || /\b(jogo a jogo|por jogo|entre os jogos)\b/.test(normQ)) found.add('COMPARE');
   const order: CopilotTopic[] = ['DOWN_DISTANCE', 'COVERAGE', 'PRESSURE', 'FORMATION', 'VULNERABILITY', 'COMPARE'];
   return order.filter((t) => found.has(t));
+}
+
+export interface DownDistance { down: 1 | 2 | 3 | 4 | null; distance: 'SHORT' | 'MEDIUM' | 'LONG' | null }
+
+/** Which down and distance the question asks about. No number and no distance word means the classic third-down question. */
+export function parseDownDistance(normQ: string): { down: 1 | 2 | 3 | 4 | null; distance: 'SHORT' | 'MEDIUM' | 'LONG' | null; label: string; title: string } {
+  const downMap: Array<[RegExp, 1 | 2 | 3 | 4]> = [[/\b(1a|1st|primeira)\b/, 1], [/\b(2a|2nd|segunda)\b/, 2], [/\b(3a|3rd|terceira)\b/, 3], [/\b(4a|4th|quarta)\b/, 4]];
+  let down: 1 | 2 | 3 | 4 | null = downMap.find(([re]) => re.test(normQ))?.[1] ?? null;
+  const distance = /\b(curta|curtas|short)\b/.test(normQ) ? 'SHORT' : /\b(media|medias|medio|medium)\b/.test(normQ) ? 'MEDIUM' : /\b(longa|longas|longo|long)\b/.test(normQ) ? 'LONG' : null;
+  if (down === null && distance === null) down = 3;
+  const dWord = distance === 'SHORT' ? 'curta' : distance === 'MEDIUM' ? 'média' : distance === 'LONG' ? 'longa' : '';
+  const plural = down === null && dWord ? dWord + 's' : dWord;
+  const base = down ? `${down}ª descida` : 'descidas';
+  const label = plural ? `${base} ${plural}` : base;
+  const title = label.replace(/\b\w/g, (c) => c.toUpperCase());
+  return { down, distance, label, title };
 }
 
 /** A short question that leans on the previous one ("e em 2ª descida?", "e contra Trips?", "também no jogo anterior"). */

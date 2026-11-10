@@ -12,6 +12,7 @@ import {
   inferOpponent,
   isFollowUp,
   normalizeText,
+  parseDownDistance,
   parseGameScope,
   sortGamesNewestFirst,
   type CopilotTopic
@@ -180,7 +181,8 @@ export class CopilotEngine {
       response = CopilotEngine.compareGames(opp, perGame, scopeSel.gameIds === null ? 'todos os film rooms' : scopeSel.reason);
     } else {
       response = CopilotEngine.answer(effectiveQuery, opp, scopedSnaps, scopedTendencies, scopedVulns);
-      const extras = topics.filter((t): t is Exclude<CopilotTopic, 'COMPARE'> => t !== 'COMPARE').slice(1);
+      const coveredByPrimary = topics[0] === 'DOWN_DISTANCE' ? new Set<CopilotTopic>(['COVERAGE', 'PRESSURE']) : new Set<CopilotTopic>();
+      const extras = topics.filter((t): t is Exclude<CopilotTopic, 'COMPARE'> => t !== 'COMPARE' && !coveredByPrimary.has(t)).slice(1);
       if (extras.length > 0) {
         response = {
           ...response,
@@ -376,13 +378,23 @@ export class CopilotEngine {
 
     // 2. INTENT: 3ª Descida / Down & Distance (strict boundary so "Cover 3" or "3-4" never collide!)
     if (isDownDistanceIntent) {
-      const thirdDownSnaps = oppSnaps.filter((s) => s.down === 3 || s.downBucket === '3RD');
-      if (thirdDownSnaps.length === 0) {
+      // Honors the down and distance the coach asked for (1ª..4ª, curta/média/longa); the classic question stays 3rd down.
+      const sit = parseDownDistance(normQ);
+      const DOWN_BUCKET: Record<number, string> = { 1: '1ST', 2: '2ND', 3: '3RD', 4: '4TH' };
+      const sitSnaps = oppSnaps.filter((s) => {
+        if (sit.down !== null && s.down !== sit.down && s.downBucket !== DOWN_BUCKET[sit.down]) return false;
+        if (sit.distance === null) return true;
+        const b = String(s.distanceBucket || '').toUpperCase();
+        return sit.distance === 'LONG' ? b.startsWith('LONG') || b.startsWith('VERY LONG') : b.startsWith(sit.distance);
+      });
+      const sitLabel = sit.label;
+      const sitTitle = sit.title;
+      if (sitSnaps.length === 0) {
         return {
-          answerText: `Não há snaps validados de **3ª descida** na amostra atual de **${opponent}** (N = 0 em 3rd down).`,
+          answerText: `Não há snaps validados de **${sitLabel}** na amostra atual de **${opponent}** (N = 0).`,
           tacticalBreakdown: [
             `Total de snaps validados em outras descidas: ${oppSnaps.length}.`,
-            'Nenhuma tendência de 3ª descida foi projetada sem evidência direta.'
+            `Nenhuma tendência de ${sitLabel} foi projetada sem evidência direta.`
           ],
           supportingSnapIds: [],
           suggestedQuestions: [
@@ -394,7 +406,7 @@ export class CopilotEngine {
         };
       }
 
-      const covMode = computeTopMode(thirdDownSnaps.map((s) => s.coverage));
+      const covMode = computeTopMode(sitSnaps.map((s) => s.coverage));
       const topCovVal = covMode?.value || 'UNKNOWN';
       const covRate = covMode ? covMode.rate : 0;
 
@@ -408,12 +420,12 @@ export class CopilotEngine {
 
       const matchingSnaps =
         topCovVal !== 'UNKNOWN'
-          ? thirdDownSnaps.filter((s) => s.coverage === topCovVal)
-          : thirdDownSnaps;
+          ? sitSnaps.filter((s) => s.coverage === topCovVal)
+          : sitSnaps;
       const snapIds = sanitizeSnaps(matchingSnaps.map((s) => s.snapId));
 
-      const fourManOn3rd = thirdDownSnaps.filter((s) => s.pressureType === '4-MAN').length;
-      const blitzOn3rd = thirdDownSnaps.filter(
+      const fourManOn3rd = sitSnaps.filter((s) => s.pressureType === '4-MAN').length;
+      const blitzOn3rd = sitSnaps.filter(
         (s) =>
           (s.pressureType !== '4-MAN' &&
             s.pressureType !== 'NONE' &&
@@ -424,12 +436,12 @@ export class CopilotEngine {
       return {
         answerText:
           topCovVal !== 'UNKNOWN'
-            ? `Em **3ª descida**, a defesa de ${opponent} apresenta chamada predominante de **${formatCoverageDisplayName(topCovVal)}** (${(covRate * 100).toFixed(1)}% em N=${covMode!.total} snaps identificáveis).`
-            : `Em **3ª descida** (N=${thirdDownSnaps.length}), a cobertura secundária permaneceu **UNKNOWN** por limitação visual.`,
+            ? `Em **${sitLabel}**, a defesa de ${opponent} apresenta chamada predominante de **${formatCoverageDisplayName(topCovVal)}** (${(covRate * 100).toFixed(1)}% em N=${covMode!.total} snaps identificáveis).`
+            : `Em **${sitLabel}** (N=${sitSnaps.length}), a cobertura secundária permaneceu **UNKNOWN** por limitação visual.`,
         keyMetric:
           topCovVal !== 'UNKNOWN'
             ? {
-                metric: 'Cobertura em 3ª Descida',
+                metric: `Cobertura em ${sitTitle}`,
                 value: topCovVal,
                 rate: `${(covRate * 100).toFixed(1)}%`,
                 lift: `${computedLift.toFixed(2)}x`,
@@ -437,16 +449,16 @@ export class CopilotEngine {
               }
             : undefined,
         tacticalBreakdown: [
-          `Amostra de 3ª descida: ${thirdDownSnaps.length} snap(s) auditado(s).`,
+          `Amostra de ${sitLabel}: ${sitSnaps.length} snap(s) auditado(s).`,
           topCovVal !== 'UNKNOWN'
-            ? `Cobertura líder em 3ª descida: **${topCovVal}** (${covMode!.count}/${covMode!.total}, lift ${computedLift.toFixed(2)}x sobre a linha de base).`
-            : 'Cobertura em 3ª descida não identificável nos ângulos atuais.',
-          `Pressão observada em 3ª descida: ${fourManOn3rd} snap(s) com 4-Man Rush e ${blitzOn3rd} snap(s) com pressão de 5+ / Sim Pressure.`
+            ? `Cobertura líder em ${sitLabel}: **${topCovVal}** (${covMode!.count}/${covMode!.total}, lift ${computedLift.toFixed(2)}x sobre a linha de base).`
+            : `Cobertura em ${sitLabel} não identificável nos ângulos atuais.`,
+          `Pressão observada em ${sitLabel}: ${fourManOn3rd} snap(s) com 4-Man Rush e ${blitzOn3rd} snap(s) com pressão de 5+ / Sim Pressure.`
         ],
         supportingSnapIds: snapIds.slice(0, 4),
         suggestedQuestions: [
           `Quais conceitos de passe batem ${topCovVal !== 'UNKNOWN' ? topCovVal : 'essa estrutura'}?`,
-          'Eles costumam mandar blitz em 3ª descida?',
+          `Eles costumam mandar blitz em ${sitLabel}?`,
           'Como eles reagem contra Trips (3x1)?'
         ],
         mascotMood: 'talking'
