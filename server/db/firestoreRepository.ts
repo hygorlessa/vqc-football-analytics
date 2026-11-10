@@ -323,6 +323,15 @@ export class FirestoreRepository {
 
       const newJob = { ...buildNewJob(), ownerId };
       const newJobRef = this.db.collection('gameAuditJobs').doc(newJob.jobId);
+      // The job id can come from the client (resume by id). A new job must never take over a document of another owner,
+      // including another owner's LOCK_ document: the same check createGameAuditJob makes through assertCanWriteDoc.
+      const targetDoc = await tx.get(newJobRef);
+      if (targetDoc.exists && (targetDoc.data() as { ownerId?: string }).ownerId !== ownerId) {
+        throw Object.assign(
+          new Error(`Cross-tenant document ID collision prevented for gameAuditJobs/${newJob.jobId}`),
+          { httpStatus: 403 }
+        );
+      }
       tx.set(newJobRef, newJob);
 
       if (newJob.status === 'RUNNING') {
