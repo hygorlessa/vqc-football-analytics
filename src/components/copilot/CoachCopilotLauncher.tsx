@@ -16,6 +16,8 @@ export const CoachCopilotLauncher: React.FC<{ opponent: string; question?: strin
   const [ask, setAsk] = useState<{ id: number; question: string } | null>(null);
   const ready = opponent.trim().length > 0;
   const compact = Boolean(question);
+  // The name a screen reader announces is the text on the button, not a different tooltip.
+  const label = compact ? tr('Ask Pigskin about this') : tr('Ask Coach Pigskin');
   return (
     <>
       <Button
@@ -23,9 +25,10 @@ export const CoachCopilotLauncher: React.FC<{ opponent: string; question?: strin
         onClick={() => { setAsk(question ? { id: Date.now(), question } : null); setOpen(true); }}
         disabled={!ready}
         icon={<PixelFootballMascot size="sm" mood={open ? 'celebrating' : 'idle'} />}
-        title={ready ? tr('Ask Coach Pigskin') : tr('Choose an opponent first')}
+        aria-label={label}
+        title={ready ? label : tr('Choose an opponent first')}
       >
-        {compact ? tr('Ask Pigskin about this') : tr('Ask Coach Pigskin')}
+        {label}
       </Button>
       {ready && <CoachCopilotDrawer isOpen={open} onClose={() => setOpen(false)} opponent={opponent} autoAsk={ask} />}
     </>
