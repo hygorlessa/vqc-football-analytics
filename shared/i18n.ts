@@ -197,6 +197,7 @@ const pairs: Array<readonly [string, string, string]> = [
   ['Search tendencies', 'Buscar tendências', 'Buscar tendencias'],
   ['Search tendencies (e.g. 3rd & 7+, Cover 3, Over)...', 'Buscar tendências (ex.: 3rd & 7+, Cover 3, Over)...', 'Buscar tendencias (ej.: 3rd & 7+, Cover 3, Over)...'],
   ['Game Plan', 'Game Plan', 'Game Plan'],
+  ['Optional', 'Opcional', 'Opcional'],
   ['What is {term}?', 'O que é {term}?', '¿Qué es {term}?'],
   ['Ask Pigskin about this', 'Perguntar ao Pigskin sobre isto', 'Preguntar a Pigskin sobre esto'],
   ['Choose an opponent first', 'Escolha um adversário primeiro', 'Elige un rival primero'],

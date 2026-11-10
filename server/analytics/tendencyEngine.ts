@@ -704,14 +704,9 @@ export class TendencyEngine {
       snapMap.set(s.snapId, s);
     }
 
-    const jerseyRegex = new RegExp(`#${player.jerseyNo}\\b`, 'i');
-    const playerObs = observations.filter(
-      (o) =>
-        o.confidence !== 'UNKNOWN' &&
-        (o.playerId === player.playerKey ||
-          o.playerId === `#${player.jerseyNo}` ||
-          jerseyRegex.test(o.observedFact || ''))
-    );
+    // An observation counts for a player only when it is explicitly linked to that player's key. The jersey number is
+    // never read out of the observation text or the playerId: that would infer identity from a number.
+    const playerObs = observations.filter((o) => o.confidence !== 'UNKNOWN' && o.playerId === player.playerKey);
 
     const observedSnapIds = Array.from(new Set(playerObs.map((o) => o.snapId)));
 

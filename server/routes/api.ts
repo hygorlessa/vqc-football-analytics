@@ -6,6 +6,7 @@ import { getAuth } from 'firebase-admin/auth';
 import crypto from 'crypto';
 import { FirestoreRepository } from '../db/firestoreRepository';
 import { isSafeOpponentId } from '../db/opponentId';
+import { createCachedProbe } from './cachedProbe';
 import { GeminiAIService } from '../ai/geminiClient';
 import {deriveWindowedPaidVertexRequestIdP0,fingerprintPaidVertexSourceP0}
   from '../services/paidVertexRequestIdentityP0';
@@ -134,10 +135,14 @@ function releaseExpensiveRouteSlot(uid: string): void {
 
 // ---------------- PUBLIC DIAGNOSTIC & AUTH BOOTSTRAP ROUTES ----------------
 
+// The ffmpeg check starts two child processes and this route needs no login, so the answer is reused for 30 seconds.
+const HEALTH_PROBE_TTL_MS = 30_000;
+const cachedFfmpegAvailability = createCachedProbe(() => VideoProcessingService.checkAvailability(), HEALTH_PROBE_TTL_MS);
+
 // P1-07: Public health endpoint exposes only minimal liveness information
 router.get('/health', async (_req: Request, res: Response) => {
   const gcpDiag = GCPConfig.getDiagnostics();
-  const ffmpegStatus = await VideoProcessingService.checkAvailability();
+  const ffmpegStatus = await cachedFfmpegAvailability();
   res.json({
     status: gcpDiag.isConfigured && ffmpegStatus.available ? 'OK' : 'DEGRADED',
     version: APP_VERSION,
@@ -2239,7 +2244,8 @@ router.get('/games/:id/audit-status', async (req: Request, res: Response) => {
   }
 });
 
-// Verify Audit (reconcile clip-to-snap mapping & stage artifacts without re-running AI)
+// Verify Audit (reconcile clip-to-snap mapping & stage artifacts without re-running AI).
+// Every call also WRITES one new VERIFY_ONLY job document (see docs/VQC_AUDIT_JOBS.md), which then counts as the game's latest job.
 router.post('/games/:id/verify-audit', async (req: Request, res: Response) => {
   try {
     const uid = req.user!.uid;
