@@ -131,7 +131,7 @@ describe('P7-G10.36 GitHub-hosted OIDC read-only ledger audit',()=>{
   });
   it('workflow keeps PR checks cloud-free, live OIDC manual-only and externally gated',()=>{
     const wf=readFileSync(new URL(
-      '../.github/workflows/vqc-vertex-ledger-audit.yml',import.meta.url),'utf8');
+      '../.github/workflows/vqc-vertex-ledger-audit.yml',import.meta.url),'utf8').replace(/\r\n/g,'\n');
     const parts=wf.split('\n  live-audit:\n');
     assert.equal(parts.length,2);
     assert.doesNotMatch(parts[0],/id-token: write|google-github-actions\/auth/);

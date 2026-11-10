@@ -85,7 +85,8 @@ describe('P0.5 isolated staging GCS synthetic pilot — pure/offline',()=>{
       fs.mkdirSync(dir,{recursive:true});
       fs.writeFileSync(path.join(dir,'application_default_credentials.json'),
         JSON.stringify(adc()));
-      const e={...env(),CLOUDSDK_CONFIG:dir,
+      // On Windows the profile must sit under %LOCALAPPDATA%\VQC\staging-gcs, so the temp root plays that role here.
+      const e={...env(),LOCALAPPDATA:root,CLOUDSDK_CONFIG:dir,
         VQC_STAGING_PILOT_SERVICE_ACCOUNT:correctSa};
       assert.equal(assertPilotLocalAdc(e),
         fs.realpathSync(path.join(dir,'application_default_credentials.json')));
@@ -93,6 +94,8 @@ describe('P0.5 isolated staging GCS synthetic pilot — pure/offline',()=>{
         VQC_STAGING_PILOT_SERVICE_ACCOUNT:'another@'+PILOT_STAGING_PROJECT+
           '.iam.gserviceaccount.com'}),/IDENTITY_MISMATCH/);
       assert.throws(()=>assertPilotLocalAdc({...e,CLOUDSDK_CONFIG:root}),/PROFILE_REQUIRED/);
+      if(process.platform==='win32')
+        assert.throws(()=>assertPilotLocalAdc({...e,LOCALAPPDATA:path.join(root,'elsewhere')}),/ADC_OUTSIDE_LOCALAPPDATA/);
     }finally{fs.rmSync(root,{recursive:true,force:true});}
   });
   it('accepts only private São Paulo buckets in staging project',()=>{
