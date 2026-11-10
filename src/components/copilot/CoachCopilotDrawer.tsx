@@ -46,7 +46,7 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
   vulnerabilities,
   onSelectSnap
 }) => {
-  const { t: tr } = useLocale();
+  const { t: tr, locale } = useLocale();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputQuery, setInputQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -126,7 +126,8 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
     try {
       const res = await api.askCopilot(q, opponent, cvAttachment?.result.records, {
         gameIds: pickedGameIds,
-        previousQuestion: lastQuestionRef.current
+        previousQuestion: lastQuestionRef.current,
+        locale
       });
       lastQuestionRef.current = q;
 

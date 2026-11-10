@@ -6,6 +6,8 @@
 import { VQC_PRO_COACHING_CURRICULUM } from '../prompts/nflProCoachingCurriculum';
 import type { SnapMaster } from '../types/football';
 import { editDistance, normalizeText } from './copilotLanguage';
+import { GLOSSARY_TRANSLATIONS } from '../../shared/copilotGlossaryI18n';
+import type { VqcLocale } from '../../shared/i18n';
 
 export interface GlossaryEntry {
   term: string;
@@ -13,7 +15,7 @@ export interface GlossaryEntry {
   definition: string;
 }
 
-const NOT_FOOTBALL_TERMS = new Set(['invariant', 'zero tolerance invariant', 'post snap truth', 'pre snap key', 'tactical win loss', 'game plan exploitation', 'offense identification', 'defense identification', 'direction of play', 'line of scrimimage', 'line of scrimmage', 'offensive left', 'offensive right', 'at the snap', 'run play', 'pass play']);
+const NOT_FOOTBALL_TERMS = new Set(['invariant', 'zero tolerance invariant', 'post snap truth', 'pre snap key', 'tactical win loss', 'game plan exploitation', 'offense identification', 'defense identification', 'direction of play', 'line of scrimimage', 'line of scrimmage', 'offensive left', 'offensive right', 'at the snap', 'run play', 'pass play', 'backfield']);
 
 const squash = (s: string) => normalizeText(s).replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -24,10 +26,22 @@ function upperRatio(s: string): number {
 
 export function buildGlossary(source: string): GlossaryEntry[] {
   const out = new Map<string, GlossaryEntry>();
-  for (const line of source.split(/\r?\n/)) {
+  const lines = source.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     const m = line.match(/^\s*[-*]\s+([^:]{2,70}?):\s+(.{20,600})$/);
     if (!m) continue;
-    const [, rawTerm, rawDef] = m;
+    const [, rawTerm, firstDef] = m;
+    // A definition can continue on deeper-indented bullets that are not TERM: entries themselves (e.g. the two PALMS reads).
+    const indent = (line.match(/^\s*/) ?? [''])[0].length;
+    let rawDef = firstDef;
+    for (let j = i + 1; j < lines.length && j <= i + 4; j++) {
+      const next = lines[j].match(/^(\s*)[-*]\s+(.+)$/);
+      if (!next || next[1].length <= indent) break;
+      const asEntry = next[2].match(/^([^:]{2,70}?):\s+/);
+      if (asEntry && upperRatio(asEntry[1].replace(/\([^)]*\)/g, ' ')) >= 0.6) break;
+      rawDef = (rawDef + ' ' + next[2]).slice(0, 700);
+    }
     const headOnly = rawTerm.replace(/\([^)]*\)/g, ' ');
     if (upperRatio(headOnly) < 0.6 || headOnly.replace(/[^A-Za-z]/g, '').length < 2) continue; // only the TERM: definition entries
     if (NOT_FOOTBALL_TERMS.has(squash(headOnly))) continue; // method/instruction lines of the agent prompts, not football concepts
@@ -92,4 +106,11 @@ export function countTermInSnaps(entry: GlossaryEntry, snaps: SnapMaster[]): { c
   if (!hasLabelUse) return null;
   const count = snaps.filter((s) => (shell !== null ? s.shellPre === shell : matchers.some((a) => labelled(s).includes(` ${a} `)))).length;
   return { count, total: snaps.length };
+}
+
+/** The explanation in the requested language; English is the curriculum text, pt-BR and es-MX come from shared/copilotGlossaryI18n.ts. */
+export function localizedDefinition(entry: GlossaryEntry, locale: VqcLocale): string {
+  const tr = GLOSSARY_TRANSLATIONS[entry.aliases[0]];
+  if (!tr || locale === 'en-US') return entry.definition;
+  return locale === 'pt-BR' ? tr.pt : tr.es;
 }

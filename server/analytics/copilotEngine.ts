@@ -18,7 +18,8 @@ import {
   DATA_TOPICS,
   type CopilotTopic
 } from './copilotLanguage';
-import { countTermInSnaps, findGlossaryEntries, isExplainerQuestion } from './copilotGlossary';
+import { countTermInSnaps, findGlossaryEntries, isExplainerQuestion, localizedDefinition } from './copilotGlossary';
+import type { VqcLocale } from '../../shared/i18n';
 import { answerConcepts, answerPersonnel, answerResults, answerRunPass } from './copilotAnswers';
 
 export interface CopilotScope {
@@ -35,6 +36,8 @@ export interface CopilotAskOptions {
   gameIds?: string[];
   /** The previous question of the same conversation, used only for short follow-ups such as "e em 2ª descida?". */
   previousQuestion?: string;
+  /** Language of the explanations (glossary); defaults to Portuguese like the rest of the answers. */
+  locale?: VqcLocale;
 }
 
 export interface KeyMetricSummary {
@@ -77,6 +80,27 @@ const TOPIC_NAME: Record<Exclude<CopilotTopic, 'COMPARE'>, string> = {
   PERSONNEL: 'personnel',
   RESULTS: 'resultados',
   CONCEPTS: 'conceitos'
+};
+
+const EXPLAIN_TEXT: Record<VqcLocale, { concept: (o: string) => string; counted: (o: string) => string; footer: string; suggestions: string[] }> = {
+  'pt-BR': {
+    concept: (o) => `conceito do currículo; não é um rótulo que o VQC guarda nos snaps, então não há contagem nos dados de ${o}.`,
+    counted: (o) => `nos snaps validados de ${o}`,
+    footer: 'Definição do currículo de coaching do VQC; a contagem é só de rótulos auditados.',
+    suggestions: ['Qual a cobertura predominante?', 'Qual a frente predominante?', 'Como eles reagem contra Trips (3x1)?']
+  },
+  'en-US': {
+    concept: (o) => `curriculum concept; it is not a label VQC stores on snaps, so there is no count in ${o}'s data.`,
+    counted: (o) => `in ${o}'s validated snaps`,
+    footer: 'Definition from the VQC coaching curriculum; the count covers audited labels only.',
+    suggestions: ['What is the predominant coverage?', 'What is the predominant front?', 'How do they react against Trips (3x1)?']
+  },
+  'es-MX': {
+    concept: (o) => `concepto del currículo; no es una etiqueta que VQC guarde en los snaps, así que no hay conteo en los datos de ${o}.`,
+    counted: (o) => `en los snaps validados de ${o}`,
+    footer: 'Definición del currículo de coaching de VQC; el conteo solo incluye etiquetas auditadas.',
+    suggestions: ['¿Cuál es la cobertura predominante?', '¿Cuál es el frente predominante?', '¿Cómo reaccionan contra Trips (3x1)?']
+  }
 };
 
 function computeTopMode(values: string[]): { value: string; count: number; total: number; rate: number } | null {
@@ -192,7 +216,7 @@ export class CopilotEngine {
 
     let response: CopilotResponse;
     if (glossaryHits.length > 0) {
-      response = CopilotEngine.explainTerms(glossaryHits, opp, eligible);
+      response = CopilotEngine.explainTerms(glossaryHits, opp, eligible, options.locale ?? 'pt-BR');
     } else if (topics.includes('COMPARE')) {
       response = CopilotEngine.compareGames(opp, perGame, scopeSel.gameIds === null ? 'todos os film rooms' : scopeSel.reason);
     } else {
@@ -230,27 +254,29 @@ export class CopilotEngine {
   private static explainTerms(
     entries: ReturnType<typeof findGlossaryEntries>,
     opponent: string,
-    snaps: SnapMaster[]
+    snaps: SnapMaster[],
+    locale: VqcLocale
   ): CopilotResponse {
+    const L = EXPLAIN_TEXT[locale];
     const lines: string[] = [];
     for (const e of entries) {
       const c = countTermInSnaps(e, snaps);
       lines.push(
         c === null
-          ? `**${e.term}**: conceito do currículo; não é um rótulo que o VQC guarda nos snaps, então não há contagem nos dados de ${opponent}.`
-          : `**${e.term}** nos snaps validados de ${opponent}: ${c.count}/${c.total}${c.total ? ` (${((c.count / c.total) * 100).toFixed(1)}%)` : ''}.`
+          ? `**${e.term}**: ${L.concept(opponent)}`
+          : `**${e.term}** ${L.counted(opponent)}: ${c.count}/${c.total}${c.total ? ` (${((c.count / c.total) * 100).toFixed(1)}%)` : ''}.`
       );
     }
     const first = entries[0];
     return {
-      answerText: `**${first.term}**: ${first.definition}`,
+      answerText: `**${first.term}**: ${localizedDefinition(first, locale)}`,
       tacticalBreakdown: [
-        ...entries.slice(1).map((e) => `**${e.term}**: ${e.definition}`),
+        ...entries.slice(1).map((e) => `**${e.term}**: ${localizedDefinition(e, locale)}`),
         ...lines,
-        'Definição do currículo de coaching do VQC; a contagem é só de rótulos auditados.'
+        L.footer
       ],
       supportingSnapIds: [],
-      suggestedQuestions: ['Qual a cobertura predominante?', 'Qual a frente predominante?', 'Como eles reagem contra Trips (3x1)?'],
+      suggestedQuestions: L.suggestions,
       mascotMood: 'talking'
     };
   }
@@ -376,7 +402,7 @@ export class CopilotEngine {
         const code = normQ.match(/\b(10|11|12|13|20|21|22)p\b/)?.[0].toUpperCase() ?? null;
         return answerPersonnel(opponent, pool, code, situation);
       }
-      if (dataTopic === 'RESULTS') return answerResults(opponent, pool, situation);
+      if (dataTopic === 'RESULTS') return answerResults(opponent, pool, situation, /\b(defensiv\w*|defesa)\b/.test(normQ));
       return answerConcepts(opponent, pool, situation);
     }
 
