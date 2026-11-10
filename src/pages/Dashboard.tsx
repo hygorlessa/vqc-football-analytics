@@ -10,7 +10,8 @@ import {
   Upload,
   AlertTriangle,
   CheckCircle2,
-  RefreshCw
+  Circle,
+  X
 } from 'lucide-react';
 import {
   SnapMaster,
@@ -24,7 +25,12 @@ import {
 import { api } from '../api/client';
 import { useLocale } from '../i18n/LocaleContext';
 import { fill } from '../../shared/i18n';
-import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, ProgressBar, StatCard } from '../components/ui';
+import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, ProgressBar, Skeleton, StatCard } from '../components/ui';
+import { computeFirstSteps, readGuideDismissed, writeGuideDismissed, type FirstStepId } from '../utils/firstSteps';
+
+const browserStorage = () => {
+  try { return window.localStorage; } catch { return null; }
+};
 
 interface Props {
   onNavigateToTab: (tab: any) => void;
@@ -40,6 +46,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
   const [tendencies, setTendencies] = useState<TendencyRecord[]>([]);
   const [vulnerabilities, setVulnerabilities] = useState<VulnerabilityRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [guideDismissed, setGuideDismissed] = useState<boolean>(() => readGuideDismissed(browserStorage()));
 
   useEffect(() => {
     void loadData();
@@ -62,9 +69,13 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
 
   if (loading) {
     return (
-      <div className="flex flex-1 items-center justify-center bg-slate-950 text-sm text-slate-400">
-        <RefreshCw className="mr-2 h-5 w-5 animate-spin text-cyan-400" />
-        {t('Loading your dashboard…')}
+      <div role="status" aria-label={t('Loading your dashboard…')} className="min-w-0 flex-1 overflow-y-auto bg-slate-950">
+        <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-8">
+          <div className="space-y-2"><Skeleton className="h-9 w-48" /><Skeleton className="h-4 w-80 max-w-full" /></div>
+          <Skeleton className="h-32 w-full" />
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-32" />)}</div>
+          <div className="grid gap-6 lg:grid-cols-2"><Skeleton className="h-64" /><Skeleton className="h-64" /></div>
+        </div>
       </div>
     );
   }
@@ -80,6 +91,19 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
 
   const strongTendencies = tendencies.filter((x) => x.strength === 'STRONG TENDENCY');
   const primaryTargets = vulnerabilities.filter((v) => v.priority === 'PRIMARY GAME PLAN TARGET');
+
+  const firstSteps = computeFirstSteps({ games, snaps, tendencies, vulnerabilities });
+  const stepsDone = firstSteps.filter((s) => s.done).length;
+  const nextStepId = firstSteps.find((s) => !s.done)?.id;
+  const showGuide = !guideDismissed && stepsDone < firstSteps.length;
+  const guideText: Record<FirstStepId, { label: string; action: string; go: () => void }> = {
+    upload: { label: t('Upload your first film'), action: t('Upload film'), go: () => onNavigateToTab('games') },
+    snapMoment: { label: t('Confirm the snap moment (T=0) in the Film Room'), action: t('Open Film Room'), go: () => { const g = games.find((x) => x.totalSnaps > 0); if (g) onOpenFilmRoom(g.gameId); else onNavigateToTab('games'); } },
+    audit: { label: t('Run the audit on your plays'), action: t('Go to games'), go: () => onNavigateToTab('games') },
+    qc: { label: t('Review plays in the QC queue'), action: t('Open QC queue'), go: () => onNavigateToTab('qc') },
+    plan: { label: t('Open your game plan'), action: t('Open Game Plan Board'), go: () => onNavigateToTab('game-plan') }
+  };
+  const showTendencies = tendencies.length > 0;
 
   const attention: Array<{ key: string; tone: 'warning' | 'danger'; text: string; action: string }> = [];
   if (pendingQCSnaps.length > 0) attention.push({ key: 'qc', tone: 'warning', text: fill(t('{n} plays waiting for QC review'), { n: pendingQCSnaps.length }), action: t('Review now') });
@@ -136,6 +160,45 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
           )}
         </Card>
 
+        {/* First steps, ticked from real data */}
+        {showGuide && (
+          <Card>
+            <CardHeader
+              title={t('First steps')}
+              subtitle={t('From film to game plan in five steps. Each step is checked from your real data.')}
+              action={
+                <button
+                  type="button"
+                  aria-label={t('Hide this guide')}
+                  title={t('Hide this guide')}
+                  onClick={() => { writeGuideDismissed(browserStorage()); setGuideDismissed(true); }}
+                  className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-white/10 hover:text-white sm:h-10 sm:w-10"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              }
+            />
+            <div className="mb-4 flex items-center gap-3">
+              <ProgressBar value={pct(stepsDone, firstSteps.length)} tone="accent" label={t('First steps')} />
+              <span className="shrink-0 text-xs font-medium text-slate-400">{fill(t('{n} of {total} done'), { n: stepsDone, total: firstSteps.length })}</span>
+            </div>
+            <ol className="space-y-2">
+              {firstSteps.map((step) => {
+                const info = guideText[step.id];
+                const isNext = step.id === nextStepId;
+                return (
+                  <li key={step.id} className={`flex flex-wrap items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${isNext ? 'bg-white/5 ring-1 ring-inset ring-white/15' : ''}`}>
+                    {step.done ? <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-300" aria-label={t('Done')} /> : <Circle className="h-5 w-5 shrink-0 text-slate-500" aria-label={t('To do')} />}
+                    <span className={`min-w-0 flex-1 ${step.done ? 'text-slate-400 line-through' : 'text-slate-100'}`}>{info.label}</span>
+                    {isNext && <Badge tone="accent">{t('Next')}</Badge>}
+                    {!step.done && <Button variant={isNext ? 'secondary' : 'ghost'} onClick={info.go}>{info.action}</Button>}
+                  </li>
+                );
+              })}
+            </ol>
+          </Card>
+        )}
+
         {/* Key numbers */}
         <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label={t('Plays analyzed')} value={snaps.length} hint={fill(t('{n} fully validated'), { n: validatedSnaps.length })} icon={<Film className="h-5 w-5" />} />
@@ -157,7 +220,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
           />
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className={`grid gap-6 ${showTendencies ? 'lg:grid-cols-2' : ''}`}>
           {/* Games */}
           <Card>
             <CardHeader
@@ -205,6 +268,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
           </Card>
 
           {/* Tendencies */}
+          {showTendencies && (
           <Card>
             <CardHeader
               title={t('Tendencies worth knowing')}
@@ -215,10 +279,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
                 </Button>
               }
             />
-            {tendencies.length === 0 ? (
-              <EmptyState icon={<TrendingUp className="h-8 w-8" />} title={t('No strong tendencies yet')} hint={t('They appear as more plays are validated.')} />
-            ) : (
-              <ul className="space-y-3">
+            <ul className="space-y-3">
                 {tendencies.slice(0, 3).map((tr) => (
                   <li key={tr.tendencyId} className="rounded-xl border border-white/10 bg-slate-950/40 p-4">
                     <div className="flex items-start justify-between gap-3">
@@ -237,9 +298,17 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
                   </li>
                 ))}
               </ul>
-            )}
           </Card>
+          )}
         </div>
+
+        {!showTendencies && (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-dashed border-white/15 px-4 py-3 text-sm text-slate-400">
+            <TrendingUp className="h-4 w-4 shrink-0" />
+            <strong className="font-medium text-slate-300">{t('No strong tendencies yet')}</strong>
+            <span>{t('They appear as more plays are validated.')}</span>
+          </p>
+        )}
 
         {/* Data quality */}
         <Card>

@@ -27,12 +27,13 @@ import { APP_VERSION, isPendingAuditSnapRecord } from '../server/types/football'
 import { TeamContextProvider, extractInviteToken, useTeamContext } from './teams/TeamContext';
 import { TeamAccess } from './pages/TeamAccess';
 import { TeamThemeScope } from './teams/TeamTheme';
+import { BrandLoading, TranslatedBrandLoading } from './components/BrandLoading';
 
 const TeamAccessGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { teams, loading, error, reloadTeams } = useTeamContext();
   const [dismissedInvite, setDismissedInvite] = useState(false);
   const hasInvite = Boolean(extractInviteToken(window.location.search));
-  if (loading) return <div className="flex min-h-screen items-center justify-center bg-[#060D1F] text-sm text-slate-400">Carregando suas equipes…</div>;
+  if (loading) return <TranslatedBrandLoading messageKey="Loading your teams..." />;
   if (error) return <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#060D1F] text-slate-300"><p>{error}</p><button onClick={() => void reloadTeams()} className="rounded border border-slate-700 px-4 py-2">Tentar novamente</button></div>;
   if (!teams.length || (hasInvite && !dismissedInvite)) {
     return <TeamAccess onContinue={() => setDismissedInvite(true)} />;
@@ -69,11 +70,7 @@ function AuthenticatedWorkspace() {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen w-screen bg-[#060D1F] text-slate-300 flex items-center justify-center font-mono text-xs">
-        {t('Verifying Firebase Authentication session...')}
-      </div>
-    );
+    return <BrandLoading message={t('Verifying Firebase Authentication session...')} />;
   }
 
   if (!user) {

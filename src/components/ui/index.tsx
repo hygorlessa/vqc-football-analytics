@@ -86,6 +86,11 @@ export const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { 
   </button>
 );
 
+/** A grey block that stands in for content while it loads (the layout stays put instead of jumping). */
+export const Skeleton: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <div aria-hidden="true" className={`animate-pulse rounded-xl bg-white/10 ${className}`} />
+);
+
 /** A hint for jargon: native tooltip plus an accessible name, reachable by keyboard. */
 export const InfoTip: React.FC<{ text: string }> = ({ text }) => (
   <span tabIndex={0} role="img" aria-label={text} title={text} className="-m-1.5 inline-flex cursor-help p-1.5 align-middle text-slate-500 hover:text-slate-300">
