@@ -797,6 +797,10 @@ router.post('/opponents', async (req: Request, res: Response) => {
     } else if (!isSafeOpponentId(opp.opponentId)) {
       return res.status(400).json({ error: 'Invalid opponentId' });
     }
+    if (opp.teamId) {
+      if (typeof opp.teamId !== 'string') return res.status(400).json({ error: 'Invalid teamId' });
+      if (!(await callerMayUseTeam(req.user!, opp.teamId))) return respondTeamMembershipRequired(res);
+    }
     const created = await FirestoreRepository.createOpponent(req.user!.uid, opp);
     res.status(201).json(created);
   } catch (err: any) {
