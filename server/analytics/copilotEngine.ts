@@ -20,7 +20,7 @@ export interface CopilotResponse {
   tacticalBreakdown: string[];
   supportingSnapIds: string[];
   suggestedQuestions: string[];
-  mascotMood: 'idle' | 'thinking' | 'talking' | 'celebrating';
+  mascotMood: 'idle' | 'thinking' | 'talking' | 'celebrating' | 'puzzled';
 }
 
 function computeTopMode(values: string[]): { value: string; count: number; total: number; rate: number } | null {
@@ -138,14 +138,30 @@ export class CopilotEngine {
       };
     }
 
-    // 1. INTENT: Tendências Gerais / Principais Tendências / Identidade
+    // Topic intents are resolved first so a topical question that also says "tendência" ("tendência em 3ª descida",
+    // "tendência de blitz") reaches its topic and is not swallowed by the generic summary below.
+    const isDownDistanceIntent =
+      /\b(3a|3rd|terceira|1a|1st|2a|2nd|4a|4th)\b/.test(normQ) ||
+      /\b(descida|down|distancia|longa|curta)\b/.test(normQ);
+    const isCoverageIntent = /\b(cobertura|coberturas|cover|safety|safeties|shell|secundaria|palms|quarters)\b/.test(normQ);
+    const isPressureIntent =
+      /\b(pressao|blitz|blitzes|rush|frente|front|tite|mint)\b/.test(normQ) ||
+      /(?:^|[^\d])(3-4|4-3)(?:[^\d]|$)/.test(normQ) || normQ.includes('linha defensiva');
+    const isFormationIntent =
+      /\b(trips|3x1|formacao|formacoes|personnel|empty|bunch)\b/.test(normQ) || /\b11p?\b/.test(normQ);
+    const isVulnerabilityIntent = /\b(vulnerabil\w*|atacar|fraqueza|fraquezas|plano|explorar)\b/.test(normQ) || normQ.includes('game plan');
+    const hasTopicIntent =
+      isDownDistanceIntent || isCoverageIntent || isPressureIntent || isFormationIntent || isVulnerabilityIntent;
+
+    // 1. INTENT: Tendências Gerais / Principais Tendências / Identidade (only when no topic was asked)
     if (
-      normQ.includes('tendencia') ||
-      normQ.includes('principais') ||
-      normQ.includes('resumo') ||
-      normQ.includes('identidade') ||
-      normQ.includes('o que eles fazem') ||
-      normQ.includes('perfil')
+      !hasTopicIntent &&
+      (normQ.includes('tendencia') ||
+        normQ.includes('principais') ||
+        normQ.includes('resumo') ||
+        normQ.includes('identidade') ||
+        normQ.includes('o que eles fazem') ||
+        normQ.includes('perfil'))
     ) {
       const topTendency = oppTendencies[0];
       const allActionableSnapIds = oppTendencies.flatMap((t) => t.supportingSnapIds || []);
@@ -206,14 +222,6 @@ export class CopilotEngine {
     }
 
     // 2. INTENT: 3ª Descida / Down & Distance (strict boundary so "Cover 3" or "3-4" never collide!)
-    const isDownDistanceIntent =
-      /\b(3a|3rd|terceira|1a|1st|2a|2nd|4a|4th)\b/.test(normQ) ||
-      normQ.includes('descida') ||
-      normQ.includes('down') ||
-      normQ.includes('distancia') ||
-      normQ.includes('longa') ||
-      normQ.includes('curta');
-
     if (isDownDistanceIntent) {
       const thirdDownSnaps = oppSnaps.filter((s) => s.down === 3 || s.downBucket === '3RD');
       if (thirdDownSnaps.length === 0) {
@@ -293,15 +301,7 @@ export class CopilotEngine {
     }
 
     // 3. INTENT: Coberturas / Pass Coverage / Shells
-    if (
-      normQ.includes('cobertura') ||
-      normQ.includes('cover') ||
-      normQ.includes('safety') ||
-      normQ.includes('shell') ||
-      normQ.includes('secundaria') ||
-      normQ.includes('palms') ||
-      normQ.includes('quarters')
-    ) {
+    if (isCoverageIntent) {
       const coverageTendencies = oppTendencies.filter((t) =>
         t.primaryDimension.includes('Coverage')
       );
@@ -360,18 +360,7 @@ export class CopilotEngine {
     }
 
     // 4. INTENT: Pressão / Blitz / Front / Rush
-    if (
-      normQ.includes('pressao') ||
-      normQ.includes('blitz') ||
-      normQ.includes('rush') ||
-      normQ.includes('frente') ||
-      normQ.includes('front') ||
-      normQ.includes('3-4') ||
-      normQ.includes('4-3') ||
-      normQ.includes('tite') ||
-      normQ.includes('mint') ||
-      normQ.includes('linha defensiva')
-    ) {
+    if (isPressureIntent) {
       const identifiablePressure = oppSnaps.filter(
         (s) => s.pressureType && s.pressureType !== 'UNKNOWN'
       );
@@ -423,15 +412,7 @@ export class CopilotEngine {
     }
 
     // 5. INTENT: Formações / Pessoal Ofensivo (Trips, 3x1, 11P, Empty, Bunch)
-    if (
-      normQ.includes('trips') ||
-      normQ.includes('3x1') ||
-      normQ.includes('formacao') ||
-      normQ.includes('11') ||
-      normQ.includes('personnel') ||
-      normQ.includes('empty') ||
-      normQ.includes('bunch')
-    ) {
+    if (isFormationIntent) {
       const tripsSnaps = oppSnaps.filter(
         (s) =>
           s.formationFamily === '3x1' ||
@@ -496,14 +477,7 @@ export class CopilotEngine {
     }
 
     // 6. INTENT: Vulnerabilidades / Onde Atacar / Plano de Jogo
-    if (
-      normQ.includes('vulnerabil') ||
-      normQ.includes('atacar') ||
-      normQ.includes('fraqueza') ||
-      normQ.includes('game plan') ||
-      normQ.includes('plano') ||
-      normQ.includes('explorar')
-    ) {
+    if (isVulnerabilityIntent) {
       const topVuln = oppVulnerabilities[0];
       if (!topVuln) {
         const breakdownSnaps = sanitizeSnaps(
@@ -558,11 +532,11 @@ export class CopilotEngine {
     const frontMode = computeTopMode(oppSnaps.map((s) => s.front));
     const covMode = computeTopMode(oppSnaps.map((s) => s.coverage));
     return {
-      answerText: `Sobre "${query}": na amostra verificada de **${oppSnaps.length} snaps** de **${opponent}**, a frente mais frequente é **${frontMode?.value || 'UNKNOWN'}** e a cobertura mais frequente é **${covMode?.value || 'UNKNOWN'}**.`,
+      answerText: `Não consegui ligar "${query}" a um tema que eu saiba responder com os dados de **${opponent}**. Em vez de chutar, deixo o panorama verificado: **${oppSnaps.length} snaps**, frente mais frequente **${frontMode?.value || 'UNKNOWN'}**, cobertura mais frequente **${covMode?.value || 'UNKNOWN'}**.`,
       tacticalBreakdown: [
+        'Posso responder sobre: tendências gerais, descida e distância, coberturas, pressão/frente, formações (Trips, Empty, Bunch) e vulnerabilidades.',
         `Frente Base observada: **${frontMode?.value || 'UNKNOWN'}** (${frontMode ? `${frontMode.count}/${frontMode.total}` : '0'} snaps).`,
-        `Cobertura observada: **${covMode?.value || 'UNKNOWN'}** (${covMode ? `${covMode.count}/${covMode.total}` : '0'} snaps).`,
-        'Selecione uma pergunta rápida abaixo para filtrar por descida, formação ou pressão.'
+        `Cobertura observada: **${covMode?.value || 'UNKNOWN'}** (${covMode ? `${covMode.count}/${covMode.total}` : '0'} snaps).`
       ],
       supportingSnapIds: sampleSnaps,
       suggestedQuestions: [
@@ -571,7 +545,7 @@ export class CopilotEngine {
         'Como eles reagem contra Trips (3x1)?',
         'Onde estão as maiores vulnerabilidades?'
       ],
-      mascotMood: 'idle'
+      mascotMood: 'puzzled'
     };
   }
 }
