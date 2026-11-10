@@ -49,6 +49,8 @@ import { TacticalField2D } from '../components/field/TacticalField2D';
 import { FilmShortcutHelp } from '../components/FilmShortcutHelp';
 import { neighborSnapId, resolveFilmKeyDown } from '../components/filmShortcuts';
 import { shortcutTargetFlags } from '../components/useFilmPlayerShortcuts';
+import { fill } from '../../shared/i18n';
+import { Badge, Button } from '../components/ui';
 
 interface Props {
   selectedGameId?: string;
@@ -398,6 +400,21 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   // P0-5: Distinguish COACH_VALIDATED_MANUAL when a snap has a terminal status without all 4 AI stage artifacts
   const isCoachValidatedManual = !allFourStagesVerified && isTerminalAudited;
 
+  // Plain words for the raw status codes; the code itself stays in the tooltip.
+  const statusLabel = (code?: string): string => {
+    switch (code) {
+      case 'VALIDATED': return tr('Validated');
+      case 'RECLASSIFIED': return tr('Reclassified');
+      case 'LIMITED': return tr('Limited');
+      case 'CONTESTED': return tr('Contested');
+      case 'EXCLUDED': return tr('Excluded');
+      case 'MEDIA_READY': case 'AI_READY': return tr('ready');
+      case 'MEDIA_PROCESSING_FAILED': case 'AI_FAILED': case 'PROCESSING_REQUIRES_ASYNC_WORKER': return tr('failed');
+      case 'PROCESSING_MEDIA': return tr('processing');
+      default: return code ? code.replace(/_/g, ' ').toLowerCase() : '?';
+    }
+  };
+
   return (
     <div
       data-testid="vqc-film-room-view"
@@ -406,85 +423,82 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
         ? 'fixed inset-0 z-[60] flex h-[100dvh] w-full min-w-0 flex-col overflow-x-hidden overflow-y-auto bg-slate-950'
         : 'flex w-full min-w-0 flex-none flex-col overflow-visible bg-slate-950 lg:h-full lg:min-h-0 lg:flex-1 lg:overflow-x-hidden lg:overflow-y-auto'}>
       {/* Top Film Room Bar */}
-      <div className={`min-h-12 shrink-0 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-[#0B132B] px-3 py-2 sm:px-4 ${viewMode==='focus'?'sticky top-0 z-30':''}`}>
+      <div className={`min-h-14 shrink-0 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#0B132B] px-3 py-2.5 sm:px-5 ${viewMode==='focus'?'sticky top-0 z-30':''}`}>
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
           <button
             onClick={onBackToGames}
-            className="text-slate-400 hover:text-white font-mono text-xs flex items-center gap-1"
+            className="flex min-h-10 items-center gap-1 rounded-lg px-2 text-sm font-medium text-slate-300 transition-colors hover:bg-white/5 hover:text-white"
           >
             {tr("← Games")}
           </button>
           <span className="text-slate-700">|</span>
-          <span className="font-mono text-xs text-cyan-400 font-bold uppercase">
-            {selectedSnap?.opponent || 'Opponent Scout'}
-          </span>
-          <span className="text-slate-700">•</span>
-          <span className="min-w-0 break-all font-mono text-xs text-slate-300">
-            Snap {selectedSnap?.snapId} ({selectedSnap?.downBucket} & {selectedSnap?.distance ?? '?'})
-          </span>
-          <ConfidenceBadge level={selectedSnap?.finalConfidence || 'UNKNOWN'} size="sm" />
-          <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
-            selectedSnap?.qcStatus === 'VALIDATED'
-              ? 'bg-emerald-950 text-emerald-400 border-emerald-800'
-              : selectedSnap?.qcStatus === 'RECLASSIFIED'
-              ? 'bg-blue-950 text-blue-400 border-blue-800'
-              : 'bg-amber-950 text-amber-400 border-amber-800'
-          }`}>
-            QC: {selectedSnap?.qcStatus}
-          </span>
-          <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
-            (selectedSnap?.mediaProcessingStatus || 'MEDIA_READY') === 'MEDIA_READY'
-              ? 'bg-emerald-950/70 text-emerald-300 border-emerald-800/80'
-              : selectedSnap?.mediaProcessingStatus === 'MEDIA_PROCESSING_FAILED' || selectedSnap?.mediaProcessingStatus === 'PROCESSING_REQUIRES_ASYNC_WORKER'
-              ? 'bg-rose-950 text-rose-300 border-rose-700'
-              : 'bg-cyan-950 text-cyan-300 border-cyan-800'
-          }`}>
-            MEDIA: {selectedSnap?.mediaProcessingStatus || 'MEDIA_READY'}
-          </span>
-          {selectedSnap?.aiAnalysisStatus && (
-            <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
-              selectedSnap.aiAnalysisStatus === 'AI_READY'
-                ? 'bg-cyan-950/70 text-cyan-300 border-cyan-800/80'
-                : selectedSnap.aiAnalysisStatus === 'AI_FAILED'
-                ? 'bg-rose-950 text-rose-300 border-rose-700'
-                : 'bg-slate-900 text-slate-400 border-slate-700'
-            }`}>
-              AI: {selectedSnap.aiAnalysisStatus}
-            </span>
-          )}
+          <div className="min-w-0">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="text-base font-semibold text-white">{selectedSnap?.opponent || tr('Opponent scout')}</span>
+              <span className="text-sm text-slate-400">
+                {selectedSnap?.downBucket && selectedSnap.downBucket !== 'UNKNOWN'
+                  ? `${selectedSnap.downBucket} & ${selectedSnap?.distance ?? '?'}`
+                  : tr('Situation not recorded')}
+              </span>
+              <ConfidenceBadge level={selectedSnap?.finalConfidence || 'UNKNOWN'} size="sm" />
+            </div>
+            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-2">
+              <span className="min-w-0 break-all font-mono text-xs text-slate-300">
+                Snap {selectedSnap?.snapId}
+              </span>
+              <span title={`QC: ${selectedSnap?.qcStatus}`}>
+                <Badge tone={selectedSnap?.qcStatus === 'VALIDATED' ? 'success' : selectedSnap?.qcStatus === 'RECLASSIFIED' ? 'info' : 'warning'}>
+                  {fill(tr('QC: {s}'), { s: statusLabel(selectedSnap?.qcStatus) })}
+                </Badge>
+              </span>
+              <span title={`MEDIA: ${selectedSnap?.mediaProcessingStatus || 'MEDIA_READY'}`}>
+                <Badge tone={(selectedSnap?.mediaProcessingStatus || 'MEDIA_READY') === 'MEDIA_READY' ? 'success' : selectedSnap?.mediaProcessingStatus === 'MEDIA_PROCESSING_FAILED' || selectedSnap?.mediaProcessingStatus === 'PROCESSING_REQUIRES_ASYNC_WORKER' ? 'danger' : 'info'}>
+                  {fill(tr('Media: {s}'), { s: statusLabel(selectedSnap?.mediaProcessingStatus || 'MEDIA_READY') })}
+                </Badge>
+              </span>
+              {selectedSnap?.aiAnalysisStatus && (
+                <span title={`AI: ${selectedSnap.aiAnalysisStatus}`}>
+                  <Badge tone={selectedSnap.aiAnalysisStatus === 'AI_READY' ? 'accent' : selectedSnap.aiAnalysisStatus === 'AI_FAILED' ? 'danger' : 'neutral'}>
+                    {fill(tr('AI: {s}'), { s: statusLabel(selectedSnap.aiAnalysisStatus) })}
+                  </Badge>
+                </span>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Multi-Agent Trigger & Upload Buttons */}
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {runningAgent && (
-            <span className="text-xs font-mono text-cyan-400 flex items-center gap-1.5 animate-pulse mr-2">
-              <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+            <span className="mr-2 flex items-center gap-1.5 text-sm text-cyan-300">
+              <RefreshCw className="h-4 w-4 animate-spin" />
               Running {runningAgent}...
             </span>
           )}
 
-          <button
+          <Button
+            variant="secondary"
             onClick={() => setShowUploadModal(true)}
-            className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-mono text-xs flex items-center gap-1.5 transition"
+            icon={<UploadCloud className="h-4 w-4" />}
             title="Upload additional video clips to this game"
           >
-            <UploadCloud className="w-3.5 h-3.5" />
-            <span>{tr("Upload Clips")}</span>
-          </button>
+            {tr("Upload Clips")}
+          </Button>
 
           {!isEvidenceVerifiedComplete && (
-            <button
+            <Button
+              variant="secondary"
               onClick={handleResumeAudit}
               disabled={!!runningAgent || !snapTimingConfirmed}
-              className="px-3 py-1.5 rounded bg-amber-950 hover:bg-amber-900 text-amber-200 border border-amber-700 font-mono text-xs flex items-center gap-1.5 transition disabled:opacity-50"
+              icon={<RotateCcw className="h-4 w-4 text-amber-300" />}
               title={`Resume pipeline from first missing stage (${firstMissingStage}) without re-running completed stages`}
             >
-              <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
               <span>Resume ({firstMissingStage})</span>
-            </button>
+            </Button>
           )}
 
-          <button
+          <Button
+            variant="primary"
             onClick={handleRunFullPipeline}
             disabled={
               !!runningAgent ||
@@ -493,7 +507,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               selectedSnap?.mediaProcessingStatus === 'PROCESSING_REQUIRES_ASYNC_WORKER' ||
               selectedSnap?.mediaProcessingStatus === 'PROCESSING_MEDIA'
             }
-            className="px-3 py-1.5 rounded bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white font-mono text-xs flex items-center gap-1.5 shadow disabled:opacity-50"
+            icon={<Sparkles className="h-4 w-4" />}
             title={
               !snapTimingConfirmed
                 ? 'Confirm the Snap Moment (T=0) in the film player before AI analysis'
@@ -502,87 +516,62 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                 : 'Sequentially runs Film Tagger → Formation Verifier → Tactical Analyst → QC Validator'
             }
           >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{tr("Run Full 4-Agent Audit")}</span>
-          </button>
+            {tr("Run Full 4-Agent Audit")}
+          </Button>
         </div>
       </div>
 
       {!snapTimingConfirmed && (
-        <div className="bg-rose-950/70 border-b border-rose-800 px-4 py-2 text-[11px] font-mono text-rose-200 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 text-rose-400" />
-          <strong>SNAP MOMENT UNCONFIRMED:</strong> Mark the exact T=0 in the film player before running VQC 7.1 visual agents. Formation census, OL first step, mesh and pressure timing depend on correct temporal alignment.
+        <div role="alert" className="flex items-start gap-3 border-b border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-100 sm:px-5">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-300" />
+          <p>
+            <strong className="font-semibold">{tr('Snap moment not confirmed.')}</strong>{' '}
+            {tr('Mark the exact T=0 in the film player (key T or Enter) before running the visual agents. Formation census, line first step and pressure timing depend on it.')}
+          </p>
         </div>
       )}
 
       {/* VQC 7.1 Evidence Artifact Verification Strip */}
-      <div className="flex w-full min-w-0 flex-col gap-2 border-b border-slate-800 bg-slate-900/90 px-3 py-2 font-mono text-[11px] sm:px-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex w-full min-w-0 flex-col gap-2 border-b border-slate-800 bg-slate-900/90 px-3 py-3 text-sm sm:px-5 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="text-slate-400 uppercase font-bold">Audit Lineage:</span>
-          <span
-            className={`px-2 py-0.5 rounded border flex items-center gap-1 ${
-              stageMediaOk
-                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/80'
-                : 'bg-rose-950/60 text-rose-300 border-rose-800'
-            }`}
-          >
-            {stageMediaOk ? <CheckCircle2 className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
-            1. Media ({selectedSnap?.extractedFrames?.length || 0} frames)
-          </span>
-          <ArrowRight className="w-3 h-3 text-slate-600" />
-          <span
-            className={`px-2 py-0.5 rounded border flex items-center gap-1 ${
-              stageTaggerOk
-                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/80'
-                : 'bg-slate-950 text-slate-400 border-slate-800'
-            }`}
-          >
-            {stageTaggerOk && <CheckCircle2 className="w-3 h-3" />}
-            2. Film Tagger + Formation Verifier ({observations.length} obs)
-          </span>
-          <ArrowRight className="w-3 h-3 text-slate-600" />
-          <span
-            className={`px-2 py-0.5 rounded border flex items-center gap-1 ${
-              stageTacticalOk
-                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/80'
-                : 'bg-slate-950 text-slate-400 border-slate-800'
-            }`}
-          >
-            {stageTacticalOk && <CheckCircle2 className="w-3 h-3" />}
-            3. Tactical ({tacticalAnalyses.length})
-          </span>
-          <ArrowRight className="w-3 h-3 text-slate-600" />
-          <span
-            className={`px-2 py-0.5 rounded border flex items-center gap-1 ${
-              stageQcOk
-                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/80'
-                : 'bg-slate-950 text-slate-400 border-slate-800'
-            }`}
-          >
-            {stageQcOk && <CheckCircle2 className="w-3 h-3" />}
-            4. QC Validator ({qcReviews.length})
-          </span>
+          <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">{tr('Audit pipeline')}</span>
+          {[
+            { ok: stageMediaOk, bad: !stageMediaOk, label: fill(tr('1. Media ({n} frames)'), { n: selectedSnap?.extractedFrames?.length || 0 }) },
+            { ok: stageTaggerOk, bad: false, label: fill(tr('2. Film Tagger + Formation Verifier ({n} obs)'), { n: observations.length }) },
+            { ok: stageTacticalOk, bad: false, label: fill(tr('3. Tactical ({n})'), { n: tacticalAnalyses.length }) },
+            { ok: stageQcOk, bad: false, label: fill(tr('4. QC Validator ({n})'), { n: qcReviews.length }) }
+          ].map((step, index) => (
+            <React.Fragment key={index}>
+              {index > 0 && <ArrowRight className="h-3.5 w-3.5 text-slate-600" />}
+              <Badge tone={step.ok ? 'success' : step.bad ? 'danger' : 'neutral'}>
+                <span className="flex items-center gap-1.5">
+                  {step.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : step.bad ? <AlertTriangle className="h-3.5 w-3.5" /> : null}
+                  {step.label}
+                </span>
+              </Badge>
+            </React.Fragment>
+          ))}
         </div>
 
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {isEvidenceVerifiedComplete ? (
-            <span className="text-emerald-400 flex items-center gap-1 font-bold">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              4-STAGE ARTIFACTS VERIFIED ({selectedSnap?.qcStatus} • Weight {selectedSnap?.analyticsWeight})
+            <span className="flex items-center gap-1.5 font-medium text-emerald-300" title="4-STAGE ARTIFACTS VERIFIED">
+              <CheckCircle2 className="h-4 w-4" />
+              {fill(tr('All 4 stages verified ({qc} · weight {w})'), { qc: statusLabel(selectedSnap?.qcStatus), w: selectedSnap?.analyticsWeight ?? '?' })}
             </span>
           ) : isCoachValidatedManual ? (
-            <span className="text-cyan-300 flex items-center gap-1 font-bold">
-              <ShieldCheck className="w-3.5 h-3.5 text-cyan-400" />
-              COACH_VALIDATED_MANUAL ({selectedSnap?.qcStatus} • Missing AI Stage: {firstMissingStage})
+            <span className="flex items-center gap-1.5 font-medium text-cyan-300" title="COACH_VALIDATED_MANUAL">
+              <ShieldCheck className="h-4 w-4" />
+              {fill(tr('Validated manually by the coach ({qc} · missing AI stage: {s})'), { qc: statusLabel(selectedSnap?.qcStatus), s: firstMissingStage })}
             </span>
           ) : selectedSnap?.auditCompletionSource === 'LEGACY_UNVERIFIED' ? (
-            <span className="text-amber-300 flex items-center gap-1 font-bold">
-              <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-              LEGACY_UNVERIFIED ({selectedSnap?.qcStatus} • Re-run 4-Agent Audit for v7.1 Run Lineage)
+            <span className="flex items-center gap-1.5 font-medium text-amber-300" title="LEGACY_UNVERIFIED">
+              <AlertTriangle className="h-4 w-4" />
+              {fill(tr('Legacy, not verified ({qc}): run the 4-agent audit again for run lineage'), { qc: statusLabel(selectedSnap?.qcStatus) })}
             </span>
           ) : (
-            <span className="text-amber-400 flex items-center gap-1">
-              <AlertTriangle className="w-3.5 h-3.5" />
+            <span className="flex items-center gap-1.5 text-amber-300">
+              <AlertTriangle className="h-4 w-4" />
               {tr("Next Stage Required:")} <strong>{firstMissingStage}</strong>
             </span>
           )}
@@ -593,16 +582,16 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       {(selectedSnap?.mediaProcessingStatus === 'MEDIA_PROCESSING_FAILED' ||
         selectedSnap?.mediaProcessingStatus === 'PROCESSING_REQUIRES_ASYNC_WORKER' ||
         selectedSnap?.frameExtractionStatus === 'FAILED') && (
-        <div className="bg-rose-950/95 border-b border-rose-700 px-4 py-2.5 text-xs font-mono text-rose-100 flex items-center justify-between shrink-0">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-100 sm:px-5">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-300" />
             <div className="space-y-0.5">
-              <div className="font-bold text-rose-200">
+              <div className="font-semibold text-rose-100">
                 {selectedSnap?.mediaProcessingStatus === 'PROCESSING_REQUIRES_ASYNC_WORKER'
                   ? 'Media Processing Blocked — File Exceeds Synchronous Cloud Run Envelope (300 MB / 180s); Please Split Into Individual Snap Clips'
                   : 'Media Processing Failed — Snap Unavailable for AI Analysis'}
               </div>
-              <div className="text-[11px] text-rose-300/90">
+              <div className="text-xs text-rose-200/90">
                 <span>Stage: <strong>{selectedSnap?.mediaError?.failedStage || 'FRAME_EXTRACTION'}</strong></span>
                 <span className="mx-2">•</span>
                 <span>Code: <strong>{selectedSnap?.mediaError?.errorCode || 'MEDIA_PROCESSING_ERROR'}</strong></span>
@@ -612,25 +601,26 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
             </div>
           </div>
           {selectedSnap?.mediaError?.retryable !== false && (
-            <button
+            <Button
+              variant="secondary"
               onClick={handleRetryMedia}
               disabled={!!runningAgent}
-              className="px-3 py-1.5 rounded bg-rose-800 hover:bg-rose-700 text-white border border-rose-500 text-xs font-bold flex items-center gap-1.5 shrink-0 ml-4 disabled:opacity-50"
+              className="shrink-0"
+              icon={<RotateCcw className="h-4 w-4" />}
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>{tr("Retry Processing")}</span>
-            </button>
+              {tr("Retry Processing")}
+            </Button>
           )}
         </div>
       )}
 
       {quotaIssue && (
-        <div role="alert" className="bg-amber-950/90 border-b border-amber-700 px-4 py-3 text-xs font-mono text-amber-200 shrink-0">
+        <div role="alert" className="shrink-0 border-b border-amber-400/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-100 sm:px-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <strong className="flex min-w-0 flex-wrap items-center gap-2">
-              <AlertTriangle className="w-4 h-4"/> Limite temporário do Vertex AI (HTTP 429)
+              <AlertTriangle className="h-4 w-4"/> Limite temporário do Vertex AI (HTTP 429)
             </strong>
-            <button type="button" onClick={()=>setQuotaIssue(null)} className="text-amber-300 hover:text-white">Fechar</button>
+            <button type="button" onClick={()=>setQuotaIssue(null)} className="text-amber-200 hover:text-white">Fechar</button>
           </div>
           <p className="mt-1">
             Etapa: {quotaIssue.agent.replaceAll('_',' ')} • Modelo: {quotaIssue.model}.
@@ -644,40 +634,40 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
       )}
       {/* Explicit AI / Video Pipeline Error Banner */}
       {agentError && (
-        <div className="bg-rose-950/90 border-b border-rose-800 px-4 py-2 text-xs font-mono text-rose-200 flex items-center justify-between shrink-0">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-100 sm:px-5">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-300" />
             <span>{agentError}</span>
           </div>
           <button
             onClick={() => setAgentError(null)}
-            className="text-rose-400 hover:text-white ml-4"
+            aria-label={tr('Close')}
+            className="ml-4 rounded-lg px-2 py-1 text-rose-200 hover:bg-white/5 hover:text-white"
           >
             ✕
           </button>
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 bg-[#0B132B] px-3 py-2 font-mono text-xs sm:px-4" role="group" aria-label="Modo de exibição do vídeo">
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-[#0B132B] px-3 py-2.5 text-sm sm:px-5" role="group" aria-label="Modo de exibição do vídeo">
         <span className="mr-1 text-slate-400">Exibição:</span>
-        <button type="button" aria-pressed={viewMode==='normal'} onClick={()=>setViewMode('normal')}
-          className={`flex min-h-11 items-center gap-2 rounded border px-3 py-2 ${viewMode==='normal'?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-700 bg-slate-800 text-slate-300'}`}>
+                <button type="button" aria-pressed={viewMode==='normal'} onClick={()=>setViewMode('normal')}
+          className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 font-medium transition-colors ${viewMode==='normal' ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
           <Monitor className="h-4 w-4"/> Normal
         </button>
         <button type="button" aria-pressed={viewMode==='theater'} onClick={()=>setViewMode('theater')}
-          className={`flex min-h-11 items-center gap-2 rounded border px-3 py-2 ${viewMode==='theater'?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-700 bg-slate-800 text-slate-300'}`}>
+          className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 font-medium transition-colors ${viewMode==='theater' ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
           <PanelsTopLeft className="h-4 w-4"/> Teatro
         </button>
         <button type="button" aria-pressed={showTacticalField} onClick={()=>setShowTacticalField(!showTacticalField)}
-          className={`flex min-h-11 items-center gap-2 rounded border px-3 py-2 ${showTacticalField?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-700 bg-slate-800 text-slate-300'}`}>
+          className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 font-medium transition-colors ${showTacticalField ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
           <Compass className="h-4 w-4"/> Campinho 2D
         </button>
         <button type="button" aria-pressed={viewMode==='focus'} onClick={()=>setViewMode(mode=>mode==='focus'?'normal':'focus')}
-          className={`flex min-h-11 items-center gap-2 rounded border px-3 py-2 ${viewMode==='focus'?'border-cyan-500 bg-cyan-950 text-cyan-200':'border-slate-700 bg-slate-800 text-slate-300'}`}>
-          {viewMode==='focus'?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>}
-          {viewMode==='focus'?'Sair do foco':'Foco ampliado'}
+          className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 font-medium transition-colors ${viewMode==='focus' ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
+          {viewMode==='focus'?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>} {viewMode==='focus'?'Sair do foco':'Foco ampliado'}
         </button>
-        <span className="text-[11px] text-slate-500">Uma única rolagem • análises abaixo do vídeo • Teatro amplia a mídia</span>
+        <span className="text-xs text-slate-500">Uma única rolagem • análises abaixo do vídeo • Teatro amplia a mídia</span>
       </div>
       {/* One vertically scrolling workspace in Normal and Theater: no independent pane scrollbars. */}
       <div data-testid="vqc-film-workspace" className="flex w-full min-w-0 flex-col overflow-visible lg:flex-none">
