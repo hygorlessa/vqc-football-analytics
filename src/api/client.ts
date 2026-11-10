@@ -317,11 +317,17 @@ export const api = {
       `/api/snaps/${encodeURIComponent(snapId)}/formation-ontology-annotations`,
       {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),
   // Games
-  askCopilot: (question: string, opponent?: string, cvCandidates?: import('../../server/analytics/cvCandidateContract').CvCandidateRecord[]) =>
+  askCopilot: (question: string, opponent?: string, cvCandidates?: import('../../server/analytics/cvCandidateContract').CvCandidateRecord[], scope?: { gameIds?: string[]; previousQuestion?: string }) =>
     fetchJson<import('../../server/analytics/copilotRequest').CopilotAnswer>('/api/copilot/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cvCandidates && cvCandidates.length ? { question, opponent, cvCandidates } : { question, opponent })
+      body: JSON.stringify({
+        question,
+        opponent,
+        ...(cvCandidates && cvCandidates.length ? { cvCandidates } : {}),
+        ...(scope?.gameIds && scope.gameIds.length ? { gameIds: scope.gameIds } : {}),
+        ...(scope?.previousQuestion ? { previousQuestion: scope.previousQuestion } : {})
+      })
     }),
   getGames: () => fetchJson<GameRecord[]>('/api/games'),
   getGame: (id: string) => fetchJson<GameRecord>(`/api/games/${id}`),

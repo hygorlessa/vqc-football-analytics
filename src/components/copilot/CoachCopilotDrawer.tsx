@@ -12,7 +12,7 @@ import {
   Target
 } from 'lucide-react';
 import { PixelFootballMascot, MascotMood } from './PixelFootballMascot';
-import { SnapMaster, TendencyRecord, VulnerabilityRecord } from '../../../server/types/football';
+import { GameRecord, SnapMaster, TendencyRecord, VulnerabilityRecord } from '../../../server/types/football';
 import type { CopilotAnswer } from '../../../server/analytics/copilotRequest';
 import { api } from '../../api/client';
 import { fill } from '../../../shared/i18n';
@@ -63,6 +63,24 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
     if (cvFileInputRef.current) cvFileInputRef.current.value = '';
   };
 
+  // Film rooms (games) of this opponent the coach can pick to limit the answer; none picked = all of them.
+  const [opponentGames, setOpponentGames] = useState<GameRecord[]>([]);
+  const [pickedGameIds, setPickedGameIds] = useState<string[]>([]);
+  const lastQuestionRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    setPickedGameIds([]);
+    api.getGames().then((all) => {
+      if (cancelled) return;
+      const norm = (s: string) => s.trim().toLowerCase();
+      setOpponentGames(all.filter((g) => norm(g.opponent) === norm(opponent)).sort((a, b) => String(b.date).localeCompare(String(a.date))));
+    }).catch(() => { if (!cancelled) setOpponentGames([]); });
+    return () => { cancelled = true; };
+  }, [isOpen, opponent]);
+  const togglePicked = (gameId: string) =>
+    setPickedGameIds((prev) => (prev.includes(gameId) ? prev.filter((id) => id !== gameId) : [...prev, gameId]));
+
   // Initialize welcome message when drawer opens
   useEffect(() => {
     if (messages.length === 0 && isOpen) {
@@ -98,7 +116,11 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
     setMascotMood('thinking');
 
     try {
-      const res = await api.askCopilot(q, opponent, cvAttachment?.result.records);
+      const res = await api.askCopilot(q, opponent, cvAttachment?.result.records, {
+        gameIds: pickedGameIds,
+        previousQuestion: lastQuestionRef.current
+      });
+      lastQuestionRef.current = q;
 
       setMascotMood('talking');
       setTimeout(() => {
@@ -206,6 +228,33 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
           </button>
         ))}
       </div>
+
+      {/* Film room scope: pick one or more games, or leave empty to read all of them */}
+      {opponentGames.length > 1 && (
+        <div className="px-4 py-2 border-b border-slate-800/60 bg-slate-900/30 flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px]" data-testid="copilot-film-room-scope">
+          <span className="shrink-0 text-[10px] uppercase tracking-wider text-slate-400">{tr('Film rooms:')}</span>
+          <button
+            type="button"
+            onClick={() => setPickedGameIds([])}
+            aria-pressed={pickedGameIds.length === 0}
+            className={`whitespace-nowrap px-2 py-0.5 rounded border transition ${pickedGameIds.length === 0 ? 'border-cyan-500 bg-cyan-950 text-cyan-200' : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-cyan-700'}`}
+          >
+            {tr('Todos')}
+          </button>
+          {opponentGames.map((g) => (
+            <button
+              key={g.gameId}
+              type="button"
+              onClick={() => togglePicked(g.gameId)}
+              aria-pressed={pickedGameIds.includes(g.gameId)}
+              title={`${g.date} vs ${g.opponent}`}
+              className={`whitespace-nowrap px-2 py-0.5 rounded border transition ${pickedGameIds.includes(g.gameId) ? 'border-cyan-500 bg-cyan-950 text-cyan-200' : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-cyan-700'}`}
+            >
+              {g.date || g.gameId}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Chat Messages Stream */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">

@@ -2645,13 +2645,14 @@ router.get('/vulnerabilities', async (req: Request, res: Response) => {
 router.post('/copilot/ask', async (req: Request, res: Response) => {
   try {
     const uid = req.user!.uid;
-    const [snaps, tendencies, vulnerabilities] = await Promise.all([
+    const [snaps, tendencies, vulnerabilities, games] = await Promise.all([
       FirestoreRepository.getSnaps(uid),
       FirestoreRepository.getTendencies(uid),
-      FirestoreRepository.getVulnerabilities(uid)
+      FirestoreRepository.getVulnerabilities(uid),
+      FirestoreRepository.getGames(uid)
     ]);
     res.setHeader('Cache-Control', 'private, no-store');
-    const result = handleCopilotAsk(req.body, snaps, tendencies, vulnerabilities);
+    const result = handleCopilotAsk(req.body, snaps, tendencies, vulnerabilities, games);
     if (result.status === 400) return res.status(400).json({ error: result.error });
     return res.json(result.payload);
   } catch (err: any) {

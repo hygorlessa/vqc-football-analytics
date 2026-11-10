@@ -23,3 +23,5 @@ Interactive AI coaching copilot drawer and animated retro pixel mascot providing
 
 
 - `[CoachTip.tsx:CoachTip]` / `[coachTips.ts]`: dismissible contextual hints from Coach Pigskin per page (Games). Pure data, no AI; dismissals live in this browser's localStorage only.
+
+- Question understanding lives in `server/analytics/copilotLanguage.ts` (pure): typo-tolerant topics, short follow-ups that only change the film-room scope, opponent inference, and film-room scope (all games by default, last/first/date/last N, or the film rooms picked in the drawer). The engine reads several film rooms of the same opponent at once and discloses the scope; `compare` questions answer game by game with each sample size.

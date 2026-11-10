@@ -8,7 +8,7 @@
  */
 import { CopilotEngine, type CopilotResponse } from './copilotEngine';
 import { digestCvCandidates, type CvCandidateRecord } from './cvCandidateContract';
-import type { SnapMaster, TendencyRecord, VulnerabilityRecord } from '../types/football';
+import type { GameRecord, SnapMaster, TendencyRecord, VulnerabilityRecord } from '../types/football';
 
 import { MAX_CV_CANDIDATES, MAX_CV_PAYLOAD_CHARS } from './cvCandidateLimits';
 export { MAX_CV_CANDIDATES, MAX_CV_PAYLOAD_CHARS };
@@ -36,7 +36,8 @@ export function handleCopilotAsk(
   body: unknown,
   snaps: SnapMaster[],
   tendencies: TendencyRecord[],
-  vulnerabilities: VulnerabilityRecord[]
+  vulnerabilities: VulnerabilityRecord[],
+  games: GameRecord[] = []
 ): CopilotAskResult {
   const b = isPlainObject(body) ? body : {};
   const question = typeof b.question === 'string' ? b.question.trim() : '';
@@ -45,6 +46,11 @@ export function handleCopilotAsk(
     return { status: 400, error: 'Invalid copilot question or opponent' };
   }
 
+  const rawIds = b.gameIds;
+  if (rawIds !== undefined && (!Array.isArray(rawIds) || rawIds.length > 100 || !rawIds.every((v) => typeof v === 'string' && v.length > 0 && v.length <= 200))) {
+    return { status: 400, error: 'gameIds must be an array of at most 100 game ids' };
+  }
+  const previousQuestion = typeof b.previousQuestion === 'string' && b.previousQuestion.length <= 500 ? b.previousQuestion.trim() : undefined;
   const rawCv = b.cvCandidates;
   let candidates: CvCandidateRecord[] | null = null;
   if (rawCv !== undefined) {
@@ -57,7 +63,7 @@ export function handleCopilotAsk(
     candidates = rawCv as unknown as CvCandidateRecord[];
   }
 
-  const answer: CopilotAnswer = { ...CopilotEngine.ask(question, opponent, snaps, tendencies, vulnerabilities) };
+  const answer: CopilotAnswer = { ...CopilotEngine.ask(question, opponent, snaps, tendencies, vulnerabilities, { games, gameIds: rawIds as string[] | undefined, previousQuestion }) };
   if (candidates) {
     const eligible = new Set(CopilotEngine.getEligibleSnaps(snaps, opponent).map((s) => s.snapId));
     const digest = digestCvCandidates(candidates, eligible);
