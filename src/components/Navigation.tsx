@@ -1,6 +1,6 @@
 ﻿import React, {useState} from 'react';
 import {
-  ChevronLeft,ChevronRight,Film,ShieldCheck,Binoculars,TrendingUp,ShieldAlert,IdCard,Swords,ClipboardList,UsersRound,
+  ChevronLeft,ChevronRight,Film,ListChecks,Binoculars,TrendingUp,ShieldAlert,IdCard,Swords,ClipboardList,UsersRound,
   FileSpreadsheet,Settings,LayoutDashboard,BookOpen,
   LogOut,ScanSearch,BarChart3,Menu,X
 } from 'lucide-react';
@@ -27,7 +27,7 @@ const FieldGoalPost:React.FC<{className?:string}>=({className})=><svg viewBox="0
 const items:{tab:AppTab;label:string;icon:React.ReactNode}[]=[
   {tab:'dashboard',label:'Dashboard',icon:<LayoutDashboard className="h-[18px] w-[18px]"/>},
   {tab:'games',label:'Games & Film',icon:<Film className="h-[18px] w-[18px]"/>},
-  {tab:'qc',label:'QC Queue',icon:<ShieldCheck className="h-[18px] w-[18px]"/>},
+  {tab:'qc',label:'QC Queue',icon:<ListChecks className="h-[18px] w-[18px]"/>},
   {tab:'advance-scout',label:'Advance Scout',icon:<Binoculars className="h-[18px] w-[18px]"/>},
   {tab:'tactical-intelligence',label:'Tactical Intelligence',icon:<ScanSearch className="h-[18px] w-[18px]"/>},
   {tab:'benchmark-center',label:'Benchmark Center',icon:<BarChart3 className="h-[18px] w-[18px]"/>},
