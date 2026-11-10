@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Navigation, AppTab } from './components/Navigation';
+import { UserTopBar } from './components/UserTopBar';
 import { LocaleProvider, useLocale } from './i18n/LocaleContext';
 import { Dashboard } from './pages/Dashboard';
 import { Games } from './pages/Games';
@@ -100,7 +101,9 @@ function AuthenticatedWorkspace() {
       />
 
       {/* Main Content Area */}
-      <main className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-950 pb-[calc(var(--vqc-mobile-tabbar-height)+env(safe-area-inset-bottom))] [scrollbar-gutter:stable] lg:h-full lg:w-auto lg:overflow-hidden lg:pb-0">
+      <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col lg:w-auto">
+      <UserTopBar />
+      <main className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-y-contain bg-slate-950 pb-[calc(var(--vqc-mobile-tabbar-height)+env(safe-area-inset-bottom))] [scrollbar-gutter:stable] lg:w-auto lg:overflow-hidden lg:pb-0">
         {bannerMessage && (
           <div className="bg-emerald-950 border-b border-emerald-700/80 px-4 py-2 text-xs font-mono text-emerald-300 flex items-center justify-between animate-fadeIn shrink-0">
             <span>✓ {bannerMessage}</span>
@@ -148,6 +151,7 @@ function AuthenticatedWorkspace() {
           </>
         )}
       </main>
+      </div>
     </div>
       </TeamThemeScope>
       </TeamAccessGate>
