@@ -1,22 +1,28 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Settings,
-  Cpu,
-  Sliders,
-  BookOpen,
-  Save,
-  CheckCircle2,
-  RefreshCw,
-  Plus
-} from 'lucide-react';
+import { Cpu, Sliders, BookOpen, Save, CheckCircle2, RefreshCw, Languages } from 'lucide-react';
 import { EngineConfig, RuleLibraryEntry } from '../../server/types/football';
 import { api } from '../api/client';
-import {LanguageSelector,useLocale} from '../i18n/LocaleContext';
+import { LanguageSelector, useLocale } from '../i18n/LocaleContext';
+import { fill } from '../../shared/i18n';
+import { Badge, Button, Card, CardHeader, InfoTip, PageHeader } from '../components/ui';
 import type { ModelMetadataReadiness } from '../../server/ai/modelReadiness';
 import type { FlagshipInferenceSmokeResult } from '../../server/ai/flagshipInferenceSmoke';
 
+const fieldClass =
+  'min-h-11 w-full rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-cyan-400/60';
+
+const Field: React.FC<{ label: string; tip?: string; children: React.ReactNode }> = ({ label, tip, children }) => (
+  <label className="block text-sm">
+    <span className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-400">
+      {label}
+      {tip && <InfoTip text={tip} />}
+    </span>
+    {children}
+  </label>
+);
+
 export const SettingsView: React.FC = () => {
-  const {t}=useLocale();
+  const { t } = useLocale();
   const [config, setConfig] = useState<EngineConfig | null>(null);
   const [rules, setRules] = useState<RuleLibraryEntry[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -33,13 +39,13 @@ export const SettingsView: React.FC = () => {
     if(!smokeConsent||!config||smokeBusy)return;
     setSmokeBusy(true);setSmokeResult(null);setSmokeError('');setSmokeConsent(false);
     try{setSmokeResult(await api.runFlagshipSmokeTest(config.geminiDeepModel));}
-    catch(e:any){setSmokeError(e?.body?.error||e?.message||'Teste não realizado. Verifique os logs do servidor.');}
+    catch(e:any){setSmokeError(e?.body?.error||e?.message||t('Teste não realizado. Verifique os logs do servidor.'));}
     finally{setSmokeBusy(false);}
   };
   const checkReadiness=async()=>{
     setCheckingModel(true);setModelCheck(null);setModelCheckError('');
     try{setModelCheck(await api.getFlagshipModelReadiness());}
-    catch(e:any){setModelCheckError(e?.body?.error||'Consulta de metadados indisponível. Confira o backend.');}
+    catch(e:any){setModelCheckError(e?.body?.error||t('Consulta de metadados indisponível. Confira o backend.'));}
     finally{setCheckingModel(false);}
   };
 
@@ -87,316 +93,188 @@ export const SettingsView: React.FC = () => {
 
   if (loading || !config) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-slate-950 text-slate-400 font-mono text-xs">
-        <RefreshCw className="w-5 h-5 animate-spin mr-2 text-cyan-400" />{t("Loading System Engine Configuration...")}</div>
+      <div className="flex flex-1 items-center justify-center bg-slate-950 text-sm text-slate-400">
+        <RefreshCw className="mr-2 h-5 w-5 animate-spin text-cyan-300" />{t('Loading System Engine Configuration...')}</div>
     );
   }
 
   const selectedRule = rules.find((r) => r.ruleId === selectedRuleId) || rules[0];
+  const updateRule = (patch: Partial<RuleLibraryEntry>) => {
+    if (!selectedRule) return;
+    const updated = { ...selectedRule, ...patch };
+    setRules(rules.map((r) => (r.ruleId === updated.ruleId ? updated : r)));
+  };
+  const num = (value: string, parse: (v: string) => number, fallback: number) => parse(value) || fallback;
 
   return (
-    <div className="flex-1 p-6 bg-slate-950 text-slate-200 overflow-y-auto font-mono space-y-6">
-      <section className="rounded-lg border border-slate-800 bg-slate-900 p-4 space-y-2" aria-label={t('Language')}>
-        <LanguageSelector />
-        <p className="text-[11px] text-slate-400">{t('Your language preference is saved on this device.')}</p>
-        <p className="text-[11px] text-cyan-300">{t('Technical football terms and canonical fields remain unchanged.')}</p>
-      </section>
-      {/* Header */}
-      <div className="flex justify-between items-center bg-slate-900 border border-slate-800 p-4 rounded-lg">
-        <div>
-          <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
-            <Settings className="w-5 h-5 text-cyan-400" />{t("VQC Engine Configuration & Rule Library")}</h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Model Routing • Statistical Thresholds (Section 53) • Football Tactical Rule Library (Section 65)
-          </p>
-        </div>
+    <div className="min-w-0 flex-1 overflow-y-auto bg-slate-950 text-slate-200">
+      <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-8">
+        <PageHeader
+          title={t('Settings')}
+          subtitle={t('Language, the AI models behind the analysis, the thresholds for tendencies and the tactical rule library')}
+          actions={savedSuccess ? (
+            <span role="status" className="flex items-center gap-1.5 text-sm font-medium text-emerald-300">
+              <CheckCircle2 className="h-4 w-4" /> {t('Changes saved')}
+            </span>
+          ) : undefined}
+        />
 
-        {savedSuccess && (
-          <span className="text-xs text-emerald-400 font-bold flex items-center gap-1.5 animate-fadeIn">
-            <CheckCircle2 className="w-4 h-4" /> Changes Saved Successfully
-          </span>
-        )}
-      </div>
+        <Card>
+          <section aria-label={t('Language')} className="space-y-2">
+            <div className="flex items-center gap-2 text-sm font-medium text-white"><Languages className="h-4 w-4 text-cyan-300" />{t('Language')}</div>
+            <LanguageSelector />
+            <p className="text-xs text-slate-400">{t('Your language preference is saved on this device.')}</p>
+            <p className="text-xs text-cyan-300">{t('Technical football terms and canonical fields remain unchanged.')}</p>
+          </section>
+        </Card>
 
-      <div className="grid grid-cols-2 gap-6">
-        {/* LEFT COLUMN: MODEL ROUTING & STATISTICAL THRESHOLDS */}
-        <div className="space-y-6">
-          {/* Centralized Model Routing (Section 7) */}
-          <div className="bg-slate-900 border border-slate-800 rounded-lg p-5 space-y-4">
-            <div className="flex items-center gap-2 text-cyan-400 font-bold text-sm border-b border-slate-800 pb-2">
-              <Cpu className="w-4 h-4" />
-              <span>Gemini Model Routing (Section 7)</span>
-            </div>
-
-            <p className="text-xs text-slate-400">
-              VQC 7.1 Accuracy Mode routes all critical visual/tactical agents through the deep model. The fast model remains available for future low-risk/background tagging tasks.
-            </p>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block text-slate-400 mb-1">
-                  GEMINI_FAST_MODEL (Low-risk / Background Tasks):
-                </label>
-                <input
-                  type="text"
-                  value={config.geminiFastModel}
-                  onChange={(e) => setConfig({ ...config, geminiFastModel: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
-                />
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          {/* LEFT COLUMN: MODEL ROUTING & STATISTICAL THRESHOLDS */}
+          <div className="space-y-6">
+            <Card>
+              <CardHeader
+                icon={<Cpu className="h-5 w-5" />}
+                title={t('AI models')}
+                subtitle={t('Accuracy mode sends every critical visual and tactical agent through the deep model. The fast model stays available for low-risk background tasks.')}
+              />
+              <div className="space-y-4">
+                <Field label={t('Fast model (low-risk and background tasks)')}>
+                  <input type="text" value={config.geminiFastModel} onChange={(e) => setConfig({ ...config, geminiFastModel: e.target.value })} className={fieldClass} />
+                </Field>
+                <Field label={t('Deep model (Film Tagger, Formation Verifier, Tactical Analyst, QC and Advance Scout)')}>
+                  <input type="text" value={config.geminiDeepModel} onChange={(e) => setConfig({ ...config, geminiDeepModel: e.target.value })} className={fieldClass} />
+                </Field>
+                <Field label={t('Video model (file vision pipeline)')}>
+                  <input type="text" value={config.geminiVideoModel} onChange={(e) => setConfig({ ...config, geminiVideoModel: e.target.value })} className={fieldClass} />
+                </Field>
               </div>
 
-              <div>
-                <label className="block text-slate-400 mb-1">
-                  GEMINI_DEEP_MODEL (Film Tagger, Formation Verifier, Tactical Analyst, QC & Advance Scout):
-                </label>
-                <input
-                  type="text"
-                  value={config.geminiDeepModel}
-                  onChange={(e) => setConfig({ ...config, geminiDeepModel: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-400 mb-1">
-                  GEMINI_VIDEO_MODEL (File Vision Pipeline):
-                </label>
-                <input
-                  type="text"
-                  value={config.geminiVideoModel}
-                  onChange={(e) => setConfig({ ...config, geminiVideoModel: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
-                />
-              </div>
-            </div>
-            <div className="border-t border-slate-800 pt-3 text-xs space-y-2">
-              <h3 className="font-bold text-cyan-300">Diagnóstico de acesso ao modelo (sem gerar conteúdo)</h3>
-              <p className="text-slate-400">Consulta SOMENTE metadados do modelo configurado no servidor via Vertex AI. Não executa agentes, não envia frames e não comprova quota ou sucesso de inferência.</p>
-              <button type="button" onClick={()=>void checkReadiness()} disabled={checkingModel}
-                className="border border-cyan-800 rounded px-3 py-2 text-cyan-300 disabled:opacity-50">
-                {checkingModel?'Consultando metadados...':'Verificar metadados do modelo'}
-              </button>
-              {modelCheck&&<div role="status" className="p-3 rounded border border-slate-700 bg-slate-950 space-y-1">
-                <p>Modelo consultado: <strong>{modelCheck.model}</strong></p>
-                <p>Estado: <strong>{modelCheck.status}</strong></p>
-                <p>{modelCheck.detail}</p>
-                <p className="text-amber-300">Inferência validada: NÃO • Tokens gerados: 0</p>
-              </div>}
-              {modelCheckError&&<p role="alert" className="text-rose-300">{modelCheckError}</p>}
-              <div className="border-t border-slate-800 pt-3 space-y-2">
-                <h3 className="font-bold text-cyan-300">Teste real de inferência (opcional e pago)</h3>
-                <p className="text-amber-300">Executa apenas uma solicitação de TEXTO ao modelo salvo, com saída limitada a 512 tokens. Poderá consumir créditos. Não envia frames e não executa auditorias. O servidor impõe intervalo mínimo de 10 minutos entre tentativas nesta instância.</p>
-                <label className="flex items-start gap-2">
-                  <input type="checkbox" checked={smokeConsent} onChange={e=>setSmokeConsent(e.target.checked)}
-                    className="mt-0.5"/>
-                  <span>Autorizo uma chamada paga de teste ao Vertex AI usando o modelo configurado.</span>
-                </label>
-                <button type="button" onClick={()=>void runPaidSmoke()} disabled={!smokeConsent||smokeBusy}
-                  className="border rounded px-3 py-2 border-amber-700 text-amber-200 disabled:opacity-40">
-                  {smokeBusy?'Executando uma única chamada...':'Executar teste de inferência (consome créditos)'}
-                </button>
-                {smokeResult&&<div role="status" className="rounded border border-slate-700 bg-slate-950 p-3 space-y-1">
-                  <p>Modelo executado: <strong>{smokeResult.model}</strong></p>
-                  <p>Estado: <strong>{smokeResult.status}</strong></p>
-                  <p>{smokeResult.message}</p>
-                  <p>Tokens: entrada {smokeResult.tokens.input??'não informado'} • saída {smokeResult.tokens.output??'não informado'} • raciocínio {smokeResult.tokens.thinking??'não informado'} • total {smokeResult.tokens.total??'não informado'}</p>
+              <div className="mt-5 space-y-3 border-t border-white/10 pt-4 text-sm">
+                <h3 className="font-semibold text-white">{t('Diagnóstico de acesso ao modelo (sem gerar conteúdo)')}</h3>
+                <p className="text-slate-400">{t('Consulta SOMENTE metadados do modelo configurado no servidor via Vertex AI. Não executa agentes, não envia frames e não comprova quota ou sucesso de inferência.')}</p>
+                <Button variant="secondary" onClick={()=>void checkReadiness()} disabled={checkingModel}>
+                  {checkingModel?t('Consultando metadados...'):t('Verificar metadados do modelo')}
+                </Button>
+                {modelCheck&&<div role="status" className="space-y-1 rounded-xl border border-white/10 bg-slate-950/50 p-3">
+                  <p>{t('Modelo consultado:')} <strong>{modelCheck.model}</strong></p>
+                  <p>{t('Estado:')} <strong>{modelCheck.status}</strong></p>
+                  <p>{modelCheck.detail}</p>
+                  <p className="text-amber-300">{t('Inferência validada: NÃO • Tokens gerados: 0')}</p>
                 </div>}
-                {smokeError&&<p role="alert" className="text-rose-300">{smokeError}</p>}
+                {modelCheckError&&<p role="alert" className="text-rose-300">{modelCheckError}</p>}
+
+                <div className="space-y-3 rounded-xl border border-amber-400/25 bg-amber-500/5 p-4">
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-semibold text-white">{t('Teste real de inferência (opcional e pago)')}</h3>
+                    <Badge tone="warning">{t('Costs credits')}</Badge>
+                  </div>
+                  <p className="text-amber-200">{t('Executa apenas uma solicitação de TEXTO ao modelo salvo, com saída limitada a 512 tokens. Poderá consumir créditos. Não envia frames e não executa auditorias. O servidor impõe intervalo mínimo de 10 minutos entre tentativas nesta instância.')}</p>
+                  <label className="flex min-h-11 items-start gap-2">
+                    <input type="checkbox" checked={smokeConsent} onChange={e=>setSmokeConsent(e.target.checked)}
+                      className="mt-1 h-4 w-4"/>
+                    <span>{t('Autorizo uma chamada paga de teste ao Vertex AI usando o modelo configurado.')}</span>
+                  </label>
+                  <Button variant="secondary" onClick={()=>void runPaidSmoke()} disabled={!smokeConsent||smokeBusy}>
+                    {smokeBusy?t('Executando uma única chamada...'):t('Executar teste de inferência (consome créditos)')}
+                  </Button>
+                  {smokeResult&&<div role="status" className="space-y-1 rounded-xl border border-white/10 bg-slate-950/50 p-3">
+                    <p>{t('Modelo executado:')} <strong>{smokeResult.model}</strong></p>
+                    <p>{t('Estado:')} <strong>{smokeResult.status}</strong></p>
+                    <p>{smokeResult.message}</p>
+                    <p>{fill(t('Tokens: entrada {input} • saída {output} • raciocínio {thinking} • total {total}'),{
+                      input:smokeResult.tokens.input??t('não informado'),
+                      output:smokeResult.tokens.output??t('não informado'),
+                      thinking:smokeResult.tokens.thinking??t('não informado'),
+                      total:smokeResult.tokens.total??t('não informado')})}</p>
+                  </div>}
+                  {smokeError&&<p role="alert" className="text-rose-300">{smokeError}</p>}
+                </div>
               </div>
-            </div>
+            </Card>
+
+            <Card>
+              <CardHeader
+                icon={<Sliders className="h-5 w-5" />}
+                title={t('When a pattern counts as a tendency')}
+                subtitle={t('Minimum sample, rate and lift for the engine to call something a candidate or a strong tendency.')}
+              />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label={t('Minimum comparable sample')} tip={t('Fewest comparable plays before a pattern is shown at all.')}>
+                  <input type="number" value={config.minComparableSample}
+                    onChange={(e) => setConfig({ ...config, minComparableSample: num(e.target.value, (v) => parseInt(v, 10), 3) })} className={fieldClass} />
+                </Field>
+                <Field label={t('Strong tendency sample')} tip={t('Plays needed before a pattern can be called a strong tendency.')}>
+                  <input type="number" value={config.strongTendencySample}
+                    onChange={(e) => setConfig({ ...config, strongTendencySample: num(e.target.value, (v) => parseInt(v, 10), 6) })} className={fieldClass} />
+                </Field>
+                <Field label={t('Candidate minimum rate (0.0-1.0)')} tip={t('Share of plays where the opponent does it, at least, to be a candidate.')}>
+                  <input type="number" step="0.05" value={config.candidateMinRate}
+                    onChange={(e) => setConfig({ ...config, candidateMinRate: num(e.target.value, parseFloat, 0.5) })} className={fieldClass} />
+                </Field>
+                <Field label={t('Strong minimum rate (0.0-1.0)')} tip={t('Same, but to be called a strong tendency.')}>
+                  <input type="number" step="0.05" value={config.strongMinRate}
+                    onChange={(e) => setConfig({ ...config, strongMinRate: num(e.target.value, parseFloat, 0.65) })} className={fieldClass} />
+                </Field>
+                <Field label={t('Candidate minimum lift (x)')} tip={t('How many times more often than normal, at least, to be a candidate.')}>
+                  <input type="number" step="0.05" value={config.candidateMinLift}
+                    onChange={(e) => setConfig({ ...config, candidateMinLift: num(e.target.value, parseFloat, 1.2) })} className={fieldClass} />
+                </Field>
+                <Field label={t('Strong minimum lift (x)')} tip={t('Same, but to be called a strong tendency.')}>
+                  <input type="number" step="0.05" value={config.strongMinLift}
+                    onChange={(e) => setConfig({ ...config, strongMinLift: num(e.target.value, parseFloat, 1.35) })} className={fieldClass} />
+                </Field>
+              </div>
+              <div className="mt-4 flex justify-end">
+                <Button variant="primary" onClick={handleSaveConfig} icon={<Save className="h-4 w-4" />}>{t('Save Configuration')}</Button>
+              </div>
+            </Card>
           </div>
 
-          {/* Engine Thresholds (Section 53) */}
-          <div className="bg-slate-900 border border-slate-800 rounded-lg p-5 space-y-4">
-            <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm border-b border-slate-800 pb-2">
-              <Sliders className="w-4 h-4" />
-              <span>Statistical Tendency Thresholds (Section 53)</span>
-            </div>
+          {/* RIGHT COLUMN: RULE LIBRARY EDITOR */}
+          <Card>
+            <CardHeader
+              icon={<BookOpen className="h-5 w-5" />}
+              title={t('Tactical rule library')}
+              subtitle={t('The football rules the engine uses when the opponent film is not enough yet. Edit with care.')}
+              action={<Badge tone="neutral">{fill(t('{n} rules'), { n: rules.length })}</Badge>}
+            />
+            <div className="space-y-4">
+              <Field label={t('Select Football Concept Rule:')}>
+                <select value={selectedRuleId} onChange={(e) => setSelectedRuleId(e.target.value)} className={fieldClass}>
+                  {rules.map((r) => (
+                    <option key={r.ruleId} value={r.ruleId}>
+                      {r.outcomeValue} ({r.outcomeField})
+                    </option>
+                  ))}
+                </select>
+              </Field>
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div>
-                <label className="block text-slate-400 mb-1">Min Comparable Sample:</label>
-                <input
-                  type="number"
-                  value={config.minComparableSample}
-                  onChange={(e) => setConfig({ ...config, minComparableSample: parseInt(e.target.value, 10) || 3 })}
-                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-400 mb-1">Strong Tendency Sample:</label>
-                <input
-                  type="number"
-                  value={config.strongTendencySample}
-                  onChange={(e) => setConfig({ ...config, strongTendencySample: parseInt(e.target.value, 10) || 6 })}
-                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-400 mb-1">Candidate Min Rate (0.0-1.0):</label>
-                <input
-                  type="number"
-                  step="0.05"
-                  value={config.candidateMinRate}
-                  onChange={(e) => setConfig({ ...config, candidateMinRate: parseFloat(e.target.value) || 0.5 })}
-                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-400 mb-1">Strong Min Rate (0.0-1.0):</label>
-                <input
-                  type="number"
-                  step="0.05"
-                  value={config.strongMinRate}
-                  onChange={(e) => setConfig({ ...config, strongMinRate: parseFloat(e.target.value) || 0.65 })}
-                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-400 mb-1">Candidate Min Lift (x):</label>
-                <input
-                  type="number"
-                  step="0.05"
-                  value={config.candidateMinLift}
-                  onChange={(e) => setConfig({ ...config, candidateMinLift: parseFloat(e.target.value) || 1.2 })}
-                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-400 mb-1">Strong Min Lift (x):</label>
-                <input
-                  type="number"
-                  step="0.05"
-                  value={config.strongMinLift}
-                  onChange={(e) => setConfig({ ...config, strongMinLift: parseFloat(e.target.value) || 1.35 })}
-                  className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
-                />
-              </div>
-            </div>
-
-            <div className="pt-2 flex justify-end">
-              <button
-                onClick={handleSaveConfig}
-                className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs font-bold transition flex items-center gap-1.5 shadow"
-              >
-                <Save className="w-4 h-4" />
-                <span>{t("Save Configuration")}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* RIGHT COLUMN: RULE LIBRARY EDITOR (Section 65) */}
-        <div className="bg-slate-900 border border-slate-800 rounded-lg p-5 space-y-4 flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-              <div className="flex items-center gap-2 text-purple-400 font-bold text-sm">
-                <BookOpen className="w-4 h-4" />
-                <span>Tactical Rule Library Editor (Section 65)</span>
-              </div>
-              <span className="text-[10px] text-slate-400">{rules.length} Rules Seeded</span>
-            </div>
-
-            {/* Rule Selector */}
-            <div>
-              <label className="block text-slate-400 mb-1 text-xs">{t("Select Football Concept Rule:")}</label>
-              <select
-                value={selectedRuleId}
-                onChange={(e) => setSelectedRuleId(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white text-xs"
-              >
-                {rules.map((r) => (
-                  <option key={r.ruleId} value={r.ruleId}>
-                    {r.outcomeValue} ({r.outcomeField})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {selectedRule && (
-              <div className="space-y-3 text-xs">
-                <div>
-                  <label className="block text-slate-400 mb-1">Defensive Behavior:</label>
-                  <textarea
-                    value={selectedRule.defensiveBehavior}
-                    onChange={(e) => {
-                      const updated = { ...selectedRule, defensiveBehavior: e.target.value };
-                      setRules(rules.map((r) => (r.ruleId === updated.ruleId ? updated : r)));
-                    }}
-                    rows={2}
-                    className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
-                  />
+              {selectedRule && (
+                <div className="space-y-4">
+                  <Field label={t('Defensive behavior')}>
+                    <textarea value={selectedRule.defensiveBehavior} onChange={(e) => updateRule({ defensiveBehavior: e.target.value })} rows={2} className={fieldClass} />
+                  </Field>
+                  <Field label={t('Conflict created')}>
+                    <textarea value={selectedRule.likelyConflict} onChange={(e) => updateRule({ likelyConflict: e.target.value })} rows={2} className={fieldClass} />
+                  </Field>
+                  <Field label={t('Induction method (how to force it)')}>
+                    <textarea value={selectedRule.inductionMethod} onChange={(e) => updateRule({ inductionMethod: e.target.value })} rows={2} className={fieldClass} />
+                  </Field>
+                  <Field label={t('Primary attack')}>
+                    <input type="text" value={selectedRule.primaryAttack} onChange={(e) => updateRule({ primaryAttack: e.target.value })} className={fieldClass} />
+                  </Field>
+                  <Field label={t('Expected defensive answer and counter')}>
+                    <textarea value={selectedRule.counter} onChange={(e) => updateRule({ counter: e.target.value })} rows={2} className={fieldClass} />
+                  </Field>
                 </div>
-
-                <div>
-                  <label className="block text-slate-400 mb-1">Conflict Created:</label>
-                  <textarea
-                    value={selectedRule.likelyConflict}
-                    onChange={(e) => {
-                      const updated = { ...selectedRule, likelyConflict: e.target.value };
-                      setRules(rules.map((r) => (r.ruleId === updated.ruleId ? updated : r)));
-                    }}
-                    rows={2}
-                    className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-400 mb-1">Induction Method (How to force it):</label>
-                  <textarea
-                    value={selectedRule.inductionMethod}
-                    onChange={(e) => {
-                      const updated = { ...selectedRule, inductionMethod: e.target.value };
-                      setRules(rules.map((r) => (r.ruleId === updated.ruleId ? updated : r)));
-                    }}
-                    rows={2}
-                    className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-400 mb-1">Primary Attack:</label>
-                  <input
-                    type="text"
-                    value={selectedRule.primaryAttack}
-                    onChange={(e) => {
-                      const updated = { ...selectedRule, primaryAttack: e.target.value };
-                      setRules(rules.map((r) => (r.ruleId === updated.ruleId ? updated : r)));
-                    }}
-                    className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-slate-400 mb-1">Expected Defensive Answer & Counter:</label>
-                  <textarea
-                    value={selectedRule.counter}
-                    onChange={(e) => {
-                      const updated = { ...selectedRule, counter: e.target.value };
-                      setRules(rules.map((r) => (r.ruleId === updated.ruleId ? updated : r)));
-                    }}
-                    rows={2}
-                    className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-white"
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="pt-3 border-t border-slate-800 flex justify-end">
-            <button
-              onClick={() => selectedRule && handleSaveRule(selectedRule)}
-              className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded text-xs font-bold transition flex items-center gap-1.5 shadow"
-            >
-              <Save className="w-4 h-4" />
-              <span>Save Rule to Library</span>
-            </button>
-          </div>
+              )}
+            </div>
+            <div className="mt-4 flex justify-end border-t border-white/10 pt-4">
+              <Button variant="primary" onClick={() => selectedRule && handleSaveRule(selectedRule)} icon={<Save className="h-4 w-4" />}>
+                {t('Save rule to library')}
+              </Button>
+            </div>
+          </Card>
         </div>
       </div>
     </div>
