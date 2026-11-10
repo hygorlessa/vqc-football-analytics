@@ -1,20 +1,49 @@
 import React, { useState, useEffect } from 'react';
-import {
-  TrendingUp,
-  FlaskConical,
-  Filter,
-  ArrowRight,
-  Sparkles,
-  Info,
-  RefreshCw,
-  Search
-} from 'lucide-react';
-import { TendencyRecord, SnapMaster } from '../../server/types/football';
+import { FlaskConical, RefreshCw, Search, Sparkles, TrendingUp } from 'lucide-react';
+import { TendencyRecord } from '../../server/types/football';
 import { api } from '../api/client';
-import {useLocale} from '../i18n/LocaleContext';
+import { useLocale } from '../i18n/LocaleContext';
+import { fill } from '../../shared/i18n';
+import { Badge, Button, Card, CardHeader, EmptyState, InfoTip, PageHeader, type Tone } from '../components/ui';
+
+const STRENGTH_FILTERS: { value: string; label: string }[] = [
+  { value: 'ALL', label: 'All Strengths' },
+  { value: 'STRONG TENDENCY', label: 'Strong Tendency Only' },
+  { value: 'TENDENCY CANDIDATE', label: 'Candidate Only' },
+  { value: 'CONTEXT / BASELINE', label: 'Baseline Context' }
+];
+
+const CONDITION_FIELDS: { value: string; label: string }[] = [
+  { value: 'formationFamily', label: 'Formation family' },
+  { value: 'offensivePersonnel', label: 'Offensive personnel' },
+  { value: 'downBucket', label: 'Down' },
+  { value: 'distanceBucket', label: 'Distance' },
+  { value: 'situationBucket', label: 'Situation' },
+  { value: 'motion', label: 'Motion' },
+  { value: 'fieldZone', label: 'Field zone' },
+  { value: 'hash', label: 'Hash' }
+];
+
+const OUTCOME_FIELDS: { value: string; label: string }[] = [
+  { value: 'coverage', label: 'Coverage call' },
+  { value: 'front', label: 'Defensive front' },
+  { value: 'pressureType', label: 'Pressure type' }
+];
+
+const fieldClass =
+  'min-h-11 w-full rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-cyan-400/60';
+
+const STRENGTH_LABELS: Record<string, string> = {
+  'STRONG TENDENCY': 'Strong tendency',
+  'TENDENCY CANDIDATE': 'Candidate',
+  'CONTEXT / BASELINE': 'Baseline context'
+};
+const strengthLabel = (s: string): string => STRENGTH_LABELS[s] ?? s;
+
+const strengthTone = (s: string): Tone => (s === 'STRONG TENDENCY' ? 'success' : s === 'TENDENCY CANDIDATE' ? 'accent' : 'neutral');
 
 export const TendencyEngineView: React.FC = () => {
-  const {t: tr}=useLocale();
+  const { t: tr } = useLocale();
   const [tendencies, setTendencies] = useState<TendencyRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [filterStrength, setFilterStrength] = useState<string>('ALL');
@@ -74,261 +103,213 @@ export const TendencyEngineView: React.FC = () => {
     return true;
   });
 
-  return (
-    <div className="flex-1 p-6 bg-slate-950 text-slate-200 overflow-y-auto font-mono space-y-6">
-      {/* Header */}
-      <div className="flex justify-between items-center bg-slate-900 border border-slate-800 p-4 rounded-lg">
-        <div>
-          <h1 className="text-lg font-bold text-white uppercase flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-emerald-400" />
-            {tr("Automated Tendency Search Engine (V5)")}
-          </h1>
-          <p className="text-xs text-slate-400 mt-0.5">
-            Conditional Rate • Baseline Rate • Lift • V5 Pattern Score • Identifiable Denominators
-          </p>
-        </div>
+  const pct = (x: number, digits = 0) => `${(x * 100).toFixed(digits)}%`;
 
-        <div className="flex items-center gap-2">
-          {/* Strength Filter */}
-          <select
-            value={filterStrength}
-            onChange={(e) => setFilterStrength(e.target.value)}
-            className="bg-slate-950 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200"
-          >
-            <option value="ALL">{tr("All Strengths")}</option>
-            <option value="STRONG TENDENCY">{tr("Strong Tendency Only")}</option>
-            <option value="TENDENCY CANDIDATE">{tr("Candidate Only")}</option>
-            <option value="CONTEXT / BASELINE">{tr("Baseline Context")}</option>
-          </select>
-        </div>
+  if (loading) {
+    return (
+      <div className="flex flex-1 items-center justify-center bg-slate-950 text-sm text-slate-400">
+        <RefreshCw className="mr-2 h-5 w-5 animate-spin text-cyan-300" />
+        {tr('Loading tendencies...')}
       </div>
+    );
+  }
 
-      {/* SECTION 63: CUSTOM PATTERN LAB */}
-      <div className="bg-slate-900 border border-cyan-900/60 rounded-lg p-5 space-y-4 shadow-xl">
-        <div className="flex justify-between items-center border-b border-slate-800 pb-2">
-          <div className="flex items-center gap-2">
-            <FlaskConical className="w-4 h-4 text-cyan-400" />
-            <h2 className="text-sm font-bold text-white uppercase tracking-wider">
-              {tr("Custom Pattern Lab (Section 63)")}
-            </h2>
+  return (
+    <div className="min-w-0 flex-1 overflow-y-auto bg-slate-950 text-slate-200">
+      <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-8">
+        <PageHeader
+          title={tr('Tendency Engine')}
+          subtitle={tr('Patterns the opponent repeats, with the sample behind each one so you know how far to trust it')}
+        />
+
+        {/* Pattern Lab */}
+        <Card>
+          <CardHeader
+            icon={<FlaskConical className="h-5 w-5" />}
+            title={tr('Test your own idea')}
+            subtitle={tr('Pick a situation and a call, and see how often the opponent really does it on film.')}
+          />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="block text-sm">
+              <span className="mb-1 block text-xs font-medium text-slate-400">{tr('When this happens')}</span>
+              <select value={labCondField} onChange={(e) => setLabCondField(e.target.value)} className={fieldClass}>
+                {CONDITION_FIELDS.map((f) => (
+                  <option key={f.value} value={f.value}>{tr(f.label)}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block text-xs font-medium text-slate-400">{tr('Value')}</span>
+              <input
+                type="text"
+                value={labCondValue}
+                onChange={(e) => setLabCondValue(e.target.value)}
+                className={fieldClass}
+                placeholder="TRIPS, 11P, 3RD, RED ZONE"
+              />
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block text-xs font-medium text-slate-400">{tr('The opponent answers with')}</span>
+              <select value={labOutField} onChange={(e) => setLabOutField(e.target.value)} className={fieldClass}>
+                {OUTCOME_FIELDS.map((f) => (
+                  <option key={f.value} value={f.value}>{tr(f.label)}</option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block text-xs font-medium text-slate-400">{tr('Value')}</span>
+              <input
+                type="text"
+                value={labOutValue}
+                onChange={(e) => setLabOutValue(e.target.value)}
+                className={fieldClass}
+                placeholder="COVER 3 SKY, OVER, 5-MAN"
+              />
+            </label>
           </div>
-          <span className="text-[11px] text-cyan-400 font-bold">
-            {tr("Interactive Hypothesis Testing")}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-4 gap-3 text-xs">
-          <div>
-            <label className="block text-slate-400 mb-1 text-[11px]">{tr("Condition Dimension:")}</label>
-            <select
-              value={labCondField}
-              onChange={(e) => setLabCondField(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-700 rounded p-1.5 text-slate-200"
-            >
-              <option value="formationFamily">Formation Family</option>
-              <option value="offensivePersonnel">Offensive Personnel</option>
-              <option value="downBucket">Down Bucket</option>
-              <option value="distanceBucket">Distance Bucket</option>
-              <option value="situationBucket">Situation Bucket</option>
-              <option value="motion">Motion</option>
-              <option value="fieldZone">Field Zone</option>
-              <option value="hash">Hash</option>
-            </select>
+          <div className="mt-4 flex justify-end">
+            <Button variant="primary" onClick={handleRunLab} disabled={evaluatingLab} icon={<Sparkles className="h-4 w-4" />}>
+              {evaluatingLab ? tr('Computing...') : tr('Test this idea')}
+            </Button>
           </div>
 
-          <div>
-            <label className="block text-slate-400 mb-1 text-[11px]">{tr("Condition Value:")}</label>
+          {labResult && (
+            <div className="mt-5 space-y-4 rounded-2xl border border-white/10 bg-slate-950/50 p-4 sm:p-5" aria-live="polite">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <p className="min-w-0 text-sm font-semibold text-white">{labResult.scoutNote}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Badge tone={strengthTone(labResult.strength)}>{tr(strengthLabel(labResult.strength))}</Badge>
+                  <Badge tone={labResult.actionable === 'YES' ? 'success' : 'neutral'}>
+                    {labResult.actionable === 'YES' ? tr('Worth acting on') : tr('Not enough to act on')}
+                  </Badge>
+                </div>
+              </div>
+              <Stats
+                tr={tr}
+                items={[
+                  { label: tr('Plays that fit'), value: `${labResult.matchingN} / ${labResult.comparableN}`, tip: tr('Plays with this outcome, out of all comparable plays in the situation.') },
+                  { label: tr('How often'), value: pct(labResult.rate, 1), tip: tr('Share of comparable plays where the opponent did this.') },
+                  { label: tr('Compared to normal'), value: `${labResult.lift}x`, hint: fill(tr('normal is {b}'), { b: pct(labResult.baselineRate) }), tip: tr('Lift: how many times more often than the opponent does it overall. 1x means no difference.') },
+                  { label: tr('Pattern score'), value: `${labResult.score} / 100`, tip: tr('Combines sample size, rate and lift. Higher is more reliable.') }
+                ]}
+              />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Block title={tr('RECOMMENDED ATTACK:')} tone="accent">{labResult.primaryAttack}</Block>
+                <Block title={tr('EXPECTED DEFENSIVE ANSWER & COUNTER:')} tone="success">{labResult.counter}</Block>
+              </div>
+            </div>
+          )}
+        </Card>
+
+        {/* Filters */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
               type="text"
-              value={labCondValue}
-              onChange={(e) => setLabCondValue(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-700 rounded p-1.5 text-white"
-              placeholder="e.g. TRIPS, 11P, 3RD, RED ZONE"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              aria-label={tr('Search tendencies')}
+              placeholder={tr('Search tendencies (e.g. 3rd & 7+, Cover 3, Over)...')}
+              className={`${fieldClass} pl-9`}
             />
           </div>
-
-          <div>
-            <label className="block text-slate-400 mb-1 text-[11px]">{tr("Outcome Field:")}</label>
-            <select
-              value={labOutField}
-              onChange={(e) => setLabOutField(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-700 rounded p-1.5 text-slate-200"
-            >
-              <option value="coverage">Coverage Call</option>
-              <option value="front">Defensive Front</option>
-              <option value="pressureType">Pressure Type</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-slate-400 mb-1 text-[11px]">{tr("Outcome Value:")}</label>
-            <input
-              type="text"
-              value={labOutValue}
-              onChange={(e) => setLabOutValue(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-700 rounded p-1.5 text-white"
-              placeholder="e.g. COVER 3 SKY, OVER, 5-MAN"
-            />
+          <div role="group" aria-label={tr('Filter by strength')} className="flex flex-wrap gap-2">
+            {STRENGTH_FILTERS.map((f) => (
+              <button
+                key={f.value}
+                type="button"
+                aria-pressed={filterStrength === f.value}
+                onClick={() => setFilterStrength(f.value)}
+                className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
+                  filterStrength === f.value
+                    ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100'
+                    : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
+                }`}
+              >
+                {tr(f.label)}
+              </button>
+            ))}
           </div>
         </div>
 
-        <div className="flex justify-end pt-1">
-          <button
-            onClick={handleRunLab}
-            disabled={evaluatingLab}
-            className="px-4 py-1.5 bg-gradient-to-r from-cyan-600 to-emerald-600 hover:from-cyan-500 hover:to-emerald-500 text-white rounded text-xs font-bold transition flex items-center gap-1.5 disabled:opacity-50"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{evaluatingLab ? 'Computing Stats...' : 'Evaluate Hypothesis'}</span>
-          </button>
-        </div>
+        <p className="text-sm text-slate-400">
+          {fill(tr('{n} tendencies shown'), { n: filteredTendencies.length })}
+        </p>
 
-        {/* Lab Results Display */}
-        {labResult && (
-          <div className="p-4 bg-slate-950 rounded border border-cyan-700/60 space-y-3 mt-3 animate-fadeIn">
-            <div className="flex justify-between items-center text-xs">
-              <span className="font-bold text-cyan-300 text-sm">
-                HYPOTHESIS RESULT: {labResult.scoutNote}
-              </span>
-              <span className={`text-[10px] px-2 py-0.5 rounded font-bold border ${
-                labResult.actionable === 'YES'
-                  ? 'bg-emerald-950 text-emerald-300 border-emerald-700'
-                  : 'bg-slate-900 text-slate-400 border-slate-800'
-              }`}>
-                {labResult.strength} (Actionable: {labResult.actionable})
-              </span>
-            </div>
+        {filteredTendencies.length === 0 ? (
+          <Card>
+            <EmptyState
+              icon={<TrendingUp className="h-10 w-10" />}
+              title={tr('No tendencies match')}
+              hint={tr('Change the filter or the search, or validate more plays so the engine has a sample to work with.')}
+            />
+          </Card>
+        ) : (
+          <div className="space-y-4">
+            {filteredTendencies.map((tend) => (
+              <Card key={tend.tendencyId}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-xs font-medium uppercase tracking-wide text-cyan-300">{tend.primaryDimension}</div>
+                    <h3 className="mt-1 text-base font-semibold text-white">{tend.scoutStatement}</h3>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Badge tone={strengthTone(tend.strength)}>{tr(strengthLabel(tend.strength))}</Badge>
+                    <Badge tone="warning">{fill(tr('Score {s}/100'), { s: tend.score })}</Badge>
+                  </div>
+                </div>
 
-            <div className="grid grid-cols-4 gap-3 text-xs">
-              <div className="p-2.5 bg-slate-900 rounded border border-slate-800">
-                <span className="text-slate-500 text-[10px] block">{tr("SAMPLE (COMPARABLE N):")}</span>
-                <strong className="text-white text-sm">{labResult.matchingN} / {labResult.comparableN}</strong>
-              </div>
-              <div className="p-2.5 bg-slate-900 rounded border border-slate-800">
-                <span className="text-slate-500 text-[10px] block">{tr("CONDITIONAL RATE:")}</span>
-                <strong className="text-cyan-300 text-sm">{(labResult.rate * 100).toFixed(1)}%</strong>
-              </div>
-              <div className="p-2.5 bg-slate-900 rounded border border-slate-800">
-                <span className="text-slate-500 text-[10px] block">{tr("BASELINE RATE & LIFT:")}</span>
-                <strong className="text-emerald-400 text-sm">{labResult.lift}x Lift</strong>{' '}
-                <span className="text-[10px] text-slate-400">({(labResult.baselineRate * 100).toFixed(0)}% base)</span>
-              </div>
-              <div className="p-2.5 bg-slate-900 rounded border border-slate-800">
-                <span className="text-slate-500 text-[10px] block">{tr("V5 PATTERN SCORE:")}</span>
-                <strong className="text-amber-400 text-sm">{labResult.score} / 100</strong>
-              </div>
-            </div>
+                <div className="mt-4">
+                  <Stats
+                    tr={tr}
+                    items={[
+                      { label: tr('Plays that fit'), value: `${tend.numeratorN} / ${tend.denominatorN}`, tip: tr('Plays with this outcome, out of all comparable plays in the situation.') },
+                      { label: tr('How often'), value: pct(tend.rate, 1) },
+                      { label: tr('Normal rate'), value: pct(tend.baselineRate, 1), hint: `${tend.baselineN}/${tend.baselineTotal}`, tip: tr('How often the opponent does this overall, in any situation.') },
+                      { label: tr('Compared to normal'), value: `${tend.lift}x`, tip: tr('Lift: how many times more often than the opponent does it overall. 1x means no difference.') }
+                    ]}
+                  />
+                </div>
 
-            <div className="grid grid-cols-2 gap-3 text-[11px] pt-1 border-t border-slate-900 text-slate-300">
-              <div>
-                <strong className="text-cyan-400 block text-[10px]">{tr("RECOMMENDED ATTACK:")}</strong>
-                {labResult.primaryAttack}
-              </div>
-              <div>
-                <strong className="text-emerald-400 block text-[10px]">{tr("EXPECTED DEFENSIVE ANSWER & COUNTER:")}</strong>
-                {labResult.counter}
-              </div>
-            </div>
+                {tend.primaryAttack && (
+                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Block title={tr('GAME PLAN ATTACK:')} tone="accent">{tend.primaryAttack}</Block>
+                    <Block title={tr('COUNTER / ADJUSTMENT:')} tone="success">{tend.counter || tr('Monitor adjustment.')}</Block>
+                  </div>
+                )}
+              </Card>
+            ))}
           </div>
         )}
-      </div>
-
-      {/* SEARCH & FILTERS */}
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search tendencies (e.g. 3rd & 7+, Cover 3, Over)..."
-            className="w-full bg-slate-900 border border-slate-800 rounded pl-9 pr-3 py-2 text-xs text-white"
-          />
-        </div>
-      </div>
-
-      {/* Tendencies Table / Card Grid */}
-      <div className="space-y-3">
-        {filteredTendencies.map((tend) => {
-          const isStrong = tend.strength === 'STRONG TENDENCY';
-          const isCandidate = tend.strength === 'TENDENCY CANDIDATE';
-
-          return (
-            <div
-              key={tend.tendencyId}
-              className={`bg-slate-900 border rounded-lg p-4 space-y-3 transition ${
-                isStrong
-                  ? 'border-emerald-700/60 shadow-md shadow-emerald-950/20'
-                  : isCandidate
-                  ? 'border-cyan-800/60'
-                  : 'border-slate-800'
-              }`}
-            >
-              {/* Header row */}
-              <div className="flex justify-between items-start">
-                <div>
-                  <div className="text-[10px] text-cyan-400 font-bold uppercase">
-                    {tend.primaryDimension}
-                  </div>
-                  <h3 className="text-sm font-bold text-white mt-0.5">
-                    {tend.scoutStatement}
-                  </h3>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className={`text-[10px] px-2 py-0.5 rounded font-bold border ${
-                    isStrong
-                      ? 'bg-emerald-950 text-emerald-300 border-emerald-700'
-                      : isCandidate
-                      ? 'bg-cyan-950 text-cyan-300 border-cyan-800'
-                      : 'bg-slate-950 text-slate-400 border-slate-800'
-                  }`}>
-                    {tend.strength}
-                  </span>
-
-                  <span className="text-xs font-bold text-amber-400 bg-amber-950/80 px-2 py-0.5 rounded border border-amber-800">
-                    Score: {tend.score}/100
-                  </span>
-                </div>
-              </div>
-
-              {/* Statistics Row (Identifiable Denominators!) */}
-              <div className="grid grid-cols-4 gap-3 text-xs bg-slate-950 p-2.5 rounded border border-slate-800/80">
-                <div>
-                  <span className="text-slate-500 text-[10px] block">{tr("IDENTIFIABLE SAMPLE (N):")}</span>
-                  <strong className="text-white">{tend.numeratorN} / {tend.denominatorN}</strong>
-                </div>
-                <div>
-                  <span className="text-slate-500 text-[10px] block">{tr("CONDITIONAL RATE:")}</span>
-                  <strong className="text-cyan-300">{(tend.rate * 100).toFixed(1)}%</strong>
-                </div>
-                <div>
-                  <span className="text-slate-500 text-[10px] block">{tr("BASELINE RATE:")}</span>
-                  <strong className="text-slate-300">{(tend.baselineRate * 100).toFixed(1)}%</strong> ({tend.baselineN}/{tend.baselineTotal})
-                </div>
-                <div>
-                  <span className="text-slate-500 text-[10px] block">LIFT (CONDITIONAL / BASE):</span>
-                  <strong className="text-emerald-400">{tend.lift}x</strong>
-                </div>
-              </div>
-
-              {/* Football Implication & Counter */}
-              {tend.primaryAttack && (
-                <div className="grid grid-cols-2 gap-3 text-[11px] text-slate-300 pt-1 border-t border-slate-800/80">
-                  <div>
-                    <span className="text-slate-500 block text-[10px]">{tr("GAME PLAN ATTACK:")}</span>
-                    {tend.primaryAttack}
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block text-[10px]">{tr("COUNTER / ADJUSTMENT:")}</span>
-                    {tend.counter || 'Monitor adjustment.'}
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })}
       </div>
     </div>
   );
 };
+
+const Stats: React.FC<{
+  tr: (s: string) => string;
+  items: { label: string; value: string; hint?: string; tip?: string }[];
+}> = ({ items }) => (
+  <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    {items.map((it) => (
+      <div key={it.label} className="rounded-xl border border-white/10 bg-slate-950/50 p-3">
+        <dt className="flex items-center gap-1 text-xs text-slate-400">
+          {it.label}
+          {it.tip && <InfoTip text={it.tip} />}
+        </dt>
+        <dd className="mt-1 text-lg font-semibold text-white">
+          {it.value}
+          {it.hint && <span className="ml-1.5 text-xs font-normal text-slate-400">{it.hint}</span>}
+        </dd>
+      </div>
+    ))}
+  </dl>
+);
+
+const Block: React.FC<{ title: string; tone: 'accent' | 'success'; children: React.ReactNode }> = ({ title, tone, children }) => (
+  <div className={`rounded-xl border p-3 ${tone === 'accent' ? 'border-cyan-400/20 bg-cyan-500/5' : 'border-emerald-400/20 bg-emerald-500/5'}`}>
+    <strong className={`mb-1 block text-xs font-medium ${tone === 'accent' ? 'text-cyan-300' : 'text-emerald-300'}`}>{title}</strong>
+    <p className="text-sm text-slate-200">{children}</p>
+  </div>
+);
