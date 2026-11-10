@@ -32,9 +32,10 @@ interface CoachCopilotDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   opponent: string;
-  snaps: SnapMaster[];
-  tendencies: TendencyRecord[];
-  vulnerabilities: VulnerabilityRecord[];
+  /** Optional context from the host page. The answers always come from the server by opponent; these only fill the waiting text. */
+  snaps?: SnapMaster[];
+  tendencies?: TendencyRecord[];
+  vulnerabilities?: VulnerabilityRecord[];
   onSelectSnap?: (snapId: string) => void;
 }
 
@@ -396,7 +397,9 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
             <PixelFootballMascot mood="writing" size="md" />
             <span className="text-[11px] text-cyan-400 font-bold" aria-live="polite">
               {loadingStep === 0
-                ? fill(tr('Consultando {count} snaps e tendências de {opponent}...'), { count: snaps.length, opponent })
+                ? (snaps && snaps.length > 0
+                  ? fill(tr('Consultando {count} snaps e tendências de {opponent}...'), { count: snaps.length, opponent })
+                  : fill(tr('Consultando os snaps e tendências de {opponent}...'), { opponent }))
                 : loadingStep === 1
                 ? tr('Anotando na prancheta...')
                 : tr('Conferindo as evidências...')}

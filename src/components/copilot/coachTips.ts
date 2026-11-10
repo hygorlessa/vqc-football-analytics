@@ -13,6 +13,8 @@ export const COACH_TIPS: Record<TipPage, CoachTipItem[]> = {
     { id: 'games-t0', text: 'A precisão tática depende de um T=0 confirmado por você. Abra o Film Room e marque o snap com a tecla T.' }
   ],
   filmRoom: [
+    { id: 'film-t0-agents', text: 'Marque o T=0 antes de rodar os agentes visuais: o censo de formação, o primeiro passo da linha e o tempo da pressão dependem dele.' },
+    { id: 'film-qc-active', text: 'Na aba QC, vale o resultado da execução ativa; relatórios históricos ficam recolhidos e não substituem a execução atual.' },
     { id: 'film-keys', text: 'Aperte / (ou ?) para ver todos os atalhos do Film Room.' },
     { id: 'film-frame', text: 'Seta para os lados avança um quadro; segure para passar em câmera lenta e, depois de um instante, em 4x.' },
     { id: 'film-space', text: 'Espaço pausa e toca; Enter confirma o T=0 do snap atual.' }
