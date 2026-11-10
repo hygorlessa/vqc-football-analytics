@@ -36,7 +36,9 @@ test('the AI formation preview is collapsed by default, labelled as hypotheses a
 test('the dossier is organised as four questions a coach asks, plus the pre-existing launcher and drawer', () => {
   for (const section of ["tr('What they do')", "tr('When they do it')", "tr('Who they rely on')", "tr('Where they break and how we attack')"]) assert.ok(scout.includes(section), section);
   assert.match(scout, /<CoachCopilotDrawer/);
-  assert.match(scout, /Floating Mascot Launcher/);
+  // One way in to Pigskin (the header button): the floating card covered the field toolbar.
+  assert.doesNotMatch(scout, /Floating Mascot Launcher/);
+  assert.equal((scout.match(/setCopilotOpen\(true\)/g) || []).length, 1);
   assert.match(scout, /<PageHeader/);
 });
 
