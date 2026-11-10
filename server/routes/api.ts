@@ -55,7 +55,7 @@ import { CoachTacticalReferenceInputSchema, computeTacticalSchemeBenchmark, type
 import {SingleFrameBenchmarkInputSchema,checkSingleFrameEligibility,compareSingleFramePrediction,type SingleFrameBenchmarkRecord} from '../analytics/singleFrameBenchmark';
 import { CostSettingsSchema, buildAiCostReport } from '../analytics/costIntelligence';
 import { buildTacticalDossier } from '../analytics/tacticalDossier';
-import { requireTeamAuth, requireTeamMaster } from '../middleware/teamAuth';
+import { requireTeamAuth, requireTeamMaster, callerMayUseTeam, respondTeamMembershipRequired } from '../middleware/teamAuth';
 import { FormationCounterMatrixEngine } from '../analytics/formationCounterMatrixEngine';
 import {
   FormationTemplateMutationSchema,
@@ -697,6 +697,7 @@ router.post('/games', async (req: Request, res: Response) => {
     }
 
     const dto = parsed.data;
+    if (dto.teamId && !(await callerMayUseTeam(req.user!, dto.teamId))) return respondTeamMembershipRequired(res);
     const game = {
       gameId: dto.gameId || `GAME-${crypto.randomUUID()}`,
       ownerId: uid,
@@ -749,6 +750,7 @@ router.patch('/games/:id', async (req: Request, res: Response) => {
         details: parsed.error.issues
       });
     }
+    if (parsed.data.teamId && !(await callerMayUseTeam(req.user!, parsed.data.teamId))) return respondTeamMembershipRequired(res);
     const updated = await FirestoreRepository.updateGame(req.user!.uid, req.params.id, parsed.data);
     if (!updated) return res.status(404).json({ error: 'Game not found' });
     res.json(updated);
@@ -822,6 +824,7 @@ router.post('/snaps', async (req: Request, res: Response) => {
     }
 
     const dto = parsed.data;
+    if (dto.teamId && !(await callerMayUseTeam(req.user!, dto.teamId))) return respondTeamMembershipRequired(res);
     const snapId = dto.snapId || `SNAP-${crypto.randomUUID()}`;
     const gameId = dto.gameId;
 
@@ -2503,6 +2506,7 @@ router.post('/st-snaps', async (req: Request, res: Response) => {
       });
     }
     const dto = parsed.data;
+    if (dto.teamId && !(await callerMayUseTeam(req.user!, dto.teamId))) return respondTeamMembershipRequired(res);
     const stSnap: STSnapRecord = {
       stRecordId: dto.stRecordId || `ST-${crypto.randomUUID()}`,
       ownerId: uid,
@@ -2826,6 +2830,7 @@ router.post('/clips/initiate-resumable-upload', async (req: Request, res: Respon
   const {gameId,originalFilename,mimeType,sizeBytes,teamId,opponentId,filmIngestContext}=upload.data;
   const parsedFilmContext = filmIngestContext === undefined ? null : FilmIngestContextSchema.safeParse(filmIngestContext);
   if (parsedFilmContext && !parsedFilmContext.success) return res.status(400).json({ error:'Invalid film ingest context', details:parsedFilmContext.error.issues });
+  if (teamId && !(await callerMayUseTeam(req.user!, teamId))) return respondTeamMembershipRequired(res);
 
   const game = await FirestoreRepository.getGameById(uid, gameId);
   if (!game) {
