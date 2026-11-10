@@ -20,6 +20,7 @@ import {
 } from './copilotLanguage';
 import { countTermInSnaps, findGlossaryEntries, isExplainerQuestion, localizedDefinition } from './copilotGlossary';
 import type { VqcLocale } from '../../shared/i18n';
+import { makeTranslate, type MsgKey, type Translate } from './copilotText';
 import { answerConcepts, answerPersonnel, answerResults, answerRunPass } from './copilotAnswers';
 
 export interface CopilotScope {
@@ -59,48 +60,27 @@ export interface CopilotResponse {
   scope?: CopilotScope;
 }
 
-const TOPIC_QUESTION: Record<Exclude<CopilotTopic, 'COMPARE'>, string> = {
-  DOWN_DISTANCE: 'Qual a cobertura em 3ª descida?',
-  COVERAGE: 'Qual a cobertura predominante?',
-  PRESSURE: 'Eles costumam mandar blitz?',
-  FORMATION: 'Como eles reagem contra Trips (3x1)?',
-  VULNERABILITY: 'Onde estão as maiores vulnerabilidades?',
-  RUN_PASS: 'Eles passam ou correm mais?',
-  PERSONNEL: 'Qual o personnel mais usado?',
-  RESULTS: 'Como foi o sucesso das jogadas?',
-  CONCEPTS: 'Quais conceitos de passe eles enfrentaram?'
+const TOPIC_QUESTION: Record<Exclude<CopilotTopic, 'COMPARE'>, MsgKey> = {
+  DOWN_DISTANCE: 'q_cov3rd',
+  COVERAGE: 'q_cov',
+  PRESSURE: 'q_blitz',
+  FORMATION: 'q_trips',
+  VULNERABILITY: 'q_vuln',
+  RUN_PASS: 'q_runpass',
+  PERSONNEL: 'q_personnel',
+  RESULTS: 'q_results',
+  CONCEPTS: 'q_concepts'
 };
-const TOPIC_NAME: Record<Exclude<CopilotTopic, 'COMPARE'>, string> = {
-  DOWN_DISTANCE: 'descida e distância',
-  COVERAGE: 'cobertura',
-  PRESSURE: 'pressão',
-  FORMATION: 'formação',
-  VULNERABILITY: 'vulnerabilidades',
-  RUN_PASS: 'passe e corrida',
-  PERSONNEL: 'personnel',
-  RESULTS: 'resultados',
-  CONCEPTS: 'conceitos'
-};
-
-const EXPLAIN_TEXT: Record<VqcLocale, { concept: (o: string) => string; counted: (o: string) => string; footer: string; suggestions: string[] }> = {
-  'pt-BR': {
-    concept: (o) => `conceito do currículo; não é um rótulo que o VQC guarda nos snaps, então não há contagem nos dados de ${o}.`,
-    counted: (o) => `nos snaps validados de ${o}`,
-    footer: 'Definição do currículo de coaching do VQC; a contagem é só de rótulos auditados.',
-    suggestions: ['Qual a cobertura predominante?', 'Qual a frente predominante?', 'Como eles reagem contra Trips (3x1)?']
-  },
-  'en-US': {
-    concept: (o) => `curriculum concept; it is not a label VQC stores on snaps, so there is no count in ${o}'s data.`,
-    counted: (o) => `in ${o}'s validated snaps`,
-    footer: 'Definition from the VQC coaching curriculum; the count covers audited labels only.',
-    suggestions: ['What is the predominant coverage?', 'What is the predominant front?', 'How do they react against Trips (3x1)?']
-  },
-  'es-MX': {
-    concept: (o) => `concepto del currículo; no es una etiqueta que VQC guarde en los snaps, así que no hay conteo en los datos de ${o}.`,
-    counted: (o) => `en los snaps validados de ${o}`,
-    footer: 'Definición del currículo de coaching de VQC; el conteo solo incluye etiquetas auditadas.',
-    suggestions: ['¿Cuál es la cobertura predominante?', '¿Cuál es el frente predominante?', '¿Cómo reaccionan contra Trips (3x1)?']
-  }
+const TOPIC_NAME: Record<Exclude<CopilotTopic, 'COMPARE'>, MsgKey> = {
+  DOWN_DISTANCE: 'tn_DOWN_DISTANCE',
+  COVERAGE: 'tn_COVERAGE',
+  PRESSURE: 'tn_PRESSURE',
+  FORMATION: 'tn_FORMATION',
+  VULNERABILITY: 'tn_VULNERABILITY',
+  RUN_PASS: 'tn_RUN_PASS',
+  PERSONNEL: 'tn_PERSONNEL',
+  RESULTS: 'tn_RESULTS',
+  CONCEPTS: 'tn_CONCEPTS'
 };
 
 function computeTopMode(values: string[]): { value: string; count: number; total: number; rate: number } | null {
@@ -169,6 +149,8 @@ export class CopilotEngine {
     vulnerabilities: VulnerabilityRecord[] = [],
     options: CopilotAskOptions = {}
   ): CopilotResponse {
+    const loc: VqcLocale = options.locale ?? 'pt-BR';
+    const t = makeTranslate(loc);
     let opp = opponent.trim();
     const known = Array.from(new Set(snaps.map((s) => s.opponent).filter(Boolean)));
     let effectiveQuery = query;
@@ -181,19 +163,17 @@ export class CopilotEngine {
       opp = inferOpponent(normQ, known) ?? (known.length === 1 ? known[0] : '');
       if (!opp) {
         return {
-          answerText: known.length === 0
-            ? 'Ainda não há snaps na sua base para eu consultar.'
-            : 'Sobre qual adversário? Escolha um deles para eu responder com os dados certos.',
-          tacticalBreakdown: known.length ? [`Adversários com snaps: ${known.join(', ')}.`] : ['Envie e valide clipes no Film Room primeiro.'],
+          answerText: known.length === 0 ? t('noSnapsBase') : t('whichOpponent'),
+          tacticalBreakdown: known.length ? [t('opponentsWithSnaps', { list: known.join(', ') })] : [t('sendClipsFirst')],
           supportingSnapIds: [],
-          suggestedQuestions: known.slice(0, 4).map((o) => `Quais as principais tendências de ${o}?`),
+          suggestedQuestions: known.slice(0, 4).map((o) => t('q_trendsOf', { opponent: o })),
           mascotMood: 'puzzled'
         };
       }
     }
     const normOpp = CopilotEngine.normalize(opp);
     const oppGames = (options.games ?? []).filter((g) => CopilotEngine.normalize(g.opponent) === normOpp);
-    const scopeSel = parseGameScope(normQ, oppGames, options.gameIds);
+    const scopeSel = parseGameScope(normQ, oppGames, options.gameIds, loc);
     const partial = scopeSel.gameIds !== null && scopeSel.gameIds.length < oppGames.length;
     const idSet = new Set(scopeSel.gameIds ?? []);
     const scopedSnaps = scopeSel.gameIds === null
@@ -216,11 +196,11 @@ export class CopilotEngine {
 
     let response: CopilotResponse;
     if (glossaryHits.length > 0) {
-      response = CopilotEngine.explainTerms(glossaryHits, opp, eligible, options.locale ?? 'pt-BR');
+      response = CopilotEngine.explainTerms(glossaryHits, opp, eligible, loc, t);
     } else if (topics.includes('COMPARE')) {
-      response = CopilotEngine.compareGames(opp, perGame, scopeSel.gameIds === null ? 'todos os film rooms' : scopeSel.reason);
+      response = CopilotEngine.compareGames(opp, perGame, scopeSel.reason, loc, t);
     } else {
-      response = CopilotEngine.answer(effectiveQuery, opp, scopedSnaps, scopedTendencies, scopedVulns);
+      response = CopilotEngine.answer(effectiveQuery, opp, scopedSnaps, scopedTendencies, scopedVulns, loc, t);
       // Named data topics (passe/corrida, personnel, resultados, conceitos) are answered first, then the older topics.
       const ordered = [...topics.filter((t) => DATA_TOPICS.includes(t)), ...topics.filter((t) => !DATA_TOPICS.includes(t) && t !== 'COMPARE')];
       const coveredByPrimary = ordered[0] === 'DOWN_DISTANCE' ? new Set<CopilotTopic>(['COVERAGE', 'PRESSURE']) : new Set<CopilotTopic>();
@@ -228,8 +208,8 @@ export class CopilotEngine {
       if (extras.length > 0) {
         response = {
           ...response,
-          tacticalBreakdown: [...response.tacticalBreakdown, `Você também falou de ${extras.map((t) => TOPIC_NAME[t]).join(' e ')}; pergunte separadamente para eu detalhar cada um.`],
-          suggestedQuestions: [...extras.map((t) => TOPIC_QUESTION[t]), ...response.suggestedQuestions].slice(0, 4)
+          tacticalBreakdown: [...response.tacticalBreakdown, t('alsoTalked', { topics: extras.map((x) => t(TOPIC_NAME[x])).join(t('and')) })],
+          suggestedQuestions: [...extras.map((x) => t(TOPIC_QUESTION[x])), ...response.suggestedQuestions].slice(0, 4)
         };
       }
     }
@@ -238,13 +218,13 @@ export class CopilotEngine {
       const used = perGame.filter((p) => p.snaps.length > 0);
       const lines = [...response.tacticalBreakdown];
       if (partial || used.length > 1) {
-        lines.push(`Escopo (${scopeSel.reason}): ${used.length} film room(s) com snaps validados — ${used.map((p) => `${gameLabel(p.game)} (${p.snaps.length})`).join('; ') || 'nenhum'}.`);
+        lines.push(t('scopeLine', { reason: scopeSel.reason, n: used.length, list: used.map((p) => `${gameLabel(p.game, loc)} (${p.snaps.length})`).join('; ') || t('scopeNone') }));
       }
-      if (partial) lines.push('Tendências e vulnerabilidades pré-calculadas cobrem todos os jogos; com um recorte, só as que se apoiam inteiramente nesses snaps são usadas.');
+      if (partial) lines.push(t('scopePartial'));
       response = {
         ...response,
         tacticalBreakdown: lines,
-        scope: { reason: scopeSel.reason, gameCount: used.length, snapCount: eligible.length, labels: used.map((p) => gameLabel(p.game)) }
+        scope: { reason: scopeSel.reason, gameCount: used.length, snapCount: eligible.length, labels: used.map((p) => gameLabel(p.game, loc)) }
       };
     }
     return response;
@@ -255,16 +235,16 @@ export class CopilotEngine {
     entries: ReturnType<typeof findGlossaryEntries>,
     opponent: string,
     snaps: SnapMaster[],
-    locale: VqcLocale
+    locale: VqcLocale,
+    t: Translate
   ): CopilotResponse {
-    const L = EXPLAIN_TEXT[locale];
     const lines: string[] = [];
     for (const e of entries) {
       const c = countTermInSnaps(e, snaps);
       lines.push(
         c === null
-          ? `**${e.term}**: ${L.concept(opponent)}`
-          : `**${e.term}** ${L.counted(opponent)}: ${c.count}/${c.total}${c.total ? ` (${((c.count / c.total) * 100).toFixed(1)}%)` : ''}.`
+          ? `**${e.term}**: ${t('exConcept', { opponent })}`
+          : `**${e.term}** ${t('exCounted', { opponent })}: ${c.count}/${c.total}${c.total ? ` (${((c.count / c.total) * 100).toFixed(1)}%)` : ''}.`
       );
     }
     const first = entries[0];
@@ -273,10 +253,10 @@ export class CopilotEngine {
       tacticalBreakdown: [
         ...entries.slice(1).map((e) => `**${e.term}**: ${localizedDefinition(e, locale)}`),
         ...lines,
-        L.footer
+        t('exFooter')
       ],
       supportingSnapIds: [],
-      suggestedQuestions: L.suggestions,
+      suggestedQuestions: [t('q_cov'), t('q_front'), t('q_trips')],
       mascotMood: 'talking'
     };
   }
@@ -285,15 +265,17 @@ export class CopilotEngine {
   private static compareGames(
     opponent: string,
     perGame: Array<{ game: GameRecord; snaps: SnapMaster[] }>,
-    reason: string
+    reason: string,
+    loc: VqcLocale,
+    t: Translate
   ): CopilotResponse {
     const withSnaps = perGame.filter((p) => p.snaps.length > 0);
     if (withSnaps.length < 2) {
       return {
-        answerText: `Para comparar film rooms de **${opponent}** preciso de pelo menos 2 jogos com snaps validados; no recorte atual há ${withSnaps.length}.`,
-        tacticalBreakdown: ['Nenhuma comparação foi estimada sem dados nos dois lados.'],
+        answerText: t('cmpNeed', { opponent, n: withSnaps.length }),
+        tacticalBreakdown: [t('cmpNone')],
         supportingSnapIds: [],
-        suggestedQuestions: ['Quais as principais tendências observadas?', 'Qual a cobertura predominante?'],
+        suggestedQuestions: [t('q_trends'), t('q_cov')],
         mascotMood: 'puzzled'
       };
     }
@@ -302,14 +284,19 @@ export class CopilotEngine {
       const front = computeTopMode(snaps.map((s) => s.front));
       const idPress = snaps.filter((s) => s.pressureType && s.pressureType !== 'UNKNOWN');
       const blitz = idPress.filter((s) => (s.pressureType !== '4-MAN' && s.pressureType !== 'NONE') || (typeof s.pressureCount === 'number' && s.pressureCount >= 5));
-      return `**${gameLabel(game)}** (N=${snaps.length}): cobertura ${cov ? `${cov.value} ${(cov.rate * 100).toFixed(0)}% (${cov.count}/${cov.total})` : 'UNKNOWN'}; frente ${front ? `${front.value} (${front.count}/${front.total})` : 'UNKNOWN'}; pressão 5+ ${idPress.length ? `${((blitz.length / idPress.length) * 100).toFixed(0)}% (${blitz.length}/${idPress.length})` : 'sem snaps identificáveis'}.`;
+      return t('cmpLine', {
+        label: gameLabel(game, loc), n: snaps.length,
+        cov: cov ? `${cov.value} ${(cov.rate * 100).toFixed(0)}% (${cov.count}/${cov.total})` : 'UNKNOWN',
+        front: front ? `${front.value} (${front.count}/${front.total})` : 'UNKNOWN',
+        press: idPress.length ? `${((blitz.length / idPress.length) * 100).toFixed(0)}% (${blitz.length}/${idPress.length})` : t('cmpNoPress')
+      });
     });
     const supporting = withSnaps.flatMap((p) => p.snaps.slice(0, 1).map((s) => s.snapId)).slice(0, 4);
     return {
-      answerText: `Comparativo de **${opponent}** entre ${withSnaps.length} film rooms (${reason}), jogo a jogo, cada um com a sua amostra.`,
-      tacticalBreakdown: [...lines, 'Amostras pequenas por jogo são descritivas: uma diferença entre jogos não prova mudança de plano.'],
+      answerText: t('cmpTitle', { opponent, n: withSnaps.length, reason }),
+      tacticalBreakdown: [...lines, t('cmpNote')],
       supportingSnapIds: supporting,
-      suggestedQuestions: ['Qual a cobertura em 3ª descida?', 'Eles costumam mandar blitz?', 'Onde estão as maiores vulnerabilidades?'],
+      suggestedQuestions: [t('q_cov3rd'), t('q_blitz'), t('q_vuln')],
       mascotMood: 'talking'
     };
   }
@@ -320,10 +307,13 @@ export class CopilotEngine {
     opponent: string,
     snaps: SnapMaster[],
     tendencies: TendencyRecord[],
-    vulnerabilities: VulnerabilityRecord[]
+    vulnerabilities: VulnerabilityRecord[],
+    loc: VqcLocale,
+    t: Translate
   ): CopilotResponse {
     const normQ = CopilotEngine.normalize(query);
     const normOpp = CopilotEngine.normalize(opponent);
+    const tr = t; // alias: the tendency callbacks below shadow `t`
     const oppSnaps = CopilotEngine.getEligibleSnaps(snaps, opponent);
     const validSnapIds = new Set(oppSnaps.map((s) => s.snapId));
     const distinctOpponentsInPool = new Set(
@@ -354,17 +344,10 @@ export class CopilotEngine {
     // ZERO-FABRICATION EMPTY SAMPLE GUARD: Never invent coverages, fronts, rates, or targets when 0 snaps exist
     if (oppSnaps.length === 0) {
       return {
-        answerText: `Ainda não há snaps validados para **${opponent}** (amostra N = 0). Nenhuma estatística, cobertura ou vulnerabilidade foi inferida para preservar o invariante Zero-Fabrication.`,
-        tacticalBreakdown: [
-          'Amostra verificada: 0 snaps elegíveis para estatísticas.',
-          'Envie e valide clipes no Film Room antes de consultar tendências situacionais ou alvos de Game Plan.'
-        ],
+        answerText: t('zeroText', { opponent }),
+        tacticalBreakdown: [t('zero1'), t('zero2')],
         supportingSnapIds: [],
-        suggestedQuestions: [
-          'Quais as principais tendências observadas?',
-          'Qual a cobertura em 3ª descida?',
-          'Onde estão as maiores vulnerabilidades?'
-        ],
+        suggestedQuestions: [t('q_trends'), t('q_cov3rd'), t('q_vuln')],
         mascotMood: 'idle'
       };
     }
@@ -387,7 +370,7 @@ export class CopilotEngine {
       let pool = oppSnaps;
       let situation = '';
       if (isDownDistanceIntent) {
-        const sit = parseDownDistance(normQ);
+        const sit = parseDownDistance(normQ, loc);
         const bucket: Record<number, string> = { 1: '1ST', 2: '2ND', 3: '3RD', 4: '4TH' };
         pool = oppSnaps.filter((s) => {
           if (sit.down !== null && s.down !== sit.down && s.downBucket !== bucket[sit.down]) return false;
@@ -397,24 +380,29 @@ export class CopilotEngine {
         });
         situation = sit.label;
       }
-      if (dataTopic === 'RUN_PASS') return answerRunPass(opponent, pool, situation);
+      if (dataTopic === 'RUN_PASS') return answerRunPass(t, opponent, pool, situation);
       if (dataTopic === 'PERSONNEL') {
         const code = normQ.match(/\b(10|11|12|13|20|21|22)p\b/)?.[0].toUpperCase() ?? null;
-        return answerPersonnel(opponent, pool, code, situation);
+        return answerPersonnel(t, opponent, pool, code, situation);
       }
-      if (dataTopic === 'RESULTS') return answerResults(opponent, pool, situation, /\b(defensiv\w*|defesa)\b/.test(normQ));
-      return answerConcepts(opponent, pool, situation);
+      if (dataTopic === 'RESULTS') return answerResults(t, opponent, pool, situation, /\b(defensiv\w*|defesa|defensive|defense|defensa)\b/.test(normQ));
+      return answerConcepts(t, opponent, pool, situation);
     }
 
     // 1. INTENT: Tendências Gerais / Principais Tendências / Identidade (only when no topic was asked)
     if (
       !hasTopicIntent &&
-      (normQ.includes('tendencia') ||
+      (/\b(tendencia|tendencias|tendencia\w*|tendency|tendencies|trend|trends|tendencias)\b/.test(normQ) ||
         normQ.includes('principais') ||
+        normQ.includes('principales') ||
+        /\bmain\b/.test(normQ) ||
         normQ.includes('resumo') ||
+        normQ.includes('resumen') ||
+        normQ.includes('summary') ||
         normQ.includes('identidade') ||
         normQ.includes('o que eles fazem') ||
-        normQ.includes('perfil'))
+        normQ.includes('perfil') ||
+        normQ.includes('profile'))
     ) {
       const topTendency = oppTendencies[0];
       const allActionableSnapIds = oppTendencies.flatMap((t) => t.supportingSnapIds || []);
@@ -429,7 +417,7 @@ export class CopilotEngine {
         const cond2 = t.condition2 ? ` & ${t.condition2}: ${t.condition2Value}` : '';
         const fullCond = cond || cond2 ? ` (${cond}${cond2})` : '';
         breakdowns.push(
-          `**${t.primaryDimension}${fullCond}:** Chamada predominante de **${t.primaryValue}** com ${(t.rate * 100).toFixed(1)}% de frequência (${t.lift.toFixed(2)}x lift, N=${t.denominatorN}).`
+          tr('trendLine', { dim: t.primaryDimension, cond: fullCond, value: t.primaryValue, rate: (t.rate * 100).toFixed(1), lift: t.lift.toFixed(2), n: t.denominatorN })
         );
       });
 
@@ -438,22 +426,22 @@ export class CopilotEngine {
 
       if (breakdowns.length === 0) {
         breakdowns.push(
-          `Amostra atual conta com ${oppSnaps.length} snaps validados. Nenhuma tendência atingiu o limiar mínimo de significância estatística.`
+          tr('trendNoSig', { n: oppSnaps.length })
         );
         if (baseFrontMode) {
           breakdowns.push(
-            `Frente mais observada na amostra: **${baseFrontMode.value}** (${baseFrontMode.count}/${baseFrontMode.total} snaps identificáveis).`
+            tr('trendFront', { v: baseFrontMode.value, c: baseFrontMode.count, t: baseFrontMode.total })
           );
         }
         if (baseCovMode) {
           breakdowns.push(
-            `Cobertura mais observada na amostra: **${baseCovMode.value}** (${baseCovMode.count}/${baseCovMode.total} snaps identificáveis).`
+            tr('trendCov', { v: baseCovMode.value, c: baseCovMode.count, t: baseCovMode.total })
           );
         }
       }
 
       return {
-        answerText: `Análise do dossiê defensivo de **${opponent}** (${oppSnaps.length} snaps validados): frente predominante **${baseFrontMode?.value || 'UNKNOWN'}** e cobertura base **${baseCovMode?.value || 'UNKNOWN'}**.`,
+        answerText: tr('trendAnswer', { opponent, n: oppSnaps.length, front: baseFrontMode?.value || 'UNKNOWN', cov: baseCovMode?.value || 'UNKNOWN' }),
         keyMetric: topTendency
           ? {
               metric: `${topTendency.primaryDimension}`,
@@ -465,11 +453,7 @@ export class CopilotEngine {
           : undefined,
         tacticalBreakdown: breakdowns,
         supportingSnapIds,
-        suggestedQuestions: [
-          'Qual a cobertura em 3ª descida longa?',
-          'Como eles reagem contra formações Trips?',
-          'Eles mandam blitz com frequência?'
-        ],
+        suggestedQuestions: [t('q_covLong3rd'), t('q_tripsForm'), t('q_blitzFreq')],
         mascotMood: oppTendencies.length > 0 ? 'celebrating' : 'talking'
       };
     }
@@ -477,7 +461,7 @@ export class CopilotEngine {
     // 2. INTENT: 3ª Descida / Down & Distance (strict boundary so "Cover 3" or "3-4" never collide!)
     if (isDownDistanceIntent) {
       // Honors the down and distance the coach asked for (1ª..4ª, curta/média/longa); the classic question stays 3rd down.
-      const sit = parseDownDistance(normQ);
+      const sit = parseDownDistance(normQ, loc);
       const DOWN_BUCKET: Record<number, string> = { 1: '1ST', 2: '2ND', 3: '3RD', 4: '4TH' };
       const sitSnaps = oppSnaps.filter((s) => {
         if (sit.down !== null && s.down !== sit.down && s.downBucket !== DOWN_BUCKET[sit.down]) return false;
@@ -489,17 +473,10 @@ export class CopilotEngine {
       const sitTitle = sit.title;
       if (sitSnaps.length === 0) {
         return {
-          answerText: `Não há snaps validados de **${sitLabel}** na amostra atual de **${opponent}** (N = 0).`,
-          tacticalBreakdown: [
-            `Total de snaps validados em outras descidas: ${oppSnaps.length}.`,
-            `Nenhuma tendência de ${sitLabel} foi projetada sem evidência direta.`
-          ],
+          answerText: t('dn0Answer', { sit: sitLabel, opponent }),
+          tacticalBreakdown: [t('dn0a', { n: oppSnaps.length }), t('dn0b', { sit: sitLabel })],
           supportingSnapIds: [],
-          suggestedQuestions: [
-            'Quais as principais tendências observadas?',
-            'Qual a cobertura predominante geral?',
-            'Eles costumam mandar blitz?'
-          ],
+          suggestedQuestions: [t('q_trends'), t('q_covGeneral'), t('q_blitz')],
           mascotMood: 'idle'
         };
       }
@@ -534,12 +511,12 @@ export class CopilotEngine {
       return {
         answerText:
           topCovVal !== 'UNKNOWN'
-            ? `Em **${sitLabel}**, a defesa de ${opponent} apresenta chamada predominante de **${formatCoverageDisplayName(topCovVal)}** (${(covRate * 100).toFixed(1)}% em N=${covMode!.total} snaps identificáveis).`
-            : `Em **${sitLabel}** (N=${sitSnaps.length}), a cobertura secundária permaneceu **UNKNOWN** por limitação visual.`,
+            ? t('dnAnswer', { sit: sitLabel, opponent, cov: formatCoverageDisplayName(topCovVal), rate: (covRate * 100).toFixed(1), n: covMode!.total })
+            : t('dnAnswerUnk', { sit: sitLabel, n: sitSnaps.length }),
         keyMetric:
           topCovVal !== 'UNKNOWN'
             ? {
-                metric: `Cobertura em ${sitTitle}`,
+                metric: t('dnMetric', { title: sitTitle }),
                 value: topCovVal,
                 rate: `${(covRate * 100).toFixed(1)}%`,
                 lift: `${computedLift.toFixed(2)}x`,
@@ -547,17 +524,17 @@ export class CopilotEngine {
               }
             : undefined,
         tacticalBreakdown: [
-          `Amostra de ${sitLabel}: ${sitSnaps.length} snap(s) auditado(s).`,
+          t('dnSample', { sit: sitLabel, n: sitSnaps.length }),
           topCovVal !== 'UNKNOWN'
-            ? `Cobertura líder em ${sitLabel}: **${topCovVal}** (${covMode!.count}/${covMode!.total}, lift ${computedLift.toFixed(2)}x sobre a linha de base).`
-            : `Cobertura em ${sitLabel} não identificável nos ângulos atuais.`,
-          `Pressão observada em ${sitLabel}: ${fourManOn3rd} snap(s) com 4-Man Rush e ${blitzOn3rd} snap(s) com pressão de 5+ / Sim Pressure.`
+            ? t('dnLead', { sit: sitLabel, cov: topCovVal, c: covMode!.count, t: covMode!.total, lift: computedLift.toFixed(2) })
+            : t('dnLeadUnk', { sit: sitLabel }),
+          t('dnPressure', { sit: sitLabel, four: fourManOn3rd, blitz: blitzOn3rd })
         ],
         supportingSnapIds: snapIds.slice(0, 4),
         suggestedQuestions: [
-          `Quais conceitos de passe batem ${topCovVal !== 'UNKNOWN' ? topCovVal : 'essa estrutura'}?`,
-          `Eles costumam mandar blitz em ${sitLabel}?`,
-          'Como eles reagem contra Trips (3x1)?'
+          t('q_conceptsBeat', { what: topCovVal !== 'UNKNOWN' ? topCovVal : t('q_thisStructure') }),
+          t('q_blitzIn', { sit: sitLabel }),
+          t('q_trips')
         ],
         mascotMood: 'talking'
       };
@@ -587,24 +564,24 @@ export class CopilotEngine {
             );
 
       const breakdownLines = [
-        `Casca Pré-Snap predominante: **${shellMode?.value || 'UNKNOWN'}** (${shellMode ? `${shellMode.count}/${shellMode.total}` : '0'} snaps).`,
+        t('cvShell', { v: shellMode?.value || 'UNKNOWN', n: shellMode ? `${shellMode.count}/${shellMode.total}` : '0' }),
         resolvedCov !== 'UNKNOWN'
-          ? `Cobertura Pós-Snap predominante: **${resolvedCov}** (${covMode ? `${covMode.count}/${covMode.total}` : `${matchingCovSnaps.length}`} snaps identificáveis).`
-          : 'Ângulo de câmera (ex.: Endzone/Cropped) impediu confirmação de cobertura profunda.'
+          ? t('cvPost', { v: resolvedCov, n: covMode ? `${covMode.count}/${covMode.total}` : `${matchingCovSnaps.length}` })
+          : t('cvAngle')
       ];
       if (topCov) {
-        breakdownLines.push(`Tendência situacional verificada: ${topCov.scoutStatement}`);
+        breakdownLines.push(t('cvTend', { s: topCov.scoutStatement }));
       }
 
       return {
         answerText:
           resolvedCov !== 'UNKNOWN'
-            ? `A cobertura primária verificada de **${opponent}** é **${resolvedCov}** (${(resolvedRate * 100).toFixed(1)}% em N=${resolvedSample} snaps com secundária identificável).`
-            : `Não há snaps com cobertura secundária identificável (todos marcados como **UNKNOWN**) na amostra atual de **${opponent}**.`,
+            ? t('cvAnswer', { opponent, cov: resolvedCov, rate: (resolvedRate * 100).toFixed(1), n: resolvedSample })
+            : t('cvUnk', { opponent }),
         keyMetric:
           resolvedCov !== 'UNKNOWN'
             ? {
-                metric: 'Cobertura Predominante',
+                metric: t('cvMetric'),
                 value: resolvedCov,
                 rate: `${(resolvedRate * 100).toFixed(1)}%`,
                 lift: `${resolvedLift.toFixed(2)}x`,
@@ -613,11 +590,7 @@ export class CopilotEngine {
             : undefined,
         tacticalBreakdown: breakdownLines,
         supportingSnapIds: covSnaps.slice(0, 4),
-        suggestedQuestions: [
-          'Qual a cobertura em 3ª descida?',
-          'Como eles reagem contra Trips (3x1)?',
-          'Eles costumam mandar blitz?'
-        ],
+        suggestedQuestions: [t('q_cov3rd'), t('q_trips'), t('q_blitz')],
         mascotMood: 'talking'
       };
     }
@@ -650,26 +623,22 @@ export class CopilotEngine {
 
       return {
         answerText: isBlitzHeavy
-          ? `A defesa de **${opponent}** apresenta perfil agressivo de pressão/blitz em **${(blitzRate * 100).toFixed(1)}%** dos snaps identificáveis (${blitzSnaps.length}/${denom}), frente base **${frontMode?.value || 'UNKNOWN'}**.`
-          : `A defesa de **${opponent}** prioriza **4-Man Rush** (${(fourManRate * 100).toFixed(1)}% em ${fourManSnaps.length}/${denom} snaps identificáveis; blitz em ${(blitzRate * 100).toFixed(1)}%), frente base **${frontMode?.value || 'UNKNOWN'}**.`,
+          ? t('prAgg', { opponent, rate: (blitzRate * 100).toFixed(1), b: blitzSnaps.length, d: denom, front: frontMode?.value || 'UNKNOWN' })
+          : t('prFour', { opponent, rate: (fourManRate * 100).toFixed(1), f: fourManSnaps.length, d: denom, brate: (blitzRate * 100).toFixed(1), front: frontMode?.value || 'UNKNOWN' }),
         keyMetric: {
-          metric: isBlitzHeavy ? 'Taxa de Pressão / Blitz' : 'Taxa de 4-Man Rush',
+          metric: isBlitzHeavy ? t('prMetricBlitz') : t('prMetricFour'),
           value: isBlitzHeavy ? 'BLITZ / SIM PRESSURE' : '4-MAN PASS RUSH',
           rate: `${((isBlitzHeavy ? blitzRate : fourManRate) * 100).toFixed(1)}%`,
           lift: '1.00x',
           sample: denom
         },
         tacticalBreakdown: [
-          `Frente Defensiva Predominante: **${frontMode?.value || 'UNKNOWN'}** (${frontMode ? `${frontMode.count}/${frontMode.total}` : '0'} snaps).`,
-          `Rush Padrão (4-Man / Sem Blitz): ${fourManSnaps.length}/${denom} snaps (${(fourManRate * 100).toFixed(1)}%).`,
-          `Pressão 5+ / Blitz / Sim Pressure: ${blitzSnaps.length}/${denom} snaps (${(blitzRate * 100).toFixed(1)}%).`
+          t('prFront', { v: frontMode?.value || 'UNKNOWN', n: frontMode ? `${frontMode.count}/${frontMode.total}` : '0' }),
+          t('prStd', { f: fourManSnaps.length, d: denom, rate: (fourManRate * 100).toFixed(1) }),
+          t('pr5', { b: blitzSnaps.length, d: denom, rate: (blitzRate * 100).toFixed(1) })
         ],
         supportingSnapIds,
-        suggestedQuestions: [
-          'Qual a cobertura em 3ª descida?',
-          'Como eles reagem contra Trips (3x1)?',
-          'Onde estão as maiores vulnerabilidades?'
-        ],
+        suggestedQuestions: [t('q_cov3rd'), t('q_trips'), t('q_vuln')],
         mascotMood: 'talking'
       };
     }
@@ -688,17 +657,10 @@ export class CopilotEngine {
 
       if (tripsSnaps.length === 0) {
         return {
-          answerText: `Não há snaps validados contra formações **Trips (3x1)** na amostra atual de **${opponent}** (N = 0).`,
-          tacticalBreakdown: [
-            `Amostra total do adversário: ${oppSnaps.length} snap(s), nenhum em estrutura 3x1/Trips.`,
-            'Nenhum percentual de ajuste contra Trips foi estimado sem evidência observada.'
-          ],
+          answerText: t('fm0', { opponent }),
+          tacticalBreakdown: [t('fm0a', { n: oppSnaps.length }), t('fm0b')],
           supportingSnapIds: [],
-          suggestedQuestions: [
-            'Quais as principais tendências observadas?',
-            'Qual a cobertura predominante?',
-            'Eles costumam mandar blitz?'
-          ],
+          suggestedQuestions: [t('q_trends'), t('q_cov'), t('q_blitz')],
           mascotMood: 'idle'
         };
       }
@@ -711,12 +673,12 @@ export class CopilotEngine {
       return {
         answerText:
           topTripsCov !== 'UNKNOWN'
-            ? `Contra formações **TRIPS (3x1)** (N=${tripsSnaps.length}), **${opponent}** respondeu predominantemente com **${topTripsCov}** (${(topTripsRate * 100).toFixed(1)}%).`
-            : `Foram registrados ${tripsSnaps.length} snap(s) em **TRIPS (3x1)** contra **${opponent}**, com cobertura secundária marcada como **UNKNOWN**.`,
+            ? t('fmAnswer', { n: tripsSnaps.length, opponent, cov: topTripsCov, rate: (topTripsRate * 100).toFixed(1) })
+            : t('fmUnk', { n: tripsSnaps.length, opponent }),
         keyMetric:
           topTripsCov !== 'UNKNOWN'
             ? {
-                metric: 'Resposta vs TRIPS (3x1)',
+                metric: t('fmMetric'),
                 value: topTripsCov,
                 rate: `${(topTripsRate * 100).toFixed(1)}%`,
                 lift: '1.00x',
@@ -724,17 +686,13 @@ export class CopilotEngine {
               }
             : undefined,
         tacticalBreakdown: [
-          `Snaps verificados em 3x1 / Trips: ${tripsSnaps.length}.`,
+          t('fmCount', { n: tripsSnaps.length }),
           topTripsCov !== 'UNKNOWN'
-            ? `Ajuste de cobertura predominante: **${topTripsCov}** (${tripsCovMode!.count}/${tripsCovMode!.total} snaps identificáveis).`
-            : 'Secundária não visível para confirmar rotação contra Trips.'
+            ? t('fmAdj', { cov: topTripsCov, c: tripsCovMode!.count, t: tripsCovMode!.total })
+            : t('fmNoSec')
         ],
         supportingSnapIds,
-        suggestedQuestions: [
-          'Qual a cobertura em 3ª descida?',
-          'Eles costumam mandar blitz?',
-          'Onde estão as maiores vulnerabilidades?'
-        ],
+        suggestedQuestions: [t('q_cov3rd'), t('q_blitz'), t('q_vuln')],
         mascotMood: 'talking'
       };
     }
@@ -750,42 +708,31 @@ export class CopilotEngine {
         ).slice(0, 4);
 
         return {
-          answerText: `Nenhuma vulnerabilidade estrutural atingiu o limiar confirmado de **Game Plan Target** para **${opponent}** na amostra atual (${oppSnaps.length} snaps).`,
-          tacticalBreakdown: [
-            `Snaps com quebra técnica/alavanca individual registrada: ${breakdownSnaps.length}.`,
-            'Pelo invariante de evidência VQC, alvos PRIMARY TARGET nunca são declarados sem quebras recorrentes verificadas.'
-          ],
+          answerText: t('vuNone', { opponent, n: oppSnaps.length }),
+          tacticalBreakdown: [t('vuBreak', { n: breakdownSnaps.length }), t('vuInv')],
           supportingSnapIds: breakdownSnaps,
-          suggestedQuestions: [
-            'Quais as principais tendências observadas?',
-            'Qual a cobertura em 3ª descida?',
-            'Eles costumam mandar blitz?'
-          ],
+          suggestedQuestions: [t('q_trends'), t('q_cov3rd'), t('q_blitz')],
           mascotMood: 'talking'
         };
       }
 
       const vulnSnaps = sanitizeSnaps(topVuln.supportingSnapIds || []).slice(0, 4);
       return {
-        answerText: `Vulnerabilidade prioritária identificada contra **${opponent}**: **${topVuln.playerOrStructure}** (VPS ${(topVuln.vps || 0).toFixed(0)} — ${topVuln.priority}).`,
+        answerText: t('vuAnswer', { opponent, target: topVuln.playerOrStructure, vps: (topVuln.vps || 0).toFixed(0), priority: topVuln.priority }),
         keyMetric: {
-          metric: 'Vulnerabilidade Verificada (VPS)',
+          metric: t('vuMetric'),
           value: topVuln.playerOrStructure,
           rate: `${(topVuln.vps || 0).toFixed(0)} PTS`,
           lift: `${topVuln.priority}`,
           sample: vulnSnaps.length
         },
         tacticalBreakdown: [
-          `Gatilho / Padrão: ${topVuln.triggerContext || topVuln.observedBehavior || 'Estresse estrutural verificado'}.`,
-          `Conceito Recomendado: ${topVuln.primaryAttack || 'Consultar quadro de Game Plan'}.`,
-          `Evidência Direta: ${vulnSnaps.length} snap(s) auditado(s) sustentam este alvo.`
+          t('vuTrigger', { x: topVuln.triggerContext || topVuln.observedBehavior || t('vuTriggerDefault') }),
+          t('vuConcept', { x: topVuln.primaryAttack || t('vuConceptDefault') }),
+          t('vuEvidence', { n: vulnSnaps.length })
         ],
         supportingSnapIds: vulnSnaps,
-        suggestedQuestions: [
-          'Qual a cobertura em 3ª descida?',
-          'Como eles reagem contra Trips (3x1)?',
-          'Eles costumam mandar blitz?'
-        ],
+        suggestedQuestions: [t('q_cov3rd'), t('q_trips'), t('q_blitz')],
         mascotMood: 'celebrating'
       };
     }
@@ -795,19 +742,14 @@ export class CopilotEngine {
     const frontMode = computeTopMode(oppSnaps.map((s) => s.front));
     const covMode = computeTopMode(oppSnaps.map((s) => s.coverage));
     return {
-      answerText: `Não consegui ligar "${query}" a um tema que eu saiba responder com os dados de **${opponent}**. Em vez de chutar, deixo o panorama verificado: **${oppSnaps.length} snaps**, frente mais frequente **${frontMode?.value || 'UNKNOWN'}**, cobertura mais frequente **${covMode?.value || 'UNKNOWN'}**.`,
+      answerText: t('fbAnswer', { query, opponent, n: oppSnaps.length, front: frontMode?.value || 'UNKNOWN', cov: covMode?.value || 'UNKNOWN' }),
       tacticalBreakdown: [
-        'Posso responder sobre: tendências gerais, descida e distância, coberturas, pressão/frente, formações (Trips, Empty, Bunch) e vulnerabilidades.',
-        `Frente Base observada: **${frontMode?.value || 'UNKNOWN'}** (${frontMode ? `${frontMode.count}/${frontMode.total}` : '0'} snaps).`,
-        `Cobertura observada: **${covMode?.value || 'UNKNOWN'}** (${covMode ? `${covMode.count}/${covMode.total}` : '0'} snaps).`
+        t('fbCan'),
+        t('fbFront', { v: frontMode?.value || 'UNKNOWN', n: frontMode ? `${frontMode.count}/${frontMode.total}` : '0' }),
+        t('fbCov', { v: covMode?.value || 'UNKNOWN', n: covMode ? `${covMode.count}/${covMode.total}` : '0' })
       ],
       supportingSnapIds: sampleSnaps,
-      suggestedQuestions: [
-        'Quais as principais tendências observadas?',
-        'Qual a cobertura em 3ª descida?',
-        'Como eles reagem contra Trips (3x1)?',
-        'Onde estão as maiores vulnerabilidades?'
-      ],
+      suggestedQuestions: [t('q_trends'), t('q_cov3rd'), t('q_trips'), t('q_vuln')],
       mascotMood: 'puzzled'
     };
   }
