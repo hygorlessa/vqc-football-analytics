@@ -28,6 +28,12 @@ export async function createApp() {
 
   // Mount API router
   app.use('/api', apiRouter);
+  // Last resort for errors forwarded by the router: a generic 500, never a stack trace.
+  app.use('/api', (err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) return next(err);
+    console.error('[API unhandled]', (err as Error)?.message || 'unknown');
+    res.status(500).json({ error: 'Internal error' });
+  });
 
   if (!isProd && process.env.NODE_ENV !== 'test') {
     // Development mode with Vite middleware

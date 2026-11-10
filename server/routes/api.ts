@@ -57,6 +57,7 @@ import {SingleFrameBenchmarkInputSchema,checkSingleFrameEligibility,compareSingl
 import { CostSettingsSchema, buildAiCostReport } from '../analytics/costIntelligence';
 import { buildTacticalDossier } from '../analytics/tacticalDossier';
 import { requireTeamAuth, requireTeamMaster, callerMayUseTeam, respondTeamMembershipRequired } from '../middleware/teamAuth';
+import { forwardAsyncErrors } from '../middleware/asyncErrors';
 import { FormationCounterMatrixEngine } from '../analytics/formationCounterMatrixEngine';
 import {
   FormationTemplateMutationSchema,
@@ -82,7 +83,7 @@ import {
   getMediaSessionSecurityDiagnostics
 } from '../middleware/authMiddleware';
 
-const router = Router();
+const router = forwardAsyncErrors(Router());
 
 // Per-UID rate limiting & concurrency guard for expensive AI and media routes (P1-08)
 interface UserRateState {
