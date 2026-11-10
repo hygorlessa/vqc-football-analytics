@@ -1,8 +1,8 @@
-import React, {useState} from 'react';
+﻿import React, {useState} from 'react';
 import {
-  ChevronLeft,ChevronRight,Film,ShieldCheck,Compass,TrendingUp,Target,Users,Flag,
-  FileSpreadsheet,Settings,LayoutDashboard,Sparkles,BookOpen,
-  LogOut,UserCheck,ScanSearch,BarChart3,Menu,X
+  ChevronLeft,ChevronRight,Film,ListChecks,Binoculars,TrendingUp,ShieldAlert,IdCard,Swords,ClipboardList,UsersRound,
+  FileSpreadsheet,Settings,LayoutDashboard,BookOpen,
+  LogOut,ScanSearch,BarChart3,Menu,X
 } from 'lucide-react';
 import {APP_VERSION} from '../../server/types/football';
 import {LanguageSelector,useLocale} from '../i18n/LocaleContext';
@@ -22,23 +22,25 @@ interface Props {
   userLabel?:string;
   onSignOut?:()=>void;
 }
+/** Football field-goal uprights (lucide has none): base post, crossbar and two uprights. */
+const FieldGoalPost:React.FC<{className?:string}>=({className})=><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><path d="M12 22v-9M5 13h14M5 13V3M19 13V3"/></svg>;
 const items:{tab:AppTab;label:string;icon:React.ReactNode}[]=[
   {tab:'dashboard',label:'Dashboard',icon:<LayoutDashboard className="h-[18px] w-[18px]"/>},
   {tab:'games',label:'Games & Film',icon:<Film className="h-[18px] w-[18px]"/>},
-  {tab:'qc',label:'QC Queue',icon:<ShieldCheck className="h-[18px] w-[18px]"/>},
-  {tab:'advance-scout',label:'Advance Scout',icon:<Compass className="h-[18px] w-[18px]"/>},
+  {tab:'qc',label:'QC Queue',icon:<ListChecks className="h-[18px] w-[18px]"/>},
+  {tab:'advance-scout',label:'Advance Scout',icon:<Binoculars className="h-[18px] w-[18px]"/>},
   {tab:'tactical-intelligence',label:'Tactical Intelligence',icon:<ScanSearch className="h-[18px] w-[18px]"/>},
   {tab:'benchmark-center',label:'Benchmark Center',icon:<BarChart3 className="h-[18px] w-[18px]"/>},
   {tab:'tendencies',label:'Tendency Engine',icon:<TrendingUp className="h-[18px] w-[18px]"/>},
-  {tab:'vulnerabilities',label:'Vulnerabilities',icon:<Target className="h-[18px] w-[18px]"/>},
-  {tab:'game-plan',label:'Game Plan Board',icon:<Sparkles className="h-[18px] w-[18px]"/>},
+  {tab:'vulnerabilities',label:'Vulnerabilities',icon:<ShieldAlert className="h-[18px] w-[18px]"/>},
+  {tab:'game-plan',label:'Game Plan Board',icon:<ClipboardList className="h-[18px] w-[18px]"/>},
   {tab:'playbook',label:'Playbook Studio',icon:<BookOpen className="h-[18px] w-[18px]"/>},
-  {tab:'players',label:'Player Profiles',icon:<Users className="h-[18px] w-[18px]"/>},
-  {tab:'special-teams',label:'Special Teams',icon:<Flag className="h-[18px] w-[18px]"/>},
-  {tab:'opponents',label:'Opponents',icon:<Users className="h-[18px] w-[18px]"/>},
+  {tab:'players',label:'Player Profiles',icon:<IdCard className="h-[18px] w-[18px]"/>},
+  {tab:'special-teams',label:'Special Teams',icon:<FieldGoalPost className="h-[18px] w-[18px]"/>},
+  {tab:'opponents',label:'Opponents',icon:<Swords className="h-[18px] w-[18px]"/>},
   {tab:'exports',label:'Exports (V4 / V5)',icon:<FileSpreadsheet className="h-[18px] w-[18px]"/>},
   {tab:'settings',label:'Config & Rules',icon:<Settings className="h-[18px] w-[18px]"/>},
-  {tab:'team-settings',label:'Team & Staff RBAC',icon:<UserCheck className="h-[18px] w-[18px]"/>}
+  {tab:'team-settings',label:'Team & Staff RBAC',icon:<UsersRound className="h-[18px] w-[18px]"/>}
 ];
 /** The menu is grouped by what the coach is doing: look at the film, study the opponent, build the plan, run the system. */
 const groups:{label:string;tabs:AppTab[]}[]=[
@@ -125,7 +127,7 @@ export const Navigation:React.FC<Props>=({
   );
   return <>
     <header className="z-20 flex h-[var(--vqc-mobile-header-height)] shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[#0B132B] px-3 lg:hidden"
-      aria-label="Cabeçalho móvel VQC">
+      aria-label="CabeÃ§alho mÃ³vel VQC">
       <span className="flex min-w-0 items-center gap-2">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500 to-cyan-700 text-xs font-black text-white">VQC</span>
         <span className="min-w-0">
@@ -156,7 +158,7 @@ export const Navigation:React.FC<Props>=({
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500 to-cyan-700 text-xs font-black text-white">VQC</span>
             <div className="min-w-0">
               <span className="block truncate text-sm font-semibold text-white">Virtual QC</span>
-              <span className="block truncate text-[11px] text-slate-400">Advance Scout · v{APP_VERSION}</span>
+              <span className="block truncate text-[11px] text-slate-400">Advance Scout Â· v{APP_VERSION}</span>
             </div>
           </div>
         )}

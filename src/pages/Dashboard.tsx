@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   TrendingUp,
-  ShieldCheck,
+  ListChecks,
   Target,
   Film,
   Sparkles,
@@ -151,7 +151,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
                   }`}
                 >
                   <span>{item.text}</span>
-                  <Button variant="secondary"  onClick={() => onNavigateToTab('qc')} icon={<ShieldCheck className="h-4 w-4" />}>
+                  <Button variant="secondary"  onClick={() => onNavigateToTab('qc')} icon={<ListChecks className="h-4 w-4" />}>
                     {item.action}
                   </Button>
                 </li>
@@ -215,7 +215,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
             label={t('Awaiting QC')}
             value={pendingQCSnaps.length}
             hint={t('Reviews that unlock full weight in the stats')}
-            icon={<ShieldCheck className="h-5 w-5" />}
+            icon={<ListChecks className="h-5 w-5" />}
             tone={pendingQCSnaps.length > 0 ? 'warning' : 'neutral'}
           />
         </div>
