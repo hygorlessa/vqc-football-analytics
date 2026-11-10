@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {describe,it} from 'node:test';
 
@@ -8,11 +9,15 @@ const url=new URL(
  import.meta.url
 );
 const script=readFileSync(url,'utf8');
+const scriptPath=fileURLToPath(url);
+// Windows machines without Git Bash or WSL cannot run this check locally; CI (Linux) must, so it is never skipped there.
+const bashAvailable=!spawnSync('bash',['--version'],{encoding:'utf8'}).error;
+const skipRealBash=!bashAvailable && !process.env.CI ? 'bash is not installed on this machine' : false;
 describe('P7-G10.47 no-mutation Cloud Shell IAM review contract',()=>{
- it('parses with real Bash, is noninteractive and refuses CLI selectors',()=>{
-  const syntax=spawnSync('bash',['-n',url.pathname],{encoding:'utf8'});
-  assert.equal(syntax.status,0,syntax.stderr);
-  const denied=spawnSync('bash',[url.pathname,'--write'],{
+ it('parses with real Bash, is noninteractive and refuses CLI selectors',{skip:skipRealBash},()=>{
+  const syntax=spawnSync('bash',['-n',scriptPath],{encoding:'utf8'});
+  assert.equal(syntax.status,0,syntax.stderr||String(syntax.error));
+  const denied=spawnSync('bash',[scriptPath,'--write'],{
    encoding:'utf8',env:{PATH:process.env.PATH??''}
   });
   assert.equal(denied.status,2);

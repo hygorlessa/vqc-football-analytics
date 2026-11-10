@@ -147,7 +147,7 @@ describe('P7-G10.46 dedicated staging DEVELOPMENT WIF census preflight',()=>{
  it('requires cloud-free PR tests and a separate protected manual-only job',()=>{
   const text=readFileSync(new URL(
    '../.github/workflows/vqc-development-readiness.yml',import.meta.url
-  ),'utf8');
+  ),'utf8').replace(/\r\n/g,'\n');
   const sections=text.split('\n  live-readiness:\n');
   assert.equal(sections.length,2);
   assert.match(sections[0],/if: github\.event_name == 'pull_request' \|\| inputs\.mode == 'CHECK_ONLY'/);
