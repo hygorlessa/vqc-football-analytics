@@ -63,6 +63,14 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
     if (cvFileInputRef.current) cvFileInputRef.current.value = '';
   };
 
+  // While an answer is being prepared, Coach Pigskin writes on his clipboard and the status line rotates.
+  const [loadingStep, setLoadingStep] = useState(0);
+  useEffect(() => {
+    if (!loading) { setLoadingStep(0); return; }
+    const id = window.setInterval(() => setLoadingStep((s) => (s + 1) % 3), 1400);
+    return () => window.clearInterval(id);
+  }, [loading]);
+
   // Film rooms (games) of this opponent the coach can pick to limit the answer; none picked = all of them.
   const [opponentGames, setOpponentGames] = useState<GameRecord[]>([]);
   const [pickedGameIds, setPickedGameIds] = useState<string[]>([]);
@@ -113,7 +121,7 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
     setMessages((prev) => [...prev, userMsg]);
     setInputQuery('');
     setLoading(true);
-    setMascotMood('thinking');
+    setMascotMood('writing');
 
     try {
       const res = await api.askCopilot(q, opponent, cvAttachment?.result.records, {
@@ -381,9 +389,13 @@ export const CoachCopilotDrawer: React.FC<CoachCopilotDrawerProps> = ({
 
         {loading && (
           <div className="flex items-center gap-2 p-3 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-300 animate-pulse">
-            <PixelFootballMascot mood="thinking" size="sm" />
-            <span className="text-[11px] text-cyan-400 font-bold">
-              {fill(tr('Consultando {count} snaps e tendências de {opponent}...'), { count: snaps.length, opponent })}
+            <PixelFootballMascot mood="writing" size="md" />
+            <span className="text-[11px] text-cyan-400 font-bold" aria-live="polite">
+              {loadingStep === 0
+                ? fill(tr('Consultando {count} snaps e tendências de {opponent}...'), { count: snaps.length, opponent })
+                : loadingStep === 1
+                ? tr('Anotando na prancheta...')
+                : tr('Conferindo as evidências...')}
             </span>
           </div>
         )}

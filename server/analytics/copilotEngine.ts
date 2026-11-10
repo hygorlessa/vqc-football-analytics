@@ -15,8 +15,11 @@ import {
   parseDownDistance,
   parseGameScope,
   sortGamesNewestFirst,
+  DATA_TOPICS,
   type CopilotTopic
 } from './copilotLanguage';
+import { countTermInSnaps, findGlossaryEntries, isExplainerQuestion } from './copilotGlossary';
+import { answerConcepts, answerPersonnel, answerResults, answerRunPass } from './copilotAnswers';
 
 export interface CopilotScope {
   reason: string;
@@ -48,7 +51,7 @@ export interface CopilotResponse {
   tacticalBreakdown: string[];
   supportingSnapIds: string[];
   suggestedQuestions: string[];
-  mascotMood: 'idle' | 'thinking' | 'talking' | 'celebrating' | 'puzzled';
+  mascotMood: 'idle' | 'thinking' | 'talking' | 'celebrating' | 'puzzled' | 'writing';
   /** Which film rooms the numbers come from (present whenever the caller's games are known). */
   scope?: CopilotScope;
 }
@@ -58,14 +61,22 @@ const TOPIC_QUESTION: Record<Exclude<CopilotTopic, 'COMPARE'>, string> = {
   COVERAGE: 'Qual a cobertura predominante?',
   PRESSURE: 'Eles costumam mandar blitz?',
   FORMATION: 'Como eles reagem contra Trips (3x1)?',
-  VULNERABILITY: 'Onde estão as maiores vulnerabilidades?'
+  VULNERABILITY: 'Onde estão as maiores vulnerabilidades?',
+  RUN_PASS: 'Eles passam ou correm mais?',
+  PERSONNEL: 'Qual o personnel mais usado?',
+  RESULTS: 'Como foi o sucesso das jogadas?',
+  CONCEPTS: 'Quais conceitos de passe eles enfrentaram?'
 };
 const TOPIC_NAME: Record<Exclude<CopilotTopic, 'COMPARE'>, string> = {
   DOWN_DISTANCE: 'descida e distância',
   COVERAGE: 'cobertura',
   PRESSURE: 'pressão',
   FORMATION: 'formação',
-  VULNERABILITY: 'vulnerabilidades'
+  VULNERABILITY: 'vulnerabilidades',
+  RUN_PASS: 'passe e corrida',
+  PERSONNEL: 'personnel',
+  RESULTS: 'resultados',
+  CONCEPTS: 'conceitos'
 };
 
 function computeTopMode(values: string[]): { value: string; count: number; total: number; rate: number } | null {
@@ -176,13 +187,20 @@ export class CopilotEngine {
     const scopeGames = scopeSel.gameIds === null ? oppGames : oppGames.filter((g) => idSet.has(g.gameId));
     const perGame = sortGamesNewestFirst(scopeGames).map((g) => ({ game: g, snaps: eligible.filter((s) => s.gameId === g.gameId) }));
 
+    // "O que é Tite?" / "explique MOD": answered from the VQC curriculum glossary, with how often the term shows in this opponent's snaps.
+    const glossaryHits = isExplainerQuestion(normQ) ? findGlossaryEntries(normQ) : [];
+
     let response: CopilotResponse;
-    if (topics.includes('COMPARE')) {
+    if (glossaryHits.length > 0) {
+      response = CopilotEngine.explainTerms(glossaryHits, opp, eligible);
+    } else if (topics.includes('COMPARE')) {
       response = CopilotEngine.compareGames(opp, perGame, scopeSel.gameIds === null ? 'todos os film rooms' : scopeSel.reason);
     } else {
       response = CopilotEngine.answer(effectiveQuery, opp, scopedSnaps, scopedTendencies, scopedVulns);
-      const coveredByPrimary = topics[0] === 'DOWN_DISTANCE' ? new Set<CopilotTopic>(['COVERAGE', 'PRESSURE']) : new Set<CopilotTopic>();
-      const extras = topics.filter((t): t is Exclude<CopilotTopic, 'COMPARE'> => t !== 'COMPARE' && !coveredByPrimary.has(t)).slice(1);
+      // Named data topics (passe/corrida, personnel, resultados, conceitos) are answered first, then the older topics.
+      const ordered = [...topics.filter((t) => DATA_TOPICS.includes(t)), ...topics.filter((t) => !DATA_TOPICS.includes(t) && t !== 'COMPARE')];
+      const coveredByPrimary = ordered[0] === 'DOWN_DISTANCE' ? new Set<CopilotTopic>(['COVERAGE', 'PRESSURE']) : new Set<CopilotTopic>();
+      const extras = ordered.filter((t): t is Exclude<CopilotTopic, 'COMPARE'> => t !== 'COMPARE' && !coveredByPrimary.has(t)).slice(1);
       if (extras.length > 0) {
         response = {
           ...response,
@@ -206,6 +224,35 @@ export class CopilotEngine {
       };
     }
     return response;
+  }
+
+  /** Explains curriculum terms in the library's own words and counts how often each is a label in this opponent's validated snaps. */
+  private static explainTerms(
+    entries: ReturnType<typeof findGlossaryEntries>,
+    opponent: string,
+    snaps: SnapMaster[]
+  ): CopilotResponse {
+    const lines: string[] = [];
+    for (const e of entries) {
+      const c = countTermInSnaps(e, snaps);
+      lines.push(
+        c === null
+          ? `**${e.term}**: conceito do currículo; não é um rótulo que o VQC guarda nos snaps, então não há contagem nos dados de ${opponent}.`
+          : `**${e.term}** nos snaps validados de ${opponent}: ${c.count}/${c.total}${c.total ? ` (${((c.count / c.total) * 100).toFixed(1)}%)` : ''}.`
+      );
+    }
+    const first = entries[0];
+    return {
+      answerText: `**${first.term}**: ${first.definition}`,
+      tacticalBreakdown: [
+        ...entries.slice(1).map((e) => `**${e.term}**: ${e.definition}`),
+        ...lines,
+        'Definição do currículo de coaching do VQC; a contagem é só de rótulos auditados.'
+      ],
+      supportingSnapIds: [],
+      suggestedQuestions: ['Qual a cobertura predominante?', 'Qual a frente predominante?', 'Como eles reagem contra Trips (3x1)?'],
+      mascotMood: 'talking'
+    };
   }
 
   /** Game-by-game comparison of the same opponent: descriptive, with each film room's own sample size. */
@@ -307,6 +354,31 @@ export class CopilotEngine {
     const isVulnerabilityIntent = topics.includes('VULNERABILITY');
     const hasTopicIntent =
       isDownDistanceIntent || isCoverageIntent || isPressureIntent || isFormationIntent || isVulnerabilityIntent;
+
+    // Named data topics first (passe/corrida, personnel, resultados, conceitos); a down/distance wording narrows the snaps they read.
+    const dataTopic = topics.find((t) => DATA_TOPICS.includes(t));
+    if (dataTopic) {
+      let pool = oppSnaps;
+      let situation = '';
+      if (isDownDistanceIntent) {
+        const sit = parseDownDistance(normQ);
+        const bucket: Record<number, string> = { 1: '1ST', 2: '2ND', 3: '3RD', 4: '4TH' };
+        pool = oppSnaps.filter((s) => {
+          if (sit.down !== null && s.down !== sit.down && s.downBucket !== bucket[sit.down]) return false;
+          if (sit.distance === null) return true;
+          const b = String(s.distanceBucket || '').toUpperCase();
+          return sit.distance === 'LONG' ? b.startsWith('LONG') || b.startsWith('VERY LONG') : b.startsWith(sit.distance);
+        });
+        situation = sit.label;
+      }
+      if (dataTopic === 'RUN_PASS') return answerRunPass(opponent, pool, situation);
+      if (dataTopic === 'PERSONNEL') {
+        const code = normQ.match(/\b(10|11|12|13|20|21|22)p\b/)?.[0].toUpperCase() ?? null;
+        return answerPersonnel(opponent, pool, code, situation);
+      }
+      if (dataTopic === 'RESULTS') return answerResults(opponent, pool, situation);
+      return answerConcepts(opponent, pool, situation);
+    }
 
     // 1. INTENT: Tendências Gerais / Principais Tendências / Identidade (only when no topic was asked)
     if (

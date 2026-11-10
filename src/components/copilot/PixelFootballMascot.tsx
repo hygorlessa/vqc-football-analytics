@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type MascotMood = 'idle' | 'thinking' | 'talking' | 'celebrating' | 'puzzled';
+export type MascotMood = 'idle' | 'thinking' | 'talking' | 'celebrating' | 'puzzled' | 'writing';
 
 interface PixelFootballMascotProps {
   mood?: MascotMood;
@@ -71,8 +71,18 @@ export const PixelFootballMascot: React.FC<PixelFootballMascotProps> = ({
         .vqc-dot-3 { animation: vqc-mascot-dot 1s 0.4s infinite; }
         .vqc-sparkle { animation: vqc-mascot-sparkle 0.9s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
         .vqc-puzzled { animation: vqc-mascot-wobble 2.4s ease-in-out infinite; }
+        @keyframes vqc-mascot-writing { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-1px) rotate(1.5deg); } }
+        @keyframes vqc-line-write { 0% { transform: scaleX(0); } 55%, 100% { transform: scaleX(1); } }
+        @keyframes vqc-pencil-move { 0% { transform: translate(-3px, 0); } 25% { transform: translate(0, 0.5px); } 50% { transform: translate(-3px, 2px); } 75% { transform: translate(0, 2.5px); } 100% { transform: translate(-3px, 4px); } }
+        @keyframes vqc-look-around { 0%, 55%, 100% { transform: translateX(0); } 62%, 72% { transform: translateX(-1px); } 80%, 90% { transform: translateX(1px); } }
+        .vqc-writing { animation: vqc-mascot-writing 0.9s ease-in-out infinite; }
+        .vqc-line { transform-box: fill-box; transform-origin: left center; animation: vqc-line-write 2.4s steps(6, end) infinite; }
+        .vqc-line-2 { animation-delay: 0.8s; }
+        .vqc-line-3 { animation-delay: 1.6s; }
+        .vqc-pencil { animation: vqc-pencil-move 2.4s linear infinite; }
+        .vqc-look { animation: vqc-look-around 7s ease-in-out infinite; }
         @media (prefers-reduced-motion: reduce) {
-          .vqc-float, .vqc-celebrate, .vqc-thinking, .vqc-puzzled, .vqc-blink, .vqc-mouth-talk, .vqc-mic-led, .vqc-dot-1, .vqc-dot-2, .vqc-dot-3, .vqc-sparkle { animation: none !important; }
+          .vqc-float, .vqc-celebrate, .vqc-thinking, .vqc-puzzled, .vqc-blink, .vqc-mouth-talk, .vqc-mic-led, .vqc-dot-1, .vqc-dot-2, .vqc-dot-3, .vqc-sparkle, .vqc-writing, .vqc-line, .vqc-pencil, .vqc-look { animation: none !important; }
         }      `}</style>
 
       {/* SVG Retro Pixel Art Football (24x24 pixel grid) */}
@@ -88,6 +98,8 @@ export const PixelFootballMascot: React.FC<PixelFootballMascotProps> = ({
             ? 'vqc-thinking'
             : mood === 'puzzled'
             ? 'vqc-puzzled'
+            : mood === 'writing'
+            ? 'vqc-writing'
             : 'vqc-float'
         }`}
       >
@@ -179,13 +191,17 @@ export const PixelFootballMascot: React.FC<PixelFootballMascotProps> = ({
           <g className="vqc-blink">
             {/* Left Eye */}
             <rect x="8" y="11" width="3" height="3" fill="#FFFFFF" />
-            <rect x="9" y="12" width="2" height="2" fill="#0F172A" />
-            <rect x="10" y="12" width="1" height="1" fill="#38BDF8" />
+            <g className="vqc-look">
+              <rect x="9" y="12" width="2" height="2" fill="#0F172A" />
+              <rect x="10" y="12" width="1" height="1" fill="#38BDF8" />
+            </g>
 
             {/* Right Eye */}
             <rect x="13" y="11" width="3" height="3" fill="#FFFFFF" />
-            <rect x="14" y="12" width="2" height="2" fill="#0F172A" />
-            <rect x="15" y="12" width="1" height="1" fill="#38BDF8" />
+            <g className="vqc-look">
+              <rect x="14" y="12" width="2" height="2" fill="#0F172A" />
+              <rect x="15" y="12" width="1" height="1" fill="#38BDF8" />
+            </g>
 
             {/* Glasses / Coach Shades Rim (Optional sleek top frame) */}
             <rect x="7" y="10" width="10" height="1" fill="#047857" opacity="0.8" />
@@ -226,6 +242,20 @@ export const PixelFootballMascot: React.FC<PixelFootballMascotProps> = ({
             <rect className="vqc-sparkle" x="1" y="2" width="1" height="1" />
             <rect className="vqc-sparkle" x="22" y="3" width="1" height="1" style={{ animationDelay: '0.3s' }} />
             <rect className="vqc-sparkle" x="20" y="0" width="1" height="1" style={{ animationDelay: '0.6s' }} />
+          </g>
+        )}
+        {mood === 'writing' && (
+          <g data-testid="mascot-clipboard">
+            <rect x="15" y="13" width="8" height="10" fill="#78350F" />
+            <rect x="16" y="14" width="6" height="8" fill="#F8FAFC" />
+            <rect x="17" y="12" width="4" height="2" fill="#94A3B8" />
+            <rect className="vqc-line vqc-line-1" x="17" y="16" width="4" height="1" fill="#0EA5E9" />
+            <rect className="vqc-line vqc-line-2" x="17" y="18" width="4" height="1" fill="#0EA5E9" />
+            <rect className="vqc-line vqc-line-3" x="17" y="20" width="3" height="1" fill="#0EA5E9" />
+            <g className="vqc-pencil">
+              <rect x="21" y="15" width="1" height="3" fill="#FACC15" />
+              <rect x="21" y="18" width="1" height="1" fill="#1E293B" />
+            </g>
           </g>
         )}
         {mood === 'puzzled' && (

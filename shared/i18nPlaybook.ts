@@ -374,6 +374,8 @@ export const playbookSourcePairs: Array<readonly [string, string, string]> = [
   ['Anexa um arquivo de candidatos exportado pelo laboratório. Fica só nesta sessão; a origem declarada não é verificada.', 'Attaches a candidates file exported by the lab. It stays in this session only; the declared origin is not verified.', 'Adjunta un archivo de candidatos exportado por el laboratorio. Solo permanece en esta sesión; el origen declarado no se verifica.'],
   ['Anexar candidatos CV', 'Attach CV candidates', 'Adjuntar candidatos CV'],
   ['Film rooms:', 'Film rooms:', 'Film rooms:'],
+  ['Anotando na prancheta...', 'Taking notes on the clipboard...', 'Anotando en la tablilla...'],
+  ['Conferindo as evidências...', 'Checking the evidence...', 'Revisando la evidencia...'],
   ['Todos', 'All', 'Todos'],
   ['Dica do Coach Pigskin', 'Coach Pigskin tip', 'Consejo de Coach Pigskin'],
   ['Outra dica', 'Another tip', 'Otro consejo'],
