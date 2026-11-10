@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { RefreshCw, Target } from 'lucide-react';
-import { VulnerabilityRecord } from '../../server/types/football';
+import { VulnerabilityRecord, SnapMaster } from '../../server/types/football';
 import { api } from '../api/client';
 import { useLocale } from '../i18n/LocaleContext';
 import { fill } from '../../shared/i18n';
+import { resolveRecordOpponent } from '../utils/recordOpponent';
+import { CoachCopilotLauncher } from '../components/copilot/CoachCopilotLauncher';
 import { Badge, Card, EmptyState, InfoTip, PageHeader, type Tone } from '../components/ui';
 
 const SCALE: { range: string; label: string; tone: string }[] = [
@@ -40,6 +42,9 @@ export const VulnerabilitiesView: React.FC = () => {
   const { t: tr } = useLocale();
   const [vulnerabilities, setVulnerabilities] = useState<VulnerabilityRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  // Only used to know which opponent a card belongs to; a failure just hides the Pigskin buttons.
+  const [snaps, setSnaps] = useState<SnapMaster[]>([]);
+  useEffect(() => { api.getSnaps().then(setSnaps).catch(() => setSnaps([])); }, []);
 
   useEffect(() => {
     loadVulns();
@@ -163,6 +168,12 @@ export const VulnerabilitiesView: React.FC = () => {
                       note={fill(tr('Film: {o} · Rule: {r}'), { o: v.observedExploitability1to5 ?? 'N/A', r: v.theoreticalExploitability1to5 ?? v.exploitability1to5 })}
                     />
                   </div>
+
+                  {resolveRecordOpponent(v, snaps) && v.primaryAttack && (
+                    <div className="mt-3 flex justify-end">
+                      <CoachCopilotLauncher opponent={resolveRecordOpponent(v, snaps)} question={fill(tr('What is {term}?'), { term: v.primaryAttack })} />
+                    </div>
+                  )}
 
                   <div className="mt-4 grid grid-cols-1 gap-3 border-t border-white/10 pt-4 lg:grid-cols-3">
                     <div className="rounded-xl border border-white/10 bg-slate-950/50 p-3">
