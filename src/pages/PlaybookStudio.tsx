@@ -193,7 +193,7 @@ export const PlaybookStudio: React.FC = () => {
 
   if (editor) return (
     <div className="flex h-full min-h-0 flex-col">
-      {error && <div role="alert" className="m-3 flex flex-wrap items-center gap-3 rounded-lg border border-rose-800 bg-rose-950/70 px-4 py-2 text-sm text-rose-200">
+      {error && <div role="alert" className="m-3 flex flex-wrap items-center gap-3 rounded-xl border border-rose-800 bg-rose-950/70 px-4 py-2 text-sm text-rose-200">
         <span className="min-w-0 flex-1">{error}</span>
         {revisionConflict && <button onClick={() => {
           const copy = { ...editor.diagram, diagramId: '', revision: 0, status: 'DRAFT' as const };
@@ -204,9 +204,9 @@ export const PlaybookStudio: React.FC = () => {
           const latest = await api.getPlayDiagrams(teamId.trim());
           const found = latest.find((item) => item.diagramId === editor.diagram.diagramId);
           if (found) { setDiagrams(latest); edit(found); setError(''); setRevisionConflict(false); }
-        }} className="min-h-9 rounded border border-slate-700 px-3 text-xs">{tr('Carregar versão atual')}</button>}
+        }} className="min-h-9 rounded border border-white/15 px-3 text-xs">{tr('Carregar versão atual')}</button>}
       </div>}
-      {notice && <div role="status" className="m-3 rounded-lg border border-emerald-800 bg-emerald-950/60 px-4 py-2 text-sm text-emerald-200">{notice}</div>}
+      {notice && <div role="status" className="m-3 rounded-xl border border-emerald-800 bg-emerald-950/60 px-4 py-2 text-sm text-emerald-200">{notice}</div>}
       <PlayDiagramEditor
         state={editor}
         dispatch={(action) => setEditor((current) => current ? playDiagramReducer(current, action) : current)}
@@ -225,31 +225,31 @@ export const PlaybookStudio: React.FC = () => {
   return (
     <div className="flex h-full min-h-0 flex-col">
       {showLegacyImport && <LegacyPlayImport teamId={teamId.trim()} onImport={importLegacy} onClose={() => setShowLegacyImport(false)} />}
-      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-800 bg-[#0b1323] px-4 py-3">
+      <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/10 bg-slate-900/60 px-4 py-3">
         <div className="flex flex-wrap items-end gap-3">
-          {teams.length > 1 ? <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{tr('Equipe ativa')}
-            <select value={teamId} onChange={(event) => selectTeam(event.target.value)} className="mt-1 block min-h-10 min-w-56 rounded-lg border border-slate-700 bg-slate-950 px-3 text-sm text-white">
+          {teams.length > 1 ? <label className="text-xs font-bold uppercase tracking-wider text-slate-400">{tr('Equipe ativa')}
+            <select value={teamId} onChange={(event) => selectTeam(event.target.value)} className="mt-1 block min-h-10 min-w-56 rounded-xl border border-white/15 bg-slate-950 px-3 text-sm text-white">
               {teams.map(({ team }) => <option key={team.teamId} value={team.teamId}>{team.name}</option>)}
             </select>
           </label> : <span className="text-sm font-semibold text-white">{activeTeam?.name}</span>}
-          <span className="inline-flex items-center gap-2 text-[11px] text-slate-500"><span className="h-4 w-4 rounded border border-white/20" style={{ backgroundColor: activeTeam?.primaryColor ?? '#1e293b' }} />{tr('Equipe compartilhada · acesso validado pelo servidor')}</span>
+          <span className="inline-flex items-center gap-2 text-xs text-slate-500"><span className="h-4 w-4 rounded border border-white/20" style={{ backgroundColor: activeTeam?.primaryColor ?? '#1e293b' }} />{tr('Equipe compartilhada · acesso validado pelo servidor')}</span>
         </div>
         <div className="flex gap-2">
           {(['PLAYS', 'INSTALLS'] as StudioSection[]).map((value) => (
             <button key={value} onClick={() => setSection(value)} aria-pressed={section === value}
-              className={`min-h-10 rounded-lg px-4 text-xs font-bold ${section === value ? 'bg-indigo-900 text-indigo-100' : 'border border-slate-700 text-slate-400'}`}>
+              className={`min-h-10 rounded-xl px-4 text-xs font-bold ${section === value ? 'bg-cyan-900 text-cyan-100' : 'border border-white/15 text-slate-400'}`}>
               {value === 'PLAYS' ? tr('Jogadas') : tr('Installs')}
             </button>
           ))}
         </div>
       </div>
-      {error && <div role="alert" className="mx-4 mt-3 flex items-center gap-2 rounded-lg border border-rose-800 bg-rose-950/70 px-4 py-3 text-sm text-rose-200"><ShieldAlert className="h-4 w-4" />{error}<button className="ml-auto underline" onClick={() => void load()}>{tr('Tentar novamente')}</button></div>}
-      {notice && <div role="status" className="mx-4 mt-3 rounded-lg border border-emerald-800 bg-emerald-950/60 px-4 py-2 text-sm text-emerald-200">{notice}</div>}
+      {error && <div role="alert" className="mx-4 mt-3 flex items-center gap-2 rounded-xl border border-rose-800 bg-rose-950/70 px-4 py-3 text-sm text-rose-200"><ShieldAlert className="h-4 w-4" />{error}<button className="ml-auto underline" onClick={() => void load()}>{tr('Tentar novamente')}</button></div>}
+      {notice && <div role="status" className="mx-4 mt-3 rounded-xl border border-emerald-800 bg-emerald-950/60 px-4 py-2 text-sm text-emerald-200">{notice}</div>}
       {loading ? <div className="m-auto text-sm text-slate-400">{tr('Carregando playbook…')}</div> : section === 'PLAYS' ? (
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex flex-wrap gap-2 border-b border-slate-800 bg-slate-950 px-4 py-2">
+          <div className="flex flex-wrap gap-2 border-b border-white/10 bg-slate-950 px-4 py-2">
             {units.map((item) => <button key={item.value} onClick={() => setUnit(item.value)} aria-pressed={unit === item.value}
-              className={`min-h-10 rounded-lg px-4 text-xs font-bold ${unit === item.value ? 'border border-cyan-700 bg-cyan-950/50 text-cyan-200' : 'text-slate-400'}`}>{tr(item.label)}</button>)}
+              className={`min-h-10 rounded-xl px-4 text-xs font-bold ${unit === item.value ? 'border border-cyan-700 bg-cyan-950/50 text-cyan-200' : 'text-slate-400'}`}>{tr(item.label)}</button>)}
           </div>
           <PlayLibrary diagrams={diagrams} unit={unit} query={query} onQueryChange={setQuery} onCreate={create}
             onEdit={edit} onArchive={(diagram) => void archive(diagram)} onDuplicate={duplicate}
