@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { fill } from '../../shared/i18n';
 import { useLocale } from '../i18n/LocaleContext';
+import { PageSkeleton } from '../components/ui';
 import { canClaimTeamMaster, canManageTeamIdentity, useTeamContext } from '../teams/TeamContext';
 import { getTeamColorText } from '../components/playbook/playFieldViewport';
 import type { Team, TeamMembership, TeamPlaybook, TeamStaffRole, TeamOwnershipTransfer } from '../../server/types/football';
@@ -158,7 +159,7 @@ export const TeamSettings: React.FC = () => {
     } finally { setBusy(false); }
   };
 
-  if (loading) return <div className="p-8 text-sm text-slate-400">{tr('Carregando configurações da equipe…')}</div>;
+  if (loading) return <PageSkeleton label={tr('Carregando configurações da equipe…')} variant="form" />;
   if (!activeTeam || !activeMembership) return <div className="p-8 text-sm text-slate-400">{tr('Selecione uma equipe para continuar.')}</div>;
 
   return (
