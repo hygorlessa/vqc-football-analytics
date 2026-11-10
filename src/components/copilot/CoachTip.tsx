@@ -9,11 +9,13 @@ const browserStorage = () => {
 };
 
 /** A small, dismissible hint from Coach Pigskin. Each tip can be hidden for good; nothing is sent anywhere. */
-export const CoachTip: React.FC<{ page: TipPage; className?: string }> = ({ page, className = '' }) => {
+/** `skipIds` hides tips for now without dismissing them for good (e.g. a tip the page already says on screen). */
+export const CoachTip: React.FC<{ page: TipPage; className?: string; skipIds?: readonly string[] }> = ({ page, className = '', skipIds = [] }) => {
   const { t: tr } = useLocale();
   const [dismissed, setDismissed] = useState(() => readDismissed(browserStorage()));
   const [cursor, setCursor] = useState(0);
-  const tip = useMemo(() => pickTip(page, dismissed, cursor), [page, dismissed, cursor]);
+  const skipKey = skipIds.join('|');
+  const tip = useMemo(() => pickTip(page, new Set([...dismissed, ...skipIds]), cursor), [page, dismissed, cursor, skipKey]);
   if (!tip) return null;
 
   const dismiss = () => {

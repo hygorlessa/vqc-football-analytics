@@ -18,8 +18,8 @@ export const OpponentsView: React.FC = () => {
   const [showModal, setShowModal] = useState<boolean>(false);
   const [name, setName] = useState<string>('');
   const [abbr, setAbbr] = useState<string>('');
-  const [conference, setConference] = useState<string>('SEC');
-  const [season, setSeason] = useState<string>('2026');
+  const [conference, setConference] = useState<string>('');
+  const [season, setSeason] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
 
   useEffect(() => {
@@ -53,6 +53,8 @@ export const OpponentsView: React.FC = () => {
       setShowModal(false);
       setName('');
       setAbbr('');
+      setConference('');
+      setSeason('');
       setNotes('');
       await loadOpponents();
     } catch (err) {
@@ -103,7 +105,7 @@ export const OpponentsView: React.FC = () => {
                     <div className="min-w-0">
                       <h3 className="truncate text-base font-semibold text-white">{opp.name}</h3>
                       <div className="mt-0.5 text-sm text-slate-400">
-                        {opp.conference} · {fill(tr('Season {s}'), { s: opp.season })}
+                        {[opp.conference, opp.season ? fill(tr('Season {s}'), { s: opp.season }) : ''].filter(Boolean).join(' · ')}
                       </div>
                     </div>
                   </div>
@@ -136,13 +138,13 @@ export const OpponentsView: React.FC = () => {
                   </label>
                   <label className="block text-sm">
                     <span className="mb-1 block text-xs font-medium text-slate-400">{tr('Conference:')}</span>
-                    <input type="text" value={conference} onChange={(e) => setConference(e.target.value)} className={fieldClass} />
+                    <input type="text" value={conference} onChange={(e) => setConference(e.target.value)} placeholder={tr('Optional')} className={fieldClass} />
                   </label>
                 </div>
 
                 <label className="block text-sm">
                   <span className="mb-1 block text-xs font-medium text-slate-400">{tr('Season:')}</span>
-                  <input type="text" value={season} onChange={(e) => setSeason(e.target.value)} className={fieldClass} />
+                  <input type="text" value={season} onChange={(e) => setSeason(e.target.value)} placeholder={tr('Optional')} className={fieldClass} />
                 </label>
 
                 <label className="block text-sm">

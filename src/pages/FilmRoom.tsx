@@ -541,7 +541,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
         </div>
       )}
 
-      {viewMode !== 'focus' && <div className="px-3 pt-3 sm:px-5"><CoachTip page="filmRoom" /></div>}
+      {viewMode !== 'focus' && <div className="px-3 pt-3 sm:px-5"><CoachTip page="filmRoom" skipIds={snapTimingConfirmed ? [] : ['film-t0-agents']} /></div>}
       {/* VQC 7.1 Evidence Artifact Verification Strip */}
       <div className="flex w-full min-w-0 flex-col gap-2 border-b border-slate-800 bg-slate-900/90 px-3 py-3 text-sm sm:px-5 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 flex-wrap items-center gap-2">

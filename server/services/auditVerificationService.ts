@@ -1154,7 +1154,8 @@ export class AuditVerificationService {
   /**
    * Executes a durable GameAuditJob step with small-batch continuation.
    * Modes:
-   * - VERIFY_ONLY: Reconciles stage status from existing artifacts WITHOUT creating new snaps or running AI (P1-5)
+   * - VERIFY_ONLY: Reconciles stage status from existing artifacts WITHOUT creating new snaps or running AI (P1-5).
+   *   It still persists one new, already COMPLETED job document on every call (see docs/VQC_AUDIT_JOBS.md).
    * - COMPLETE_AUDIT: Materializes missing snaps, acquires game-level lock (P0-3), skips already-failed snaps in the active job (P0-1)
    * - RETRY_FAILED: Retries failed/inconsistent snaps from their first missing stage
    */
