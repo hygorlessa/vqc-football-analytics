@@ -52,6 +52,14 @@ import { shortcutTargetFlags } from '../components/useFilmPlayerShortcuts';
 import { fill } from '../../shared/i18n';
 import { Badge, Button } from '../components/ui';
 
+/** A labelled fact: small caption above the value, used by the redesigned panels. */
+const Fact: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
+  <div className="min-w-0">
+    <dt className="text-xs font-medium text-slate-500">{label}</dt>
+    <dd className="mt-0.5 break-words text-sm text-slate-200">{children}</dd>
+  </div>
+);
+
 interface Props {
   selectedGameId?: string;
   onBackToGames: () => void;
@@ -649,32 +657,32 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-[#0B132B] px-3 py-2.5 text-sm sm:px-5" role="group" aria-label="Modo de exibição do vídeo">
+      <div className="flex flex-wrap items-center gap-2 border-b border-white/10 bg-[#0B132B] px-3 py-1.5 text-sm sm:px-5" role="group" aria-label="Modo de exibição do vídeo">
         <span className="mr-1 text-slate-400">Exibição:</span>
                 <button type="button" aria-pressed={viewMode==='normal'} onClick={()=>setViewMode('normal')}
-          className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 font-medium transition-colors ${viewMode==='normal' ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
+          className={`flex min-h-10 items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-medium transition-colors lg:min-h-9 ${viewMode==='normal' ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
           <Monitor className="h-4 w-4"/> Normal
         </button>
         <button type="button" aria-pressed={viewMode==='theater'} onClick={()=>setViewMode('theater')}
-          className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 font-medium transition-colors ${viewMode==='theater' ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
+          className={`flex min-h-10 items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-medium transition-colors lg:min-h-9 ${viewMode==='theater' ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
           <PanelsTopLeft className="h-4 w-4"/> Teatro
         </button>
         <button type="button" aria-pressed={showTacticalField} onClick={()=>setShowTacticalField(!showTacticalField)}
-          className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 font-medium transition-colors ${showTacticalField ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
+          className={`flex min-h-10 items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-medium transition-colors lg:min-h-9 ${showTacticalField ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
           <Compass className="h-4 w-4"/> Campinho 2D
         </button>
         <button type="button" aria-pressed={viewMode==='focus'} onClick={()=>setViewMode(mode=>mode==='focus'?'normal':'focus')}
-          className={`flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 font-medium transition-colors ${viewMode==='focus' ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
+          className={`flex min-h-10 items-center gap-2 rounded-xl border px-3 py-1.5 text-sm font-medium transition-colors lg:min-h-9 ${viewMode==='focus' ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100' : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'}`}>
           {viewMode==='focus'?<Minimize2 className="h-4 w-4"/>:<Maximize2 className="h-4 w-4"/>} {viewMode==='focus'?'Sair do foco':'Foco ampliado'}
         </button>
-        <span className="text-xs text-slate-500">Uma única rolagem • análises abaixo do vídeo • Teatro amplia a mídia</span>
+        <span className="hidden text-xs text-slate-500 xl:inline">Uma única rolagem • análises abaixo do vídeo • Teatro amplia a mídia</span>
       </div>
       {/* One vertically scrolling workspace in Normal and Theater: no independent pane scrollbars. */}
       <div data-testid="vqc-film-workspace" className="flex w-full min-w-0 flex-col overflow-visible lg:flex-none">
         {/* Video and related coach metadata precede the full-width analysis tabs. */}
         <div className="flex w-full min-w-0 flex-col border-b border-slate-800 bg-slate-900/50">
           {/* Snap Selector Strip */}
-          <div className="p-2 border-b border-slate-800 bg-slate-950/80 flex items-center gap-1.5 overflow-x-auto shrink-0 scrollbar-thin">
+          <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-white/10 bg-slate-950/80 p-2.5 scrollbar-thin">
             {snaps.map((s, idx) => {
               const isSelected = s.snapId === selectedSnap?.snapId;
               return (
@@ -682,17 +690,19 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                   key={s.snapId}
                   data-snap-id={s.snapId}
                   onClick={() => setSelectedSnapId(s.snapId)}
-                  className={`shrink-0 px-2.5 py-1.5 rounded text-left font-mono transition border ${
+                  aria-current={isSelected ? 'true' : undefined}
+                  title={s.snapId}
+                  className={`shrink-0 rounded-xl border px-3 py-1.5 text-left transition-colors ${
                     isSelected
-                      ? 'bg-cyan-950 border-cyan-500 text-cyan-200 shadow'
-                      : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+                      ? 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100'
+                      : 'border-white/10 bg-white/5 text-slate-300 hover:bg-white/10'
                   }`}
                 >
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold">
-                    <span>#{idx + 1}</span>
+                  <div className="flex items-center gap-1.5 text-xs font-semibold">
+                    <span className="text-slate-400">#{idx + 1}</span>
                     <span className="text-white">{s.downBucket}&{s.distance ?? '?'}</span>
                   </div>
-                  <div className="text-[10px] text-slate-400 flex items-center gap-1">
+                  <div className="flex items-center gap-1 text-[11px] text-slate-400">
                     <span>{s.coverage !== 'UNKNOWN' ? s.coverage.replace('COVER ', 'C') : 'UNK'}</span>
                     <span>•</span>
                     <span>{s.finalConfidence[0]}</span>
@@ -728,19 +738,19 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           />
 
           {/* Situational Snap Brief Banner */}
-          <div className="mx-2 mb-3 min-w-0 space-y-1.5 rounded border border-slate-800 bg-slate-950/80 p-3 font-mono text-xs text-slate-300 sm:mx-3">
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-1 text-[11px] text-slate-400">
-              <span>{tr("GAME SITUATION BRIEF")}</span>
-              <span className="text-cyan-400">
-                Yard {selectedSnap.yardLine ?? 'UNK'} • Hash {selectedSnap.hash} • Q{selectedSnap.quarter ?? '?'} {selectedSnap.clock}
+          <div className="mx-2 mb-3 min-w-0 space-y-3 rounded-2xl border border-white/10 bg-slate-950/60 p-4 text-sm text-slate-300 sm:mx-3">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2">
+              <span className="font-semibold text-white">{tr('Game situation')}</span>
+              <span className="text-xs text-slate-400">
+                {fill(tr('Yard {y} · Hash {h} · Q{q} {c}'), { y: selectedSnap.yardLine ?? 'UNK', h: selectedSnap.hash, q: selectedSnap.quarter ?? '?', c: selectedSnap.clock })}
               </span>
             </div>
-            <div className="grid min-w-0 grid-cols-1 gap-2 text-[11px] sm:grid-cols-2">
-              <div><span className="text-slate-500">Offense:</span> {selectedSnap.offensivePersonnel} • {selectedSnap.formation}</div>
-              <div><span className="text-slate-500">Motion:</span> {selectedSnap.motion}</div>
-              <div><span className="text-slate-500">Defense Front:</span> {selectedSnap.front} ({selectedSnap.boxCount ?? 'UNK'} in box)</div>
-              <div><span className="text-slate-500">Rotation:</span> {selectedSnap.rotation}</div>
-            </div>
+            <dl className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+              <Fact label={tr('Offense')}>{selectedSnap.offensivePersonnel} · {selectedSnap.formation}</Fact>
+              <Fact label={tr('Motion')}>{selectedSnap.motion}</Fact>
+              <Fact label={tr('Defensive front')}>{selectedSnap.front} ({selectedSnap.boxCount ?? 'UNK'} {tr('in the box')})</Fact>
+              <Fact label={tr('Rotation')}>{selectedSnap.rotation}</Fact>
+            </dl>
           </div>
 
           {/* Formação marcada pelo treinador no frame do T=0 (posições reais; o campo repete só isso) */}
@@ -789,71 +799,66 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
         {/* Full-width analysis directly beneath film, shared page scroll on desktop. */}
         <div data-testid="vqc-film-analysis" className="flex w-full min-w-0 flex-none flex-col bg-slate-950">
           {/* Analysis Tabs */}
-          <div className="flex min-h-11 w-full min-w-0 shrink-0 items-center gap-1 overflow-x-auto overscroll-x-contain whitespace-nowrap border-b border-slate-800 bg-slate-900/60 px-2 font-mono text-xs">
+          <div className="flex min-h-12 w-full min-w-0 shrink-0 items-center gap-1 overflow-x-auto overscroll-x-contain whitespace-nowrap border-b border-white/10 bg-slate-900/60 px-2 text-sm">
             <button
               onClick={() => setActiveTab('breakdown')}
-              className={`px-3 py-1.5 rounded transition ${
-                activeTab === 'breakdown'
-                  ? 'bg-slate-800 text-cyan-300 border border-cyan-800'
-                  : 'text-slate-400 hover:text-white'
+              aria-current={activeTab === 'breakdown' ? 'page' : undefined}
+              className={`flex min-h-10 items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium transition-colors ${
+                activeTab === 'breakdown' ? 'bg-white/10 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white'
               }`}
             >
-              1. 4-Phase Audit
+              <Play className="h-4 w-4" />
+              {tr('Play audit')}
             </button>
             <button
               onClick={() => setActiveTab('tagger')}
-              className={`px-3 py-1.5 rounded transition flex items-center gap-1 ${
-                activeTab === 'tagger'
-                  ? 'bg-slate-800 text-cyan-300 border border-cyan-800'
-                  : 'text-slate-400 hover:text-white'
+              aria-current={activeTab === 'tagger' ? 'page' : undefined}
+              className={`flex min-h-10 items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium transition-colors ${
+                activeTab === 'tagger' ? 'bg-white/10 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white'
               }`}
             >
-              <Eye className="w-3.5 h-3.5" />
-              2. Film Tagger ({observations.length})
+              <Eye className="h-4 w-4" />
+              {fill(tr('Film Tagger ({n})'), { n: observations.length })}
             </button>
             <button
               onClick={() => setActiveTab('tactical')}
-              className={`px-3 py-1.5 rounded transition flex items-center gap-1 ${
-                activeTab === 'tactical'
-                  ? 'bg-slate-800 text-cyan-300 border border-cyan-800'
-                  : 'text-slate-400 hover:text-white'
+              aria-current={activeTab === 'tactical' ? 'page' : undefined}
+              className={`flex min-h-10 items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium transition-colors ${
+                activeTab === 'tactical' ? 'bg-white/10 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white'
               }`}
             >
-              <GitBranch className="w-3.5 h-3.5" />
-              3. Tactical Analyst
+              <GitBranch className="h-4 w-4" />
+              {tr('Tactical Analyst')}
             </button>
             <button
               onClick={() => setActiveTab('qc')}
-              className={`px-3 py-1.5 rounded transition flex items-center gap-1 ${
-                activeTab === 'qc'
-                  ? 'bg-slate-800 text-cyan-300 border border-cyan-800'
-                  : 'text-slate-400 hover:text-white'
+              aria-current={activeTab === 'qc' ? 'page' : undefined}
+              className={`flex min-h-10 items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium transition-colors ${
+                activeTab === 'qc' ? 'bg-white/10 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white'
               }`}
             >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              4. QC Validator
+              <ShieldCheck className="h-4 w-4" />
+              {tr('QC Validator')}
             </button>
             <button
               onClick={() => setActiveTab('lineage')}
-              className={`px-3 py-1.5 rounded transition flex items-center gap-1 ${
-                activeTab === 'lineage'
-                  ? 'bg-slate-800 text-cyan-300 border border-cyan-800'
-                  : 'text-slate-400 hover:text-white'
+              aria-current={activeTab === 'lineage' ? 'page' : undefined}
+              className={`flex min-h-10 items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium transition-colors ${
+                activeTab === 'lineage' ? 'bg-white/10 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white'
               }`}
             >
-              <Database className="w-3.5 h-3.5" />
-              Data Lineage
+              <Database className="h-4 w-4" />
+              {tr('Data lineage')}
             </button>
             <button
               onClick={() => setActiveTab('revisions')}
-              className={`px-3 py-1.5 rounded transition flex items-center gap-1 ${
-                activeTab === 'revisions'
-                  ? 'bg-slate-800 text-cyan-300 border border-cyan-800'
-                  : 'text-slate-400 hover:text-white'
+              aria-current={activeTab === 'revisions' ? 'page' : undefined}
+              className={`flex min-h-10 items-center gap-1.5 rounded-xl px-3 py-1.5 font-medium transition-colors ${
+                activeTab === 'revisions' ? 'bg-white/10 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white'
               }`}
             >
-              <History className="w-3.5 h-3.5" />
-              Revisions ({revisions.length})
+              <History className="h-4 w-4" />
+              {fill(tr('Revisions ({n})'), { n: revisions.length })}
             </button>
           </div>
 
@@ -861,117 +866,113 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           <div className="w-full min-w-0 flex-none space-y-4 overflow-visible break-words p-3 sm:p-4">
             {/* TAB 1: 4-PHASE AUDIT (Section 23-26, 76) */}
             {activeTab === 'breakdown' && (
-              <div className="space-y-4 font-mono text-xs">
-                {/* Film Card Header */}
-                <div className="bg-slate-900 border border-slate-800 rounded-lg p-3 space-y-2">
-                  <div className="flex justify-between items-center text-slate-400 text-[11px] border-b border-slate-800 pb-1.5">
-                    <span className="font-bold text-white uppercase tracking-wider">
-                      PLAY BREAKDOWN — SNAP {selectedSnap.snapId}
-                    </span>
-                    <span className="text-cyan-400">
-                      FILM: {selectedSnap.filmAngle} | {selectedSnap.filmQuality}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 text-slate-300 text-[11px]">
-                    <div>
-                      <span className="text-slate-500 block">SITUATION:</span>
-                      <strong className="text-white">{selectedSnap.downBucket} & {selectedSnap.distance ?? 'UNK'}</strong> ({selectedSnap.situationBucket}) | Yard {selectedSnap.yardLine ?? 'UNK'} ({selectedSnap.hash} Hash)
+              <div className="space-y-4 text-sm">
+                {/* Play summary */}
+                <div className="space-y-4 rounded-2xl border border-white/10 bg-slate-900/70 p-4 sm:p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="text-base font-semibold text-white">{tr('Play breakdown')}</h3>
+                      <p className="break-all text-xs text-slate-400">Snap {selectedSnap.snapId}</p>
                     </div>
-                    <div>
-                      <span className="text-slate-500 block">RESULT:</span>
-                      <strong className="text-emerald-400">{selectedSnap.resultType}</strong> ({selectedSnap.yardsGained !== null ? `${selectedSnap.yardsGained >= 0 ? '+' : ''}${selectedSnap.yardsGained} yds` : 'UNKNOWN yds'}) {selectedSnap.explosive && '💥 EXPLOSIVE'}
+                    <div className="flex flex-wrap gap-2">
+                      <Badge tone="info">{fill(tr('Camera: {a}'), { a: selectedSnap.filmAngle })}</Badge>
+                      <Badge tone="neutral">{fill(tr('Quality: {q}'), { q: selectedSnap.filmQuality })}</Badge>
                     </div>
                   </div>
+                  <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Fact label={tr('Situation')}>
+                      <strong className="text-white">{selectedSnap.downBucket} & {selectedSnap.distance ?? 'UNK'}</strong> ({selectedSnap.situationBucket}) · {fill(tr('yard {y}'), { y: selectedSnap.yardLine ?? 'UNK' })} · {fill(tr('{h} hash'), { h: selectedSnap.hash })}
+                    </Fact>
+                    <Fact label={tr('Result')}>
+                      <strong className="text-emerald-300">{selectedSnap.resultType}</strong>{' '}
+                      ({selectedSnap.yardsGained !== null ? `${selectedSnap.yardsGained >= 0 ? '+' : ''}${selectedSnap.yardsGained} yds` : 'UNKNOWN yds'}){' '}
+                      {selectedSnap.explosive && <Badge tone="warning">{tr('Explosive')}</Badge>}
+                    </Fact>
+                  </dl>
                 </div>
 
                 {/* 4 Phases */}
                 <div className="space-y-3">
                   {/* Phase 1 */}
-                  <div className="bg-slate-900/80 border border-slate-800 rounded p-3 space-y-1.5">
-                    <div className="text-cyan-400 font-bold text-xs flex justify-between">
-                      <span>PHASE 1 — PRE-SNAP</span>
+                  <div className="space-y-3 rounded-2xl border border-white/10 bg-slate-900/50 p-4 sm:p-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-sm font-semibold text-white">{tr('Phase 1 · Pre-snap')}</h4>
                       <ConfidenceBadge level={selectedSnap.filmTaggerConfidence} size="sm" />
                     </div>
-                    <div className="grid grid-cols-2 gap-2 text-slate-300 text-[11px]">
-                      <div><span className="text-slate-500">Offense Personnel:</span> {selectedSnap.offensivePersonnel}</div>
-                      <div><span className="text-slate-500">Formation:</span> {selectedSnap.formationFamily} • {selectedSnap.formation}</div>
-                      <div><span className="text-slate-500">Geometry:</span> {selectedSnap.formationGeometry?.atSnapDistribution || 'UNKNOWN'} ({selectedSnap.formationGeometry?.eligibleLeft ?? '?'} x {selectedSnap.formationGeometry?.eligibleRight ?? '?'})</div>
-                      <div><span className="text-slate-500">Formation Verify:</span> <strong className={selectedSnap.formationVerification?.status === 'VERIFIED' || selectedSnap.formationVerification?.status === 'CORRECTED' ? 'text-emerald-300' : 'text-amber-300'}>{selectedSnap.formationVerification?.status || 'UNVERIFIED'}</strong></div>
-                      <div><span className="text-slate-500">Defense Personnel:</span> {selectedSnap.defensivePersonnel}</div>
-                      <div><span className="text-slate-500">Front & Techniques:</span> {selectedSnap.front} ({selectedSnap.dlTechniques || 'UNKNOWN'})</div>
-                      <div><span className="text-slate-500">Box Count:</span> {selectedSnap.boxCount ?? 'UNKNOWN'} defenders</div>
-                      <div><span className="text-slate-500">Pre-Snap Shell:</span> {selectedSnap.shellPre}</div>
-                      <div><span className="text-slate-500">Motion Reaction:</span> {selectedSnap.rotation}</div>
-                    </div>
+                    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      <Fact label={tr('Offensive personnel')}>{selectedSnap.offensivePersonnel}</Fact>
+                      <Fact label={tr('Formation')}>{selectedSnap.formationFamily} · {selectedSnap.formation}</Fact>
+                      <Fact label={tr('Geometry')}>{selectedSnap.formationGeometry?.atSnapDistribution || 'UNKNOWN'} ({selectedSnap.formationGeometry?.eligibleLeft ?? '?'} x {selectedSnap.formationGeometry?.eligibleRight ?? '?'})</Fact>
+                      <Fact label={tr('Formation check')}>
+                        <strong className={selectedSnap.formationVerification?.status === 'VERIFIED' || selectedSnap.formationVerification?.status === 'CORRECTED' ? 'text-emerald-300' : 'text-amber-300'}>{selectedSnap.formationVerification?.status || 'UNVERIFIED'}</strong>
+                      </Fact>
+                      <Fact label={tr('Defensive personnel')}>{selectedSnap.defensivePersonnel}</Fact>
+                      <Fact label={tr('Front and techniques')}>{selectedSnap.front} ({selectedSnap.dlTechniques || 'UNKNOWN'})</Fact>
+                      <Fact label={tr('Box count')}>{selectedSnap.boxCount ?? 'UNKNOWN'} {tr('defenders')}</Fact>
+                      <Fact label={tr('Pre-snap shell')}>{selectedSnap.shellPre}</Fact>
+                      <Fact label={tr('Motion reaction')}>{selectedSnap.rotation}</Fact>
+                    </dl>
                   </div>
 
                   {/* Phase 2 */}
-                  <div className="bg-slate-900/80 border border-slate-800 rounded p-3 space-y-1.5">
-                    <div className="text-cyan-400 font-bold text-xs flex justify-between">
-                      <span>PHASE 2 — SNAP / INITIAL KEYS</span>
+                  <div className="space-y-3 rounded-2xl border border-white/10 bg-slate-900/50 p-4 sm:p-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-sm font-semibold text-white">{tr('Phase 2 · Snap and first keys')}</h4>
                       <ConfidenceBadge level={selectedSnap.tacticalConfidence} size="sm" />
                     </div>
-                    <div className="space-y-1 text-slate-300 text-[11px]">
-                      <div><span className="text-slate-500">Play Type:</span> <strong className="text-white">{selectedSnap.playType}</strong></div>
-                      <div><span className="text-slate-500">OL First Step / Protection:</span> {selectedSnap.protection}</div>
-                      <div><span className="text-slate-500">Pressure / Rush:</span> {selectedSnap.pressureType} ({selectedSnap.pressureCount ?? 'UNKNOWN'} rushers)</div>
-                      <div><span className="text-slate-500">Secondary Flow:</span> {selectedSnap.rotation}</div>
-                    </div>
+                    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Fact label={tr('Play type')}><strong className="text-white">{selectedSnap.playType}</strong></Fact>
+                      <Fact label={tr('Line first step / protection')}>{selectedSnap.protection}</Fact>
+                      <Fact label={tr('Pressure / rush')}>{selectedSnap.pressureType} ({selectedSnap.pressureCount ?? 'UNKNOWN'} {tr('rushers')})</Fact>
+                      <Fact label={tr('Secondary flow')}>{selectedSnap.rotation}</Fact>
+                    </dl>
                   </div>
 
                   {/* Phase 3 */}
-                  <div className="bg-slate-900/80 border border-slate-800 rounded p-3 space-y-1.5">
-                    <div className="text-cyan-400 font-bold text-xs flex justify-between">
-                      <span>PHASE 3 — POST-SNAP DEVELOPMENT</span>
+                  <div className="space-y-3 rounded-2xl border border-white/10 bg-slate-900/50 p-4 sm:p-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-sm font-semibold text-white">{tr('Phase 3 · After the snap')}</h4>
                       <ConfidenceBadge level={selectedSnap.tacticalConfidence} size="sm" />
                     </div>
-                    <div className="space-y-1 text-slate-300 text-[11px]">
+                    <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       {selectedSnap.playType === 'RUN' ? (
-                        <>
-                          <div><span className="text-slate-500">Run Scheme:</span> {selectedSnap.runFamily} {selectedSnap.runConceptDetailed && `(${selectedSnap.runConceptDetailed})`}</div>
-                          <div><span className="text-slate-500">Point of Attack:</span> Frontside A/B gap</div>
-                        </>
+                        <Fact label={tr('Run scheme')}>{selectedSnap.runFamily} {selectedSnap.runConceptDetailed && `(${selectedSnap.runConceptDetailed})`}</Fact>
                       ) : (
                         <>
-                          <div><span className="text-slate-500">Pass Concept:</span> {selectedSnap.passConcept}</div>
-                          <div><span className="text-slate-500">Coverage Family:</span> {selectedSnap.coverageFamily} → <strong className="text-purple-300">{selectedSnap.coverage}</strong></div>
+                          <Fact label={tr('Pass concept')}>{selectedSnap.passConcept}</Fact>
+                          <Fact label={tr('Coverage family')}>{selectedSnap.coverageFamily} → <strong className="text-purple-300">{selectedSnap.coverage}</strong></Fact>
                         </>
                       )}
-                    </div>
+                    </dl>
                   </div>
 
                   {/* Phase 4 */}
-                  <div className="bg-slate-900/80 border border-slate-800 rounded p-3 space-y-1.5">
-                    <div className="text-cyan-400 font-bold text-xs flex justify-between">
-                      <span>PHASE 4 — BREAKDOWN POINT</span>
-                      <span className="text-amber-400 font-mono text-[11px]">{selectedSnap.breakdownType}</span>
+                  <div className="space-y-3 rounded-2xl border border-white/10 bg-slate-900/50 p-4 sm:p-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-sm font-semibold text-white">{tr('Phase 4 · Breakdown point')}</h4>
+                      <Badge tone="warning">{selectedSnap.breakdownType}</Badge>
                     </div>
-                    <div className="text-slate-300 text-[11px] space-y-1">
-                      <div><span className="text-slate-500">Primary Breakdown:</span> {selectedSnap.primaryVulnerability || 'Standard execution.'}</div>
-                      <div className="p-2 bg-slate-950 rounded border border-slate-800 text-slate-300 mt-2">
-                        <strong className="text-cyan-400 block mb-1">{tr("COACH / GAME PLAN NOTE:")}</strong>
-                        {selectedSnap.notes || 'No coaching notes registered yet.'}
-                      </div>
+                    <dl>
+                      <Fact label={tr('Main breakdown')}>{selectedSnap.primaryVulnerability || tr('Standard execution.')}</Fact>
+                    </dl>
+                    <div className="rounded-xl border border-white/10 bg-slate-950/60 p-3 text-sm text-slate-300">
+                      <strong className="mb-1 block text-xs font-medium uppercase tracking-wide text-cyan-300">{tr("COACH / GAME PLAN NOTE:")}</strong>
+                      {selectedSnap.notes || tr('No coaching notes registered yet.')}
                     </div>
                   </div>
                 </div>
 
                 {/* Quick Action Footer */}
-                <div className="flex items-center gap-2 pt-2">
-                  <button
-                    onClick={() => setShowReclassifyModal(true)}
-                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-xs font-mono border border-slate-700 flex items-center gap-1.5"
-                  >
-                    <Edit3 className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>{tr("Reclassify Call (Audit Log)")}</span>
-                  </button>
+                <div className="flex flex-wrap items-center gap-2 pt-2">
+                  <Button variant="secondary" onClick={() => setShowReclassifyModal(true)} icon={<Edit3 className="h-4 w-4 text-cyan-300" />}>
+                    {tr("Reclassify Call (Audit Log)")}
+                  </Button>
                   {selectedSnap.qcStatus !== 'VALIDATED' && (
                     <button
                       onClick={handleValidateQC}
-                      className="px-3 py-1.5 bg-emerald-950 hover:bg-emerald-900 text-emerald-300 rounded text-xs font-mono border border-emerald-700 flex items-center gap-1.5"
+                      className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <CheckCircle2 className="h-4 w-4" />
                       <span>{tr("Validate Snap for Analytics")}</span>
                     </button>
                   )}
