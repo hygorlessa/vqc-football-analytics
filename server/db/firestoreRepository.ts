@@ -1794,7 +1794,9 @@ export class FirestoreRepository {
       ]);
       if (!teamDoc.exists) return null;
       const team = teamDoc.data() as Team;
-      if (transfer.acceptedAt && team.masterUserId === userId) return team;
+      // An accepted transfer is terminal: only a repeat by the CURRENT master is an idempotent success. Without this, a former master who was
+      // handed the team back could replay the old transfer and retake ownership while its fromUserId happened to be master again.
+      if (transfer.acceptedAt) return team.masterUserId === userId ? team : null;
       if (team.masterUserId !== transfer.fromUserId || !fromDoc.exists || !toDoc.exists) return null;
       const fromMember = fromDoc.data() as TeamMembership;
       const toMember = toDoc.data() as TeamMembership;
