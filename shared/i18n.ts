@@ -195,6 +195,7 @@ const pairs: Array<readonly [string, string, string]> = [
   ['Pattern score', 'Pontuação do padrão', 'Puntuación del patrón'],
   ['Combines sample size, rate and lift. Higher is more reliable.', 'Combina tamanho da amostra, taxa e lift. Quanto maior, mais confiável.', 'Combina tamaño de muestra, tasa y lift. Cuanto mayor, más confiable.'],
   ['Search tendencies', 'Buscar tendências', 'Buscar tendencias'],
+  ['Search tendencies (e.g. 3rd & 7+, Cover 3, Over)...', 'Buscar tendências (ex.: 3rd & 7+, Cover 3, Over)...', 'Buscar tendencias (ej.: 3rd & 7+, Cover 3, Over)...'],
   ['Filter by strength', 'Filtrar por intensidade', 'Filtrar por intensidad'],
   ['{n} tendencies shown', '{n} tendências exibidas', '{n} tendencias mostradas'],
   ['No tendencies match', 'Nenhuma tendência encontrada', 'Ninguna tendencia coincide'],
