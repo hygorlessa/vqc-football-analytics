@@ -23,23 +23,30 @@ interface Props {
   onSignOut?:()=>void;
 }
 const items:{tab:AppTab;label:string;icon:React.ReactNode}[]=[
-  {tab:'dashboard',label:'Dashboard',icon:<LayoutDashboard className="h-4 w-4"/>},
-  {tab:'games',label:'Games & Film',icon:<Film className="h-4 w-4"/>},
-  {tab:'qc',label:'QC Queue',icon:<ShieldCheck className="h-4 w-4"/>},
-  {tab:'advance-scout',label:'Advance Scout',icon:<Compass className="h-4 w-4"/>},
-  {tab:'tactical-intelligence',label:'Tactical Intelligence',icon:<ScanSearch className="h-4 w-4"/>},
-  {tab:'benchmark-center',label:'Benchmark Center',icon:<BarChart3 className="h-4 w-4"/>},
-
-  {tab:'tendencies',label:'Tendency Engine',icon:<TrendingUp className="h-4 w-4"/>},
-  {tab:'vulnerabilities',label:'Vulnerabilities',icon:<Target className="h-4 w-4"/>},
-  {tab:'game-plan',label:'Game Plan Board',icon:<Sparkles className="h-4 w-4"/>},
-  {tab:'playbook',label:'Playbook Studio',icon:<BookOpen className="h-4 w-4"/>},
-  {tab:'players',label:'Player Profiles',icon:<Users className="h-4 w-4"/>},
-  {tab:'special-teams',label:'Special Teams',icon:<Flag className="h-4 w-4"/>},
-  {tab:'opponents',label:'Opponents',icon:<Users className="h-4 w-4"/>},
-  {tab:'exports',label:'Exports (V4 / V5)',icon:<FileSpreadsheet className="h-4 w-4"/>},
-  {tab:'settings',label:'Config & Rules',icon:<Settings className="h-4 w-4"/>},
-  {tab:'team-settings',label:'Team & Staff RBAC',icon:<UserCheck className="h-4 w-4 text-indigo-400"/>}
+  {tab:'dashboard',label:'Dashboard',icon:<LayoutDashboard className="h-[18px] w-[18px]"/>},
+  {tab:'games',label:'Games & Film',icon:<Film className="h-[18px] w-[18px]"/>},
+  {tab:'qc',label:'QC Queue',icon:<ShieldCheck className="h-[18px] w-[18px]"/>},
+  {tab:'advance-scout',label:'Advance Scout',icon:<Compass className="h-[18px] w-[18px]"/>},
+  {tab:'tactical-intelligence',label:'Tactical Intelligence',icon:<ScanSearch className="h-[18px] w-[18px]"/>},
+  {tab:'benchmark-center',label:'Benchmark Center',icon:<BarChart3 className="h-[18px] w-[18px]"/>},
+  {tab:'tendencies',label:'Tendency Engine',icon:<TrendingUp className="h-[18px] w-[18px]"/>},
+  {tab:'vulnerabilities',label:'Vulnerabilities',icon:<Target className="h-[18px] w-[18px]"/>},
+  {tab:'game-plan',label:'Game Plan Board',icon:<Sparkles className="h-[18px] w-[18px]"/>},
+  {tab:'playbook',label:'Playbook Studio',icon:<BookOpen className="h-[18px] w-[18px]"/>},
+  {tab:'players',label:'Player Profiles',icon:<Users className="h-[18px] w-[18px]"/>},
+  {tab:'special-teams',label:'Special Teams',icon:<Flag className="h-[18px] w-[18px]"/>},
+  {tab:'opponents',label:'Opponents',icon:<Users className="h-[18px] w-[18px]"/>},
+  {tab:'exports',label:'Exports (V4 / V5)',icon:<FileSpreadsheet className="h-[18px] w-[18px]"/>},
+  {tab:'settings',label:'Config & Rules',icon:<Settings className="h-[18px] w-[18px]"/>},
+  {tab:'team-settings',label:'Team & Staff RBAC',icon:<UserCheck className="h-[18px] w-[18px]"/>}
+];
+/** The menu is grouped by what the coach is doing: look at the film, study the opponent, build the plan, run the system. */
+const groups:{label:string;tabs:AppTab[]}[]=[
+  {label:'Overview',tabs:['dashboard']},
+  {label:'Film',tabs:['games','qc']},
+  {label:'Analysis',tabs:['advance-scout','tactical-intelligence','tendencies','vulnerabilities','players','special-teams','opponents']},
+  {label:'Game plan',tabs:['game-plan','playbook']},
+  {label:'System',tabs:['benchmark-center','exports','settings','team-settings']}
 ];
 const mainTabs:AppTab[]=['dashboard','games','qc','advance-scout'];
 const labelFor=(tab:AppTab)=>items.find(i=>i.tab===tab)?.label||'VQC';
@@ -68,142 +75,129 @@ export const Navigation:React.FC<Props>=({
     onSelectTab(tab);
     setMenuOpen(false);
   };
+  /** One menu entry: neutral icon, a clear tinted state and an accent bar for the current page. */
+  const entry=(tab:AppTab,compact:boolean)=>{
+    const item=items.find(i=>i.tab===tab)!;
+    const current=activeTab===tab;
+    return (
+      <button key={tab} type="button" onClick={()=>select(tab)}
+        aria-current={current?'page':undefined}
+        title={compact?t(item.label):undefined}
+        className={`relative flex w-full min-h-11 items-center rounded-xl py-2 text-left text-sm font-medium transition-colors ${
+          compact?'justify-center px-0':'justify-between gap-3 px-3'
+        } ${current?'bg-white/10 text-white':'text-slate-300 hover:bg-white/5 hover:text-white'}`}>
+        {current&&<span aria-hidden="true" className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-cyan-400"/>}
+        <span className={`flex min-w-0 items-center ${compact?'justify-center':'gap-3'}`}>
+          <span className={`shrink-0 ${current?'text-cyan-300':'text-slate-400'}`}>{item.icon}</span>
+          {!compact&&<span className="truncate">{t(item.label)}</span>}
+        </span>
+        {!compact&&tab==='qc'&&pendingQCCount>0&&
+          <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-xs font-semibold text-amber-200">
+            {pendingQCCount}
+          </span>}
+        {compact&&tab==='qc'&&pendingQCCount>0&&
+          <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-400"/>}
+      </button>
+    );
+  };
+  const groupedEntries=(compact:boolean)=>groups.map((group,index)=>(
+    <div key={group.label} className={index===0?'':compact?'mt-3 border-t border-white/10 pt-3':'mt-5'}>
+      {!compact&&<div className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{t(group.label)}</div>}
+      <div className="space-y-0.5">{group.tabs.map(tab=>entry(tab,compact))}</div>
+    </div>
+  ));
   // Language and service status live at the end of the scrolling menu (the signed-in user is in the top bar).
   const extras=(
-    <div className="mt-3 space-y-2 border-t border-slate-800 pt-3">
-      <div className="rounded-lg border border-slate-800 bg-slate-900 p-2"><LanguageSelector /></div>
-      <div className="rounded-lg border border-slate-800 bg-slate-900 p-2 text-[10px] text-slate-400">
-        <span className="block font-bold text-slate-300">{t('Service status not verified')}</span>
+    <div className="mt-6 space-y-2 border-t border-white/10 pt-4">
+      <div className="rounded-xl border border-white/10 bg-white/5 p-2"><LanguageSelector /></div>
+      <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-xs leading-relaxed text-slate-400">
+        <span className="block font-semibold text-slate-300">{t('Service status not verified')}</span>
         {t('Firestore and Vertex require a session, permissions and environment validation.')}
       </div>
     </div>
   );
   const navList=(mobile:boolean)=>(
-    <nav className={mobile?'grid grid-cols-1 gap-1 p-3':'flex-1 space-y-1 overflow-y-auto p-2'}
+    <nav className={mobile?'p-3':'flex-1 overflow-y-auto p-3'}
          aria-label={mobile?t('All sections'):t('Main navigation')}>
-      {items.map(item=>(
-        <button key={item.tab} type="button" onClick={()=>select(item.tab)}
-          aria-current={activeTab===item.tab?'page':undefined}
-          className={`flex w-full min-h-11 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors ${activeTab===item.tab?
-          'border-cyan-700/70 bg-cyan-950/60 text-cyan-200':
-          'border-transparent text-slate-300 hover:bg-slate-800'}`}>
-          <span className="flex min-w-0 items-center gap-3">
-            <span className="shrink-0 text-cyan-400">{item.icon}</span>
-            <span className="truncate">{t(item.label)}</span>
-          </span>
-          {item.tab==='qc'&&pendingQCCount>0&&
-            <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-amber-200">
-              {pendingQCCount}
-            </span>}
-        </button>
-      ))}
+      {groupedEntries(false)}
       {extras}
     </nav>
   );
   return <>
-    <header className="z-20 flex h-[var(--vqc-mobile-header-height)] shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-[#0B132B] px-3 lg:hidden"
+    <header className="z-20 flex h-[var(--vqc-mobile-header-height)] shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[#0B132B] px-3 lg:hidden"
       aria-label="Cabeçalho móvel VQC">
       <span className="flex min-w-0 items-center gap-2">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-500 to-emerald-600 text-xs font-black">VQC</span>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500 to-cyan-700 text-xs font-black text-white">VQC</span>
         <span className="min-w-0">
           {userLabel
-            ? <span className="block truncate text-[10px] font-semibold text-cyan-300">{userLabel}</span>
-            : <span className="block text-[10px] font-semibold uppercase tracking-wide text-cyan-400">Virtual Quality Control</span>}
-          <span className="block truncate text-sm font-bold text-white">{t(labelFor(activeTab))}</span>
+            ? <span className="block truncate text-[11px] font-medium text-slate-400">{userLabel}</span>
+            : <span className="block text-[11px] font-medium text-slate-400">Virtual Quality Control</span>}
+          <span className="block truncate text-sm font-semibold text-white">{t(labelFor(activeTab))}</span>
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-2">
         {onSignOut&&<button type="button" onClick={onSignOut}
           aria-label={t("Sign out")} title={t("Sign out")}
-          className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-700 text-slate-300">
+          className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 text-slate-300">
           <LogOut className="h-4 w-4"/>
         </button>}
         <button type="button" onClick={()=>setMenuOpen(true)}
           aria-label={t("Open all sections")} aria-expanded={menuOpen}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-slate-700 text-white">
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 text-white">
           <Menu className="h-5 w-5"/>
         </button>
       </span>
     </header>
-    <aside className={`hidden h-full w-64 shrink-0 flex-col border-r border-slate-800 bg-[#0B132B] lg:flex transition-all duration-300 ${collapsed ? '!w-16' : ''}`}
+    <aside className={`hidden h-full w-64 shrink-0 flex-col border-r border-white/10 bg-[#0B132B] lg:flex transition-all duration-300 ${collapsed ? '!w-16' : ''}`}
       aria-label="Menu desktop VQC">
-      <div className={`border-b border-slate-800 p-3 flex items-center ${collapsed ? 'justify-center' : 'justify-between'}`}>
+      <div className={`flex items-center border-b border-white/10 p-3 ${collapsed ? 'justify-center' : 'justify-between'}`}>
         {!collapsed && (
-          <div className="min-w-0 pr-2">
-            <span className="font-black text-white text-sm">VQC v{APP_VERSION}</span>
-            <span className="block text-[10px] text-cyan-400 truncate">Virtual QC & Advance Scout</span>
+          <div className="flex min-w-0 items-center gap-2.5 pr-2">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500 to-cyan-700 text-xs font-black text-white">VQC</span>
+            <div className="min-w-0">
+              <span className="block truncate text-sm font-semibold text-white">Virtual QC</span>
+              <span className="block truncate text-[11px] text-slate-400">Advance Scout · v{APP_VERSION}</span>
+            </div>
           </div>
         )}
         <button
           type="button"
           onClick={toggleCollapsed}
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:text-cyan-300 hover:border-cyan-500 transition"
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-slate-300 transition hover:border-cyan-500 hover:text-cyan-300"
           title={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
           aria-label={collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
         >
           {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </button>
       </div>
-      {/* Navigation items */}
-      <nav className="flex-1 space-y-1 overflow-y-auto p-2" aria-label={t('Main navigation')}>
-        {items.map(item => {
-          const isCurrent = activeTab === item.tab;
-          return (
-            <button
-              key={item.tab}
-              type="button"
-              onClick={() => select(item.tab)}
-              aria-current={isCurrent ? 'page' : undefined}
-              title={collapsed ? t(item.label) : undefined}
-              className={`relative flex w-full min-h-11 items-center rounded-lg border py-2 text-left text-xs font-medium transition-colors ${
-                collapsed ? 'justify-center px-0' : 'justify-between gap-3 px-3'
-              } ${
-                isCurrent
-                  ? 'border-cyan-700/70 bg-cyan-950/60 text-cyan-200'
-                  : 'border-transparent text-slate-300 hover:bg-slate-800'
-              }`}
-            >
-              <span className={`flex min-w-0 items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
-                <span className="shrink-0 text-cyan-400">{item.icon}</span>
-                {!collapsed && <span className="truncate">{t(item.label)}</span>}
-              </span>
-              {!collapsed && item.tab === 'qc' && pendingQCCount > 0 && (
-                <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] text-amber-200 font-bold">
-                  {pendingQCCount}
-                </span>
-              )}
-              {collapsed && item.tab === 'qc' && pendingQCCount > 0 && (
-                <span className="absolute top-2 right-2 h-2 w-2 rounded-full bg-amber-400" />
-              )}
-            </button>
-          );
-        })}
+      <nav className="flex-1 overflow-y-auto p-3" aria-label={t('Main navigation')}>
+        {groupedEntries(collapsed)}
         {!collapsed && extras}
       </nav>
     </aside>
     <nav aria-label={t("Mobile quick navigation")}
-      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--vqc-mobile-tabbar-height)+env(safe-area-inset-bottom))] grid-cols-5 border-t border-slate-700 bg-[#0B132B] pb-[env(safe-area-inset-bottom)] lg:hidden">
+      className="fixed inset-x-0 bottom-0 z-30 grid h-[calc(var(--vqc-mobile-tabbar-height)+env(safe-area-inset-bottom))] grid-cols-5 border-t border-white/10 bg-[#0B132B] pb-[env(safe-area-inset-bottom)] lg:hidden">
       {mainTabs.map(tab=>{
         const item=items.find(x=>x.tab===tab)!;
         return <button type="button" key={tab} onClick={()=>select(tab)}
           aria-label={t(item.label)} aria-current={activeTab===tab?'page':undefined}
-          className={`flex min-w-0 flex-col items-center justify-center gap-1 text-[10px] ${activeTab===tab?'text-cyan-300':'text-slate-400'}`}>
+          className={`flex min-w-0 flex-col items-center justify-center gap-1 text-[11px] font-medium ${activeTab===tab?'text-cyan-300':'text-slate-400'}`}>
           {item.icon}
           <span className="truncate max-w-full px-1">{tab==='advance-scout'?'Scout':tab==='dashboard'?'Home':tab==='games'?'Film':'QC'}</span>
         </button>;
       })}
       <button type="button" onClick={()=>setMenuOpen(true)} aria-label={t("All sections")}
-        className="flex flex-col items-center justify-center gap-1 text-[10px] text-slate-300">
-        <Menu className="h-4 w-4"/><span>{t('More')}</span>
+        className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-slate-300">
+        <Menu className="h-[18px] w-[18px]"/><span>{t('More')}</span>
       </button>
     </nav>
     {menuOpen&&<div className="fixed inset-0 z-50 lg:hidden">
       <button type="button" className="absolute inset-0 bg-black/75"
         onClick={()=>setMenuOpen(false)} aria-label={t("Close menu")}/>
       <aside role="dialog" aria-modal="true" aria-label={t("All sections")}
-        className="absolute inset-y-0 right-0 flex w-[min(88vw,360px)] flex-col overflow-hidden border-l border-slate-700 bg-[#0B132B] shadow-2xl">
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-slate-700 px-4">
-          <span className="font-bold text-white">{t('VQC navigation')}</span>
+        className="absolute inset-y-0 right-0 flex w-[min(88vw,360px)] flex-col overflow-hidden border-l border-white/10 bg-[#0B132B] shadow-2xl">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-4">
+          <span className="font-semibold text-white">{t('VQC navigation')}</span>
           <button type="button" onClick={()=>setMenuOpen(false)} aria-label={t("Close menu")}
             className="flex h-11 w-11 items-center justify-center text-slate-200">
             <X className="h-5 w-5"/>
