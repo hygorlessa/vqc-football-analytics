@@ -312,7 +312,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
 
         {!loading && games.length === 0 && (
           <Card>
-            <EmptyState
+            <EmptyState mascot="idle"
               icon={<Film className="h-10 w-10" />}
               title={tr('No games yet')}
               hint={tr('Create a game and upload its clips to start.')}

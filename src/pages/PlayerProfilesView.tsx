@@ -68,7 +68,7 @@ export const PlayerProfilesView: React.FC = () => {
 
         {filteredPlayers.length === 0 ? (
           <Card>
-            <EmptyState
+            <EmptyState mascot="idle"
               icon={<Users className="h-10 w-10" />}
               title={tr('No player profiles yet')}
               hint={tr('Profiles appear after plays are audited with a verified jersey number.')}

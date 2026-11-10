@@ -79,7 +79,7 @@ export const SpecialTeamsView: React.FC = () => {
 
         {filteredSnaps.length === 0 ? (
           <Card>
-            <EmptyState
+            <EmptyState mascot="idle"
               icon={<Flag className="h-10 w-10" />}
               title={fill(tr('No {unit} snaps logged in the current game film.'), { unit: tr(tabs.find((x) => x.type === activeTab)?.label ?? activeTab) })}
             />

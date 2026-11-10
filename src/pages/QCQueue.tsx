@@ -19,6 +19,7 @@ import { useLocale } from '../i18n/LocaleContext';
 import { fill } from '../../shared/i18n';
 import { ConfidenceBadge } from '../components/ConfidenceBadge';
 import { Button, Card, EmptyState, PageHeader } from '../components/ui';
+import { CoachTip } from '../components/copilot/CoachTip';
 
 interface Props {
   onOpenFilmRoomSnap: (gameId: string, snapId: string) => void;
@@ -133,6 +134,7 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
   return (
     <div className="w-full min-w-0 flex-none space-y-4 overflow-visible bg-slate-950 p-4 text-slate-200 sm:p-6 lg:flex-1 lg:overflow-y-auto lg:p-8">
       <div className="mx-auto w-full max-w-5xl space-y-5">
+        <CoachTip page="qc" />
         <PageHeader title={tr('QC Queue')} subtitle={tr('Review each play before it counts at full weight in your statistics')} />
 
         {/* Filters */}
@@ -156,7 +158,7 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
         <div className="space-y-4">
           {!loading && filteredSnaps.length === 0 ? (
             <Card>
-              <EmptyState icon={<CheckCircle2 className="h-10 w-10 text-emerald-400" />} title={tr('QC Review Queue is clear. All snaps are validated or audited.')} />
+              <EmptyState mascot="celebrating" icon={<CheckCircle2 className="h-10 w-10 text-emerald-400" />} title={tr('QC Review Queue is clear. All snaps are validated or audited.')} />
             </Card>
           ) : (
             filteredSnaps.map((snap) => {
