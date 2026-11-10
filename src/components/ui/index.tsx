@@ -80,7 +80,7 @@ const BUTTON: Record<ButtonVariant, string> = {
   ghost: 'text-slate-300 hover:bg-white/5 hover:text-white'
 };
 export const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; icon?: React.ReactNode }> = ({ variant = 'secondary', icon, children, className = '', type = 'button', ...rest }) => (
-  <button type={type} className={`inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50 ${BUTTON[variant]} ${className}`} {...rest}>
+  <button type={type} className={`inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 sm:min-h-10 text-sm font-medium transition-colors disabled:opacity-50 ${BUTTON[variant]} ${className}`} {...rest}>
     {icon}
     {children}
   </button>
@@ -88,19 +88,19 @@ export const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { 
 
 /** A hint for jargon: native tooltip plus an accessible name, reachable by keyboard. */
 export const InfoTip: React.FC<{ text: string }> = ({ text }) => (
-  <span tabIndex={0} role="img" aria-label={text} title={text} className="inline-flex cursor-help align-middle text-slate-500 hover:text-slate-300">
+  <span tabIndex={0} role="img" aria-label={text} title={text} className="-m-1.5 inline-flex cursor-help p-1.5 align-middle text-slate-500 hover:text-slate-300">
     <Info className="h-3.5 w-3.5" />
   </span>
 );
 
 export const StatCard: React.FC<{ label: string; value: React.ReactNode; hint?: string; icon: React.ReactNode; tone?: Tone; info?: string }> = ({ label, value, hint, icon, tone = 'neutral', info }) => (
-  <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-5 shadow-sm shadow-black/20">
-    <div className="flex items-center justify-between gap-2">
-      <span className="flex items-center gap-1.5 text-sm font-medium text-slate-400">{label}{info && <InfoTip text={info} />}</span>
-      <span className={`flex h-9 w-9 items-center justify-center rounded-xl bg-white/5 ${TONE_TEXT[tone]}`}>{icon}</span>
+  <div className="min-w-0 rounded-2xl border border-white/10 bg-slate-900/70 p-4 shadow-sm shadow-black/20 sm:p-5">
+    <div className="flex items-start justify-between gap-2">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm font-medium text-slate-400">{label}{info && <InfoTip text={info} />}</span>
+      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/5 sm:h-9 sm:w-9 ${TONE_TEXT[tone]}`}>{icon}</span>
     </div>
-    <div className={`mt-3 text-3xl font-semibold tracking-tight ${tone === 'neutral' ? 'text-white' : TONE_TEXT[tone]}`}>{value}</div>
-    {hint && <p className="mt-1 text-sm text-slate-400">{hint}</p>}
+    <div className={`mt-2 text-2xl font-semibold tracking-tight sm:mt-3 sm:text-3xl ${tone === 'neutral' ? 'text-white' : TONE_TEXT[tone]}`}>{value}</div>
+    {hint && <p className="mt-1 text-xs text-slate-400 sm:text-sm">{hint}</p>}
   </div>
 );
 
@@ -146,7 +146,7 @@ export const ActionMenu: React.FC<{ label: string; items: ActionMenuItem[] }> = 
         aria-label={label}
         title={label}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+        className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white sm:h-10 sm:w-10"
       >
         <MoreHorizontal className="h-5 w-5" />
       </button>

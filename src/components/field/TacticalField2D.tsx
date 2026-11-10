@@ -218,7 +218,7 @@ export type FormationPreset =
   | 'HEAVY_ACE';
 
 /** Button look shared by the field toolbar: 40 px tall, 12 px text, state shown by color and, for layers, by a dot. */
-const FIELD_CHIP = 'flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors';
+const FIELD_CHIP = 'flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors sm:min-h-10';
 const FIELD_CHIP_ON = {
   cyan: 'border-cyan-400/60 bg-cyan-500/15 text-cyan-100',
   purple: 'border-purple-400/50 bg-purple-500/15 text-purple-100',
@@ -2406,7 +2406,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
             <button
               type="button"
               onClick={() => setIsExpanded(!isExpanded)}
-              className="flex min-h-10 min-w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 px-2 text-xs text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+              className="flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 px-2 text-xs sm:min-h-10 sm:min-w-10 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
               title={isExpanded ? tr('Minimizar campinho') : tr('Expandir campinho em tela cheia')}
             >
               {isExpanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
@@ -2527,7 +2527,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                   setTemporalPhase('PRE_SNAP');
                   if (onSeekVideo) onSeekVideo(Math.max(0, snapMoment - 1.5));
                 }}
-                className={`min-h-10 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors ${
+                className={`min-h-11 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors sm:min-h-10 ${
                   effectiveTemporalPhase === 'PRE_SNAP' ? 'bg-cyan-500/20 text-cyan-100' : 'text-slate-300 hover:bg-white/10'
                 }`}
                 title={tr('Ir para o momento pré-snap (-1.5s)')}
@@ -2541,7 +2541,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                   setTemporalPhase('AT_SNAP');
                   if (onSeekVideo) onSeekVideo(snapMoment);
                 }}
-                className={`min-h-10 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors ${
+                className={`min-h-11 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors sm:min-h-10 ${
                   effectiveTemporalPhase === 'AT_SNAP' ? 'bg-amber-500/20 text-amber-100' : 'text-slate-300 hover:bg-white/10'
                 }`}
                 title={tr('Ir para o momento exato do snap (T=0)')}
@@ -2555,7 +2555,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                   setTemporalPhase('POST_SNAP');
                   if (onSeekVideo) onSeekVideo(snapMoment + 2.0);
                 }}
-                className={`min-h-10 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors ${
+                className={`min-h-11 shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-medium transition-colors sm:min-h-10 ${
                   effectiveTemporalPhase === 'POST_SNAP' ? 'bg-emerald-500/20 text-emerald-100' : 'text-slate-300 hover:bg-white/10'
                 }`}
                 title={tr('Ir para o desenvolvimento pós-snap (+2.0s)')}

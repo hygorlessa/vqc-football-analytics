@@ -370,7 +370,7 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
               role="tab"
               aria-selected={filterMode === tab.mode}
               onClick={() => setFilterMode(tab.mode)}
-              className={`min-h-10 rounded-xl px-4 py-2 font-medium transition-colors ${
+              className={`min-h-11 rounded-xl px-4 py-2 font-medium sm:min-h-10 transition-colors ${
                 filterMode === tab.mode ? 'bg-white/10 text-white' : 'text-slate-400 hover:bg-white/5 hover:text-white'
               }`}
             >
@@ -396,7 +396,7 @@ export const QCQueue: React.FC<Props> = ({ onOpenFilmRoomSnap }) => {
                 <button
                   type="button"
                   onClick={() => setSelected(new Set(unclassifiedShown.map((s) => s.snapId)))}
-                  className="min-h-10 rounded-lg px-2 text-cyan-200 underline hover:bg-white/5"
+                  className="min-h-11 rounded-lg px-2 text-cyan-200 underline hover:bg-white/5 sm:min-h-10"
                 >
                   {fill(tr('Select plays with no classification ({n})'), { n: unclassifiedShown.length })}
                 </button>

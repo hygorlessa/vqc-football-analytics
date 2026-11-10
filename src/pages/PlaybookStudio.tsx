@@ -199,12 +199,12 @@ export const PlaybookStudio: React.FC = () => {
           const copy = { ...editor.diagram, diagramId: '', revision: 0, status: 'DRAFT' as const };
           setEditor({ diagram: copy, past: [], future: [] });
           void saveDiagram('DRAFT', copy);
-        }} className="min-h-9 rounded border border-rose-700 px-3 text-xs">{tr('Salvar como cópia')}</button>}
+        }} className="min-h-11 rounded border sm:min-h-9 border-rose-700 px-3 text-xs">{tr('Salvar como cópia')}</button>}
         {revisionConflict && <button onClick={async () => {
           const latest = await api.getPlayDiagrams(teamId.trim());
           const found = latest.find((item) => item.diagramId === editor.diagram.diagramId);
           if (found) { setDiagrams(latest); edit(found); setError(''); setRevisionConflict(false); }
-        }} className="min-h-9 rounded border border-white/15 px-3 text-xs">{tr('Carregar versão atual')}</button>}
+        }} className="min-h-11 rounded border sm:min-h-9 border-white/15 px-3 text-xs">{tr('Carregar versão atual')}</button>}
       </div>}
       {notice && <div role="status" className="m-3 rounded-xl border border-emerald-800 bg-emerald-950/60 px-4 py-2 text-sm text-emerald-200">{notice}</div>}
       <PlayDiagramEditor
@@ -228,7 +228,7 @@ export const PlaybookStudio: React.FC = () => {
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-white/10 bg-slate-900/60 px-4 py-3">
         <div className="flex flex-wrap items-end gap-3">
           {teams.length > 1 ? <label className="text-xs font-bold uppercase tracking-wider text-slate-400">{tr('Equipe ativa')}
-            <select value={teamId} onChange={(event) => selectTeam(event.target.value)} className="mt-1 block min-h-10 min-w-56 rounded-xl border border-white/15 bg-slate-950 px-3 text-sm text-white">
+            <select value={teamId} onChange={(event) => selectTeam(event.target.value)} className="mt-1 block min-h-11 min-w-56 sm:min-h-10 rounded-xl border border-white/15 bg-slate-950 px-3 text-sm text-white">
               {teams.map(({ team }) => <option key={team.teamId} value={team.teamId}>{team.name}</option>)}
             </select>
           </label> : <span className="text-sm font-semibold text-white">{activeTeam?.name}</span>}
@@ -237,7 +237,7 @@ export const PlaybookStudio: React.FC = () => {
         <div className="flex gap-2">
           {(['PLAYS', 'INSTALLS'] as StudioSection[]).map((value) => (
             <button key={value} onClick={() => setSection(value)} aria-pressed={section === value}
-              className={`min-h-10 rounded-xl px-4 text-xs font-bold ${section === value ? 'bg-cyan-900 text-cyan-100' : 'border border-white/15 text-slate-400'}`}>
+              className={`min-h-11 rounded-xl px-4 text-xs font-bold sm:min-h-10 ${section === value ? 'bg-cyan-900 text-cyan-100' : 'border border-white/15 text-slate-400'}`}>
               {value === 'PLAYS' ? tr('Jogadas') : tr('Installs')}
             </button>
           ))}
@@ -249,7 +249,7 @@ export const PlaybookStudio: React.FC = () => {
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex flex-wrap gap-2 border-b border-white/10 bg-slate-950 px-4 py-2">
             {units.map((item) => <button key={item.value} onClick={() => setUnit(item.value)} aria-pressed={unit === item.value}
-              className={`min-h-10 rounded-xl px-4 text-xs font-bold ${unit === item.value ? 'border border-cyan-700 bg-cyan-950/50 text-cyan-200' : 'text-slate-400'}`}>{tr(item.label)}</button>)}
+              className={`min-h-11 rounded-xl px-4 text-xs font-bold sm:min-h-10 ${unit === item.value ? 'border border-cyan-700 bg-cyan-950/50 text-cyan-200' : 'text-slate-400'}`}>{tr(item.label)}</button>)}
           </div>
           <PlayLibrary diagrams={diagrams} unit={unit} query={query} onQueryChange={setQuery} onCreate={create}
             onEdit={edit} onArchive={(diagram) => void archive(diagram)} onDuplicate={duplicate}

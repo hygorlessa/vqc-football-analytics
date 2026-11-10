@@ -175,7 +175,7 @@ export const TeamSettings: React.FC = () => {
         {transfers.filter(({ transfer }) => transfer.toUserId === user?.uid).map(({ transfer, team }) => (
           <section key={transfer.transferId} className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-700/60 bg-amber-950/20 p-4">
             <p className="text-sm">{tr('Você foi indicado para assumir')} <strong>{team.name}</strong>. {tr('A transferência só acontece com seu aceite.')}</p>
-            <button disabled={busy} onClick={() => void acceptTransfer(transfer.transferId)} className="rounded-lg bg-amber-300 px-4 py-2 text-sm font-semibold text-slate-950">{tr('Aceitar transferência')}</button>
+            <button disabled={busy} onClick={() => void acceptTransfer(transfer.transferId)} className="min-h-11 sm:min-h-10 rounded-lg bg-amber-300 px-4 py-2 text-sm font-semibold text-slate-950">{tr('Aceitar transferência')}</button>
           </section>
         ))}
 
@@ -205,7 +205,7 @@ export const TeamSettings: React.FC = () => {
                     <span className="rounded-full px-3 py-1 text-xs font-semibold" style={{ backgroundColor: accentColor || teamColor || '#22d3ee', color: getTeamColorText(accentColor || teamColor || '#22d3ee') }}>{tr('Destaque')}</span>
                   </div>
                 </div>
-                <button disabled={busy || !teamName.trim() || !teamColor} className="rounded-lg bg-cyan-400 px-4 py-2 font-semibold text-slate-950 disabled:opacity-50">{tr('Salvar identidade')}</button>
+                <button disabled={busy || !teamName.trim() || !teamColor} className="min-h-11 sm:min-h-10 rounded-lg bg-cyan-400 px-4 py-2 font-semibold text-slate-950 disabled:opacity-50">{tr('Salvar identidade')}</button>
               </form>
             ) : canClaimMaster ? (
               <div className="mt-4 space-y-3 text-sm text-slate-300"><p>{tr('Esta equipe ainda não tem um usuário master. Como coach principal atual, você pode reivindicar essa função uma única vez.')}</p><button disabled={busy} onClick={() => void claimMaster()} className="rounded-lg bg-cyan-400 px-4 py-2 font-semibold text-slate-950">{tr('Assumir como master')}</button></div>
@@ -224,7 +224,7 @@ export const TeamSettings: React.FC = () => {
             {isMaster ? <>
               {invitation && <p className="mt-2 text-sm text-slate-400">{fill(tr('Expira em {date} · {count} aceitações'), { date: new Date(invitation.expiresAt).toLocaleDateString(), count: invitation.useCount })}</p>}
               {inviteUrl && <div className="mt-3 break-all rounded-lg border border-cyan-900 bg-slate-950 p-3 font-mono text-xs text-cyan-200">{inviteUrl}</div>}
-              <div className="mt-4 flex flex-wrap gap-2"><button disabled={busy} onClick={() => void createInvitation()} className="rounded-lg bg-cyan-400 px-4 py-2 text-sm font-semibold text-slate-950">{invitation ? tr('Gerar novo link') : tr('Gerar link de convite')}</button>{invitation && <button disabled={busy} onClick={() => void revokeInvitation()} className="rounded-lg border border-rose-800 px-4 py-2 text-sm text-rose-200">{tr('Revogar')}</button>}</div>
+              <div className="mt-4 flex flex-wrap gap-2"><button disabled={busy} onClick={() => void createInvitation()} className="min-h-11 sm:min-h-10 rounded-lg bg-cyan-400 px-4 py-2 text-sm font-semibold text-slate-950">{invitation ? tr('Gerar novo link') : tr('Gerar link de convite')}</button>{invitation && <button disabled={busy} onClick={() => void revokeInvitation()} className="rounded-lg border border-rose-800 px-4 py-2 text-sm text-rose-200">{tr('Revogar')}</button>}</div>
               <p className="mt-3 text-xs text-slate-500">{tr('O link é compartilhável, expira em sete dias e cada coach precisa entrar na própria conta VQC para aceitá-lo.')}</p>
             </> : <p className="mt-2 text-sm text-slate-400">{tr('O usuário master administra os convites. Você pode editar jogadas, formações e installs compartilhados.')}</p>}
           </section>

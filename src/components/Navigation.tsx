@@ -129,10 +129,10 @@ export const Navigation:React.FC<Props>=({
       <span className="flex min-w-0 items-center gap-2">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500 to-cyan-700 text-xs font-black text-white">VQC</span>
         <span className="min-w-0">
+          <span className="block truncate text-sm font-semibold text-white">Virtual QC</span>
           {userLabel
-            ? <span className="block truncate text-[11px] font-medium text-slate-400">{userLabel}</span>
-            : <span className="block text-[11px] font-medium text-slate-400">Virtual Quality Control</span>}
-          <span className="block truncate text-sm font-semibold text-white">{t(labelFor(activeTab))}</span>
+            ? <span className="block truncate text-xs font-medium text-slate-400">{userLabel}</span>
+            : <span className="block text-xs font-medium text-slate-400">Virtual Quality Control</span>}
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-2">
@@ -183,7 +183,7 @@ export const Navigation:React.FC<Props>=({
           aria-label={t(item.label)} aria-current={activeTab===tab?'page':undefined}
           className={`flex min-w-0 flex-col items-center justify-center gap-1 text-[11px] font-medium ${activeTab===tab?'text-cyan-300':'text-slate-400'}`}>
           {item.icon}
-          <span className="truncate max-w-full px-1">{tab==='advance-scout'?'Scout':tab==='dashboard'?'Home':tab==='games'?'Film':'QC'}</span>
+          <span className="truncate max-w-full px-1">{tab==='advance-scout'?t('Scout'):tab==='dashboard'?t('Overview'):tab==='games'?t('Films'):t('QC')}</span>
         </button>;
       })}
       <button type="button" onClick={()=>setMenuOpen(true)} aria-label={t("All sections")}

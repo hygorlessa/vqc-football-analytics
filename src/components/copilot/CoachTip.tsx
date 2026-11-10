@@ -28,17 +28,17 @@ export const CoachTip: React.FC<{ page: TipPage; className?: string; skipIds?: r
     <div
       role="note"
       data-testid="coach-tip"
-      className={`flex items-center gap-3 rounded-lg border border-cyan-900/60 bg-slate-900/80 px-3 py-2 text-xs text-slate-200 ${className}`}
+      className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-cyan-900/60 bg-slate-900/80 px-3 py-2 text-xs text-slate-200 ${className}`}
     >
       <PixelFootballMascot size="sm" mood="talking" />
-      <p className="min-w-0 flex-1 leading-relaxed">
+      <p className="min-w-0 flex-1 basis-48 leading-relaxed">
         <span className="font-black uppercase tracking-wider text-cyan-300">{tr('Dica do Coach Pigskin')}: </span>
         {tr(tip.text)}
       </p>
-      <button type="button" onClick={() => setCursor((c) => c + 1)} className="shrink-0 text-[11px] text-cyan-400 underline hover:text-cyan-200">
+      <button type="button" onClick={() => setCursor((c) => c + 1)} className="min-h-11 shrink-0 rounded-lg px-2 text-xs text-cyan-300 underline hover:bg-white/5 hover:text-cyan-100 sm:min-h-9">
         {tr('Outra dica')}
       </button>
-      <button type="button" onClick={dismiss} aria-label={tr('Entendi, não mostrar esta dica')} title={tr('Entendi, não mostrar esta dica')} className="shrink-0 rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white">
+      <button type="button" onClick={dismiss} aria-label={tr('Entendi, não mostrar esta dica')} title={tr('Entendi, não mostrar esta dica')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white sm:h-9 sm:w-9">
         <X className="h-4 w-4" />
       </button>
     </div>
