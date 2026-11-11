@@ -31,6 +31,31 @@
 - **Registros (hashes):** rótulos finais 536b317de211b414d4da5c01141d618a4d7d8df5c87d6fb0a9c652b5cb43f8b8; resultados A0 b8db5a0f3a3613a0fea54b823cd4cc882804e12309f7e30fd3e1c074302f1bfd; resultados A1/A2 35b3574f41a56bd4be5ef9e24f5576b62f8223fe15be49a936734649ffb1fb6c; nota 4 c8d9302d24ae9cb979c14c4c4ced509b447e4e5c36e6acb57e187d6930e9c9a5. Os documentos de pré-registro e os resultados ficam no repositório de laboratório local (VQC-tools), fora deste Git.
 - **Consequência:** a saída do modelo para esses campos não deve ser mostrada ao treinador como sugestão. Uma nova tentativa exige nova pré-registro e decisão prévia do que muda.
 
+## Detectores Apache-2.0 do Hugging Face contra o detector do laboratório (2026-11-11, medido)
+
+- **Nível:** TESTADO COM MATERIAL REAL DE DESENVOLVIMENTO (quatro snaps, D03–D06, um revisor). Não é VALIDADO POR TREINADOR nem HOMOLOGADO EM VÍDEO REAL.
+- **Pergunta:** o melhor detector do laboratório (K3: YOLO11m em recortes de 640 px, pesos AGPL-3.0) pode ser trocado por um detector de pesos Apache-2.0 sem perder recall? Candidatos: RF-DETR base (`Roboflow/rf-detr-base`) e D-FINE large (`ustc-community/dfine-large-coco`), pré-treinados em COCO, sem ajuste fino.
+- **Método:** mesmo harness, clipes, referências humanas e métricas do benchmark de detector v2. Seleção em D03–D05 reduzidos para jogadores com cerca de 42 px; recall por ponto (centro do tronco dentro de uma caixa), recall por caixa (IoU ≥ 0,5, 22 jogadores no quadro âncora) e guarda de detecções não pareadas dentro do casco da formação (limite 7). Três pré-registros congelados por hash antes de cada execução.
+- **Resultado:** **nenhum detector foi adotado.** O RF-DETR superou o K3 em recall nas duas etapas, mas não passou na guarda de detecções extras no clipe de confirmação.
+
+| Etapa | Config | Recall por ponto | Recall por caixa | Extras no casco | Veredito |
+| --- | --- | --- | --- | --- | --- |
+| Seleção D03–D05 | K3 (YOLO11m, conf. 0,15) | 0,894 | 0,848 | 5,0 | comparador |
+| hf-v1, conf. 0,15 | RF-DETR, 3 configs | 0,995–1,000 | 0,939–0,955 | 8,3–28,3 | SEM CONFIG ELEGÍVEL |
+| hf-v1, conf. 0,15 | D-FINE, 3 configs | 0,995–1,000 | 0,879–0,909 | 20,0–47,3 | SEM CONFIG ELEGÍVEL |
+| hf-v2, limiares 0,25/0,35/0,50 | RF-DETR, recortes, conf. 0,25 | 1,000 | 0,955 | 5,7 | SUPERA K3 |
+| hf-v2 | RF-DETR, quadro inteiro, conf. 0,25 | 0,914 | 0,864 | 3,7 | elegível (47 ms contra 152 ms do K3) |
+| hf-v2 | D-FINE, melhor elegível (recortes, conf. 0,35) | 0,864 | 0,803 | 6,3 | NÃO ALCANÇA K3 |
+| Confirmação D06 (uma rodada) | K3 | 0,909 | 14/22 | 11 | comparador |
+| Confirmação D06 (uma rodada) | RF-DETR, recortes, conf. 0,25 | 1,000 | 21/22 | 13 | **NÃO CONFIRMADO** |
+
+- **Leitura:** no D06 o RF-DETR passou nos dois critérios de recall e falhou no terceiro, que exigia não ter mais detecções extras que o K3 (13 contra 11). A natureza dessas detecções (árbitros, duplicatas ou falsos positivos) não foi determinada, porque só os 22 jogadores estão anotados.
+- **Limites:** um snap por clipe; o limiar 0,25 foi escolhido nos mesmos três snaps em que foi medido (seis configurações por modelo); a redução de escala é mais limpa que filmagem distante real; precisão não é mensurável com as anotações atuais. O D06 fica esgotado para o RF-DETR: nenhum outro limiar pode ser tentado nele.
+- **Execução:** local, GPU do operador, sem serviço pago, sem upload, sem treino. HOLDOUT e o manifesto de 56 jogadas do benchmark VLM não foram lidos. Nada foi gravado em Film Tagger, SnapMaster, QC, Tendency ou Game Plan, e `scripts/detect-players-offline.py` não foi alterado.
+- **Registros (hashes dos pré-registros):** hf-v1 06efa84dca41d1eb5b9f0774b1aa675a8666786a3827d2ae4ac69097dc0f7306; hf-v2 bb40b506e3653183125c0dfd1eb0aeaef950418012ea7c8195a4aa7e520e79a3; confirmação D06 d3df197064e5a851ed0846d2d49a5c275d675152aadf0a796751524629191120. Pesos: RF-DETR 02ad73fd09f0c241db299eaa9ebb50c166516f18e8f2cb9730f09039172fde2d; D-FINE 4e9d77ba937ab6eb8537b183c1c05372262daaa552e7682d721417042e24a8dc. Documentos, scripts, pesos e resultados ficam no repositório de laboratório local, fora deste Git.
+- **Consequência:** o RF-DETR é o candidato Apache-2.0 mais forte, mas não substitui o K3. Decidir exige quadros de filmagem distante de DEVELOPMENT com todas as pessoas anotadas (árbitros incluídos), para que detecções extras virem precisão mensurável, e um novo pré-registro.
+- **Recursos de futebol americano no Hugging Face vistos na mesma pesquisa:** AFMOT, SportsTime e SportR são restritos a pesquisa não comercial e com acesso controlado; não servem como dado de treino do produto.
+
 ## Estado atual: VQC 7.3.3 + infraestrutura experimental 7.3.4
 
 | Capacidade | Estado verificável | Limite |
