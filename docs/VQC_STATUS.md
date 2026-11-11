@@ -10,6 +10,27 @@
 - A paleta é persistida no documento da equipe e acompanha a troca de equipe ativa. Equipes legadas sem cores adicionais usam a principal como fallback.
 - Implementação registrada localmente; compilação, testes e validação visual ainda não foram executados.
 
+## Benchmark VLM v1 — Gemini lendo formação e tipo de jogada (2026-11-10/11, medido)
+
+- **Nível:** TESTADO COM MATERIAL REAL DE DESENVOLVIMENTO (56 jogadas, um rotulador, câmera lateral aberta). Não é VALIDADO POR TREINADOR nem HOMOLOGADO EM VÍDEO REAL.
+- **Pergunta:** o modelo gemini-3.1-pro-preview, com um prompt congelado, rotula F1 (geometria de recebedores), F2 (corrida ou passe), F4 (backs) e F5 (alinhamento) melhor que o baseline trivial (A0, rótulo mais frequente)?
+- **Resultado:** **nenhum braço foi adotado em nenhum campo gating.** O critério mecânico exigia limite inferior de Wilson do acerto ≥ 0,80, ganho ≥ 0,15 sobre o A0 e erros com confiança alta limitados.
+
+| Campo | A0 (mesmo subconjunto) A1 / A2 | Acerto A1 | Acerto A2 | Veredito |
+| --- | --- | --- | --- | --- |
+| F1 formação | 0,385 / 0,395 | 0,128 | 0,132 | NÃO ADOTADO |
+| F2 corrida/passe | 0,537 / 0,529 | 0,593 | 0,627 | NÃO ADOTADO |
+| F4 backs | 0,623 / 0,640 | 0,585 | 0,640 | NÃO ADOTADO |
+| F5 alinhamento | 0,774 / 0,760 | 0,774 | 0,720 | NÃO ADOTADO |
+
+- **F1:** 34 de 39 respostas do A1 e 32 de 38 do A2 estavam erradas com confiança HIGH. O modelo respondeu 2x1 para jogadas rotuladas 2x2 (9 vezes no A1, 12 no A2), isto é, contou um receptor a menos. A causa (imagem, prompt ou definição do rótulo) não foi determinada.
+- **Rótulos:** F1 teve 16 de 56 jogadas contestadas entre as duas passadas (kappa 0,64) e ficou exatamente no mínimo de 40 avaliáveis; o uso do rótulo 2x1 caiu de 11 para 3 entre as passadas. As contestadas não foram reavaliadas (nota 4).
+- **Visões post-hoc (sem veredito):** F1 agrupado em TRIPS/DOUBLES/OTHER deu 0,333 (A1) e 0,500 (A2) contra A0 0,436 e 0,447. Nas 16 contestadas o modelo coincidiu com uma das passadas em poucos casos; N pequeno demais para concluir.
+- **Execução:** A1 e A2 rodaram uma vez por jogada (56 cada, 109 chamadas, R$ 27,81, teto R$ 150) no Vertex AI do projeto de staging; abstenções: 2 no A1 e 5 no A2 (falhas de transporte e saídas inválidas). Duas execuções extras de reprodutibilidade não foram feitas.
+- **Limites:** um rotulador, um estilo de câmera, F1 no limite de N; o resultado vale para este material e este prompt, não para outros. Nada foi gravado em Film Tagger, SnapMaster, QC, Tendency ou Game Plan. Rótulos, quadros, saídas brutas e vídeos ficam fora do Git.
+- **Registros (hashes):** rótulos finais 536b317de211b414d4da5c01141d618a4d7d8df5c87d6fb0a9c652b5cb43f8b8; resultados A0 b8db5a0f3a3613a0fea54b823cd4cc882804e12309f7e30fd3e1c074302f1bfd; resultados A1/A2 35b3574f41a56bd4be5ef9e24f5576b62f8223fe15be49a936734649ffb1fb6c; nota 4 c8d9302d24ae9cb979c14c4c4ced509b447e4e5c36e6acb57e187d6930e9c9a5. Os documentos de pré-registro e os resultados ficam no repositório de laboratório local (VQC-tools), fora deste Git.
+- **Consequência:** a saída do modelo para esses campos não deve ser mostrada ao treinador como sugestão. Uma nova tentativa exige nova pré-registro e decisão prévia do que muda.
+
 ## Estado atual: VQC 7.3.3 + infraestrutura experimental 7.3.4
 
 | Capacidade | Estado verificável | Limite |
