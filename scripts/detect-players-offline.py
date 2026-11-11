@@ -267,7 +267,7 @@ def nms(cv2, pairs, width: int, height: int, overlap: float = 0.45):
 
 
 def infer(manifest_path: pathlib.Path, backend: str, model_path: pathlib.Path | None,
-          min_score: float, input_size: int, head: str, rfdetr_mode: str = "tiles") -> dict:
+          min_score: float, input_size: int, head: str, rfdetr_mode: str = "full") -> dict:
     # No imports of cv2/numpy in module scope: schema tests work in base Python.
     try:
         import cv2
@@ -339,8 +339,9 @@ def main():
     parser.add_argument("--out", required=True, help="New JSON file only; must not exist")
     parser.add_argument("--backend", choices=["hog", "yolox", "rfdetr"], default="hog")
     parser.add_argument("--model", help="Local YOLOX COCO ONNX file, or local RF-DETR folder; no download")
-    parser.add_argument("--rfdetr-mode", choices=sorted(RFDETR_MODES), default="tiles",
-                        help="tiles: 2x upscale + 640 px tiles (slow on CPU); full: whole frame")
+    parser.add_argument("--rfdetr-mode", choices=sorted(RFDETR_MODES), default="full",
+                        help="full: whole frame; tiles: 2x upscale + 640 px tiles, FAR footage only "
+                             "(on close footage it duplicates boxes and overflows the 80-box cap)")
     parser.add_argument("--yolox-head", choices=["raw", "decoded"], default="raw")
     parser.add_argument("--input-size", type=int, choices=[320, 416, 640], default=640)
     parser.add_argument("--min-score", type=float, default=0.5)

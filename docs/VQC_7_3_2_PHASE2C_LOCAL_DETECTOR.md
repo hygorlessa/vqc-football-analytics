@@ -48,15 +48,22 @@ Estado: IMPLEMENTADO e TESTADO COM MATERIAL SINTÉTICO. **Não** está validado 
 Este backend exige `torch` e `transformers` num ambiente virtual local próprio; o `vqc-detector-env` (só OpenCV e numpy) não basta. O `--model` é uma **pasta** local no formato Hugging Face transformers, com `config.json`, `preprocessor_config.json` e `model.safetensors`. O script não baixa nada: força `HF_HUB_OFFLINE=1`, recusa pastas incompletas e recusa qualquer `model_type` diferente de `rf_detr`.
 
 ~~~powershell
-& "C:\caminho\do\venv-com-torch\Scripts\python.exe" scripts/detect-players-offline.py --manifest "C:\VQC-media\example-dense\dense-manifest.json" --out "C:\VQC-media\example-rfdetr-detections.json" --backend rfdetr --model "C:\VQC-models\hf\rf-detr-base" --rfdetr-mode tiles --min-score 0.25
+& "C:\caminho\do\venv-com-torch\Scripts\python.exe" scripts/detect-players-offline.py --manifest "C:\VQC-media\example-dense\dense-manifest.json" --out "C:\VQC-media\example-rfdetr-detections.json" --backend rfdetr --model "C:\VQC-models\hf\rf-detr-base" --rfdetr-mode full --min-score 0.25
 ~~~
 
 Os caminhos são fictícios. Dois modos, os únicos medidos:
 
-- `tiles` (padrão): amplia o quadro 2x, recorta em blocos de 640 px com passo 480 e funde as caixas com NMS 0,5. É o que teve melhor recall em filmagem distante; fica lento sem GPU.
-- `full`: quadro inteiro, sem ampliação e sem NMS.
+- `full` (padrão): quadro inteiro, sem ampliação e sem NMS.
+- `tiles`: amplia o quadro 2x, recorta em blocos de 640 px com passo 480 e funde as caixas com NMS 0,5. Teve o melhor recall em filmagem distante (jogadores com cerca de 42 px); fica lento sem GPU. **Só para filmagem distante.**
 
-O contrato aceita no máximo 80 caixas por quadro e o script guarda as 80 de maior confiança. Em filmagem próxima (jogadores grandes, lateral e arquibancada visíveis) o modo `tiles` passa desse limite e caixas são descartadas; o script avisa no terminal quando isso acontece. Nesse tipo de filmagem use `full`.
+O detector marca **pessoas**: jogadores, árbitros e quem estiver na lateral. Ele não separa uns dos outros.
+
+Limitações conhecidas do modo `tiles`, vistas por um revisor em um snap de DEVELOPMENT de filmagem próxima (2026-11-11):
+
+- **Caixas duplas:** um jogador na borda de um bloco recebe uma caixa inteira e outra parcial, que o NMS 0,5 não funde. Não há supressão para isso; uma regra nova exige medição própria.
+- **Jogadores sem caixa:** o contrato aceita no máximo 80 caixas por quadro e o script guarda as 80 de maior confiança. O `tiles` passou do limite em todos os quadros e jogadores ficaram de fora. O script avisa no terminal quando um quadro bate o limite.
+
+No mesmo snap, o modo `full` não mostrou nenhum dos dois problemas.
 
 O `--min-score` continua com o padrão 0,5 do script; a medição usou 0,25. A fusão de caixas aqui usa o NMS do OpenCV sobre pixels arredondados e o limite de 80 caixas por quadro já existente, então os números da medição de laboratório **não** foram refeitos com este script. Confira a licença dos pesos (Apache-2.0 no cartão do modelo consultado em 2026-11-11) antes de importar. Para rodar o teste de inferência real, opcional e ignorado na CI, defina `VQC_RFDETR_MODEL_DIR` com a pasta local do modelo.
 
