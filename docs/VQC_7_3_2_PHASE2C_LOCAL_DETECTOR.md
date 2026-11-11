@@ -63,9 +63,17 @@ Limitações conhecidas do modo `tiles`, vistas por um revisor em um snap de DEV
 - **Caixas duplas:** um jogador na borda de um bloco recebe uma caixa inteira e outra parcial, que o NMS 0,5 não funde. Não há supressão para isso; uma regra nova exige medição própria.
 - **Jogadores sem caixa:** o contrato aceita no máximo 80 caixas por quadro e o script guarda as 80 de maior confiança. O `tiles` passou do limite em todos os quadros e jogadores ficaram de fora. O script avisa no terminal quando um quadro bate o limite.
 
-O modo `full` não bateu o limite de 80 caixas, mas também erra. Em um quadro revisado do mesmo snap (22 jogadores, `--min-score 0.25`): 20 jogadores com caixa, 2 jogadores de linha ofensiva sem caixa, 4 árbitros marcados e 2 caixas repetidas (uma cobrindo dois jogadores colados, outra sobre um jogador já marcado). Um quadro e um revisor: é observação, não métrica.
+O modo `full` não bateu o limite de 80 caixas, mas também erra. Nos 10 quadros pré-snap do mesmo snap (22 jogadores por quadro, `--min-score 0.25`), revisados visualmente por um operador:
 
-**Use `--min-score 0.25` com o RF-DETR.** Nesse quadro, jogadores corretos apareceram com confiança entre 0,26 e 0,35, e a caixa que cobria dois jogadores tinha confiança maior que as caixas corretas deles. Com o padrão 0,5 do script, cerca de metade das caixas some, jogadores incluídos; subir o limiar não remove as caixas repetidas.
+- **Nenhum quadro teve os 22 jogadores com caixa própria.** Foram de 16 a 21 por quadro, 185 de 220 no total.
+- **A perda está quase toda na linha ofensiva**, onde os corpos ficam encostados. Fora da linha, os jogadores tiveram caixa em praticamente todos os quadros.
+- **A detecção pisca:** o mesmo jogador parado ganha e perde a caixa entre quadros a 0,2 s. Uma caixa que some não é ausência nem movimento do jogador.
+- **70 das 255 caixas não eram jogador com caixa própria:** 37 de árbitros, 16 de staff na lateral, 10 repetidas sobre um jogador já marcado, 6 envolvendo dois jogadores colados e 1 não identificada.
+- **Nenhuma caixa vazia** foi relatada.
+
+Isso é observação de um revisor em um snap de filmagem próxima, sem caixas de referência nem critério de IoU, com alguns totais deduzidos da soma das caixas. **Não é métrica** de precisão ou recall.
+
+**Use `--min-score 0.25` com o RF-DETR.** No primeiro quadro, jogadores corretos apareceram com confiança entre 0,26 e 0,35, e a caixa que cobria dois jogadores tinha confiança maior que as caixas corretas deles. Com o padrão 0,5 do script, cerca de metade das caixas some, jogadores incluídos; subir o limiar não remove as caixas repetidas.
 
 O `--min-score` continua com o padrão 0,5 do script, pensado para HOG e YOLOX; a medição usou 0,25. A fusão de caixas aqui usa o NMS do OpenCV sobre pixels arredondados e o limite de 80 caixas por quadro já existente, então os números da medição de laboratório **não** foram refeitos com este script. Confira a licença dos pesos (Apache-2.0 no cartão do modelo consultado em 2026-11-11) antes de importar. Para rodar o teste de inferência real, opcional e ignorado na CI, defina `VQC_RFDETR_MODEL_DIR` com a pasta local do modelo.
 
