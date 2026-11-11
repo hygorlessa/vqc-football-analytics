@@ -365,6 +365,10 @@ def main():
         print(f"OFFLINE DETECTIONS: {len(result['frames'])} frames, "
               f"{sum(len(f['candidates']) for f in result['frames'])} candidate boxes; "
               "IDENTITY=UNVERIFIED, MOTION=UNKNOWN", file=sys.stderr)
+        capped = sum(len(f["candidates"]) == 80 for f in result["frames"])
+        if capped:  # the contract allows 80 boxes per frame; nms() keeps the 80 best scores
+            print(f"WARNING: {capped} frame(s) hit the 80-box cap; lower-score boxes were DROPPED. "
+                  "Raise --min-score or use a coarser mode.", file=sys.stderr)
     except Exception as error:
         parser.exit(1, "OFFLINE DETECTOR FAILED: " + str(error) + "\n")
 

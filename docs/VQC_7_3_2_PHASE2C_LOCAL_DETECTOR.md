@@ -56,6 +56,8 @@ Os caminhos são fictícios. Dois modos, os únicos medidos:
 - `tiles` (padrão): amplia o quadro 2x, recorta em blocos de 640 px com passo 480 e funde as caixas com NMS 0,5. É o que teve melhor recall em filmagem distante; fica lento sem GPU.
 - `full`: quadro inteiro, sem ampliação e sem NMS.
 
+O contrato aceita no máximo 80 caixas por quadro e o script guarda as 80 de maior confiança. Em filmagem próxima (jogadores grandes, lateral e arquibancada visíveis) o modo `tiles` passa desse limite e caixas são descartadas; o script avisa no terminal quando isso acontece. Nesse tipo de filmagem use `full`.
+
 O `--min-score` continua com o padrão 0,5 do script; a medição usou 0,25. A fusão de caixas aqui usa o NMS do OpenCV sobre pixels arredondados e o limite de 80 caixas por quadro já existente, então os números da medição de laboratório **não** foram refeitos com este script. Confira a licença dos pesos (Apache-2.0 no cartão do modelo consultado em 2026-11-11) antes de importar. Para rodar o teste de inferência real, opcional e ignorado na CI, defina `VQC_RFDETR_MODEL_DIR` com a pasta local do modelo.
 
 ### Conferir as detecções e produzir tracklets offline
