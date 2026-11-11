@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """VQC 7.3.2 Phase 2C: PRIVATE / OFFLINE local player CANDIDATE detector.
 
-Two explicitly selectable real OpenCV inference backends:
+Explicitly selectable real inference backends:
   hog       -- built-in pedestrian HOG+SVM baseline, no external weights
   yolox     -- locally supplied, explicitly licensed YOLOX COCO ONNX weights
+  rfdetr    -- locally supplied RF-DETR folder (Hugging Face transformers format, safetensors);
+               needs torch + transformers in the local venv. EXPERIMENTAL: not confirmed on real film.
 No network, model download, cloud, database write, jersey identity or motion approval.
 This script is NOT imported by the production Node/Cloud Run server.
 """
@@ -13,6 +15,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import pathlib
 import sys
 
@@ -21,6 +24,10 @@ MANIFEST = "VQC-7.3.2-DENSE-PRESNAP-01"
 MAX_FRAMES = 45
 MAX_FRAME_BYTES = 15_000_000
 MAX_JSON_BYTES = 500_000
+# mode -> (upscale, NMS overlap). Only the two configurations measured in the local lab; 1.0 overlap = no suppression.
+RFDETR_MODES = {"full": (1.0, 1.0), "tiles": (2.0, 0.5)}
+RFDETR_FILES = ("config.json", "preprocessor_config.json", "model.safetensors")
+TILE, STRIDE, RFDETR_BATCH = 640, 480, 8
 
 
 def sha256(data: bytes) -> str:
@@ -172,6 +179,74 @@ def detect_yolox(cv2, np, image, net, input_size: int, head: str, min_score: flo
     return decode_yolox_head(np, output, width, height, input_size, head, min_score)
 
 
+def tile_origins(width: int, height: int, tile: int = TILE, stride: int = STRIDE):
+    """Top-left corners of overlapping tiles that cover the whole image, last tile flush with the edge."""
+    xs = sorted(set(range(0, max(width - tile, 0) + 1, stride)) | {max(width - tile, 0)})
+    ys = sorted(set(range(0, max(height - tile, 0) + 1, stride)) | {max(height - tile, 0)})
+    return [(x, y) for y in ys for x in xs]
+
+
+def validate_rfdetr_folder(model_path: pathlib.Path) -> pathlib.Path:
+    """Fail closed BEFORE importing torch: only a local RF-DETR folder with safetensors weights is accepted."""
+    model = model_path.resolve(strict=True)
+    if not model.is_dir() or any(not (model / name).is_file() for name in RFDETR_FILES):
+        raise ValueError("RF-DETR model folder must contain " + ", ".join(RFDETR_FILES) + ".")
+    if (model / "config.json").stat().st_size > MAX_JSON_BYTES:
+        raise ValueError("RF-DETR config.json exceeds size limit.")
+    if json.loads((model / "config.json").read_text(encoding="utf-8")).get("model_type") != "rf_detr":
+        raise ValueError("Unsupported model folder: config.json model_type must be rf_detr.")
+    if not 500_000 <= (model / "model.safetensors").stat().st_size <= 500_000_000:
+        raise ValueError("RF-DETR weights size invalid.")
+    return model
+
+
+def load_rfdetr(model: pathlib.Path):
+    os.environ["HF_HUB_OFFLINE"] = "1"  # the hub client must never be reached, even by accident
+    try:
+        import torch
+        import transformers
+        from transformers import AutoImageProcessor, AutoModelForObjectDetection
+    except ImportError as error:
+        raise RuntimeError("Install torch and transformers in a separate local venv for --backend rfdetr.") from error
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    processor = AutoImageProcessor.from_pretrained(str(model), local_files_only=True)
+    net = AutoModelForObjectDetection.from_pretrained(
+        str(model), local_files_only=True, use_safetensors=True).to(device).eval()
+    person = [index for index, name in net.config.id2label.items() if name == "person"]
+    if len(person) != 1:
+        raise ValueError("RF-DETR label map must contain exactly one person class.")
+    return (torch, processor, net, int(person[0]), device), transformers.__version__
+
+
+def detect_rfdetr(cv2, runtime, image, mode: str, min_score: float):
+    torch, processor, net, person, device = runtime
+    upscale = RFDETR_MODES[mode][0]
+    height, width = image.shape[:2]
+    big = image if upscale == 1.0 else cv2.resize(
+        image, (round(width * upscale), round(height * upscale)), interpolation=cv2.INTER_CUBIC)
+    origins = [(0, 0)] if mode == "full" else tile_origins(big.shape[1], big.shape[0])
+    crops = [big if mode == "full" else big[y:y + TILE, x:x + TILE] for x, y in origins]
+    results = []
+    for start in range(0, len(crops), RFDETR_BATCH):
+        chunk = [cv2.cvtColor(crop, cv2.COLOR_BGR2RGB) for crop in crops[start:start + RFDETR_BATCH]]
+        with torch.no_grad():
+            output = net(**processor(images=chunk, return_tensors="pt").to(device))
+        found = processor.post_process_object_detection(
+            output, threshold=min_score, target_sizes=[crop.shape[:2] for crop in chunk])
+        for (ox, oy), item in zip(origins[start:start + RFDETR_BATCH], found):
+            for (x1, y1, x2, y2), score, label in zip(
+                    item["boxes"].tolist(), item["scores"].tolist(), item["labels"].tolist()):
+                if not all(math.isfinite(v) for v in (x1, y1, x2, y2, score)) or not 0 <= score <= 1:
+                    raise ValueError("Non-finite or out-of-range RF-DETR output.")
+                if label != person:
+                    continue
+                box = clamp_box((x1 + ox) / upscale, (y1 + oy) / upscale,
+                                (x2 - x1) / upscale, (y2 - y1) / upscale, width, height)
+                if box:
+                    results.append((score, box))
+    return results
+
+
 def nms(cv2, pairs, width: int, height: int, overlap: float = 0.45):
     boxes, scores = [], []
     for score, b in pairs:
@@ -192,7 +267,7 @@ def nms(cv2, pairs, width: int, height: int, overlap: float = 0.45):
 
 
 def infer(manifest_path: pathlib.Path, backend: str, model_path: pathlib.Path | None,
-          min_score: float, input_size: int, head: str) -> dict:
+          min_score: float, input_size: int, head: str, rfdetr_mode: str = "tiles") -> dict:
     # No imports of cv2/numpy in module scope: schema tests work in base Python.
     try:
         import cv2
@@ -203,7 +278,17 @@ def infer(manifest_path: pathlib.Path, backend: str, model_path: pathlib.Path | 
     manifest_path = manifest_path.resolve(strict=True)
     directory = manifest_path.parent
     manifest = read_manifest(manifest_path)
-    if backend == "yolox":
+    overlap = 0.45
+    if backend == "rfdetr":
+        if not model_path:
+            raise ValueError("Explicit --model folder is mandatory for RF-DETR.")
+        model = validate_rfdetr_folder(model_path)
+        runtime, library_version = load_rfdetr(model)
+        overlap = RFDETR_MODES[rfdetr_mode][1]
+        detector_id = "RFDETR_HF_LOCAL_CANDIDATE"
+        detector_version = ("transformers-" + library_version + "-safetensors-"
+                            + sha256((model / "model.safetensors").read_bytes()) + "-" + rfdetr_mode)
+    elif backend == "yolox":
         if not model_path:
             raise ValueError("Explicit --model path is mandatory for YOLOX.")
         model = model_path.resolve(strict=True)
@@ -228,9 +313,11 @@ def infer(manifest_path: pathlib.Path, backend: str, model_path: pathlib.Path | 
             raise ValueError("Frame resolution exceeds CPU processing bound.")
         if backend == "hog":
             raw = detect_hog(cv2, image, hog, min_score)
+        elif backend == "rfdetr":
+            raw = detect_rfdetr(cv2, runtime, image, rfdetr_mode, min_score)
         else:
             raw = detect_yolox(cv2, np, image, net, input_size, head, min_score)
-        chosen = nms(cv2, raw, image.shape[1], image.shape[0])
+        chosen = nms(cv2, raw, image.shape[1], image.shape[0], overlap)
         frames.append({"frameIndex": frame["index"],
                        "frameSha256": frame["sha256"],
                        "timestampSeconds": frame["timestampSeconds"],
@@ -250,8 +337,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--out", required=True, help="New JSON file only; must not exist")
-    parser.add_argument("--backend", choices=["hog", "yolox"], default="hog")
-    parser.add_argument("--model", help="Local YOLOX COCO ONNX weights; no download")
+    parser.add_argument("--backend", choices=["hog", "yolox", "rfdetr"], default="hog")
+    parser.add_argument("--model", help="Local YOLOX COCO ONNX file, or local RF-DETR folder; no download")
+    parser.add_argument("--rfdetr-mode", choices=sorted(RFDETR_MODES), default="tiles",
+                        help="tiles: 2x upscale + 640 px tiles (slow on CPU); full: whole frame")
     parser.add_argument("--yolox-head", choices=["raw", "decoded"], default="raw")
     parser.add_argument("--input-size", type=int, choices=[320, 416, 640], default=640)
     parser.add_argument("--min-score", type=float, default=0.5)
@@ -259,16 +348,16 @@ def main():
     if not math.isfinite(args.min_score) or not 0 < args.min_score < 1:
         parser.error("min-score must be strictly between 0 and 1")
     if args.backend == "hog" and args.model:
-        parser.error("--model is only accepted with --backend yolox")
-    if args.backend == "yolox" and not args.model:
-        parser.error("--backend yolox requires an explicitly supplied --model")
+        parser.error("--model is only accepted with --backend yolox or rfdetr")
+    if args.backend != "hog" and not args.model:
+        parser.error(f"--backend {args.backend} requires an explicitly supplied --model")
     try:
         output = pathlib.Path(args.out).resolve(strict=False)
         if output.exists() or not output.parent.is_dir():
             raise ValueError("Output JSON must be a NEW file in an existing local folder.")
         result = infer(pathlib.Path(args.manifest), args.backend,
                        pathlib.Path(args.model) if args.model else None,
-                       args.min_score, args.input_size, args.yolox_head)
+                       args.min_score, args.input_size, args.yolox_head, args.rfdetr_mode)
         # Exclusive create prevents overwriting and stale evidence replacement.
         with output.open("x", encoding="utf-8") as dest:
             json.dump(result, dest, indent=2, allow_nan=False)

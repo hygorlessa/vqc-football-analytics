@@ -2,6 +2,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -12,6 +13,32 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "detect-players-offli
 spec = importlib.util.spec_from_file_location("vqc_offline_detector", SCRIPT)
 detector = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(detector)
+
+
+RFDETR_DIR = os.environ.get("VQC_RFDETR_MODEL_DIR")  # optional local folder; never downloaded
+
+
+def write_synthetic_manifest(base: Path) -> list:
+    import cv2
+    import numpy as np
+    frames = []
+    for i in range(3):
+        # Synthetic test image, intentionally NOT a known player/person.
+        img = np.zeros((256, 128, 3), dtype=np.uint8)
+        cv2.rectangle(img, (40 + i, 20), (85 + i, 230), (180, 180, 180), -1)
+        name = f"pre_{i:03d}.jpg"
+        assert cv2.imwrite(str(base / name), img)
+        sha = hashlib.sha256((base / name).read_bytes()).hexdigest()
+        frames.append({"index": i, "timestampSeconds": 7.0 + i * 0.1,
+                       "offsetFromSnapSeconds": -0.3 + i * 0.1,
+                       "phase": "PRE-SNAP", "file": name, "sha256": sha,
+                       "timestampSemantics": "FFMPEG_SEEK_REQUEST_NOT_VERIFIED_PTS"})
+    manifest = {"version": detector.MANIFEST, "purpose": "OFFLINE_REVIEW_ONLY",
+                "automaticMotionApproval": False, "snapId": "SYNTHETIC",
+                "evidenceVersion": 2, "analysisRunId": "RUN-OFFLINE-TEST",
+                "frameCount": 3, "snapMomentSeconds": 7.5, "frames": frames}
+    (base / "dense-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return frames
 
 
 class OfflinePersonDetectorTests(unittest.TestCase):
@@ -39,28 +66,9 @@ class OfflinePersonDetectorTests(unittest.TestCase):
             detector.decode_yolox_head(np, np.zeros((2, 85)), 320, 320, 320, "raw", 0.5)
 
     def test_opencv_hog_executes_real_inference_and_respects_frame_hashes(self):
-        import cv2
-        import numpy as np
         with tempfile.TemporaryDirectory(prefix="vqc-offline-detector-") as folder:
             base = Path(folder)
-            frames = []
-            for i in range(3):
-                # Synthetic test image, intentionally NOT a known player/person.
-                img = np.zeros((256, 128, 3), dtype=np.uint8)
-                cv2.rectangle(img, (40 + i, 20), (85 + i, 230), (180, 180, 180), -1)
-                name = f"pre_{i:03d}.jpg"
-                ok = cv2.imwrite(str(base / name), img)
-                self.assertTrue(ok)
-                sha = hashlib.sha256((base / name).read_bytes()).hexdigest()
-                frames.append({"index": i, "timestampSeconds": 7.0 + i * 0.1,
-                               "offsetFromSnapSeconds": -0.3 + i * 0.1,
-                               "phase": "PRE-SNAP", "file": name, "sha256": sha,
-                               "timestampSemantics": "FFMPEG_SEEK_REQUEST_NOT_VERIFIED_PTS"})
-            manifest = {"version": detector.MANIFEST, "purpose": "OFFLINE_REVIEW_ONLY",
-                        "automaticMotionApproval": False, "snapId": "SYNTHETIC",
-                        "evidenceVersion": 2, "analysisRunId": "RUN-OFFLINE-TEST",
-                        "frameCount": 3, "snapMomentSeconds": 7.5, "frames": frames}
-            (base / "dense-manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            frames = write_synthetic_manifest(base)
             destination = base / "detections.json"
             call = [sys.executable, str(SCRIPT), "--manifest", str(base / "dense-manifest.json"),
                     "--out", str(destination), "--backend", "hog"]
@@ -94,6 +102,65 @@ class OfflinePersonDetectorTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=10)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("requires an explicitly supplied --model", result.stderr)
+            rfdetr = subprocess.run([sys.executable, str(SCRIPT), "--manifest", "missing.json",
+                "--out", str(Path(folder)/"detections.json"), "--backend", "rfdetr"],
+                capture_output=True, text=True, timeout=10)
+            self.assertNotEqual(rfdetr.returncode, 0)
+            self.assertIn("requires an explicitly supplied --model", rfdetr.stderr)
+
+    def test_tile_origins_cover_the_image_and_stay_inside(self):
+        self.assertEqual(detector.tile_origins(500, 300), [(0, 0)])
+        origins = detector.tile_origins(1300, 700)
+        self.assertEqual(origins, [(0, 0), (480, 0), (660, 0), (0, 60), (480, 60), (660, 60)])
+        for width, height in ((640, 640), (1300, 700), (3840, 2160)):
+            covered = set()
+            for x, y in detector.tile_origins(width, height):
+                self.assertTrue(0 <= x <= width - 640 and 0 <= y <= height - 640)
+                covered |= {(cx, cy) for cx in range(x, x + 640, 20) for cy in range(y, y + 640, 20)}
+            self.assertEqual(covered, {(cx, cy) for cx in range(0, width, 20) for cy in range(0, height, 20)})
+
+    def test_rfdetr_rejects_incomplete_or_foreign_model_folder(self):
+        with tempfile.TemporaryDirectory(prefix="vqc-rfdetr-") as folder:
+            base = Path(folder)
+            write_synthetic_manifest(base)
+            model = base / "model"
+            model.mkdir()
+
+            def run(name):
+                return subprocess.run([sys.executable, str(SCRIPT), "--manifest", str(base / "dense-manifest.json"),
+                    "--out", str(base / name), "--backend", "rfdetr", "--model", str(model)],
+                    capture_output=True, text=True, timeout=30)
+            missing = run("a.json")
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("must contain", missing.stderr)
+            (model / "preprocessor_config.json").write_text("{}", encoding="utf-8")
+            (model / "model.safetensors").write_bytes(b"\0" * 600_000)
+            (model / "config.json").write_text(json.dumps({"model_type": "detr"}), encoding="utf-8")
+            foreign = run("b.json")
+            self.assertNotEqual(foreign.returncode, 0)
+            self.assertIn("model_type must be rf_detr", foreign.stderr)
+            self.assertFalse((base / "a.json").exists() or (base / "b.json").exists())
+
+    @unittest.skipUnless(RFDETR_DIR, "set VQC_RFDETR_MODEL_DIR to a local RF-DETR folder to run real inference")
+    def test_rfdetr_executes_real_inference_on_synthetic_frames(self):
+        with tempfile.TemporaryDirectory(prefix="vqc-rfdetr-e2e-") as folder:
+            base = Path(folder)
+            frames = write_synthetic_manifest(base)
+            for mode in ("full", "tiles"):
+                destination = base / f"{mode}.json"
+                completed = subprocess.run([sys.executable, str(SCRIPT), "--manifest", str(base / "dense-manifest.json"),
+                    "--out", str(destination), "--backend", "rfdetr", "--model", RFDETR_DIR,
+                    "--rfdetr-mode", mode, "--min-score", "0.25"], capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=300)  # library warnings are not cp1252-safe
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                result = json.loads(destination.read_text(encoding="utf-8"))
+                self.assertEqual(result["detectorId"], "RFDETR_HF_LOCAL_CANDIDATE")
+                self.assertLessEqual(len(result["detectorVersion"]), 120)
+                self.assertTrue(result["detectorVersion"].endswith("-" + mode))
+                self.assertEqual([f["frameSha256"] for f in result["frames"]], [f["sha256"] for f in frames])
+                for candidate in (c for f in result["frames"] for c in f["candidates"]):
+                    self.assertEqual(candidate["className"], "PERSON_CANDIDATE")
+                    self.assertTrue(0 < candidate["modelScore"] <= 1)
 
 
 if __name__ == "__main__":
