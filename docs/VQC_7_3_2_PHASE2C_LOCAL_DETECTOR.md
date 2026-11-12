@@ -41,6 +41,42 @@ O arquivo JSON de saída deve ser novo. Em geral o HOG detecta mal jogadores peq
 
 Os caminhos são fictícios. O arquivo .onnx **não** é entregue ou baixado pelo VQC. Se a exportação retornar caixas já decodificadas no espaço 640x640, usar --yolox-head decoded. Outras saídas não são interpretadas automaticamente. A importação de pesos deve observar licença e proveniência.
 
+### Rodar RF-DETR local (experimental)
+
+Estado: IMPLEMENTADO e TESTADO COM MATERIAL SINTÉTICO. **Não** está validado por treinador nem homologado em vídeo real. Em medição local de 2026-11-11 o RF-DETR base teve recall melhor que o detector de laboratório, mas não passou na confirmação pré-registrada por excesso de caixas extras, então **não é o detector padrão**.
+
+Este backend exige `torch` e `transformers` num ambiente virtual local próprio; o `vqc-detector-env` (só OpenCV e numpy) não basta. O `--model` é uma **pasta** local no formato Hugging Face transformers, com `config.json`, `preprocessor_config.json` e `model.safetensors`. O script não baixa nada: força `HF_HUB_OFFLINE=1`, recusa pastas incompletas e recusa qualquer `model_type` diferente de `rf_detr`.
+
+~~~powershell
+& "C:\caminho\do\venv-com-torch\Scripts\python.exe" scripts/detect-players-offline.py --manifest "C:\VQC-media\example-dense\dense-manifest.json" --out "C:\VQC-media\example-rfdetr-detections.json" --backend rfdetr --model "C:\VQC-models\hf\rf-detr-base" --rfdetr-mode full --min-score 0.25
+~~~
+
+Os caminhos são fictícios. Dois modos, os únicos medidos:
+
+- `full` (padrão): quadro inteiro, sem ampliação e sem NMS.
+- `tiles`: amplia o quadro 2x, recorta em blocos de 640 px com passo 480 e funde as caixas com NMS 0,5. Teve o melhor recall em filmagem distante (jogadores com cerca de 42 px); fica lento sem GPU. **Só para filmagem distante.**
+
+O detector marca **pessoas**: jogadores, árbitros e quem estiver na lateral. Ele não separa uns dos outros.
+
+Limitações conhecidas do modo `tiles`, vistas por um revisor em um snap de DEVELOPMENT de filmagem próxima (2026-11-11):
+
+- **Caixas duplas:** um jogador na borda de um bloco recebe uma caixa inteira e outra parcial, que o NMS 0,5 não funde. Não há supressão para isso; uma regra nova exige medição própria.
+- **Jogadores sem caixa:** o contrato aceita no máximo 80 caixas por quadro e o script guarda as 80 de maior confiança. O `tiles` passou do limite em todos os quadros e jogadores ficaram de fora. O script avisa no terminal quando um quadro bate o limite.
+
+O modo `full` não bateu o limite de 80 caixas, mas também erra. Nos 10 quadros pré-snap do mesmo snap (22 jogadores por quadro, `--min-score 0.25`), revisados visualmente por um operador:
+
+- **Nenhum quadro teve os 22 jogadores com caixa própria.** Foram de 16 a 21 por quadro, 185 de 220 no total.
+- **A perda está quase toda na linha ofensiva**, onde os corpos ficam encostados. Fora da linha, os jogadores tiveram caixa em praticamente todos os quadros.
+- **A detecção pisca:** o mesmo jogador parado ganha e perde a caixa entre quadros a 0,2 s. Uma caixa que some não é ausência nem movimento do jogador.
+- **70 das 255 caixas não eram jogador com caixa própria:** 37 de árbitros, 16 de staff na lateral, 10 repetidas sobre um jogador já marcado, 6 envolvendo dois jogadores colados e 1 não identificada.
+- **Nenhuma caixa vazia** foi relatada.
+
+Isso é observação de um revisor em um snap de filmagem próxima, sem caixas de referência nem critério de IoU, com alguns totais deduzidos da soma das caixas. **Não é métrica** de precisão ou recall.
+
+**Use `--min-score 0.25` com o RF-DETR.** No primeiro quadro, jogadores corretos apareceram com confiança entre 0,26 e 0,35, e a caixa que cobria dois jogadores tinha confiança maior que as caixas corretas deles. Com o padrão 0,5 do script, cerca de metade das caixas some, jogadores incluídos; subir o limiar não remove as caixas repetidas.
+
+O `--min-score` continua com o padrão 0,5 do script, pensado para HOG e YOLOX; a medição usou 0,25. A fusão de caixas aqui usa o NMS do OpenCV sobre pixels arredondados e o limite de 80 caixas por quadro já existente, então os números da medição de laboratório **não** foram refeitos com este script. Confira a licença dos pesos (Apache-2.0 no cartão do modelo consultado em 2026-11-11) antes de importar. Para rodar o teste de inferência real, opcional e ignorado na CI, defina `VQC_RFDETR_MODEL_DIR` com a pasta local do modelo.
+
 ### Conferir as detecções e produzir tracklets offline
 
 ~~~powershell

@@ -43,6 +43,7 @@
 | Contrato de detecções de pessoas | server/analytics/playerDetections.ts | Caixas = candidatos, não identidades |
 | Detector offline HOG | scripts/detect-players-offline.py | Inferência real executada em testes sintéticos; não adequado como padrão All-22 |
 | Adaptador YOLOX COCO ONNX | Mesmo script, selecionado explicitamente | Requer pesos externos locais/licenciados e saída compatível; sem homologação real |
+| Adaptador RF-DETR local (experimental) | Mesmo script, `--backend rfdetr` | Requer torch, transformers e pasta local de pesos safetensors; testado com material sintético; não confirmado em vídeo real, não é o padrão |
 | Associação multiobjeto conservadora | server/analytics/playerAssociation.ts | Tracklets temporários; abstém em ambiguidades; sem homografia |
 | GOLD humano local | scripts/annotate-players-offline.py | Revisão individual; caixas replicadas exigem verificação quadro a quadro |
 | Benchmark humano × detector | server/analytics/visualBenchmark.ts, scripts/benchmark-visual-offline.ts | IoU>=0,5, TP/FP/FN, precisão/recall/F1, IoU médio e métricas limitadas de ID switches; não mede tática |

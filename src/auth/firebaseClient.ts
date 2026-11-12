@@ -1,5 +1,5 @@
 import { initializeApp, FirebaseApp, getApps } from 'firebase/app';
-import { getAuth, Auth } from 'firebase/auth';
+import { getAuth, connectAuthEmulator, Auth } from 'firebase/auth';
 import { assertVqcWebIsolation } from '../../server/config/environmentIsolation';
 
 export interface FirebaseWebConfig {
@@ -71,6 +71,9 @@ export async function initFirebaseAuth(): Promise<Auth | null> {
     firebaseApp = getApps().length > 0 ? getApps()[0] : initializeApp(finalConfig);
     assertVqcWebIsolation(import.meta.env.VITE_VQC_ENVIRONMENT, firebaseApp.options);
     firebaseAuth = getAuth(firebaseApp);
+    // dev only: use the local Auth Emulator when its host is set; production builds never connect.
+    const emulatorHost = import.meta.env.DEV ? import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_HOST : undefined;
+    if (emulatorHost) connectAuthEmulator(firebaseAuth, `http://${emulatorHost}`, { disableWarnings: true });
     return firebaseAuth;
   })();
 
