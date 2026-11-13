@@ -624,9 +624,9 @@
     "semantic_hash": ""
   },
   "scripts/detect-players-offline.py": {
-    "mtime": 1794436884.4288359,
-    "seen": 1794436936.0288908,
-    "ast_hash": "f9248cc61b82c08ea7c5e7be6bb6be7e",
+    "mtime": 1794533505.7478938,
+    "seen": 1794533692.4518168,
+    "ast_hash": "c29d5557d3be132f8410e13cacbdc540",
     "semantic_hash": ""
   },
   "scripts/diagnose-multiclip-supervisor-risk-offline.py": {
@@ -2184,9 +2184,9 @@
     "semantic_hash": ""
   },
   "tests/test_offline_person_detector.py": {
-    "mtime": 1794427196.20409,
-    "seen": 1794427326.1775515,
-    "ast_hash": "132a452f80d327392cbfba579c9d8bc6",
+    "mtime": 1794533542.1096852,
+    "seen": 1794533692.452682,
+    "ast_hash": "4018944f386803261737f9b91b150c91",
     "semantic_hash": ""
   },
   "tests/test_offline_supervisor_risk_diagnostic.py": {
@@ -4260,9 +4260,9 @@
     "semantic_hash": ""
   },
   "docs/VQC_7_3_2_PHASE2C_LOCAL_DETECTOR.md": {
-    "mtime": 1794436884.628061,
-    "seen": 1794436936.0308282,
-    "ast_hash": "40a269f47d24f8a129d31e831c406dd8",
+    "mtime": 1794533528.228852,
+    "seen": 1794533692.4540339,
+    "ast_hash": "8cbe98ec94b1c32475ca6851e591d7f7",
     "semantic_hash": ""
   },
   "docs/VQC_7_3_3_COACH_GOLD_BENCHMARK.md": {
