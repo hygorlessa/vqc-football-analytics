@@ -61,6 +61,7 @@ import { buildTacticalDossier } from '../analytics/tacticalDossier';
 import { requireTeamAuth, requireTeamMaster, callerMayUseTeam, respondTeamMembershipRequired } from '../middleware/teamAuth';
 import { forwardAsyncErrors } from '../middleware/asyncErrors';
 import { FormationCounterMatrixEngine } from '../analytics/formationCounterMatrixEngine';
+import { toLiveTendencyRows } from '../analytics/liveFormationTendency';
 import {
   FormationTemplateMutationSchema,
   PlayDiagramMutationSchema,
@@ -3658,7 +3659,8 @@ router.get(
         opponent,
         totalAuditedSnaps: snaps.length,
         activePlaybookId: activePlaybook ? activePlaybook.playbookId : null,
-        cards
+        cards,
+        liveRows: toLiveTendencyRows(snaps)
       });
     } catch (err: any) {
       res.status(500).json({ error: 'Failed to generate formation matrix' });

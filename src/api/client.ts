@@ -29,6 +29,7 @@ import {
   ScoutPacket
 } from '../../server/types/football';
 import type { FormationTemplate, PlayDiagram, PlayInstall } from '../../server/playbooks/playDiagram';
+import type { LiveTendencyRow } from '../../server/analytics/liveFormationTendency';
 import type {
   FormationTemplateInput,
   PlayDiagramInput,
@@ -713,6 +714,7 @@ export const api = {
       totalAuditedSnaps: number;
       activePlaybookId: string | null;
       cards: FormationCounterCard[];
+      liveRows?: LiveTendencyRow[];
     }>('/api/teams/' + teamId + '/formation-matrix?opponent=' + encodeURIComponent(opponent)),
   saveFormationCounterRules: (
     teamId: string,

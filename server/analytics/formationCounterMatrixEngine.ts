@@ -8,6 +8,7 @@ import {
   CoverageCall
 } from '../types/football';
 import { computeBoxAdvantage } from './boxAdvantage';
+import { isAuditedRunPass } from './liveFormationTendency';
 
 export interface FormationMatrixEngineOptions {
   minGranularSampleSize?: number; // default: 3
@@ -40,13 +41,7 @@ export class FormationCounterMatrixEngine {
     const runThreatThreshold = options.runThreatThresholdPct ?? 55;
 
     // 1. Audited Snap Ingestion & Filtering (Zero-Fabrication)
-    const auditedSnaps = snaps.filter(
-      (s) =>
-        s.auditVerified === true &&
-        ['VALIDATED', 'RECLASSIFIED'].includes(s.qcStatus || '') &&
-        s.useInAnalytics !== 'NO' &&
-        ['RUN', 'PASS'].includes(s.playType || '')
-    );
+    const auditedSnaps = snaps.filter(isAuditedRunPass);
 
     if (auditedSnaps.length === 0) {
       return [];
