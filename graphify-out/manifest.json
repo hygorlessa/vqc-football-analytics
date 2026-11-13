@@ -624,8 +624,8 @@
     "semantic_hash": ""
   },
   "scripts/detect-players-offline.py": {
-    "mtime": 1794436884.4288359,
-    "seen": 1794436936.0288908,
+    "mtime": 1794535681.147203,
+    "seen": 1794535852.1942706,
     "ast_hash": "f9248cc61b82c08ea7c5e7be6bb6be7e",
     "semantic_hash": ""
   },
@@ -1014,9 +1014,9 @@
     "semantic_hash": ""
   },
   "server/analytics/formationCounterMatrixEngine.ts": {
-    "mtime": 1793748577.6148484,
-    "seen": 1793755256.074145,
-    "ast_hash": "d50c818a139008c8bb23bb9504979dbc",
+    "mtime": 1794535747.1046183,
+    "seen": 1794535852.1943662,
+    "ast_hash": "9d8a142caa4fb161eade1eadce602ed5",
     "semantic_hash": ""
   },
   "server/analytics/frameDeltaCitations.ts": {
@@ -1518,9 +1518,9 @@
     "semantic_hash": ""
   },
   "server/routes/api.ts": {
-    "mtime": 1794333954.0693147,
-    "seen": 1794427326.177388,
-    "ast_hash": "8c49bbf1826fb7c9864d068cb09cc066",
+    "mtime": 1794535757.200324,
+    "seen": 1794535852.194474,
+    "ast_hash": "c065d3236e6265cbf0f99e31dd53001b",
     "semantic_hash": ""
   },
   "server/schemas/footballSchemas.ts": {
@@ -1656,9 +1656,9 @@
     "semantic_hash": ""
   },
   "shared/i18nPlaybook.ts": {
-    "mtime": 1794332498.080502,
-    "seen": 1794427326.1774185,
-    "ast_hash": "04f4015d2ee655961c7400c581b5ebbf",
+    "mtime": 1794535792.783568,
+    "seen": 1794535852.1945071,
+    "ast_hash": "8838b57d3d2116d89ad6b255ca26a519",
     "semantic_hash": ""
   },
   "shared/i18nTactical.ts": {
@@ -1680,9 +1680,9 @@
     "semantic_hash": ""
   },
   "src/api/client.ts": {
-    "mtime": 1794314576.754285,
-    "seen": 1794427326.1774237,
-    "ast_hash": "33b7dba77db238f32b9388786481fe3d",
+    "mtime": 1794535792.4157808,
+    "seen": 1794535852.1945124,
+    "ast_hash": "4951491ddaa81dde024ac7e6da3d8512",
     "semantic_hash": ""
   },
   "src/auth/AuthContext.tsx": {
@@ -1914,9 +1914,9 @@
     "semantic_hash": ""
   },
   "src/pages/GamePlanBoard.tsx": {
-    "mtime": 1794345016.113135,
-    "seen": 1794427326.1774888,
-    "ast_hash": "fe0d8d7a30dc8ce84d19493467931c39",
+    "mtime": 1794535792.7378397,
+    "seen": 1794535852.1945815,
+    "ast_hash": "0a45bef46c807300188aec292bc2cc97",
     "semantic_hash": ""
   },
   "src/pages/Games.tsx": {
@@ -2184,8 +2184,8 @@
     "semantic_hash": ""
   },
   "tests/test_offline_person_detector.py": {
-    "mtime": 1794427196.20409,
-    "seen": 1794427326.1775515,
+    "mtime": 1794535681.147203,
+    "seen": 1794535852.1946485,
     "ast_hash": "132a452f80d327392cbfba579c9d8bc6",
     "semantic_hash": ""
   },
@@ -4260,9 +4260,9 @@
     "semantic_hash": ""
   },
   "docs/VQC_7_3_2_PHASE2C_LOCAL_DETECTOR.md": {
-    "mtime": 1794436884.628061,
-    "seen": 1794436936.0308282,
-    "ast_hash": "40a269f47d24f8a129d31e831c406dd8",
+    "mtime": 1794535681.119857,
+    "seen": 1794535852.1951416,
+    "ast_hash": "fca8e9af49d742b48693175af0fded88",
     "semantic_hash": ""
   },
   "docs/VQC_7_3_3_COACH_GOLD_BENCHMARK.md": {
@@ -6063,6 +6063,60 @@
     "mtime": 1794333954.0621328,
     "seen": 1794427326.1780534,
     "ast_hash": "1b32d5fb7ed7a5c551e49432b8c27738",
+    "semantic_hash": ""
+  },
+  "replica/brand.json": {
+    "mtime": 1794533994.6196668,
+    "seen": 1794535852.194255,
+    "ast_hash": "39755562567600f58e1cc09ed4b0d92a",
+    "semantic_hash": ""
+  },
+  "replica/themes.json": {
+    "mtime": 1794533705.203925,
+    "seen": 1794535852.1942568,
+    "ast_hash": "9089a2d25cd854cc4289ea4944ac101f",
+    "semantic_hash": ""
+  },
+  "server/analytics/liveFormationTendency.ts": {
+    "mtime": 1794535746.9207838,
+    "seen": 1794535852.1943707,
+    "ast_hash": "52f68a0c5efeb3f4a24fe0cbd5607094",
+    "semantic_hash": ""
+  },
+  "src/components/LiveTendencyPanel.tsx": {
+    "mtime": 1794535792.466187,
+    "seen": 1794535852.1945257,
+    "ast_hash": "09f2519a4738d76df0809264ad61e0e3",
+    "semantic_hash": ""
+  },
+  "tests/liveFormationTendency.test.ts": {
+    "mtime": 1794535746.9920354,
+    "seen": 1794535852.194615,
+    "ast_hash": "5311de24dd0da000a8eeca9e95312d18",
+    "semantic_hash": ""
+  },
+  "replica/brand.md": {
+    "mtime": 1794533996.8029437,
+    "seen": 1794535852.1952677,
+    "ast_hash": "dfe31dde0740aa867eaeac122ae9236b",
+    "semantic_hash": ""
+  },
+  "replica/category-feedback.md": {
+    "mtime": 1794533705.4756742,
+    "seen": 1794535852.1952686,
+    "ast_hash": "a30ebc7b412ff352ee3362b7e7c8b5c9",
+    "semantic_hash": ""
+  },
+  "replica/feedback.md": {
+    "mtime": 1794533705.3294778,
+    "seen": 1794535852.1952696,
+    "ast_hash": "17cc4667adec256fdddc4a4c79aff378",
+    "semantic_hash": ""
+  },
+  "replica/fixes.md": {
+    "mtime": 1794533760.5540204,
+    "seen": 1794535852.1952705,
+    "ast_hash": "8ecc58d320736792e9dcd8a2ec2f3691",
     "semantic_hash": ""
   },
   "package-lock.json": {
