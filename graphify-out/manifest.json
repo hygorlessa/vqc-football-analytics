@@ -504,9 +504,9 @@
     "semantic_hash": ""
   },
   "cloudbuild.yaml": {
-    "mtime": 1793748577.532191,
-    "seen": 1793755256.073951,
-    "ast_hash": "c5a55f02778dd3ba20b1d2d00c8dca37",
+    "mtime": 1794858859.3524356,
+    "seen": 1794858945.9324157,
+    "ast_hash": "7f82da1654a18a840265f7e807cad2f9",
     "semantic_hash": ""
   },
   "cors.json": {
@@ -528,9 +528,9 @@
     "semantic_hash": ""
   },
   "infra/main.tf": {
-    "mtime": 1793652498.586045,
-    "seen": 1793726052.5286477,
-    "ast_hash": "1b68032d6bb0e8380ed1b48625ccb49c",
+    "mtime": 1794858859.515541,
+    "seen": 1794858945.932422,
+    "ast_hash": "aecc4d822230e3b32b78f1b977734f2f",
     "semantic_hash": ""
   },
   "infra/outputs.tf": {
@@ -1416,9 +1416,9 @@
     "semantic_hash": ""
   },
   "server/middleware/authMiddleware.ts": {
-    "mtime": 1793748577.6501563,
-    "seen": 1793755256.07429,
-    "ast_hash": "c463789ee46a681de007f3c8342ed008",
+    "mtime": 1794858859.1142437,
+    "seen": 1794858945.9326217,
+    "ast_hash": "322b42ae1e5518affcf33cad36d09577",
     "semantic_hash": ""
   },
   "server/middleware/teamAuth.ts": {
@@ -1920,9 +1920,9 @@
     "semantic_hash": ""
   },
   "src/pages/Games.tsx": {
-    "mtime": 1794345016.1197846,
-    "seen": 1794427326.17749,
-    "ast_hash": "fd15be62c525ecc47c24f787af087b90",
+    "mtime": 1794858859.2716649,
+    "seen": 1794858945.9327538,
+    "ast_hash": "3f00dafa8902806629d0b25f6861ed79",
     "semantic_hash": ""
   },
   "src/pages/OpponentsView.tsx": {
@@ -2262,9 +2262,9 @@
     "semantic_hash": ""
   },
   "tests/vqc-p0-auth-query-error-sanitization.test.ts": {
-    "mtime": 1793748577.736534,
-    "seen": 1793755256.0746295,
-    "ast_hash": "baeb81215c0271ae2d7e76f6c8eeb1cb",
+    "mtime": 1794858838.7680163,
+    "seen": 1794858945.9328794,
+    "ast_hash": "99b7d3ad4c6bcbfd50a86f69629cbb53",
     "semantic_hash": ""
   },
   "tests/vqc-p0-paid-vertex-lineage.test.ts": {
@@ -5760,9 +5760,9 @@
     "semantic_hash": ""
   },
   "src/utils/gameList.ts": {
-    "mtime": 1794340186.1263292,
-    "seen": 1794427326.1775088,
-    "ast_hash": "e30b8a953f420352a8c66211f8a6ac8b",
+    "mtime": 1794858859.1941893,
+    "seen": 1794858945.9327738,
+    "ast_hash": "7049e910543f0e1e903fc48e93f1b75f",
     "semantic_hash": ""
   },
   "src/utils/recordOpponent.ts": {
@@ -5874,9 +5874,9 @@
     "semantic_hash": ""
   },
   "tests/vqc-games-list.test.ts": {
-    "mtime": 1794340186.1263292,
-    "seen": 1794427326.1775959,
-    "ast_hash": "65be345d1fbe6d9258717cf23703a945",
+    "mtime": 1794858838.960009,
+    "seen": 1794858945.9328675,
+    "ast_hash": "65405488c3993d10bc9a9db80270b84d",
     "semantic_hash": ""
   },
   "tests/vqc-mascot-moods.test.ts": {

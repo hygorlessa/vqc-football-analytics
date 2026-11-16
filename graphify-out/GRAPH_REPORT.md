@@ -1,7 +1,7 @@
-# Graph Report - VQC-COPILOT  (2026-11-12)
+# Graph Report - VQC-COPILOT  (2026-11-16)
 
 ## Corpus Check
-- 990 files · ~724,718 words
+- 990 files · ~725,008 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 29 file(s) not represented in the graph (top: .log 9, (none) 5, .jsonl 5)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d3668844`
+- Built from commit: `4a507e0d`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -2473,7 +2473,7 @@ Nodes (3): geometry(), snap(), verification()
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Coach Copilot Component` connect `Coach Copilot Component` to `Coach Copilot & Pixel Football Mascot Implementation Plan`?**
-  _High betweenness centrality (0.126) - this node is a cross-community bridge._
+  _High betweenness centrality (0.131) - this node is a cross-community bridge._
 - **Are the 27 inferred relationships involving `SnapMaster` (e.g. with `1. [`server/types/football.ts`](../../server/types/football.ts) (Modify)` and `3. Data Contracts & Domain Model Reuse`) actually correct?**
   _`SnapMaster` has 27 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `RFC-6455`, `RFC-4180`, `RFC-9110` to the rest of the system?**
@@ -2481,7 +2481,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `ref_node_assert` be split into smaller, more focused modules?**
   _Cohesion score 0.12834224598930483 - nodes in this community are weakly interconnected._
 - **Why does `Verification` connect `Coach Copilot Component` to `offline_compare_detector_to_coach_layout.py`?**
-  _High betweenness centrality (0.125) - this node is a cross-community bridge._
+  _High betweenness centrality (0.130) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `FirestoreRepository` (e.g. with `🔴 Blockers (Must Resolve Before Implementation)` and `3. Transparência sobre Datasets, Credenciais e Limitações de Produção (ETAPA 7)`) actually correct?**
   _`FirestoreRepository` has 2 INFERRED edges - model-reasoned connections that need verification._
 - **Should `App.tsx` be split into smaller, more focused modules?**
