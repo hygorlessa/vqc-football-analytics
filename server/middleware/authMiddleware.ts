@@ -1212,6 +1212,9 @@ export function hasForbiddenQueryCredential(query?: Record<string, unknown> | nu
   return scan(query, 0);
 }
 
+// One log line per process, not one per request.
+let mediaCookieFailureLogged = false;
+
 /**
  * Production Firebase Authentication Middleware.
  * Strictly verifies Firebase ID tokens via firebase-admin from the Authorization Bearer header.
@@ -1276,7 +1279,16 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       teamId: customTeamId || `team_${decoded.uid}`
     };
 
-    await issueMediaSessionCookieAsync(res, req.user, Boolean(req.secure));
+    // The cookie only serves <video> range requests. Its store or signing key being unavailable must not
+    // turn an already verified Bearer call into 401; /health/diagnostics (mediaSessionAuth) says what is missing.
+    try {
+      await issueMediaSessionCookieAsync(res, req.user, Boolean(req.secure));
+    } catch {
+      if (!mediaCookieFailureLogged) {
+        mediaCookieFailureLogged = true;
+        console.error(JSON.stringify({ event: 'MEDIA_SESSION_COOKIE_UNAVAILABLE' }));
+      }
+    }
 
     next();
   } catch {
