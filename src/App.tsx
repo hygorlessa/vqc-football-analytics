@@ -20,6 +20,8 @@ import { ExportsView } from './pages/ExportsView';
 import { SettingsView } from './pages/SettingsView';
 import { TeamSettings } from './pages/TeamSettings';
 import { PlaybookStudio } from './pages/PlaybookStudio';
+import { CalendarView } from './pages/CalendarView';
+import { Home } from './pages/Home';
 import { LoginView } from './components/LoginView';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { api } from './api/client';
@@ -45,7 +47,7 @@ const TeamAccessGate: React.FC<{ children: React.ReactNode }> = ({ children }) =
 function AuthenticatedWorkspace() {
   const { user, loading, signOut } = useAuth();
   const { t } = useLocale();
-  const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [filmRoomGameId, setFilmRoomGameId] = useState<string | null>(null);
   const [pendingQCCount, setPendingQCCount] = useState<number>(0);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
@@ -120,12 +122,16 @@ function AuthenticatedWorkspace() {
           />
         ) : (
           <>
+            {activeTab === 'home' && (
+              <Home onNavigateToTab={(t) => setActiveTab(t)} onOpenFilmRoom={handleOpenFilmRoom} />
+            )}
             {activeTab === 'dashboard' && (
               <Dashboard
                 onNavigateToTab={(t) => setActiveTab(t)}
                 onOpenFilmRoom={handleOpenFilmRoom}
               />
             )}
+            {activeTab === 'calendar' && <CalendarView onOpenFilmRoom={handleOpenFilmRoom} />}
             {activeTab === 'games' && <Games onOpenFilmRoom={handleOpenFilmRoom} />}
             {activeTab === 'qc' && (
               <QCQueue

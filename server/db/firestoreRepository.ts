@@ -38,6 +38,7 @@ import {
   FormationCounterCard,
   ScoutPacket
 } from '../types/football';
+import { sortCalendar, type CalendarGame } from '../calendar/calendarGame';
 import { DEFAULT_ENGINE_CONFIG } from './engineConfig';
 import { INITIAL_RULE_LIBRARY } from './ruleLibrarySeed';
 import { TendencyEngine } from '../analytics/tendencyEngine';
@@ -452,6 +453,42 @@ export class FirestoreRepository {
     };
     await this.db.collection('opponents').doc(record.opponentId).set(record);
     return record;
+  }
+
+  // ---------------- TEAM CALENDAR (typed schedule, separate from film Games) ----------------
+  public static async getCalendarGames(ownerId: string): Promise<CalendarGame[]> {
+    const snap = await this.db.collection('calendarGames').where('ownerId', '==', ownerId).get();
+    return sortCalendar(snap.docs.map((d) => d.data() as CalendarGame));
+  }
+
+  public static async getCalendarGame(ownerId: string, id: string): Promise<CalendarGame | null> {
+    const doc = await this.db.collection('calendarGames').doc(id).get();
+    if (!doc.exists) return null;
+    const data = doc.data() as CalendarGame | undefined;
+    return data && data.ownerId === ownerId ? data : null;
+  }
+
+  public static async createCalendarGame(ownerId: string, game: CalendarGame): Promise<CalendarGame> {
+    await this.assertCanWriteDoc('calendarGames', game.calendarGameId, ownerId);
+    const record: CalendarGame = { ...game, ownerId, teamId: game.teamId || `team_${ownerId}` };
+    await this.db.collection('calendarGames').doc(record.calendarGameId).set(record);
+    return record;
+  }
+
+  /** `updated` is the full merged record (the route merges and validates it); a full set lets cleared fields disappear. */
+  public static async replaceCalendarGame(ownerId: string, updated: CalendarGame): Promise<CalendarGame | null> {
+    const existing = await this.getCalendarGame(ownerId, updated.calendarGameId);
+    if (!existing) return null;
+    const record: CalendarGame = { ...updated, ownerId, calendarGameId: existing.calendarGameId, createdAt: existing.createdAt };
+    await this.db.collection('calendarGames').doc(record.calendarGameId).set(record);
+    return record;
+  }
+
+  public static async deleteCalendarGame(ownerId: string, id: string): Promise<boolean> {
+    const existing = await this.getCalendarGame(ownerId, id);
+    if (!existing) return false;
+    await this.db.collection('calendarGames').doc(id).delete();
+    return true;
   }
 
   // ---------------- CLIPS ----------------
@@ -1603,6 +1640,7 @@ export class FirestoreRepository {
   public static async clearOwnerData(ownerId: string): Promise<void> {
     const collections = [
       'opponents',
+      'calendarGames',
       'games',
       'clips',
       'snaps',

@@ -1,7 +1,7 @@
 import React, {useState} from 'react';
 import {
   ChevronLeft,ChevronRight,Film,ListChecks,Binoculars,TrendingUp,ShieldAlert,IdCard,Swords,ClipboardList,UsersRound,
-  FileSpreadsheet,Settings,LayoutDashboard,BookOpen,
+  FileSpreadsheet,Settings,LayoutDashboard,BookOpen,CalendarDays,House,
   LogOut,ScanSearch,BarChart3,Menu,X
 } from 'lucide-react';
 import {APP_VERSION} from '../../server/types/football';
@@ -13,7 +13,7 @@ export type AppTab =
   | 'tactical-intelligence' | 'benchmark-center'
   | 'cost-intelligence' | 'tendencies' | 'vulnerabilities'
   | 'players' | 'special-teams' | 'game-plan'
-  | 'opponents' | 'exports' | 'settings' | 'team-settings' | 'playbook';
+  | 'opponents' | 'exports' | 'settings' | 'team-settings' | 'playbook' | 'calendar' | 'home';
 
 interface Props {
   activeTab:AppTab;
@@ -26,7 +26,9 @@ interface Props {
 /** Football field-goal uprights (lucide has none): base post, crossbar and two uprights. */
 const FieldGoalPost:React.FC<{className?:string}>=({className})=><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><path d="M12 22v-9M5 13h14M5 13V3M19 13V3"/></svg>;
 const items:{tab:AppTab;label:string;icon:React.ReactNode}[]=[
+  {tab:'home',label:'Start',icon:<House className="h-[18px] w-[18px]"/>},
   {tab:'dashboard',label:'Dashboard',icon:<LayoutDashboard className="h-[18px] w-[18px]"/>},
+  {tab:'calendar',label:'Calendar',icon:<CalendarDays className="h-[18px] w-[18px]"/>},
   {tab:'games',label:'Games & Film',icon:<Film className="h-[18px] w-[18px]"/>},
   {tab:'qc',label:'QC Queue',icon:<ListChecks className="h-[18px] w-[18px]"/>},
   {tab:'advance-scout',label:'Advance Scout',icon:<Binoculars className="h-[18px] w-[18px]"/>},
@@ -45,13 +47,13 @@ const items:{tab:AppTab;label:string;icon:React.ReactNode}[]=[
 ];
 /** The menu is grouped by what the coach is doing: look at the film, study the opponent, build the plan, run the system. */
 const groups:{label:string;tabs:AppTab[]}[]=[
-  {label:'Overview',tabs:['dashboard']},
+  {label:'Overview',tabs:['home','dashboard','calendar']},
   {label:'Film',tabs:['games','qc']},
   {label:'Analysis',tabs:['advance-scout','tactical-intelligence','tendencies','vulnerabilities','players','special-teams','opponents']},
   {label:'Game plan',tabs:['game-plan','playbook']},
   {label:'System',tabs:['benchmark-center','exports','settings','team-settings']}
 ];
-const mainTabs:AppTab[]=['dashboard','games','qc','advance-scout'];
+const mainTabs:AppTab[]=['home','games','qc','advance-scout'];
 const labelFor=(tab:AppTab)=>items.find(i=>i.tab===tab)?.label||'VQC';
 export const Navigation:React.FC<Props>=({
   activeTab,onSelectTab,pendingQCCount=0,userLabel,onSignOut
@@ -187,7 +189,7 @@ export const Navigation:React.FC<Props>=({
           aria-label={t(item.label)} aria-current={activeTab===tab?'page':undefined}
           className={`flex min-w-0 flex-col items-center justify-center gap-1 text-[11px] font-medium ${activeTab===tab?'text-cyan-300':'text-slate-400'}`}>
           {item.icon}
-          <span className="truncate max-w-full px-1">{tab==='advance-scout'?t('Scout'):tab==='dashboard'?t('Overview'):tab==='games'?t('Films'):t('QC')}</span>
+          <span className="truncate max-w-full px-1">{tab==='advance-scout'?t('Scout'):tab==='home'?t('Start'):tab==='dashboard'?t('Overview'):tab==='games'?t('Films'):t('QC')}</span>
         </button>;
       })}
       <button type="button" onClick={()=>setMenuOpen(true)} aria-label={t("All sections")}

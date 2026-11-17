@@ -1616,6 +1616,8 @@ export interface Team {
   primaryColor?: string;
   secondaryColor?: string;
   accentColor?: string;
+  /** Optional team logo as a small data URL (PNG, JPEG or WebP), validated on the server. */
+  logoDataUrl?: string;
   programLevel: 'PRO' | 'COLLEGE' | 'HIGH_SCHOOL' | 'AMATEUR';
   season: string;
   activeDefensivePlaybookId?: string;

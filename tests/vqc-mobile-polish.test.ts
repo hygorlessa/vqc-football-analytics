@@ -17,10 +17,10 @@ const nav = (locale: 'pt-BR' | 'en-US' | 'es-MX') =>
 test('the phone tab bar speaks the interface language', () => {
   const bar = (html: string) => html.slice(html.indexOf('aria-label="Navegação rápida móvel"') >= 0 ? html.indexOf('aria-label="Navegação rápida móvel"') : html.indexOf('<nav aria-label', html.indexOf('</aside>')));
   const pt = bar(nav('pt-BR'));
-  for (const label of ['Visão geral', 'Filmes', 'Scout', 'QC']) assert.ok(pt.includes(`>${label}</span>`), `pt: ${label}`);
+  for (const label of ['Início', 'Filmes', 'Scout', 'QC']) assert.ok(pt.includes(`>${label}</span>`), `pt: ${label}`);
   assert.ok(!pt.includes('>Home</span>') && !pt.includes('>Film</span>'));
   const en = bar(nav('en-US'));
-  for (const label of ['Overview', 'Films']) assert.ok(en.includes(`>${label}</span>`), `en: ${label}`);
+  for (const label of ['Start', 'Films']) assert.ok(en.includes(`>${label}</span>`), `en: ${label}`);
 });
 
 test('the phone header shows the app and the coach, not the title the page already shows', () => {

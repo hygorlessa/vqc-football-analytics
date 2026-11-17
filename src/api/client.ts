@@ -348,6 +348,23 @@ export const api = {
   deleteGame: (id: string) =>
     fetchJson<{ message: string; clips: number; snaps: number }>(`/api/games/${id}`, { method: 'DELETE' }),
 
+  // Team calendar
+  getCalendar: () => fetchJson<import('../../server/calendar/calendarGame').CalendarGame[]>('/api/calendar'),
+  createCalendarGame: (data: import('../../server/calendar/calendarGame').CreateCalendarGameInput) =>
+    fetchJson<import('../../server/calendar/calendarGame').CalendarGame>('/api/calendar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    }),
+  updateCalendarGame: (id: string, data: import('../../server/calendar/calendarGame').UpdateCalendarGameInput) =>
+    fetchJson<import('../../server/calendar/calendarGame').CalendarGame>(`/api/calendar/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    }),
+  deleteCalendarGame: (id: string) =>
+    fetchJson<{ message: string }>(`/api/calendar/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
   // Opponents
   getOpponents: () => fetchJson<OpponentRecord[]>('/api/opponents'),
   createOpponent: (data: Partial<OpponentRecord>) =>

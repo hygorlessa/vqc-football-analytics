@@ -20,6 +20,11 @@ import {yardNumberReadingConfig,runYardNumberReading,YardNumberRequestCalibratio
 import {findDuplicateSnap} from '../football/duplicateSnap';
 import {findPristinePlaceholder} from '../../shared/placeholderSnap';
 import { GamePlanEngine } from '../analytics/gamePlanEngine';
+import {
+  CreateCalendarGameInputSchema,
+  UpdateCalendarGameInputSchema,
+  applyCalendarPatch
+} from '../calendar/calendarGame';
 import { handleCopilotAsk } from '../analytics/copilotRequest';
 import { appendCopilotQaLog } from '../services/copilotQaLog';
 import { ExcelExportService } from '../exports/excelService';
@@ -824,6 +829,72 @@ router.post('/opponents', async (req: Request, res: Response) => {
     res.status(201).json(created);
   } catch (err: any) {
     res.status(500).json({ error: 'Failed to create opponent' });
+  }
+});
+
+// ---------------- TEAM CALENDAR ----------------
+router.get('/calendar', async (req: Request, res: Response) => {
+  try {
+    res.json(await FirestoreRepository.getCalendarGames(req.user!.uid));
+  } catch (err: any) {
+    sendRouteError(res, err, 'Failed to fetch the calendar');
+  }
+});
+
+/** A linked film game must be the caller's own: the link never reaches across owners. */
+async function linkedGameProblem(uid: string, linkedGameId: string | undefined): Promise<string | null> {
+  if (!linkedGameId) return null;
+  return (await FirestoreRepository.getGameById(uid, linkedGameId)) ? null : 'Linked film game not found.';
+}
+
+router.post('/calendar', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const parsed = CreateCalendarGameInputSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid calendar game.', details: parsed.error.issues });
+    const dto = parsed.data;
+    if (dto.teamId && !(await callerMayUseTeam(req.user!, dto.teamId))) return respondTeamMembershipRequired(res);
+    const problem = await linkedGameProblem(uid, dto.linkedGameId);
+    if (problem) return res.status(404).json({ error: problem });
+    const now = new Date().toISOString();
+    const { calendarGameId, ...rest } = dto;
+    const created = await FirestoreRepository.createCalendarGame(uid, {
+      ...rest, calendarGameId: calendarGameId || `CAL-${crypto.randomUUID()}`, ownerId: uid, createdAt: now, updatedAt: now
+    });
+    res.status(201).json(created);
+  } catch (err: any) {
+    sendRouteError(res, err, 'Failed to create the calendar game');
+  }
+});
+
+router.patch('/calendar/:id', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const parsed = UpdateCalendarGameInputSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid calendar update.', details: parsed.error.issues });
+    const existing = await FirestoreRepository.getCalendarGame(uid, req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Calendar game not found.' });
+    const patch = parsed.data;
+    if (patch.teamId && !(await callerMayUseTeam(req.user!, patch.teamId))) return respondTeamMembershipRequired(res);
+    const merged = applyCalendarPatch(existing, patch, new Date().toISOString());
+    if (!merged) return res.status(400).json({ error: 'Informe os dois placares ou nenhum.' });
+    const problem = await linkedGameProblem(uid, patch.linkedGameId || undefined);
+    if (problem) return res.status(404).json({ error: problem });
+    const saved = await FirestoreRepository.replaceCalendarGame(uid, merged);
+    if (!saved) return res.status(404).json({ error: 'Calendar game not found.' });
+    res.json(saved);
+  } catch (err: any) {
+    sendRouteError(res, err, 'Failed to update the calendar game');
+  }
+});
+
+router.delete('/calendar/:id', async (req: Request, res: Response) => {
+  try {
+    const removed = await FirestoreRepository.deleteCalendarGame(req.user!.uid, req.params.id);
+    if (!removed) return res.status(404).json({ error: 'Calendar game not found.' });
+    res.json({ message: 'Calendar game deleted.' });
+  } catch (err: any) {
+    sendRouteError(res, err, 'Failed to delete the calendar game');
   }
 });
 
