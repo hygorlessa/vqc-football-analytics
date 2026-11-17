@@ -1908,9 +1908,9 @@
     "semantic_hash": ""
   },
   "src/pages/FilmRoom.tsx": {
-    "mtime": 1794345016.113135,
-    "seen": 1794427326.177488,
-    "ast_hash": "3c7da8e113415da75d796de0a4fc5aee",
+    "mtime": 1794884189.2285292,
+    "seen": 1794884256.429025,
+    "ast_hash": "a8ea368a492522279815d86f6378c00d",
     "semantic_hash": ""
   },
   "src/pages/GamePlanBoard.tsx": {
@@ -4704,9 +4704,9 @@
     "semantic_hash": ""
   },
   "docs/VQC_STATUS.md": {
-    "mtime": 1794427300.1941571,
-    "seen": 1794427326.1781306,
-    "ast_hash": "961d8f36ecb7374ea934e249b80cff2a",
+    "mtime": 1794883855.599106,
+    "seen": 1794884256.4306617,
+    "ast_hash": "3704282df762041652e03df5ca6b9a73",
     "semantic_hash": ""
   },
   "docs/VQC_V6_MASTER_SPEC.md": {
@@ -6117,6 +6117,18 @@
     "mtime": 1794533760.5540204,
     "seen": 1794535852.1952705,
     "ast_hash": "8ecc58d320736792e9dcd8a2ec2f3691",
+    "semantic_hash": ""
+  },
+  "src/utils/snapFieldLabels.ts": {
+    "mtime": 1794884172.600827,
+    "seen": 1794884256.4290917,
+    "ast_hash": "d03e667d3d323f69704946804e9b095d",
+    "semantic_hash": ""
+  },
+  "tests/vqc-filmroom-field-truth.test.ts": {
+    "mtime": 1794884172.5000827,
+    "seen": 1794884256.4293134,
+    "ast_hash": "fbd97625a3b9c9411eae16f33b9be785",
     "semantic_hash": ""
   },
   "package-lock.json": {
