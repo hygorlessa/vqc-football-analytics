@@ -265,6 +265,8 @@ export const FormationVerifierResponseSchema = z.object({
   correctedFormationFamily: nonNullStringWithDefault('UNKNOWN'),
   correctedFormation: nonNullStringWithDefault('UNKNOWN'),
   geometry: FormationGeometrySchema,
+  // Raw per-player census; validated and turned into counts by server/football/playerCensus.ts.
+  census: z.unknown().optional(),
   issues: z.array(z.string()).default([]),
   explanation: z.string().min(1)
 });
@@ -324,6 +326,8 @@ export const FilmTaggerResponseSchema = z.object({
   dlTechniques: z.string().nullable().optional(),
   // Raw model output; server/football/defensiveAlignment.ts validates it before anything is stored.
   defensiveAlignment: z.unknown().optional(),
+  // Raw per-player census; server/football/playerCensus.ts validates it and derives the counts.
+  offenseCensus: z.unknown().optional(),
   shellPre: SafetyShellSchema,
   rotation: nonNullStringWithDefault('UNKNOWN'),
   playType: PlayTypeSchema,
@@ -391,6 +395,30 @@ export const QCValidatorResponseSchema = z.object({
 
 const CONFIDENCE_ENUM = ['CONFIRMED', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'];
 
+/** Optional on purpose: the raw object is checked on the server, a missing or broken census just means "not read". */
+const CENSUS_VERTEX_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  nullable: true,
+  properties: {
+    offenseFacing: { type: Type.STRING },
+    facingEvidence: { type: Type.STRING },
+    players: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          role: { type: Type.STRING },
+          side: { type: Type.STRING },
+          placement: { type: Type.STRING },
+          frameIndex: { type: Type.INTEGER }
+        },
+        required: ['role', 'side', 'placement', 'frameIndex']
+      }
+    }
+  },
+  required: ['offenseFacing', 'facingEvidence', 'players']
+};
+
 export const FilmTaggerVertexResponseSchema: Schema = {
   type: Type.OBJECT,
   properties: {
@@ -453,6 +481,7 @@ export const FilmTaggerVertexResponseSchema: Schema = {
     front: { type: Type.STRING },
     boxCount: { type: Type.INTEGER, nullable: true },
     dlTechniques: { type: Type.STRING, nullable: true },
+    offenseCensus: CENSUS_VERTEX_SCHEMA,
     defensiveAlignment: {
       type: Type.OBJECT,
       nullable: true,
@@ -579,6 +608,7 @@ export const FormationVerifierVertexResponseSchema: Schema = {
         'confidence', 'notes'
       ]
     },
+    census: CENSUS_VERTEX_SCHEMA,
     issues: { type: Type.ARRAY, items: { type: Type.STRING } },
     explanation: { type: Type.STRING }
   },

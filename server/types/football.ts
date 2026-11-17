@@ -277,6 +277,8 @@ export interface FormationVerificationRecord {
   correctedFormationFamily: string;
   correctedFormation: string;
   geometry: FormationGeometry;
+  /** The verifier's own per-player census (AI hypothesis), kept so a coach can see which player differs. */
+  census?: import('../football/playerCensus').OffenseCensus;
   issues: string[];
   explanation: string;
   modelName: string;
@@ -638,6 +640,8 @@ export interface SnapMaster {
   dlTechniques?: string;
   /** AI hypothesis of nickel side, DL techniques and LB spots; see server/football/defensiveAlignment.ts. */
   defensiveAlignment?: import('../football/defensiveAlignment').DefensiveAlignment;
+  /** Film Tagger's per-player offensive census (AI hypothesis); the formation counts are derived from it. */
+  offenseCensus?: import('../football/playerCensus').OffenseCensus;
   shellPre: SafetyShell;
   rotation: string;
   coverageFamily: string;

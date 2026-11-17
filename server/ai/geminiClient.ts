@@ -15,6 +15,7 @@ import { FILM_TAGGER_SYSTEM_PROMPT, PROMPT_VERSION as TAGGER_PROMPT_VERSION } fr
 import { FORMATION_VERIFIER_SYSTEM_PROMPT, FORMATION_VERIFIER_PROMPT_VERSION } from '../prompts/formationVerifier';
 import { isValidFrameDeltaCitation } from '../analytics/frameDeltaCitations';
 import { normalizeDefensiveAlignment } from '../football/defensiveAlignment';
+import { applyCensusToGeometry, compareCensuses, normalizeOffenseCensus } from '../football/playerCensus';
 import { filmIngestHint } from '../analytics/filmIngestContext';
 import { TACTICAL_ANALYST_SYSTEM_PROMPT, PROMPT_VERSION as TACTICAL_PROMPT_VERSION } from '../prompts/tacticalAnalyst';
 import { QC_VALIDATOR_SYSTEM_PROMPT, PROMPT_VERSION as QC_PROMPT_VERSION } from '../prompts/qcValidator';
@@ -434,9 +435,9 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
     const prompt = `${filmIngestHint(snap.filmIngestContext)}\n\nIndependently verify the offensive formation for Snap ${snap.snapId}.
 
 SECOND-CHECK RULE: the Film Tagger already proposed a reading (below, as DATA to test, not as truth). You are a second check, not the authority: you do not overrule it and it does not overrule you; when you differ, a coach decides.
-Work in this order and keep it in geometry.notes:
-1. First note "OFFENSE_FACING: <which side of the screen the offense moves toward, or UNKNOWN>" and the visible reason (which side of the line the QB/backs stand on, where the defense is).
-2. List, from the video and frames, every eligible receiver and back you can see: side of the center, attached or detached, on or off the line, and the frame index. Do this BEFORE comparing with the proposal.
+Work in this order:
+1. In census.offenseFacing and census.facingEvidence, state which way the offense moves on screen (SCREEN_LEFT, SCREEN_RIGHT, SCREEN_UP, SCREEN_DOWN or UNKNOWN) and the visible reason (which side of the line the QB/backs stand on, where the defense is).
+2. In census.players, list every offensive player you see: role (QB, RB, TE, WR, OL), side relative to the OFFENSE's own left/right (MIDDLE only for backfield players), placement (ATTACHED in the line next to the OL, DETACHED split out, BACKFIELD behind the line) and the frame index. List exactly five non-QB eligibles. Do this BEFORE comparing with the proposal. The server computes the counts from this list, so do not rely on your own summary of the counts.
 3. Only then compare your list with the proposal. Where you agree, say so. Where you differ, name the exact player or side and the frames that show it. If a player cannot be placed with confidence, keep that count UNKNOWN instead of choosing the proposal's number or your own.
 Do not copy the proposal's numbers to avoid a disagreement, and do not change them just to disagree.
 
@@ -500,6 +501,11 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
         'FORMATION_VERIFIER_TEMPORAL_UNSUPPORTED: motion/shift narrative withheld pending independent tracking.'];
       d.explanation='At-snap formation recount only. Any alleged pre-snap motion or transition is unverified.';
     }
+    // Same rule as the Tagger: the verifier's counts come from the players it listed, not from its own summary.
+    const verifierCensus = normalizeOffenseCensus(d.census, snap.extractedFrames?.length || 0);
+    const verifierCensusApplied = applyCensusToGeometry(d.geometry as FormationGeometry, verifierCensus);
+    if (verifierCensusApplied.applied) d.geometry = verifierCensusApplied.geometry as typeof d.geometry;
+    else if (verifierCensusApplied.notes.length) d.geometry.notes = [...d.geometry.notes, ...verifierCensusApplied.notes];
     const deterministic = reconcileFormationClassification({
       geometry: d.geometry,
       claimedFamily: d.correctedFormationFamily,
@@ -522,6 +528,10 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
     // Both censuses were usable and differ: keep what the Film Tagger read on the snap, record the verifier's reading
     // only in the verification record, and leave the decision to the coach.
     const keepTaggerReading = status === 'CONTESTED' && decision.comparison.status === 'DISAGREE';
+    if (decision.comparison.status === 'DISAGREE' && snap.offenseCensus && verifierCensus) {
+      const where = compareCensuses(snap.offenseCensus, verifierCensus, 'Tagger', 'Verifier');
+      if (where.length) issues.push(`CENSUS_DIFFERENCES (eligibles by side/placement): ${where.join('; ')}.`);
+    }
     if (keepTaggerReading) {
       issues.push(
         `FORMATION_AI_DISAGREEMENT: Film Tagger read "${snap.formation || 'UNKNOWN'}" (${snap.formationFamily || 'UNKNOWN'}); ` +
@@ -538,6 +548,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
       correctedFormationFamily: finalFamily,
       correctedFormation: finalFormation,
       geometry: d.geometry,
+      census: verifierCensus ?? undefined,
       issues,
       explanation: d.explanation,
       modelName,
@@ -761,6 +772,11 @@ Return strictly JSON matching this schema. Numeric values and specific formation
   "offensivePersonnel": "00P"|"10P"|"11P"|"12P"|"13P"|"20P"|"21P"|"22P"|"EMPTY"|"UNKNOWN",
   "formationFamily": "TRIPS"|"TREY"|"TRIO"|"BUNCH"|"STACK"|"DOUBLES / 2x2"|"SPREAD"|"ACE"|"SLOT"|"EMPTY"|"QUADS / 4x1"|"HEAVY"|"I-FORMATION"|"PRO"|"SPLIT-BACKS"|"2-BACK"|"UNKNOWN",
   "formation": "<coach name derived from the census, e.g. TREY RIGHT, BUNCH LEFT, ACE TWINS, I-FORM PRO RIGHT, PISTOL DIAMOND, SPREAD 2x2>"|"UNKNOWN",
+  "offenseCensus": {
+    "offenseFacing": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_UP"|"SCREEN_DOWN"|"UNKNOWN",
+    "facingEvidence": "<what you see that shows which way the offense moves: where the QB/backs stand relative to the line, where the defense is>",
+    "players": [{"role": "QB"|"RB"|"TE"|"WR"|"OL", "side": "LEFT"|"MIDDLE"|"RIGHT", "placement": "ATTACHED"|"DETACHED"|"BACKFIELD", "frameIndex": 4}]
+  },
   "formationGeometry": {
     "classificationMoment": "AT_SNAP",
     "preMotionDistribution": "2X2"|"3X1"|"1X3"|"3X0"|"0X3"|"3X2"|"2X3"|"UNKNOWN",
@@ -901,6 +917,25 @@ Return strictly JSON matching this schema. Numeric values and specific formation
     }
 
     const d = validated.data;
+    // The Tagger lists the players it sees; the counts (and the family they imply) are computed here, not taken from its summary.
+    const taggerCensus = normalizeOffenseCensus(d.offenseCensus, snap.extractedFrames?.length || 0);
+    const censusApplied = applyCensusToGeometry(d.formationGeometry as FormationGeometry, taggerCensus);
+    if (censusApplied.applied) {
+      d.formationGeometry = censusApplied.geometry as typeof d.formationGeometry;
+      const reconciled = reconcileFormationClassification({
+        geometry: censusApplied.geometry,
+        claimedFamily: d.formationFamily,
+        claimedFormation: d.formation,
+        claimedConfidence: censusApplied.geometry.confidence
+      });
+      if (reconciled.conflict) {
+        d.formationFamily = reconciled.canonicalFamily;
+        d.formation = reconciled.canonicalFormation;
+        d.formationGeometry.notes = [...d.formationGeometry.notes, ...reconciled.warnings];
+      }
+    } else if (censusApplied.notes.length) {
+      d.formationGeometry.notes = [...d.formationGeometry.notes, ...censusApplied.notes];
+    }
     const originalMotion=d.motion;
     const temporal=validateMotionEvidence(d.motionEvidence,snap.extractedFrames||[],snap.snapMomentSeconds);
     const gated=cleanUnsupportedMotionObservations(d.observations,temporal);
@@ -951,6 +986,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
       backfield: d.backfield,
       motion: d.motion,
       formationGeometry: d.formationGeometry,
+      offenseCensus: taggerCensus ?? undefined,
       defensivePersonnel: d.defensivePersonnel,
       front: d.front,
       boxCount: d.boxCount,
