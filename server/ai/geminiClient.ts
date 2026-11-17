@@ -25,6 +25,37 @@ import { VQC_FLAGSHIP_MODEL } from '../config/flagshipModelPricing';
 export const samplingFor = (model: string): { temperature?: number } =>
   model.startsWith('gemini-3') ? { temperature: 1 } : model.startsWith('gemini-4') ? {} : { temperature: 0 };
 
+const isVertexQuotaError = (err: any): boolean =>
+  err?.status === 429 || err?.code === 429 || /RESOURCE_EXHAUSTED|\b429\b/.test(String(err?.message || ''));
+
+/**
+ * Retries ONE provider call a couple of times when Vertex answers 429. A 429 is not executed and not billed, and the retry
+ * stays inside the reservation already taken for this stage (the caller is the closure the spend gate runs once), so it
+ * neither creates a new paid request nor lifts the cap. Only 429 is retried; every other error surfaces at once. Before
+ * giving up, the sanitized provider message is logged, which the plain "quota exhausted" code does not carry.
+ */
+export async function retryOnVertexQuota<T>(
+  call: () => Promise<T>,
+  label: string,
+  options: { delaysMs?: number[]; sleep?: (ms: number) => Promise<void> } = {}
+): Promise<T> {
+  const delays = options.delaysMs ?? [10_000, 25_000];
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await call();
+    } catch (err: any) {
+      const detail = String(err?.message || '').replace(/\s+/g, ' ').slice(0, 400);
+      if (!isVertexQuotaError(err) || attempt >= delays.length) {
+        if (isVertexQuotaError(err)) console.error(JSON.stringify({ event: 'VERTEX_429_GIVE_UP', label, attempts: attempt + 1, detail }));
+        throw err;
+      }
+      console.warn(JSON.stringify({ event: 'VERTEX_429_RETRY', label, attempt: attempt + 1, waitMs: delays[attempt], detail }));
+      await sleep(delays[attempt] + Math.floor(Math.random() * 2000));
+    }
+  }
+}
+
 /** Gemini 3 thinking tokens share maxOutputTokens with the answer: a cut-off JSON usually means the budget ran out. */
 const truncationNote = (response: any): string =>
   response?.candidates?.[0]?.finishReason === 'MAX_TOKENS'
@@ -448,7 +479,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
 
     let response: any;
     try {
-      response = await meteredVertexCall(() => client.models.generateContent({
+      response = await meteredVertexCall(() => retryOnVertexQuota(() => client.models.generateContent({
         model: modelName,
         contents: [{ role: 'user', parts: [...mediaParts, { text: `${FORMATION_VERIFIER_SYSTEM_PROMPT}\n\n${runtimeCurriculumContext('FORMATION')}\n\n${prompt}` }] }],
         config: {
@@ -457,7 +488,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
           ...samplingFor(modelName),
           ...buildVertexExecutionProfileP7G1013(modelName,'FORMATION_VERIFIER')
         }
-      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+      }), 'FORMATION_VERIFIER'), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'FORMATION_VERIFIER',modelName,
         evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
           snap,analysisRunId,evidenceVersion,'FORMATION_VERIFIER'),media:{snap,parts:mediaParts}});
@@ -861,7 +892,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
 
     let response: any;
     try {
-      response = await meteredVertexCall(() => client.models.generateContent({
+      response = await meteredVertexCall(() => retryOnVertexQuota(() => client.models.generateContent({
         model: modelName,
         contents: [
           {
@@ -878,7 +909,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
           ...samplingFor(modelName),
           ...buildVertexExecutionProfileP7G1013(modelName,'FILM_TAGGER')
         }
-      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+      }), 'FILM_TAGGER'), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'FILM_TAGGER',modelName,
         evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
           snap,analysisRunId,evidenceVersion,'FILM_TAGGER'),media:{snap,parts:mediaParts}});
@@ -1317,7 +1348,7 @@ Return strictly JSON matching these exact enum options:
 
     let response: any;
     try {
-      response = await meteredVertexCall(() => client.models.generateContent({
+      response = await meteredVertexCall(() => retryOnVertexQuota(() => client.models.generateContent({
         model: modelName,
         contents: [
           {
@@ -1334,7 +1365,7 @@ Return strictly JSON matching these exact enum options:
           ...samplingFor(modelName),
           ...buildVertexExecutionProfileP7G1013(modelName,'TACTICAL_ANALYST')
         }
-      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+      }), 'TACTICAL_ANALYST'), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'TACTICAL_ANALYST',modelName,
         evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
           snap,analysisRunId,evidenceVersion,'TACTICAL_ANALYST'),media:{snap,parts:mediaParts}});
@@ -1777,7 +1808,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
 
     let response: any;
     try {
-      response = await meteredVertexCall(() => client.models.generateContent({
+      response = await meteredVertexCall(() => retryOnVertexQuota(() => client.models.generateContent({
         model: modelName,
         contents: [
           {
@@ -1794,7 +1825,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
           ...samplingFor(modelName),
           ...buildVertexExecutionProfileP7G1013(modelName,'QC_VALIDATOR')
         }
-      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+      }), 'QC_VALIDATOR'), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'QC_VALIDATOR',modelName,
         evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
           snap,analysisRunId,evidenceVersion,'QC_VALIDATOR'),media:{snap,parts:mediaParts}});
