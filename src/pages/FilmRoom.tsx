@@ -475,6 +475,16 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                   </Badge>
                 </span>
               )}
+              <button
+                type="button"
+                onClick={handleRunFilmTagger}
+                disabled={!selectedSnap || !!runningAgent || !snapTimingConfirmed}
+                title={!snapTimingConfirmed ? 'Confirme o momento do snap (T=0) para rodar o Film Tagger' : 'Refazer o Film Tagger neste snap (nova chamada paga da IA)'}
+                className="inline-flex min-h-7 items-center gap-1 rounded-full border border-white/15 px-2.5 text-xs font-medium text-slate-300 transition-colors hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Refazer Film Tagger
+              </button>
             </div>
           </div>
         </div>
