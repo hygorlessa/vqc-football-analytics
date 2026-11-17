@@ -1662,9 +1662,9 @@
     "semantic_hash": ""
   },
   "shared/i18nTactical.ts": {
-    "mtime": 1794336712.759892,
-    "seen": 1794427326.1774194,
-    "ast_hash": "ae4137cd5cc47c186c8b3defdd16e64b",
+    "mtime": 1794915285.9491782,
+    "seen": 1794915361.728351,
+    "ast_hash": "45d041cc6d5c5ba798e3ed6056444d8c",
     "semantic_hash": ""
   },
   "skills-lock.json": {
@@ -1770,9 +1770,9 @@
     "semantic_hash": ""
   },
   "src/components/field/TacticalField2D.tsx": {
-    "mtime": 1794339734.8714015,
-    "seen": 1794427326.1774533,
-    "ast_hash": "7ab28df694f3426ce65eb1e67ce9d399",
+    "mtime": 1794915286.1461174,
+    "seen": 1794915361.7283945,
+    "ast_hash": "2dacccd301c25cc8c0ff521403aff461",
     "semantic_hash": ""
   },
   "src/components/field/tacticalRosters.ts": {
@@ -1908,9 +1908,9 @@
     "semantic_hash": ""
   },
   "src/pages/FilmRoom.tsx": {
-    "mtime": 1794884189.2285292,
-    "seen": 1794884256.429025,
-    "ast_hash": "a8ea368a492522279815d86f6378c00d",
+    "mtime": 1794915025.0901859,
+    "seen": 1794915361.7284327,
+    "ast_hash": "7a91086f5c7c2c57429cb99c6774ba4b",
     "semantic_hash": ""
   },
   "src/pages/GamePlanBoard.tsx": {
@@ -4704,9 +4704,9 @@
     "semantic_hash": ""
   },
   "docs/VQC_STATUS.md": {
-    "mtime": 1794883855.599106,
-    "seen": 1794884256.4306617,
-    "ast_hash": "3704282df762041652e03df5ca6b9a73",
+    "mtime": 1794913104.708921,
+    "seen": 1794915361.7291665,
+    "ast_hash": "e50fd27740eacd96f87545f8fba51550",
     "semantic_hash": ""
   },
   "docs/VQC_V6_MASTER_SPEC.md": {
@@ -6231,6 +6231,18 @@
     "mtime": 1794912167.9301476,
     "seen": 1794912484.6277776,
     "ast_hash": "90de6b1f573ec1373c44e984f7370cc0",
+    "semantic_hash": ""
+  },
+  "src/components/field/filmTaggerFieldModel.ts": {
+    "mtime": 1794914987.308366,
+    "seen": 1794915361.7283957,
+    "ast_hash": "01f6260202a6d60325e7aae617c843ed",
+    "semantic_hash": ""
+  },
+  "tests/vqc-film-tagger-field-model.test.ts": {
+    "mtime": 1794915009.6227365,
+    "seen": 1794915361.7285545,
+    "ast_hash": "3b174728a0bebd75a0d21fb65dbba8c3",
     "semantic_hash": ""
   },
   "package-lock.json": {
