@@ -966,6 +966,40 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                       <Fact label={tr('Pre-snap shell')}>{selectedSnap.shellPre}</Fact>
                       <Fact label={tr('Motion reaction')}>{selectedSnap.rotation}</Fact>
                     </dl>
+                    {/* How the formation and the 2D field were read: audit trail, folded by default. */}
+                    <details data-testid="vqc-reading-details" className="rounded-xl border border-white/10 bg-slate-950/40 p-3 text-xs text-slate-300">
+                      <summary className="cursor-pointer font-semibold text-slate-200">Detalhes da leitura (notas da geometria, checagem, lista de jogadores)</summary>
+                      <div className="mt-2 space-y-2">
+                        <div>
+                          <div className="font-semibold text-slate-200">Notas da geometria</div>
+                          {(selectedSnap.formationGeometry?.notes?.length ?? 0) > 0
+                            ? <ul className="list-disc space-y-0.5 pl-4">{selectedSnap.formationGeometry!.notes.map((n, i) => <li key={i} className="break-words">{n}</li>)}</ul>
+                            : <p className="text-slate-400">Sem notas gravadas.</p>}
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-200">Checagem da formação: {selectedSnap.formationVerification?.status || 'UNVERIFIED'}</div>
+                          {(selectedSnap.formationVerification?.issues?.length ?? 0) > 0
+                            ? <ul className="list-disc space-y-0.5 pl-4">{selectedSnap.formationVerification!.issues.map((n, i) => <li key={i} className="break-words">{n}</li>)}</ul>
+                            : <p className="text-slate-400">Nenhuma diferença registrada.</p>}
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-200">Lista de jogadores do Tagger (hipótese da IA)</div>
+                          {selectedSnap.offenseCensus
+                            ? <p className="break-words">Defesa na tela: {selectedSnap.offenseCensus.defenseOnScreen}. {selectedSnap.offenseCensus.players.length} jogadores listados. {selectedSnap.offenseCensus.orientationEvidence}</p>
+                            : <p className="text-slate-400">Não lida nesta jogada (a resposta do Tagger não trouxe uma lista válida).</p>}
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-200">Alinhamento da defesa no campinho</div>
+                          <p className="text-slate-400">
+                            {!selectedSnap.defensiveAlignment
+                              ? 'Não lido: o campinho usa o desenho padrão da defesa.'
+                              : isAlignmentCurrent(selectedSnap.defensiveAlignment, selectedSnap)
+                              ? `Em uso (nickel ${selectedSnap.defensiveAlignment.nickelSide}, ${selectedSnap.defensiveAlignment.dl.length} DL, ${selectedSnap.defensiveAlignment.linebackers.length} LB; confiança ${selectedSnap.defensiveAlignment.confidence}).`
+                              : 'Gravado numa rodada anterior ou com outra front/personnel: não é usado, o campinho usa o desenho padrão.'}
+                          </p>
+                        </div>
+                      </div>
+                    </details>
                   </div>
 
                   {/* Phase 2 */}
