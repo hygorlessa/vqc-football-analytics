@@ -1530,9 +1530,9 @@ export interface EngineConfig {
   strongMinLift: number; // default 1.35
   topGamePlanPatterns: number; // default 15
   includeExploratoryMedium?: boolean; // default true
-  geminiFastModel: string; // default gemini-2.5-flash
-  geminiDeepModel: string; // default gemini-3.1-pro-preview (the model the paid Vertex gates accept)
-  geminiVideoModel: string; // default gemini-2.5-flash
+  geminiFastModel: string; // default gemini-3.8-flash
+  geminiDeepModel: string; // default gemini-4-carbon (the model the paid Vertex gates accept)
+  geminiVideoModel: string; // default gemini-4-hydrogen
 }
 
 export type UploadStatus = 'PENDING' | 'UPLOADING' | 'UPLOADED' | 'FAILED';

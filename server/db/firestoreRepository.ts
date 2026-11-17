@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { GCPConfig } from '../config/gcpConfig';
 import { VQC_FLAGSHIP_MODEL, VQC_PREVIOUS_FLAGSHIP_MODEL } from '../config/flagshipModelPricing';
+import { LEGACY_FAST_AND_VIDEO_MODEL, VQC_FAST_MODEL, VQC_VIDEO_MODEL } from './engineConfig';
 import { isSafeOpponentId } from './opponentId';
 import {
   GameRecord,
@@ -1453,13 +1454,16 @@ export class FirestoreRepository {
       return initial;
     }
     const existing = doc.data() as EngineConfig;
-    // One-time migration of the prior default. Do not clobber explicit nondefault models.
+    // One-time migration of the prior defaults. Do not clobber explicit nondefault models.
+    const patch: Partial<EngineConfig> = {};
     if (existing.geminiDeepModel === 'gemini-2.5-pro' || existing.geminiDeepModel === VQC_PREVIOUS_FLAGSHIP_MODEL) {
-      const migrated = {...existing,geminiDeepModel:VQC_FLAGSHIP_MODEL};
-      await this.db.collection('engineConfigs').doc(ownerId).set({
-        geminiDeepModel:VQC_FLAGSHIP_MODEL
-      },{merge:true});
-      return migrated;
+      patch.geminiDeepModel = VQC_FLAGSHIP_MODEL;
+    }
+    if (existing.geminiFastModel === LEGACY_FAST_AND_VIDEO_MODEL) patch.geminiFastModel = VQC_FAST_MODEL;
+    if (existing.geminiVideoModel === LEGACY_FAST_AND_VIDEO_MODEL) patch.geminiVideoModel = VQC_VIDEO_MODEL;
+    if (Object.keys(patch).length > 0) {
+      await this.db.collection('engineConfigs').doc(ownerId).set(patch, { merge: true });
+      return { ...existing, ...patch };
     }
     return existing;
   }
