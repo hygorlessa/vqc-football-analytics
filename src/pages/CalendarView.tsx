@@ -75,7 +75,8 @@ export const CalendarView: React.FC<Props> = ({ onOpenFilmRoom }) => {
 
   const cells = useMemo(() => buildMonthGrid(view.year, view.month, games), [view, games]);
   const summary = useMemo(() => summarizeCalendar(games, today), [games, today]);
-  const monthLabel = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(view.year, view.month - 1, 1)));
+  const monthText = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(view.year, view.month - 1, 1)));
+  const monthLabel = monthText.charAt(0).toLocaleUpperCase(locale) + monthText.slice(1); // "novembro de 2026" -> "Novembro de 2026"
   const weekdays = Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 10, 1 + i))));
   const dayLabel = (date: string) => new Intl.DateTimeFormat(locale, { day: '2-digit', month: 'long', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
   const locationLabel = (l: CalendarLocation) => (l === 'Home' ? t('Home') : l === 'Away' ? t('Away') : t('Neutral'));
@@ -154,7 +155,7 @@ export const CalendarView: React.FC<Props> = ({ onOpenFilmRoom }) => {
               <div className="flex items-center gap-2">
                 <button type="button" aria-label={t('Previous month')} onClick={() => setView((v) => shiftMonth(v.year, v.month, -1))}
                   className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 text-slate-300 hover:bg-white/10"><ChevronLeft className="h-4 w-4" /></button>
-                <h2 className="min-w-44 text-center text-lg font-semibold capitalize text-white">{monthLabel}</h2>
+                <h2 className="min-w-44 text-center text-lg font-semibold text-white">{monthLabel}</h2>
                 <button type="button" aria-label={t('Next month')} onClick={() => setView((v) => shiftMonth(v.year, v.month, 1))}
                   className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 text-slate-300 hover:bg-white/10"><ChevronRight className="h-4 w-4" /></button>
               </div>

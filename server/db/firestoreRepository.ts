@@ -1736,6 +1736,8 @@ export class FirestoreRepository {
     primaryColor?: string;
     secondaryColor?: string;
     accentColor?: string;
+    /** A data URL sets the logo; null removes it. */
+    logoDataUrl?: string | null;
   }, masterUserId: string): Promise<Team | null> {
     const teamRef = this.db.collection('teams').doc(teamId);
     return this.db.runTransaction(async (tx) => {
@@ -1743,7 +1745,10 @@ export class FirestoreRepository {
       if (!teamDoc.exists || (teamDoc.data() as Team).masterUserId !== masterUserId) {
         throw Object.assign(new Error('Only the current team master may update identity.'), { httpStatus: 403 });
       }
-      const team = { ...teamDoc.data() as Team, ...updates };
+      const { logoDataUrl, ...identity } = updates;
+      const team: Team = { ...teamDoc.data() as Team, ...identity };
+      if (logoDataUrl === null) delete team.logoDataUrl;
+      else if (logoDataUrl !== undefined) team.logoDataUrl = logoDataUrl;
       tx.set(teamRef, team);
       return team;
     });

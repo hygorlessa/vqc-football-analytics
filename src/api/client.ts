@@ -643,7 +643,7 @@ export const api = {
 
   // Multi-Tenant Teams, Playbooks & Formation Matrix
   getMyTeams: () => fetchJson<Array<{ team: Team; membership: TeamMembership }>>('/api/me/teams'),
-  createTeam: (data: { name: string; primaryColor: string; programLevel?: Team['programLevel']; season?: string }) =>
+  createTeam: (data: { name: string; primaryColor: string; programLevel?: Team['programLevel']; season?: string; logoDataUrl?: string }) =>
     fetchJson<Team>('/api/teams', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -654,6 +654,7 @@ export const api = {
     primaryColor?: string;
     secondaryColor?: string;
     accentColor?: string;
+    logoDataUrl?: string | null;
   }) =>
     fetchJson<Team>(`/api/teams/${encodeURIComponent(teamId)}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
