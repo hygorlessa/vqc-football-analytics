@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import type { DefensiveFront, CoverageCall, OffensivePersonnel, DefensivePersonnel, PlayerProfile } from '../../../server/types/football';
 import { findProfileForCoachJersey } from './tacticalRosters';
+import { geometryFromLabels, isBaseDefense, offsetSideFromBackfield } from './filmTaggerFieldModel';
 import { useOptionalAuth } from '../../auth/AuthContext';
 import { fill } from '../../../shared/i18n';
 import { useOptionalLocale } from '../../i18n/LocaleContext';
@@ -802,21 +803,8 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     if (selectedPreset === 'STACK_RIGHT') return 'STACK';
     if (selectedPreset === 'I_FORM_PRO' || selectedPreset === 'HEAVY_ACE') return 'HEAVY';
 
-    // AUTO_AI: Detecta a partir dos dados do vídeo e da IA
-    const f = String(formation || '').toUpperCase();
-    const fam = String(formationFamily || '').toUpperCase();
-    const p = String(baseOffensivePersonnel || '').toUpperCase();
-
-    if (f.includes('EMPTY') || fam.includes('EMPTY') || p.includes('10P') || p.includes('EMPTY')) return 'EMPTY';
-    if (f.includes('BUNCH') || fam.includes('BUNCH')) return 'BUNCH';
-    if (f.includes('STACK') || fam.includes('STACK')) return 'STACK';
-    if (f.includes('TREY') || f.includes('Y-TRIPS') || f.includes('WING TRIPS')) return 'TREY';
-    if (f.includes('TRIO')) return 'TRIO';
-    if (f.includes('ACE') || (f.includes('BALANCED') && p.includes('12P'))) return 'ACE';
-    if (f.includes('SLOT') || f.includes('TWINS') || f.includes('PRO') || f.includes('DEUCE')) return 'SLOT';
-    if (f.includes('2X2') || f.includes('DOUBLES') || fam.includes('DOUBLES')) return 'DOUBLES';
-    if (f.includes('HEAVY') || fam.includes('HEAVY') || p.includes('12P') || p.includes('13P') || p.includes('22P') || f.includes('I-FORM') || f.includes('JUMBO') || f.includes('TANK')) return 'HEAVY';
-    return 'TRIPS';
+    // AUTO_AI: o nome da formação lida pelo Film Tagger manda; o pessoal só entra quando não há nome (ver filmTaggerFieldModel).
+    return geometryFromLabels({ formation, formationFamily, personnel: baseOffensivePersonnel });
   }, [selectedPreset, formation, formationFamily, baseOffensivePersonnel]);
 
     const effectiveBackfield = useMemo<'SHOTGUN' | 'PISTOL' | 'UNDER_CENTER' | 'SPLIT_BACKS' | 'DIAMOND'>(() => {
@@ -1089,8 +1077,11 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     } else if (effectiveBackfield === 'UNDER_CENTER') {
       list.push({ id: 'RB', side: 'OFFENSE', position: 'RB', label: 'RB', x: 360, y: 286, unit: 'SKILL', role: 'Running Back', alignment: 'Singleback Deep (6 yds)', responsibility: 'Corrida em Inside/Outside Zone com corte de leitura no backside' });
     } else {
-      const rbX = isLeft ? 394 : 326;
-      list.push({ id: 'RB', side: 'OFFENSE', position: 'RB', label: 'RB', x: rbX, y: 270, unit: 'SKILL', role: 'Running Back', alignment: isLeft ? 'Offset Right' : 'Offset Left', responsibility: 'Zone Read oposto ao Trips ou check-release para a válvula no flat' });
+      // O lado do back vem do rótulo ("SHOTGUN OFFSET RIGHT") quando o Tagger o leu; senão, oposto ao lado de força como antes.
+      const offsetSide = offsetSideFromBackfield(backfield);
+      const backRight = offsetSide ? offsetSide === 'RIGHT' : isLeft;
+      const rbX = backRight ? 394 : 326;
+      list.push({ id: 'RB', side: 'OFFENSE', position: 'RB', label: 'RB', x: rbX, y: 270, unit: 'SKILL', role: 'Running Back', alignment: backRight ? 'Offset Right' : 'Offset Left', responsibility: 'Zone Read oposto ao Trips ou check-release para a válvula no flat' });
     }
 
         // Recebedores e Tight Ends (Distribuídos com base na geometria e força da IA)
@@ -1370,6 +1361,15 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       );
     }
 
+    // Defesa base (4 DBs, ex.: 4-3): não existe nickel, o quinto defensor é o terceiro linebacker.
+    if (isBaseDefense(baseDefensivePersonnel)) {
+      const at = list.findIndex((p) => p.id === 'NCK');
+      if (at >= 0) {
+        const nickel = list[at];
+        list[at] = { ...nickel, id: 'SAM', position: 'SAM', label: 'SAM', unit: 'LB', role: 'Sam Linebacker', alignment: 'Apex (4-3 base)', responsibility: 'Contenção da borda e curl-flat; sem nickel na defesa base', y: 170 };
+      }
+    }
+
     // Identity only comes from the coach: a roster athlete is attached to a field spot when the coach typed that
     // jersey for the spot AND the team's real profiles hold exactly one athlete with that number. Positions are
     // never matched to athletes by role or order (a box is not an identity).
@@ -1389,7 +1389,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         profile: matchedProfile
       };
     });
-  }, [effectiveStrength, effectiveGeometry, effectiveBackfield, activeFront, activeCoverage, motion, customJerseys, customRoster, offenseTeam, defenseTeam]);
+  }, [effectiveStrength, effectiveGeometry, effectiveBackfield, activeFront, activeCoverage, motion, customJerseys, customRoster, offenseTeam, defenseTeam, backfield, baseDefensivePersonnel]);
 
   // -------------------------------------------------------------
   // MOTOR DE TRAJETÓRIAS E ROTAS TEMPORAIS (FASE 2)
@@ -2376,7 +2376,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                   </span>
                 )}
                 <span className="rounded bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-xs font-semibold text-emerald-400">
-                  {selectedPreset !== 'AUTO_AI' ? tr('Simulação Manual') : illustrative ? tr('Exemplo ilustrativo (sem dados)') : tr('IA & Vídeo Sincronizados')}
+                  {selectedPreset !== 'AUTO_AI' ? tr('Simulação Manual') : illustrative ? tr('Exemplo ilustrativo (sem dados)') : tr('Rótulos da IA e da revisão')}
                 </span>
               </div>
               <p className="text-xs text-slate-400">

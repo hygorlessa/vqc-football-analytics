@@ -22,6 +22,12 @@
 - **Riscos abertos:** o cadastro por e-mail/senha do Firebase Auth do staging está aberto (qualquer pessoa com o link cria conta e pode enviar vídeo ao bucket); o domínio `run.app` não está nos domínios autorizados do Auth, então o login com Google falha; o deploy foi feito por `gcloud run deploy` direto, não pelo `cloudbuild.yaml`, que continua apontando para `us-central1` e outro repositório de imagens.
 - **Desfazer:** `gcloud run services delete vqc-app --region=southamerica-east1 --project=analise-de-videos-vqc-staging`.
 
+### Revisão com calendário, página inicial, logo e temas (2026-11-17 UTC)
+
+- **Revisão** `vqc-app-00005-ngc`, imagem `...vqc-app:e88d4a600d3335f5753a3de3c639842b2d8a466a`, digest `sha256:a86ff5306b0ffd4e6f84a17900757999d2b4a910e731fae8280408d04974f684`, Cloud Build `9bf11c4d-5865-43be-b37f-768f4a20bfa4`, CI verde no mesmo SHA. Atualizada só a imagem (`gcloud run services update --image`), as 14 variáveis do serviço foram mantidas.
+- **Novo:** temas claro e escuro, página inicial, calendário (coleção `calendarGames`, sem índice composto) e logo opcional da equipe (data URL no registro da equipe, PNG/JPEG/WebP até cerca de 300 KB).
+- **Verificado no serviço publicado:** `/api/health` responde `OK`, `/api/calendar` exige login (401) e o bundle servido contém a rota do calendário e o campo da logo. **Não verificado:** login, criação de equipe com logo, calendário e tema claro no ambiente publicado.
+
 ### Complementos do mesmo dia (2026-11-17 UTC)
 
 - **Índices do Firestore:** `firebase deploy --only firestore:indexes` no staging. Sem o índice de collection group `memberships.userId`, `GET /api/me/teams` respondia 500 logo após o login. As regras não foram alteradas.

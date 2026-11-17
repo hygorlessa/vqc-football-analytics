@@ -49,6 +49,7 @@ import { TacticalField2D } from '../components/field/TacticalField2D';
 import { CoachFieldLayoutBoard } from '../components/field/CoachFieldLayoutBoard';
 import { isLayoutCurrent } from '../../server/football/coachFieldLayout';
 import { snapFieldIsIllustrative } from '../utils/snapFieldLabels';
+import { describeTaggerRead } from '../components/field/filmTaggerFieldModel';
 import { FilmShortcutHelp } from '../components/FilmShortcutHelp';
 import { neighborSnapId, resolveFilmKeyDown } from '../components/filmShortcuts';
 import { shortcutTargetFlags } from '../components/useFilmPlayerShortcuts';
@@ -162,6 +163,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
 
   const selectedSnap = snaps.find((s) => s.snapId === selectedSnapId) || snaps[0];
   const fieldIllustrative = Boolean(selectedSnap) && snapFieldIsIllustrative(selectedSnap);
+  const taggerRead = describeTaggerRead(selectedSnap ?? {});
   const qcDisplay = partitionQCReviews(qcReviews, selectedSnap?.currentAnalysisRunId, selectedSnap?.evidenceVersion ?? 1);
 
   useEffect(() => {
@@ -838,7 +840,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                 title={`Campinho Tático 2D — Snap ${selectedSnap.snapId} (${selectedSnap.downBucket} & ${selectedSnap.distance ?? '?'})`}
                 subtitle={fieldIllustrative
                   ? 'Exemplo ilustrativo: esta jogada ainda não tem formação, frente ou cobertura registradas, então o desenho abaixo não vem do vídeo nem da IA'
-                  : `Modelo desenhado a partir dos rótulos da jogada: ${selectedSnap.formation || 'Formação Não Confirmada'} vs ${selectedSnap.front || 'Front Base'} (${selectedSnap.coverage || 'Cobertura Base'})`}
+                  : `Modelo desenhado a partir da leitura da jogada (Film Tagger ou sua revisão). Ataque: ${taggerRead.offense.join(' · ') || 'não lido'}. Defesa: ${taggerRead.defense.join(' · ') || 'não lida'}.`}
               />
             </div>
           )}
