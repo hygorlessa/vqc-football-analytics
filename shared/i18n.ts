@@ -787,6 +787,8 @@ const pairs: Array<readonly [string, string, string]> = [
   ['Register Staff Account', 'Cadastrar comissão técnica', 'Registrar cuerpo técnico'],
   ['Coach Name / Role:', 'Nome / função do coach:', 'Nombre / función del coach:'],
   ['Staff Email:', 'E-mail da comissão técnica:', 'Correo del cuerpo técnico:'],
+  ['Show password', 'Mostrar senha', 'Mostrar contraseña'],
+  ['Hide password', 'Ocultar senha', 'Ocultar contraseña'],
   ['Password:', 'Senha:', 'Contraseña:'],
   ['Authenticating...', 'Autenticando...', 'Autenticando...'],
   ['Enter VQC Command Center', 'Entrar na central VQC', 'Entrar al centro VQC'],
