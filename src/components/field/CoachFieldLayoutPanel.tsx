@@ -34,6 +34,8 @@ const modeHelp = (mode: Mode, ref: LateralRef, sidelineAt: SidelineAt): string =
 };
 
 export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap: SnapMaster) => void }> = ({ snap, onSaved }) => {
+  // Starts folded so the page stays short; the body is only hidden, so marks in progress are kept.
+  const [open, setOpen] = useState(false);
   const frames = useMemo(
     () => (snap.extractedFrames || []).filter(f => f.phase === 'SNAP' || f.phase === 'PRE-SNAP'),
     [snap.extractedFrames]
@@ -271,12 +273,19 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
     <section className="mx-2 mb-3 space-y-3 rounded border border-cyan-900/80 bg-slate-950 p-3 font-mono text-xs text-slate-300 sm:mx-3"
       aria-label="Formação no vídeo marcada pelo treinador">
       <div>
-        <h3 className="font-bold text-cyan-300">FORMAÇÃO NO VÍDEO — MARCAÇÃO DO TREINADOR</h3>
-        <p className="text-slate-400">
+        <h3 className="font-bold text-cyan-300">
+          <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+            className="flex w-full items-center gap-2 text-left font-bold text-cyan-300">
+            <span aria-hidden="true" className={`inline-block transition-transform ${open ? 'rotate-90' : ''}`}>▶</span>
+            FORMAÇÃO NO VÍDEO — MARCAÇÃO DO TREINADOR
+          </button>
+        </h3>
+        {open && <p className="text-slate-400">
           Marque a posição real de cada jogador no frame do T=0. O campo repete exatamente essas posições; nada é inventado ou deduzido pela IA.
-        </p>
+        </p>}
       </div>
 
+      <div hidden={!open} className="space-y-3">
       {staleSaved && (
         <p role="status" className="rounded border border-amber-600/50 bg-amber-950/30 p-2 text-amber-200">
           Havia uma marcação anterior, mas o T=0 ou os frames deste snap mudaram depois dela. Ela foi descartada da tela; marque de novo.
@@ -459,6 +468,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
       )}
       {error && <p role="alert" className="text-rose-300">{error}</p>}
       {notice && <p role="status" className="text-emerald-300">{notice}</p>}
+      </div>
     </section>
   );
 };

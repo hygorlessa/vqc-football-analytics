@@ -791,15 +791,6 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
             </dl>
           </div>
 
-          {/* Formação marcada pelo treinador no frame do T=0 (posições reais; o campo repete só isso) */}
-          <CoachFieldLayoutPanel
-            key={`field-layout-${selectedSnap.snapId}`}
-            snap={selectedSnap}
-            onSaved={(updated)=>{
-              setSnaps(prev=>prev.map(s=>s.snapId===updated.snapId?updated:s));
-            }}
-          />
-
           {/* Campinho Tático 2D Sincronizado com o Snap Selecionado */}
           {showTacticalField && selectedSnap && (
             <div className="mx-2 mb-3 min-w-0 sm:mx-3">
@@ -1386,6 +1377,19 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
             )}
           </div>
         </div>
+
+        {/* Formação marcada pelo treinador no frame do T=0 (posições reais; o campo repete só isso). Fica no fim e recolhida. */}
+        {selectedSnap && (
+          <div className="w-full min-w-0 pt-3">
+            <CoachFieldLayoutPanel
+              key={`field-layout-${selectedSnap.snapId}`}
+              snap={selectedSnap}
+              onSaved={(updated)=>{
+                setSnaps(prev=>prev.map(s=>s.snapId===updated.snapId?updated:s));
+              }}
+            />
+          </div>
+        )}
       </div>
 
       {/* RECLASSIFICATION MODAL */}
