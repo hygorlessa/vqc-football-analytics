@@ -15,6 +15,12 @@ import { FILM_TAGGER_SYSTEM_PROMPT, PROMPT_VERSION as TAGGER_PROMPT_VERSION } fr
 import { FORMATION_VERIFIER_SYSTEM_PROMPT, FORMATION_VERIFIER_PROMPT_VERSION } from '../prompts/formationVerifier';
 import { isValidFrameDeltaCitation } from '../analytics/frameDeltaCitations';
 import { normalizeDefensiveAlignment } from '../football/defensiveAlignment';
+
+/** Gemini 3 thinking tokens share maxOutputTokens with the answer: a cut-off JSON usually means the budget ran out. */
+const truncationNote = (response: any): string =>
+  response?.candidates?.[0]?.finishReason === 'MAX_TOKENS'
+    ? ' The model stopped at its output limit (MAX_TOKENS; thinking and the answer share one budget), so the answer was cut off.'
+    : '';
 import { acrossToOffenseSide, applyCensusToGeometry, compareCensuses, normalizeOffenseCensus, resolveFacing } from '../football/playerCensus';
 import { filmIngestHint } from '../analytics/filmIngestContext';
 import { TACTICAL_ANALYST_SYSTEM_PROMPT, PROMPT_VERSION as TACTICAL_PROMPT_VERSION } from '../prompts/tacticalAnalyst';
@@ -457,7 +463,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
     try {
       parsed = JSON.parse(rawOutput);
     } catch (err: any) {
-      throw new StructuredOutputError(`Formation Verifier returned invalid JSON: ${err.message}`, { snapId: snap.snapId, modelName });
+      throw new StructuredOutputError(`Formation Verifier returned invalid JSON: ${err.message}.${truncationNote(response)}`, { snapId: snap.snapId, modelName });
     }
     const validated = FormationVerifierResponseSchema.safeParse(parsed);
     if (!validated.success) {
@@ -885,7 +891,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
       parsed = JSON.parse(text);
     } catch (parseErr: any) {
       throw new StructuredOutputError(
-        `Vertex AI Film Tagger returned invalid JSON: ${parseErr.message}. Raw output: ${text.slice(0, 500)}`,
+        `Vertex AI Film Tagger returned invalid JSON: ${parseErr.message}.${truncationNote(response)} Raw output: ${text.slice(0, 500)}`,
         { snapId: snap.snapId, modelName, rawSnippet: text.slice(0, 500) }
       );
     }
@@ -1341,7 +1347,7 @@ Return strictly JSON matching these exact enum options:
       parsed = JSON.parse(text);
     } catch (parseErr: any) {
       throw new StructuredOutputError(
-        `Vertex AI Tactical Analyst returned invalid JSON: ${parseErr.message}. Raw output: ${text.slice(0, 500)}`,
+        `Vertex AI Tactical Analyst returned invalid JSON: ${parseErr.message}.${truncationNote(response)} Raw output: ${text.slice(0, 500)}`,
         { snapId: snap.snapId, modelName, rawSnippet: text.slice(0, 500) }
       );
     }
@@ -1801,7 +1807,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
       parsed = JSON.parse(text);
     } catch (parseErr: any) {
       throw new StructuredOutputError(
-        `Vertex AI QC Validator returned invalid JSON: ${parseErr.message}. Raw output: ${text.slice(0, 500)}`,
+        `Vertex AI QC Validator returned invalid JSON: ${parseErr.message}.${truncationNote(response)} Raw output: ${text.slice(0, 500)}`,
         { snapId: snap.snapId, modelName, rawSnippet: text.slice(0, 500) }
       );
     }

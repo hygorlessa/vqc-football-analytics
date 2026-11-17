@@ -13,10 +13,13 @@ const OUTPUT_CAPS:Record<AiCostAgent,number>={
   SINGLE_FRAME_BENCHMARK:1536,
   SCOUT:3072,
   SPECIAL_TEAMS:3072,
-  FORMATION_VERIFIER:4096,
-  FILM_TAGGER:8192,
+  // Gemini 3 with HIGH thinking spends part of this budget on thinking, so the answer needs headroom: a QC Validator
+  // answer was cut mid-string at 4096. These are ceilings (billing follows tokens actually generated); the paid
+  // admission gate reserves against its own fixed worst case, not against these values.
+  FORMATION_VERIFIER:8192,
+  FILM_TAGGER:16384,
   TACTICAL_ANALYST:8192,
-  QC_VALIDATOR:4096
+  QC_VALIDATOR:8192
 };
 const MAX_OUTPUT_TOKENS_31_PRO=65536;
 
