@@ -187,3 +187,5 @@ DocumentaÃ§Ã£o detalhada:
 - Regras Firestore, lockfile, manifestos de release, metadados de pacote, Dockerfile, Cloud Build, README, `.env.example` e wrapper S2 foram mantidos na versÃ£o Git. As regras permanecem restritas a leituras do proprietÃ¡rio atÃ© revisÃ£o especÃ­fica do acesso por equipe.
 - `.env`, dados locais, dependÃªncias instaladas, builds e Ã¡rvores de trabalho paralelas nÃ£o foram copiados. Os arquivos sobrescritos tÃªm uma cÃ³pia de seguranÃ§a local ignorada pelo Git.
 - `git diff --check` passou apÃ³s a integraÃ§Ã£o. Testes, lint, build, deploy e chamadas de nuvem nÃ£o foram executados; nÃ£o houve commit nem push.
+
+- **Revisão** `vqc-app-00007-rnh`, imagem `...vqc-app:a38b59206b8d1ae8f8bba913ff4b4a5a67374901`, Cloud Build `7a9445f8-da54-4174-afda-5a17ab8bee56`. Inclui a leitura do alinhamento defensivo pelo Film Tagger (hipótese da IA; implementado e testado com material sintético; **não testado em vídeo real**). Só a imagem foi atualizada. Uma tentativa anterior de `gcloud builds submit .` falhou por substituição inválida antes de construir; enviou o diretório de trabalho ao bucket de build do próprio staging.
