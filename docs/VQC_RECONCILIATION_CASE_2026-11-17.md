@@ -58,3 +58,7 @@ The repo's design keeps the ledger frozen until a reconciliation is separately a
 smallest change that keeps the cap protective is to move the 40 holds from `reserved` to `settled` at the evidence's upper
 bound instead of the worst-case reservation, leaving the cap, the request nonces and the receipts untouched. This is an
 operator decision and has not been made.
+
+## Applied (2026-11-17)
+
+The operator approved the proposal in chat and it was applied directly in Firestore with the account owner's credentials, with a precondition on the document's update time so a concurrent change would have aborted it. Ledger `analise-de-videos-vqc-staging_2026-11`: `reservedCents` 117960 to 0, `settledCents` 0 to 4900, `unresolvedChargeCount` 40 to 0. The cap (150000), the 40 receipts in `vertexBudgetReservations` and the request nonces were not touched, so the receipts still read `RESERVED_PENDING_PROVIDER` while the ledger no longer holds them: a ledger-versus-receipts audit will report that difference, which is expected. The change is recorded in `vertexBudgetReconciliations/2026-11-17-manual-operator`. The 4900 cents are the upper bound of measured usage, not an invoice. Offline check with the repo's own preflight and the gemini-4-carbon policy: the corrected ledger admits 16 calls of 9061 cents before `GLOBAL_OPERATOR_BUDGET_EXHAUSTED`.
