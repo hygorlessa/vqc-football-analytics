@@ -25,8 +25,9 @@ import {
 import { api } from '../api/client';
 import { useLocale } from '../i18n/LocaleContext';
 import { useTheme } from '../theme/ThemeContext';
+import { themeScopeClass } from '../theme/themeMode';
 import { fill } from '../../shared/i18n';
-import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, ProgressBar, Skeleton, StatCard } from '../components/ui';
+import { Badge, Button, Card, CardHeader, EmptyState, InfoTip, PageHeader, ProgressBar, Skeleton } from '../components/ui';
 import { computeFirstSteps, readGuideDismissed, writeGuideDismissed, type FirstStepId } from '../utils/firstSteps';
 
 const browserStorage = () => {
@@ -42,12 +43,13 @@ const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 100) : 0);
 
 export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) => {
   const { t } = useLocale();
-  const { inverseClass } = useTheme();
+  const { mode, inverseClass } = useTheme();
   const [games, setGames] = useState<GameRecord[]>([]);
   const [snaps, setSnaps] = useState<SnapMaster[]>([]);
   const [tendencies, setTendencies] = useState<TendencyRecord[]>([]);
   const [vulnerabilities, setVulnerabilities] = useState<VulnerabilityRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [guideDismissed, setGuideDismissed] = useState<boolean>(() => readGuideDismissed(browserStorage()));
 
   useEffect(() => {
@@ -112,9 +114,23 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
   if (failedSnaps.length > 0) attention.push({ key: 'failed', tone: 'danger', text: fill(t('{n} plays failed processing'), { n: failedSnaps.length }), action: t('Review now') });
   if (contestedSnaps.length > 0) attention.push({ key: 'contested', tone: 'warning', text: fill(t('{n} plays contested by QC'), { n: contestedSnaps.length }), action: t('Review now') });
 
+  const selectedGame = games.find((g) => g.gameId === selectedGameId) ?? games[0];
+  const selectedTendency = selectedGame
+    ? tendencies.find((x) => x.strength === 'STRONG TENDENCY' && (x.opponent ?? '').trim().toLowerCase() === selectedGame.opponent.trim().toLowerCase())
+    : undefined;
+  const pageScope = themeScopeClass(mode);
+
+  const bigNumber = (label: string, value: number, hint: string, tone?: string, info?: string) => (
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-x-1.5 text-sm font-medium text-slate-400">{label}{info && <InfoTip text={info} />}</div>
+      <div className={`mt-2 text-4xl font-semibold tracking-tight ${tone ?? 'text-white'}`}>{value}</div>
+      <p className="mt-1 text-xs text-slate-400 sm:text-sm">{hint}</p>
+    </div>
+  );
+
   return (
     <div className="min-w-0 flex-1 overflow-y-auto bg-slate-950 text-slate-200">
-      <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-8">
+      <div className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-8">
         <PageHeader
           title={t('Dashboard')}
           subtitle={t('Where your film analysis stands and what to do next')}
@@ -137,7 +153,7 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
             icon={attention.length > 0 ? <AlertTriangle className="h-4 w-4 text-amber-300" /> : <CheckCircle2 className="h-4 w-4 text-emerald-300" />}
           />
           {attention.length === 0 ? (
-            <div className="flex items-center gap-3 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200 ring-1 ring-inset ring-emerald-400/20">
+            <div className="flex items-center gap-3 rounded-2xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200 ring-1 ring-inset ring-emerald-400/20">
               <CheckCircle2 className="h-5 w-5 shrink-0" />
               <span>
                 <strong className="font-semibold">{t('Everything is up to date')}</strong> — {t('No plays are waiting for review.')}
@@ -148,12 +164,12 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
               {attention.map((item) => (
                 <li
                   key={item.key}
-                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm ring-1 ring-inset ${
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm ring-1 ring-inset ${
                     item.tone === 'danger' ? 'bg-rose-500/10 text-rose-100 ring-rose-400/20' : 'bg-amber-500/10 text-amber-100 ring-amber-400/20'
                   }`}
                 >
                   <span>{item.text}</span>
-                  <Button variant="secondary"  onClick={() => onNavigateToTab('qc')} icon={<ListChecks className="h-4 w-4" />}>
+                  <Button variant="secondary" onClick={() => onNavigateToTab('qc')} icon={<ListChecks className="h-4 w-4" />}>
                     {item.action}
                   </Button>
                 </li>
@@ -162,113 +178,161 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
           )}
         </Card>
 
-        {/* First steps, ticked from real data */}
-        {showGuide && (
-          <Card>
-            <CardHeader
-              title={t('First steps')}
-              subtitle={t('From film to game plan in five steps. Each step is checked from your real data.')}
-              action={
-                <button
-                  type="button"
-                  aria-label={t('Hide this guide')}
-                  title={t('Hide this guide')}
-                  onClick={() => { writeGuideDismissed(browserStorage()); setGuideDismissed(true); }}
-                  className="flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-white/10 hover:text-white sm:h-10 sm:w-10"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              }
-            />
-            <div className="mb-4 flex items-center gap-3">
-              <ProgressBar value={pct(stepsDone, firstSteps.length)} tone="accent" label={t('First steps')} />
-              <span className="shrink-0 text-xs font-medium text-slate-400">{fill(t('{n} of {total} done'), { n: stepsDone, total: firstSteps.length })}</span>
+        {/* The numbers that matter, and the next step */}
+        <div className="grid gap-6 lg:grid-cols-5">
+          <Card className="flex flex-col justify-between gap-8 lg:col-span-3">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {bigNumber(t('Plays analyzed'), snaps.length, fill(t('{n} fully validated'), { n: validatedSnaps.length }))}
+              {bigNumber(t('Strong tendencies'), strongTendencies.length, t('Patterns that repeat consistently'), undefined, t('At least 6 plays, 65% repetition and 1.35x above the average.'))}
+              {bigNumber(t('Priority targets'), primaryTargets.length, t('Weak spots worth attacking in the game plan'))}
+              {bigNumber(t('Awaiting QC'), pendingQCSnaps.length, t('Reviews that unlock full weight in the stats'), pendingQCSnaps.length > 0 ? 'text-amber-300' : undefined)}
             </div>
-            <ol className="space-y-2">
-              {firstSteps.map((step) => {
-                const info = guideText[step.id];
-                const isNext = step.id === nextStepId;
-                return (
-                  <li key={step.id} className={`flex flex-wrap items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${isNext ? 'bg-white/5 ring-1 ring-inset ring-white/15' : ''}`}>
-                    {step.done ? <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-300" aria-label={t('Done')} /> : <Circle className="h-5 w-5 shrink-0 text-slate-500" aria-label={t('To do')} />}
-                    <span className={`min-w-0 flex-1 ${step.done ? 'text-slate-400 line-through' : 'text-slate-100'}`}>{info.label}</span>
-                    {isNext && <Badge tone="accent">{t('Next')}</Badge>}
-                    {!step.done && <Button variant={isNext ? 'secondary' : 'ghost'} onClick={info.go}>{info.action}</Button>}
-                  </li>
-                );
-              })}
-            </ol>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/10 pt-4 text-sm text-slate-400">
+              <span className="inline-flex items-center gap-2"><Film className="h-4 w-4" aria-hidden="true" />{fill(t('{n} plays have a finished audit.'), { n: auditedSnaps.length })}</span>
+              <span className="inline-flex items-center gap-2"><Target className="h-4 w-4" aria-hidden="true" />{fill(t('{n} fully validated'), { n: validatedSnaps.length })}</span>
+            </div>
           </Card>
-        )}
 
-        {/* Key numbers */}
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label={t('Plays analyzed')} value={snaps.length} hint={fill(t('{n} fully validated'), { n: validatedSnaps.length })} icon={<Film className="h-5 w-5" />} />
-          <StatCard
-            label={t('Strong tendencies')}
-            value={strongTendencies.length}
-            hint={t('Patterns that repeat consistently')}
-            info={t('At least 6 plays, 65% repetition and 1.35x above the average.')}
-            icon={<TrendingUp className="h-5 w-5" />}
-            tone="success"
-          />
-          <StatCard label={t('Priority targets')} value={primaryTargets.length} hint={t('Weak spots worth attacking in the game plan')} icon={<Target className="h-5 w-5" />} tone="accent" />
-          <StatCard
-            label={t('Awaiting QC')}
-            value={pendingQCSnaps.length}
-            hint={t('Reviews that unlock full weight in the stats')}
-            icon={<ListChecks className="h-5 w-5" />}
-            tone={pendingQCSnaps.length > 0 ? 'warning' : 'neutral'}
-          />
+          {/* First steps, ticked from real data */}
+          <Card className="flex flex-col gap-5 lg:col-span-2">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm font-medium text-slate-400">{t('Next step')}</span>
+              <span className="flex items-center gap-2">
+                {showGuide && <span className="rounded-full border border-white/15 px-3 py-1 text-xs font-medium text-slate-300">{fill(t('{n} of {total} done'), { n: stepsDone, total: firstSteps.length })}</span>}
+                {showGuide && (
+                  <button
+                    type="button"
+                    aria-label={t('Hide this guide')}
+                    title={t('Hide this guide')}
+                    onClick={() => { writeGuideDismissed(browserStorage()); setGuideDismissed(true); }}
+                    className="flex h-11 w-11 items-center justify-center rounded-full text-slate-400 hover:bg-white/10 hover:text-white sm:h-10 sm:w-10"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </span>
+            </div>
+            {showGuide ? (
+              <>
+                <h2 className="text-2xl font-semibold leading-tight tracking-tight text-white">{guideText[nextStepId ?? 'upload'].label}</h2>
+                <ol aria-label={t('First steps')} className="mt-auto flex items-end gap-2">
+                  {firstSteps.map((step, i) => (
+                    <li key={step.id} className="flex min-w-0 flex-1 flex-col justify-end gap-1.5">
+                      <div
+                        aria-hidden="true"
+                        style={{ height: 28 + i * 14 }}
+                        className={`rounded-t-2xl ${step.done ? 'bg-cyan-500' : step.id === nextStepId ? 'bg-cyan-500/40' : 'bg-white/10'}`}
+                      />
+                      <span className="truncate text-center text-[11px] text-slate-400">
+                        {guideText[step.id].action}
+                        <span className="sr-only"> — {step.done ? t('Done') : step.id === nextStepId ? t('Next') : t('To do')}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                <Button variant="primary" className="self-start" onClick={guideText[nextStepId ?? 'upload'].go}>
+                  {guideText[nextStepId ?? 'upload'].action}
+                </Button>
+              </>
+            ) : (
+              <>
+                <h2 className="text-2xl font-semibold leading-tight tracking-tight text-white">{guideText.plan.label}</h2>
+                <Button variant="primary" className="mt-auto self-start" onClick={guideText.plan.go}>{guideText.plan.action}</Button>
+              </>
+            )}
+          </Card>
         </div>
 
-        <div className={`grid gap-6 ${showTendencies ? 'lg:grid-cols-2' : ''}`}>
-          {/* Games: an inset panel in the opposite theme, as in the approved design */}
-          <Card className={`${inverseClass} bg-slate-900!`}>
-            <CardHeader
-              title={t('Your games')}
-              icon={<Film className="h-4 w-4" />}
-              action={
-                <Button variant="ghost"  onClick={() => onNavigateToTab('games')} icon={<ArrowRight className="h-4 w-4" />}>
-                  {t('See all')}
-                </Button>
-              }
+        {/* Games: an inset panel in the opposite theme, with the selected game beside the list */}
+        <section className={`${inverseClass} rounded-3xl bg-slate-900 p-4 sm:p-6`}>
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-lg font-semibold text-white"><Film className="h-4 w-4" aria-hidden="true" />{t('Your games')}</h2>
+            <Button variant="ghost" onClick={() => onNavigateToTab('games')} icon={<ArrowRight className="h-4 w-4" />}>
+              {t('See all')}
+            </Button>
+          </div>
+          {games.length === 0 ? (
+            <EmptyState mascot="idle"
+              icon={<Film className="h-8 w-8" />}
+              title={t('No games yet')}
+              hint={t('Upload your first film to start.')}
+              action={<Button variant="primary" icon={<Upload className="h-4 w-4" />} onClick={() => onNavigateToTab('games')}>{t('Upload film')}</Button>}
             />
-            {games.length === 0 ? (
-              <EmptyState mascot="idle"
-                icon={<Film className="h-8 w-8" />}
-                title={t('No games yet')}
-                hint={t('Upload your first film to start.')}
-                action={<Button variant="primary" icon={<Upload className="h-4 w-4" />} onClick={() => onNavigateToTab('games')}>{t('Upload film')}</Button>}
-              />
-            ) : (
-              <ul className="space-y-3">
-                {games.slice(0, 5).map((g) => {
-                  const done = pct(g.validatedSnaps, g.totalSnaps);
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-5">
+              <ul className="space-y-1 lg:col-span-2">
+                {games.slice(0, 6).map((g) => {
+                  const current = g.gameId === selectedGame.gameId;
                   return (
-                    <li key={g.gameId} className="rounded-xl border border-white/10 bg-slate-950/40 p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold text-white">vs {g.opponent}</div>
-                          <div className="mt-0.5 text-sm text-slate-400">
-                            {g.season} · {fill(t('{n} plays · {v} validated'), { n: g.totalSnaps, v: g.validatedSnaps })}
-                          </div>
-                        </div>
-                        <Button variant="secondary" className="shrink-0" onClick={() => onOpenFilmRoom(g.gameId)} icon={<Film className="h-4 w-4" />}>
-                          {t('Open Film Room')}
-                        </Button>
-                      </div>
-                      <div className="mt-3 flex items-center gap-3">
-                        <ProgressBar value={done} tone={done === 100 ? 'success' : 'accent'} label={`${g.opponent} ${done}%`} />
-                        <span className="w-10 shrink-0 text-right text-xs font-medium text-slate-400">{done}%</span>
-                      </div>
+                    <li key={g.gameId}>
+                      <button
+                        type="button"
+                        aria-pressed={current}
+                        onClick={() => setSelectedGameId(g.gameId)}
+                        className={`flex min-h-14 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left transition-colors ${current ? 'bg-white text-slate-950' : 'text-slate-200 hover:bg-white/5'}`}
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold">vs {g.opponent}</span>
+                          <span className={`block truncate text-xs ${current ? 'text-slate-600' : 'text-slate-400'}`}>
+                            {g.season}{g.pendingQCSnaps > 0 && ` · ${fill(t('{n} pending QC'), { n: g.pendingQCSnaps })}`}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-sm font-semibold">{g.validatedSnaps} / {g.totalSnaps}</span>
+                      </button>
                     </li>
                   );
                 })}
               </ul>
-            )}
-          </Card>
+              <div className={`${pageScope} flex min-w-0 flex-col gap-5 rounded-3xl bg-slate-950 p-5 text-slate-200 lg:col-span-3`}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="truncate text-2xl font-semibold tracking-tight text-white">vs {selectedGame.opponent}</h3>
+                    <p className="mt-0.5 text-sm text-slate-400">
+                      {selectedGame.season} · {fill(t('{n} plays · {v} validated'), { n: selectedGame.totalSnaps, v: selectedGame.validatedSnaps })}
+                    </p>
+                  </div>
+                  <Button variant="secondary" className="shrink-0" onClick={() => onOpenFilmRoom(selectedGame.gameId)} icon={<Film className="h-4 w-4" />}>
+                    {t('Open Film Room')}
+                  </Button>
+                </div>
+                {(() => {
+                  const done = pct(selectedGame.validatedSnaps, selectedGame.totalSnaps);
+                  return (
+                    <div className="flex items-center gap-3">
+                      <ProgressBar value={done} tone={done === 100 ? 'success' : 'accent'} label={`${selectedGame.opponent} ${done}%`} />
+                      <span className="w-10 shrink-0 text-right text-xs font-medium text-slate-400">{done}%</span>
+                    </div>
+                  );
+                })()}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  {[
+                    { label: t('Awaiting QC'), n: selectedGame.pendingQCSnaps },
+                    { label: t('Contested'), n: selectedGame.contestedSnaps },
+                    { label: t('Failed'), n: selectedGame.failedSnaps },
+                    { label: t('Fully validated'), n: selectedGame.validatedSnaps }
+                  ].map((m) => (
+                    <div key={m.label} className="rounded-2xl border border-white/10 bg-slate-900 p-4">
+                      <div className="text-2xl font-semibold text-white">{m.n}</div>
+                      <div className="mt-4 text-xs text-slate-400">{m.label}</div>
+                    </div>
+                  ))}
+                </div>
+                {selectedTendency && (
+                  <div className="rounded-2xl bg-slate-900 px-4 py-3 text-sm text-slate-300">
+                    <span className="font-medium text-slate-200">{t('Strongest tendency')}:</span> {selectedTendency.scoutStatement}
+                  </div>
+                )}
+                {selectedGame.pendingQCSnaps > 0 && (
+                  <Button variant="primary" className="self-start" onClick={() => onNavigateToTab('qc')} icon={<ListChecks className="h-4 w-4" />}>
+                    {t('Open QC queue')}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
 
+        <div className={`grid gap-6 ${showTendencies ? 'lg:grid-cols-2' : ''}`}>
           {/* Tendencies */}
           {showTendencies && (
           <Card>
@@ -276,14 +340,14 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
               title={t('Tendencies worth knowing')}
               icon={<TrendingUp className="h-4 w-4" />}
               action={
-                <Button variant="ghost"  onClick={() => onNavigateToTab('tendencies')} icon={<ArrowRight className="h-4 w-4" />}>
+                <Button variant="ghost" onClick={() => onNavigateToTab('tendencies')} icon={<ArrowRight className="h-4 w-4" />}>
                   {t('See all')}
                 </Button>
               }
             />
             <ul className="space-y-3">
                 {tendencies.slice(0, 3).map((tr) => (
-                  <li key={tr.tendencyId} className="rounded-xl border border-white/10 bg-slate-950/40 p-4">
+                  <li key={tr.tendencyId} className="rounded-2xl border border-white/10 bg-slate-950/40 p-4">
                     <div className="flex items-start justify-between gap-3">
                       <p className="text-sm font-semibold leading-snug text-white">{tr.scoutStatement}</p>
                       <Badge tone="success">{fill(t('{lift}x above average'), { lift: tr.lift })}</Badge>
@@ -302,44 +366,43 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
               </ul>
           </Card>
           )}
+
+          {/* Data quality */}
+          <Card>
+            <CardHeader title={t('Data quality')} subtitle={t('How much of your film the system could read clearly')} icon={<Database className="h-4 w-4" />} />
+            <div className={`grid gap-5 ${showTendencies ? '' : 'sm:grid-cols-3'}`}>
+              {[
+                { label: t('Coverage identified'), n: identifiableCoverage, hint: t('Only plays with a visible secondary count in coverage stats.') },
+                { label: t('Front identified'), n: identifiableFront, hint: t('End-zone clips can confirm fronts even when the defensive backs are off-screen.') },
+                { label: t('Fully validated'), n: validatedSnaps.length, hint: t('Limited plays count half; excluded plays count zero.') }
+              ].map((m) => {
+                const v = pct(m.n, snaps.length);
+                return (
+                  <div key={m.label}>
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-sm font-medium text-slate-200">{m.label}</span>
+                      <span className="text-sm text-slate-400">
+                        <strong className="text-base font-semibold text-white">{v}%</strong> ({m.n}/{snaps.length})
+                      </span>
+                    </div>
+                    <div className="mt-2">
+                      <ProgressBar value={v} tone={v >= 80 ? 'success' : v >= 50 ? 'accent' : 'warning'} label={m.label} />
+                    </div>
+                    <p className="mt-2 text-xs leading-relaxed text-slate-500">{m.hint}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
         </div>
 
         {!showTendencies && (
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-dashed border-white/15 px-4 py-3 text-sm text-slate-400">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-dashed border-white/15 px-4 py-3 text-sm text-slate-400">
             <TrendingUp className="h-4 w-4 shrink-0" />
             <strong className="font-medium text-slate-300">{t('No strong tendencies yet')}</strong>
             <span>{t('They appear as more plays are validated.')}</span>
           </p>
         )}
-
-        {/* Data quality */}
-        <Card>
-          <CardHeader title={t('Data quality')} subtitle={t('How much of your film the system could read clearly')} icon={<Database className="h-4 w-4" />} />
-          <div className="grid gap-5 sm:grid-cols-3">
-            {[
-              { label: t('Coverage identified'), n: identifiableCoverage, hint: t('Only plays with a visible secondary count in coverage stats.') },
-              { label: t('Front identified'), n: identifiableFront, hint: t('End-zone clips can confirm fronts even when the defensive backs are off-screen.') },
-              { label: t('Fully validated'), n: validatedSnaps.length, hint: t('Limited plays count half; excluded plays count zero.') }
-            ].map((m) => {
-              const v = pct(m.n, snaps.length);
-              return (
-                <div key={m.label}>
-                  <div className="flex items-baseline justify-between">
-                    <span className="text-sm font-medium text-slate-200">{m.label}</span>
-                    <span className="text-sm text-slate-400">
-                      <strong className="text-base font-semibold text-white">{v}%</strong> ({m.n}/{snaps.length})
-                    </span>
-                  </div>
-                  <div className="mt-2">
-                    <ProgressBar value={v} tone={v >= 80 ? 'success' : v >= 50 ? 'accent' : 'warning'} label={m.label} />
-                  </div>
-                  <p className="mt-2 text-xs leading-relaxed text-slate-500">{m.hint}</p>
-                </div>
-              );
-            })}
-          </div>
-          <p className="mt-4 text-xs text-slate-500">{fill(t('{n} plays have a finished audit.'), { n: auditedSnaps.length })}</p>
-        </Card>
       </div>
     </div>
   );

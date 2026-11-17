@@ -31,6 +31,9 @@ export function preferredLocale(language: string | undefined): VqcLocale {
 /** Source strings double as English fallback, so unknown keys never disappear. */
 const pairs: Array<readonly [string, string, string]> = [
   ['Language', 'Idioma', 'Idioma'],
+  ['Next step', 'Próximo passo', 'Siguiente paso'],
+  ['Strongest tendency', 'Tendência mais forte', 'Tendencia más fuerte'],
+  ['Failed', 'Com falha', 'Con falla'],
   ['Appearance', 'Aparência', 'Apariencia'],
   ['Light', 'Claro', 'Claro'],
   ['Dark', 'Escuro', 'Oscuro'],
