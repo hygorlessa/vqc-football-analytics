@@ -46,6 +46,9 @@ import { ConfidenceBadge } from '../components/ConfidenceBadge';
 import { VideoUploadZone } from '../components/VideoUploadZone';
 import { CoachFieldLayoutPanel } from '../components/field/CoachFieldLayoutPanel';
 import { TacticalField2D } from '../components/field/TacticalField2D';
+import { CoachFieldLayoutBoard } from '../components/field/CoachFieldLayoutBoard';
+import { isLayoutCurrent } from '../../server/football/coachFieldLayout';
+import { snapFieldIsIllustrative } from '../utils/snapFieldLabels';
 import { FilmShortcutHelp } from '../components/FilmShortcutHelp';
 import { neighborSnapId, resolveFilmKeyDown } from '../components/filmShortcuts';
 import { shortcutTargetFlags } from '../components/useFilmPlayerShortcuts';
@@ -158,6 +161,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   };
 
   const selectedSnap = snaps.find((s) => s.snapId === selectedSnapId) || snaps[0];
+  const fieldIllustrative = Boolean(selectedSnap) && snapFieldIsIllustrative(selectedSnap);
   const qcDisplay = partitionQCReviews(qcReviews, selectedSnap?.currentAnalysisRunId, selectedSnap?.evidenceVersion ?? 1);
 
   useEffect(() => {
@@ -796,7 +800,18 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           {/* Campinho Tático 2D Sincronizado com o Snap Selecionado */}
           {showTacticalField && selectedSnap && (
             <div className="mx-2 mb-3 min-w-0 sm:mx-3">
+              {/* What the coach marked on the frame is the only drawing here that comes from the video. */}
+              {isLayoutCurrent(selectedSnap.coachFieldLayout, selectedSnap) && (
+                <section className="mb-3 rounded-xl border border-white/10 bg-slate-950/40 p-3">
+                  <h3 className="mb-2 text-sm font-semibold text-slate-200">Posições que você marcou no vídeo</h3>
+                  <CoachFieldLayoutBoard
+                    calibration={selectedSnap.coachFieldLayout.calibration}
+                    players={selectedSnap.coachFieldLayout.players}
+                  />
+                </section>
+              )}
               <TacticalField2D
+                illustrative={fieldIllustrative}
                 key={selectedSnap.snapId}
                 snapId={selectedSnap.snapId}
                 formation={selectedSnap.formation}
@@ -821,7 +836,9 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                 videoIsPlaying={videoIsPlaying}
                 onSeekVideo={(time) => setRequestedSeekTime(time)}
                 title={`Campinho Tático 2D — Snap ${selectedSnap.snapId} (${selectedSnap.downBucket} & ${selectedSnap.distance ?? '?'})`}
-                subtitle={`Alinhamento do Snap: ${selectedSnap.formation || 'Formação Não Confirmada'} vs ${selectedSnap.front || 'Front Base'} (${selectedSnap.coverage || 'Cobertura Base'})`}
+                subtitle={fieldIllustrative
+                  ? 'Exemplo ilustrativo: esta jogada ainda não tem formação, frente ou cobertura registradas, então o desenho abaixo não vem do vídeo nem da IA'
+                  : `Modelo desenhado a partir dos rótulos da jogada: ${selectedSnap.formation || 'Formação Não Confirmada'} vs ${selectedSnap.front || 'Front Base'} (${selectedSnap.coverage || 'Cobertura Base'})`}
               />
             </div>
           )}

@@ -10,6 +10,28 @@
 - A paleta é persistida no documento da equipe e acompanha a troca de equipe ativa. Equipes legadas sem cores adicionais usam a principal como fallback.
 - Implementação registrada localmente; compilação, testes e validação visual ainda não foram executados.
 
+## Primeiro deploy do app no Cloud Run de staging (2026-11-16, executado)
+
+- **Nível:** IMPLEMENTADO e publicado no staging; fluxo autenticado **não verificado** na nuvem. Não é HOMOLOGADO EM VÍDEO REAL.
+- **Serviço:** `vqc-app`, projeto `analise-de-videos-vqc-staging`, região `southamerica-east1` (a mesma do bucket de filmes e da origem já liberada no CORS), revisão `vqc-app-00001-jwn`, URL `https://vqc-app-86434161634.southamerica-east1.run.app`, acesso público (`--allow-unauthenticated`), concorrência 1, até 5 instâncias, mínimo 0.
+- **Imagem:** `us-central1-docker.pkg.dev/analise-de-videos-vqc-staging/vqc-staging/vqc-app:b954d4caab740978ca3f7da96700688fd1b50500`, digest `sha256:291888199a88df54ebc22f45e6831a11bfd13946380667bd9a34d569ba9cd7fa`, Cloud Build `84856cd3-6428-4159-a3fe-cf4a40fb3cbf` com `cloudbuild.staging.build-only.yaml` a partir de `git archive` do commit. CI do mesmo SHA: `verify`, `isolated-coach-ui` e `s1-auth-and-rules` com sucesso.
+- **IAM concedido a `vqc-runtime-sa`:** `roles/datastore.user` (projeto), `roles/storage.objectUser` (bucket `vqc-film-analise-de-videos-vqc-staging`) e `roles/iam.serviceAccountTokenCreator` (na própria conta, para URLs assinadas).
+- **Variáveis do serviço:** `NODE_ENV`, `VQC_ENVIRONMENT=staging`, `APP_SERVICE_NAME`, `GCP_PROJECT_ID`, `GCP_PROJECT_NUMBER`, `GCP_REGION`, `GCS_BUCKET`, `PUBLIC_APP_ORIGIN`, `VQC_USE_FIRESTORE_MEDIA_REVOCATION=true`. Sem `VQC_MEDIA_SESSION_SECRET` (Secret Manager não está habilitado no projeto) e sem as variáveis de admissão paga do Vertex: os agentes de IA respondem recusa.
+- **Verificado:** `/api/health` responde `OK`, a tela de login carrega sem erro no console, `/api/games` responde 401 sem token e com token inválido.
+- **Não verificado:** login, upload navegador→GCS, ffmpeg, URLs assinadas e reprodução no serviço publicado.
+- **Riscos abertos:** o cadastro por e-mail/senha do Firebase Auth do staging está aberto (qualquer pessoa com o link cria conta e pode enviar vídeo ao bucket); o domínio `run.app` não está nos domínios autorizados do Auth, então o login com Google falha; o deploy foi feito por `gcloud run deploy` direto, não pelo `cloudbuild.yaml`, que continua apontando para `us-central1` e outro repositório de imagens.
+- **Desfazer:** `gcloud run services delete vqc-app --region=southamerica-east1 --project=analise-de-videos-vqc-staging`.
+
+### Complementos do mesmo dia (2026-11-17 UTC)
+
+- **Índices do Firestore:** `firebase deploy --only firestore:indexes` no staging. Sem o índice de collection group `memberships.userId`, `GET /api/me/teams` respondia 500 logo após o login. As regras não foram alteradas.
+- **Vertex pago ligado, sem nenhuma chamada feita:** revisão `vqc-app-00002-jdz` com `VQC_VERTEX_PAID_ADMISSION=AUTHORIZED_STAGING_ONLY`, `VQC_VERTEX_ALLOW_MULTIPLE_HELD_RESERVATIONS=AUTHORIZED_STAGING_WITHIN_HARD_CAP`, `VQC_VERTEX_MONTHLY_HARD_CAP_CENTS=150000` e `VQC_VERTEX_PINNED_POLICY_SHA256=c86a625f7f6a343ec0d6419c68b0e4c9e41ad95a4078b01caa5f537a3b1d5838`. O teto de R$ 1.500 foi autorizado pelo dono no chat.
+- **Política e registro criados (create-only):** `vertexBudgetPolicies/staging-gemini-3.1-pro-preview` com 1995 e 8977 centavos de BRL por milhão de tokens (entrada e saída, preço de contexto longo de `server/config/flagshipModelPricing.ts`, referência de 2026-10-12, **não conferido contra o preço atual do Google**), envelope integral de tokens e folga de 10%; `vertexBudgetLedgers/analise-de-videos-vqc-staging_2026-11` com teto de 150000 centavos. Reserva por chamada: 2949 centavos, isto é, 50 chamadas no mês (cerca de 12 jogadas auditadas). As reservas não são devolvidas sem conciliação manual, e **dezembro exige um novo registro**.
+- **IAM adicional:** `roles/aiplatform.user` para `vqc-runtime-sa`; `roles/storage.objectViewer` no bucket de filmes para o agente de serviço do Vertex (`service-86434161634@gcp-sa-aiplatform.iam.gserviceaccount.com`).
+- **Desvio do procedimento:** `ops/staging/enable-capped-vertex.ps1` está fixo em `us-central1` e não foi usado; as variáveis foram ligadas com `gcloud run services update --update-env-vars`, com tráfego direto na nova revisão (sem `--no-traffic`).
+- **Segredo do cookie de mídia:** revisão `vqc-app-00003-5tv` com `VQC_MEDIA_SESSION_SECRET` (96 caracteres aleatórios) como variável de ambiente simples, não pelo Secret Manager, que segue desabilitado. Sem ele, o painel de marcação do treinador recebia 401 em `/api/snaps/:id/frames/:n`, porque carrega o quadro por `<img>` e depende do cookie.
+- **Desligar a IA:** `gcloud run services update vqc-app --region=southamerica-east1 --project=analise-de-videos-vqc-staging --update-env-vars=VQC_VERTEX_PAID_ADMISSION=DISABLED,VQC_VERTEX_ALLOW_MULTIPLE_HELD_RESERVATIONS=DISABLED`.
+
 ## Benchmark VLM v1 — Gemini lendo formação e tipo de jogada (2026-11-10/11, medido)
 
 - **Nível:** TESTADO COM MATERIAL REAL DE DESENVOLVIMENTO (56 jogadas, um rotulador, câmera lateral aberta). Não é VALIDADO POR TREINADOR nem HOMOLOGADO EM VÍDEO REAL.
