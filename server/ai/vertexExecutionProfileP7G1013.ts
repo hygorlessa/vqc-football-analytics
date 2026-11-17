@@ -22,7 +22,7 @@ const OUTPUT_CAPS:Record<AiCostAgent,number>={
   QC_VALIDATOR:8192
 };
 /**
- * Gemini 4 spends part of this budget on thinking too. The first gemini-4-carbon Film Tagger call used all 16384 tokens
+ * Gemini 4 spends part of this budget on thinking too. The first gemini-4-carbon Film Tagger call (same Gemini 4 handling applies to hydrogen) used all 16384 tokens
  * and returned no answer, so Gemini 4 gets a larger ceiling AND a low thinking level (documented levels for Carbon:
  * LOW, MEDIUM default, HIGH; `thinking_budget` is rejected with 400 on Gemini 4). Ceilings only: billing follows tokens
  * actually generated, and the spend gate reserves against its own fixed worst case.

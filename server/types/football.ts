@@ -1531,7 +1531,7 @@ export interface EngineConfig {
   topGamePlanPatterns: number; // default 15
   includeExploratoryMedium?: boolean; // default true
   geminiFastModel: string; // default gemini-3.8-flash
-  geminiDeepModel: string; // default gemini-4-carbon (the model the paid Vertex gates accept)
+  geminiDeepModel: string; // default gemini-4-hydrogen (the model the paid Vertex gates accept)
   geminiVideoModel: string; // default gemini-4-hydrogen
 }
 

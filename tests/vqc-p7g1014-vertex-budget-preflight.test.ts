@@ -11,7 +11,7 @@ function synthetic(){
  const policy:VertexMoneyPolicyP7G1014={
   contract:c,operatorApproved:true,environment:'staging',
   projectId:'analise-de-videos-vqc-staging',
-  modelName:'gemini-4-carbon',pricingReferenceId:'SYNTHETIC-NEVER-INVOICE',
+  modelName:'gemini-4-hydrogen',pricingReferenceId:'SYNTHETIC-NEVER-INVOICE',
   maxInputCentsPerMillion:2000,maxOutputCentsPerMillion:9000,
   maxChargedInputTokens:1_048_576,maxChargedOutputTokens:65_536,
   safetyBufferBps:2000
@@ -24,7 +24,7 @@ function synthetic(){
  const request:VertexMoneyRequestP7G1014={
   contract:c,period:'2026-10',projectId:'analise-de-videos-vqc-staging',
   ownerId:'SYNTHETIC-COACH',requestId:'SYNTHETIC-01-EVIDENCE-TEST',
-  evidenceVersion:1,modelName:'gemini-4-carbon',agent:'FILM_TAGGER',
+  evidenceVersion:1,modelName:'gemini-4-hydrogen',agent:'FILM_TAGGER',
   knownInputCeilingTokens:1,knownOutputCeilingTokens:1
  };
  const plan=()=>planVertexMoneyReservationP7G1014({policy,ledger,request});

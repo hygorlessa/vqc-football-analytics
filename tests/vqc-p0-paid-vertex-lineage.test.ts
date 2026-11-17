@@ -7,7 +7,7 @@ import {
 } from '../server/services/paidVertexRequestIdentityP0';
 
 const ownerId='SYNTHETIC-OWNER';
-const modelName='gemini-4-carbon';
+const modelName='gemini-4-hydrogen';
 const sourceSha256=fingerprintPaidVertexSourceP0({
   game:'synthetic-game',snap:'synthetic-snap',evidenceVersion:3
 });

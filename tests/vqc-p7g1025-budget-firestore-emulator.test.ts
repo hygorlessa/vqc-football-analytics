@@ -39,7 +39,7 @@ test('P7-G10.25: multi-writer reserved cents, nonce replay and charge freeze',
         operatorApproved:true as const,
         environment:'staging' as const,
         projectId:'analise-de-videos-vqc-staging' as const,
-        modelName:'gemini-4-carbon' as const,
+        modelName:'gemini-4-hydrogen' as const,
         pricingReferenceId:'SYNTHETIC-TEST-NOT-A-RATE-SHEET',
         maxInputCentsPerMillion:1000,maxOutputCentsPerMillion:1000,
         maxChargedInputTokens:1000,maxChargedOutputTokens:1000,
@@ -50,7 +50,7 @@ test('P7-G10.25: multi-writer reserved cents, nonce replay and charge freeze',
       const ledger=db.collection('vertexBudgetLedgers')
         .doc('analise-de-videos-vqc-staging_'+period);
       await db.collection('vertexBudgetPolicies')
-        .doc('staging-gemini-4-carbon').create(policy);
+        .doc('staging-gemini-4-hydrogen').create(policy);
       await ledger.create({
         contract:policy.contract,projectId:policy.projectId,period,
         operatorBudgetCapCents:cost,settledCents:0,reservedCents:0,

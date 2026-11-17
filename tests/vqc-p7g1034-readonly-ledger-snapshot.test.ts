@@ -18,7 +18,7 @@ const receipt=(id:string,unknown=true)=>({
   schema:'VQC-P7G10.25-ATOMIC-RESERVATION-01',
   requestSha256:id,requestId:'SYNTHETIC-AUDIT-'+id.slice(0,20),
   ownerId:'SYNTHETIC-OWNER',agent:'FILM_TAGGER',
-  period,projectId:project,modelName:'gemini-4-carbon',
+  period,projectId:project,modelName:'gemini-4-hydrogen',
   evidenceVersion:1,reservationCents:100,
   policySha256:'c'.repeat(64),status:'RESERVED_PENDING_PROVIDER',
   chargeUnknown:unknown,reservedAt:'2026-10-25T10:00:00.000Z'

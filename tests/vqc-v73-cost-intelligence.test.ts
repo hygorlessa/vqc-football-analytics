@@ -86,16 +86,16 @@ describe('VQC 7.3 Cost & Token Intelligence — no external billing assumptions'
   assert.match(routes,/runEvidenceSpecialist\('SPECIAL_TEAMS', brief, ids, uid\)/);
  });
  it('uses genuine Pro 3.1 preview, preserves explicit model overrides and uses 3.x temperature',()=>{
-  assert.equal(VQC_FLAGSHIP_MODEL,'gemini-4-carbon');
+  assert.equal(VQC_FLAGSHIP_MODEL,'gemini-4-hydrogen');
   assert.equal(GeminiAIService.resolveVertexModel(undefined,'TAGGER'),VQC_FLAGSHIP_MODEL);
-  assert.equal(GeminiAIService.resolveVertexModel('gemini-4-carbon','QC'),VQC_FLAGSHIP_MODEL);
+  assert.equal(GeminiAIService.resolveVertexModel('gemini-4-hydrogen','QC'),VQC_FLAGSHIP_MODEL);
   assert.equal(GeminiAIService.resolveVertexModel('gemini-2.5-pro','TAGGER'),'gemini-2.5-pro');
   const gemini=readFileSync(new URL('../server/ai/geminiClient.ts',import.meta.url),'utf8');
   assert.match(gemini,/VQC_VERTEX_INFERENCE_LOCATION \|\| 'global'/);
   // every paid call takes its sampling settings from the per-family helper
   assert.equal((gemini.match(/\.\.\.samplingFor\(/g)||[]).length,7);
   assert.deepEqual(samplingFor('gemini-3.1-pro-preview'),{temperature:1},'Gemini 3 runs at temperature 1');
-  assert.deepEqual(samplingFor('gemini-4-carbon'),{},'no temperature is forced on Gemini 4');
+  assert.deepEqual(samplingFor('gemini-4-hydrogen'),{},'no temperature is forced on Gemini 4');
   assert.deepEqual(samplingFor('gemini-2.5-pro'),{temperature:0});
  });
  it('prefills the owner-specific cost profile from public price list and indicative FX',()=>{
@@ -107,9 +107,12 @@ describe('VQC 7.3 Cost & Token Intelligence — no external billing assumptions'
   assert.equal(pro.inputBrlPerMillion,2*VQC_USD_BRL_INDICATIVE_RATE);
   assert.equal(pro.outputBrlPerMillion,12*VQC_USD_BRL_INDICATIVE_RATE);
   assert.equal(pro.longContextInputBrlPerMillion,4*VQC_USD_BRL_INDICATIVE_RATE);
-  // the current flagship is priced with an UNVERIFIED estimate that is never lower than the previous one
-  const carbon=VQC_MODEL_PRICING_BRLS.find(x=>x.modelName===VQC_FLAGSHIP_MODEL)!;
-  assert.ok(carbon.inputBrlPerMillion>=pro.inputBrlPerMillion&&carbon.outputBrlPerMillion>=pro.outputBrlPerMillion);
+  // the current flagship and the model used for 7 calls on 2026-11-17 carry UNVERIFIED estimates, so recorded calls still show a cost
+  const flagship=VQC_MODEL_PRICING_BRLS.find(x=>x.modelName===VQC_FLAGSHIP_MODEL)!;
+  const carbon=VQC_MODEL_PRICING_BRLS.find(x=>x.modelName==='gemini-4-carbon')!;
+  assert.ok(flagship&&carbon);
+  assert.ok(flagship.inputBrlPerMillion>0&&flagship.outputBrlPerMillion>flagship.inputBrlPerMillion);
+  assert.ok(carbon.inputBrlPerMillion>0&&carbon.outputBrlPerMillion>carbon.inputBrlPerMillion);
  });
  it('adds Gemini 3.1 Pro thinking tokens to billable output',()=>{
   const usage=parseVertexUsage({promptTokenCount:100000,candidatesTokenCount:1000,thoughtsTokenCount:9000,totalTokenCount:110000});

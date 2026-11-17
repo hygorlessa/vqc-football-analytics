@@ -5,21 +5,32 @@
  * Google Cloud Billing currency-local SKUs, promotions, caching and taxes can differ.
  */
 /**
- * The model every paid agent uses and the only one the money gates accept. Switched from gemini-3.1-pro-preview to
- * gemini-4-carbon on 2026-11-17 at the operator's request (all four agents).
+ * The model every paid agent uses and the only one the money gates accept. History: gemini-3.1-pro-preview, then
+ * gemini-4-carbon (2026-11-17), then gemini-4-hydrogen (2026-11-17), each at the operator's request for all four agents.
  */
-export const VQC_FLAGSHIP_MODEL='gemini-4-carbon' as const;
-/** Previous flagship, kept priced so earlier recorded calls still show a cost. */
+export const VQC_FLAGSHIP_MODEL='gemini-4-hydrogen' as const;
+/** Earlier flagships, kept priced so recorded calls still show a cost, and migrated away from in stored settings. */
 export const VQC_PREVIOUS_FLAGSHIP_MODEL='gemini-3.1-pro-preview' as const;
+export const VQC_CARBON_MODEL='gemini-4-carbon' as const;
 export const VQC_USD_BRL_INDICATIVE_RATE=4.9872;
 export const VQC_PRICE_REFERENCE_DATE='2026-10-12';
 export const VQC_MODEL_PRICING_BRLS=[
  {
-  // UNVERIFIED display estimate for gemini-4-carbon: a secondary source reported US$2/10 per million tokens (input/output)
-  // until 2026-11-30 and US$4/20 afterwards on the Gemini Developer API; no Vertex price was confirmed. The post-promo
-  // figures are used, with the long-context tier assumed at twice that. The spend gate does NOT use these numbers: it uses
-  // the separately pinned, deliberately high ceilings in the operator policy (see docs/VQC_STATUS.md).
+  // UNVERIFIED display estimate for gemini-4-hydrogen: a secondary aggregator lists US$1.50 input and US$7.50 output per
+  // million tokens (cache read 0.075) on Vertex; the long-context tier is assumed at twice that. The spend gate does NOT
+  // use these numbers: it uses the separately pinned, deliberately higher ceilings in the operator policy.
   modelName:VQC_FLAGSHIP_MODEL,
+  inputBrlPerMillion:1.5*VQC_USD_BRL_INDICATIVE_RATE,
+  outputBrlPerMillion:7.5*VQC_USD_BRL_INDICATIVE_RATE,
+  longContextInputBrlPerMillion:3*VQC_USD_BRL_INDICATIVE_RATE,
+  longContextOutputBrlPerMillion:15*VQC_USD_BRL_INDICATIVE_RATE,
+  cachedInputBrlPerMillion:0.075*VQC_USD_BRL_INDICATIVE_RATE,
+  longContextCachedInputBrlPerMillion:0.15*VQC_USD_BRL_INDICATIVE_RATE
+ },
+ {
+  // UNVERIFIED display estimate for gemini-4-carbon (used for 7 calls on 2026-11-17): US$2/10 per million until
+  // 2026-11-30 and US$4/20 afterwards on the Gemini Developer API; no Vertex price confirmed. Post-promo figures used.
+  modelName:VQC_CARBON_MODEL,
   inputBrlPerMillion:4*VQC_USD_BRL_INDICATIVE_RATE,
   outputBrlPerMillion:20*VQC_USD_BRL_INDICATIVE_RATE,
   longContextInputBrlPerMillion:8*VQC_USD_BRL_INDICATIVE_RATE,
