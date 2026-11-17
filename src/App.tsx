@@ -28,6 +28,7 @@ import { TeamContextProvider, extractInviteToken, useTeamContext } from './teams
 import { TeamAccess } from './pages/TeamAccess';
 import { TeamThemeScope } from './teams/TeamTheme';
 import { BrandLoading, TranslatedBrandLoading } from './components/BrandLoading';
+import { ThemeProvider } from './theme/ThemeContext';
 
 const TeamAccessGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { teams, loading, error, reloadTeams } = useTeamContext();
@@ -160,10 +161,12 @@ function AuthenticatedWorkspace() {
 
 export default function App() {
   return (
-    <LocaleProvider>
-      <AuthProvider>
-        <AuthenticatedWorkspace />
-      </AuthProvider>
-    </LocaleProvider>
+    <ThemeProvider>
+      <LocaleProvider>
+        <AuthProvider>
+          <AuthenticatedWorkspace />
+        </AuthProvider>
+      </LocaleProvider>
+    </ThemeProvider>
   );
 }

@@ -45,7 +45,7 @@ test('touch targets are 44 px on phones and 40 px from the small breakpoint up',
 test('the dashboard numbers sit two by two on a phone and the cards stay compact', () => {
   assert.match(read('src/pages/Dashboard.tsx'), /grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4/);
   const stat = renderToStaticMarkup(React.createElement(StatCard, { label: 'Plays analyzed', value: 76, hint: 'x', icon: React.createElement('span') }));
-  assert.match(stat, /p-4[^"]*sm:p-5/);
+  assert.match(stat, /p-4[^"]*sm:p-6/); // the 2026-11 redesign gave cards rounder corners and a little more air
   assert.match(stat, /text-2xl[^"]*sm:text-3xl/);
   assert.match(stat, /min-w-0/);
 });

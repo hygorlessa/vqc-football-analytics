@@ -24,6 +24,7 @@ import {
 } from '../../server/types/football';
 import { api } from '../api/client';
 import { useLocale } from '../i18n/LocaleContext';
+import { useTheme } from '../theme/ThemeContext';
 import { fill } from '../../shared/i18n';
 import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, ProgressBar, Skeleton, StatCard } from '../components/ui';
 import { computeFirstSteps, readGuideDismissed, writeGuideDismissed, type FirstStepId } from '../utils/firstSteps';
@@ -41,6 +42,7 @@ const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 100) : 0);
 
 export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) => {
   const { t } = useLocale();
+  const { inverseClass } = useTheme();
   const [games, setGames] = useState<GameRecord[]>([]);
   const [snaps, setSnaps] = useState<SnapMaster[]>([]);
   const [tendencies, setTendencies] = useState<TendencyRecord[]>([]);
@@ -221,8 +223,8 @@ export const Dashboard: React.FC<Props> = ({ onNavigateToTab, onOpenFilmRoom }) 
         </div>
 
         <div className={`grid gap-6 ${showTendencies ? 'lg:grid-cols-2' : ''}`}>
-          {/* Games */}
-          <Card>
+          {/* Games: an inset panel in the opposite theme, as in the approved design */}
+          <Card className={`${inverseClass} bg-slate-900!`}>
             <CardHeader
               title={t('Your games')}
               icon={<Film className="h-4 w-4" />}

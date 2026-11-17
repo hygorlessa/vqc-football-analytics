@@ -13,42 +13,97 @@
   }
 }
 
-.team-themed {
-  --color-cyan-50: color-mix(in srgb, var(--team-primary) 24%, white);
-  --color-cyan-100: color-mix(in srgb, var(--team-primary) 38%, white);
-  --color-cyan-200: color-mix(in srgb, var(--team-primary) 54%, white);
-  --color-cyan-300: color-mix(in srgb, var(--team-primary) 70%, white);
+/* ---- Themes -----------------------------------------------------------------------------------------------------
+   Two palettes, chosen by the coach: neutral black-and-white, with the team color as the only accent. The whole app is
+   written with Tailwind's slate scale and white tints, so each theme remaps those variables instead of every class.
+   The same remap is available as a scope class (`vqc-theme-light` / `vqc-theme-dark`) for an inset panel that must
+   look like the OTHER theme. Status colors (emerald, amber, rose, red, sky) stay recognizable in both. */
+:root[data-theme="dark"], .vqc-theme-dark {
+  --color-slate-50: #fafafa;
+  --color-slate-100: #f5f5f5;
+  --color-slate-200: #e5e5e5;
+  --color-slate-300: #d4d4d4;
+  --color-slate-400: #a3a3a3;
+  --color-slate-500: #737373;
+  --color-slate-600: #525252;
+  --color-slate-700: #404040;
+  --color-slate-800: #262626;
+  --color-slate-900: #171717;
+  --color-slate-950: #0a0a0a;
+  --color-white: #ffffff;
+  --vqc-deep: #0a0a0a;
+  --vqc-shell: #111111;
+  --vqc-hi: white;
+  --vqc-p50: 24%; --vqc-p100: 38%; --vqc-p200: 54%; --vqc-p300: 70%;
+  --vqc-lo: #0a0a0a;
+  --vqc-p800: 34%; --vqc-p900: 24%; --vqc-p950: 17%;
+}
+:root[data-theme="light"], .vqc-theme-light {
+  --color-slate-50: #0a0a0a;
+  --color-slate-100: #171717;
+  --color-slate-200: #262626;
+  --color-slate-300: #404040;
+  --color-slate-400: #5c5c5c;
+  --color-slate-500: #6b6b6b;
+  --color-slate-600: #a3a3a3;
+  --color-slate-700: #d4d4d4;
+  --color-slate-800: #e5e5e5;
+  --color-slate-900: #ffffff;
+  --color-slate-950: #f5f5f5;
+  --color-white: #0a0a0a;
+  --color-emerald-100: #064e3b; --color-emerald-200: #065f46; --color-emerald-300: #047857; --color-emerald-400: #059669;
+  --color-amber-100: #78350f; --color-amber-200: #92400e; --color-amber-300: #b45309; --color-amber-400: #d97706;
+  --color-rose-100: #881337; --color-rose-200: #9f1239; --color-rose-300: #be123c; --color-rose-400: #e11d48;
+  --color-red-100: #7f1d1d; --color-red-200: #991b1b; --color-red-300: #b91c1c; --color-red-400: #dc2626;
+  --color-sky-100: #0c4a6e; --color-sky-200: #075985; --color-sky-300: #0369a1; --color-sky-400: #0284c7;
+  --vqc-deep: #f5f5f5;
+  --vqc-shell: #ffffff;
+  --vqc-hi: black;
+  --vqc-p50: 20%; --vqc-p100: 28%; --vqc-p200: 38%; --vqc-p300: 52%;
+  --vqc-lo: white;
+  --vqc-p800: 18%; --vqc-p900: 12%; --vqc-p950: 8%;
+}
+.vqc-theme-dark, .vqc-theme-light { color: var(--color-slate-200); }
+.vqc-theme-dark { color-scheme: dark; }
+.vqc-theme-light { color-scheme: light; }
+
+/* The team color drives the "cyan" scale (primary), "blue" (secondary) and "indigo" (accent). The tint steps read the
+   theme helpers above, so the same rule gives light-on-dark text in the dark theme and dark-on-light text in the light one. */
+.team-themed, .team-themed .vqc-theme-dark, .team-themed .vqc-theme-light {
+  --color-cyan-50: color-mix(in srgb, var(--team-primary) var(--vqc-p50), var(--vqc-hi));
+  --color-cyan-100: color-mix(in srgb, var(--team-primary) var(--vqc-p100), var(--vqc-hi));
+  --color-cyan-200: color-mix(in srgb, var(--team-primary) var(--vqc-p200), var(--vqc-hi));
+  --color-cyan-300: color-mix(in srgb, var(--team-primary) var(--vqc-p300), var(--vqc-hi));
   --color-cyan-400: var(--team-primary);
   --color-cyan-500: var(--team-primary);
   --color-cyan-600: color-mix(in srgb, var(--team-primary) 84%, black);
   --color-cyan-700: color-mix(in srgb, var(--team-primary) 68%, black);
-  --color-cyan-800: color-mix(in srgb, var(--team-primary) 34%, #0b132b);
-  --color-cyan-900: color-mix(in srgb, var(--team-primary) 24%, #0b132b);
-  --color-cyan-950: color-mix(in srgb, var(--team-primary) 17%, #0b132b);
-  --color-blue-50: color-mix(in srgb, var(--team-secondary) 24%, white);
-  --color-blue-100: color-mix(in srgb, var(--team-secondary) 38%, white);
-  --color-blue-200: color-mix(in srgb, var(--team-secondary) 54%, white);
-  --color-blue-300: color-mix(in srgb, var(--team-secondary) 70%, white);
+  --color-cyan-800: color-mix(in srgb, var(--team-primary) var(--vqc-p800), var(--vqc-lo));
+  --color-cyan-900: color-mix(in srgb, var(--team-primary) var(--vqc-p900), var(--vqc-lo));
+  --color-cyan-950: color-mix(in srgb, var(--team-primary) var(--vqc-p950), var(--vqc-lo));
+  --color-blue-50: color-mix(in srgb, var(--team-secondary) var(--vqc-p50), var(--vqc-hi));
+  --color-blue-100: color-mix(in srgb, var(--team-secondary) var(--vqc-p100), var(--vqc-hi));
+  --color-blue-200: color-mix(in srgb, var(--team-secondary) var(--vqc-p200), var(--vqc-hi));
+  --color-blue-300: color-mix(in srgb, var(--team-secondary) var(--vqc-p300), var(--vqc-hi));
   --color-blue-400: var(--team-secondary);
   --color-blue-500: var(--team-secondary);
   --color-blue-600: color-mix(in srgb, var(--team-secondary) 84%, black);
   --color-blue-700: color-mix(in srgb, var(--team-secondary) 68%, black);
-  --color-blue-800: color-mix(in srgb, var(--team-secondary) 34%, #0b132b);
-  --color-blue-900: color-mix(in srgb, var(--team-secondary) 24%, #0b132b);
-  --color-blue-950: color-mix(in srgb, var(--team-secondary) 17%, #0b132b);
-  --color-indigo-50: color-mix(in srgb, var(--team-accent) 24%, white);
-  --color-indigo-100: color-mix(in srgb, var(--team-accent) 38%, white);
-  --color-indigo-200: color-mix(in srgb, var(--team-accent) 54%, white);
-  --color-indigo-300: color-mix(in srgb, var(--team-accent) 70%, white);
+  --color-blue-800: color-mix(in srgb, var(--team-secondary) var(--vqc-p800), var(--vqc-lo));
+  --color-blue-900: color-mix(in srgb, var(--team-secondary) var(--vqc-p900), var(--vqc-lo));
+  --color-blue-950: color-mix(in srgb, var(--team-secondary) var(--vqc-p950), var(--vqc-lo));
+  --color-indigo-50: color-mix(in srgb, var(--team-accent) var(--vqc-p50), var(--vqc-hi));
+  --color-indigo-100: color-mix(in srgb, var(--team-accent) var(--vqc-p100), var(--vqc-hi));
+  --color-indigo-200: color-mix(in srgb, var(--team-accent) var(--vqc-p200), var(--vqc-hi));
+  --color-indigo-300: color-mix(in srgb, var(--team-accent) var(--vqc-p300), var(--vqc-hi));
   --color-indigo-400: var(--team-accent);
   --color-indigo-500: var(--team-accent);
   --color-indigo-600: color-mix(in srgb, var(--team-accent) 84%, black);
   --color-indigo-700: color-mix(in srgb, var(--team-accent) 68%, black);
-  --color-indigo-800: color-mix(in srgb, var(--team-accent) 34%, #0b132b);
-  --color-indigo-900: color-mix(in srgb, var(--team-accent) 24%, #0b132b);
-  --color-indigo-950: color-mix(in srgb, var(--team-accent) 17%, #0b132b);
+  --color-indigo-800: color-mix(in srgb, var(--team-accent) var(--vqc-p800), var(--vqc-lo));
+  --color-indigo-900: color-mix(in srgb, var(--team-accent) var(--vqc-p900), var(--vqc-lo));
+  --color-indigo-950: color-mix(in srgb, var(--team-accent) var(--vqc-p950), var(--vqc-lo));
 }
-
 /* A red team: error and danger messages use rose/red, which would look like the team's own color. For these teams the
    whole rose and red scales become the opposite color on the wheel (cyan, fixed values so the team color does not leak in). */
 .team-themed[data-team-red="true"] {
@@ -86,15 +141,13 @@
 .team-themed [class~="bg-blue-600"],
 .team-themed [class~="bg-blue-700"] { color: var(--team-secondary-contrast) !important; }
 
-.team-themed [class~="bg-[#060D1F]"],
-.team-themed [class~="bg-[#060d1f]"],
-.team-themed [class~="bg-[#0B132B]"],
-.team-themed [class~="bg-[#0b132b]"],
-.team-themed [class~="bg-[#0b1323]"],
-.team-themed [class~="bg-[#101a2d]"] {
-  background-color: color-mix(in srgb, var(--team-primary) 5%, #0b132b) !important;
-}
-
+/* The few hard-coded navy backgrounds follow the theme: page background and side/top bars. */
+[class~="bg-[#060D1F]"],
+[class~="bg-[#060d1f]"] { background-color: var(--vqc-deep) !important; }
+[class~="bg-[#0B132B]"],
+[class~="bg-[#0b132b]"],
+[class~="bg-[#0b1323]"],
+[class~="bg-[#101a2d]"] { background-color: var(--vqc-shell) !important; }
 @keyframes vqc-load { 0% { transform: translateX(-120%); } 100% { transform: translateX(320%); } }
 @media (prefers-reduced-motion: reduce) { .animate-pulse, [class*="animate-[vqc-load"] { animation: none !important; } }
 
@@ -120,7 +173,7 @@ body {
   outline-offset: 2px;
 }
 
-* { scrollbar-width: thin; scrollbar-color: rgb(51 65 85) transparent; }
+* { scrollbar-width: thin; scrollbar-color: var(--color-slate-700) transparent; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

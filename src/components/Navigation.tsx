@@ -1,4 +1,4 @@
-﻿import React, {useState} from 'react';
+import React, {useState} from 'react';
 import {
   ChevronLeft,ChevronRight,Film,ListChecks,Binoculars,TrendingUp,ShieldAlert,IdCard,Swords,ClipboardList,UsersRound,
   FileSpreadsheet,Settings,LayoutDashboard,BookOpen,
@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import {APP_VERSION} from '../../server/types/football';
 import {LanguageSelector,useLocale} from '../i18n/LocaleContext';
+import {ThemeToggle} from './ThemeToggle';
 
 export type AppTab =
   | 'dashboard' | 'games' | 'qc' | 'advance-scout'
@@ -112,6 +113,7 @@ export const Navigation:React.FC<Props>=({
   const extras=(
     <div className="mt-6 space-y-2 border-t border-white/10 pt-4">
       <div className="rounded-xl border border-white/10 bg-white/5 p-2"><LanguageSelector /></div>
+      <ThemeToggle className="w-full justify-between"/>
       <div className="rounded-xl border border-white/10 bg-white/5 p-3 text-xs leading-relaxed text-slate-400">
         <span className="block font-semibold text-slate-300">{t('Service status not verified')}</span>
         {t('Firestore and Vertex require a session, permissions and environment validation.')}
@@ -127,9 +129,9 @@ export const Navigation:React.FC<Props>=({
   );
   return <>
     <header className="z-20 flex h-[var(--vqc-mobile-header-height)] shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[#0B132B] px-3 lg:hidden"
-      aria-label="CabeÃ§alho mÃ³vel VQC">
+      aria-label="Cabeçalho móvel VQC">
       <span className="flex min-w-0 items-center gap-2">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500 to-cyan-700 text-xs font-black text-white">VQC</span>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-500 text-xs font-black text-white">VQC</span>
         <span className="min-w-0">
           <span className="block truncate text-sm font-semibold text-white">Virtual QC</span>
           {userLabel
@@ -155,10 +157,10 @@ export const Navigation:React.FC<Props>=({
       <div className={`flex items-center border-b border-white/10 p-3 ${collapsed ? 'justify-center' : 'justify-between'}`}>
         {!collapsed && (
           <div className="flex min-w-0 items-center gap-2.5 pr-2">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500 to-cyan-700 text-xs font-black text-white">VQC</span>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-500 text-xs font-black text-white">VQC</span>
             <div className="min-w-0">
               <span className="block truncate text-sm font-semibold text-white">Virtual QC</span>
-              <span className="block truncate text-[11px] text-slate-400">Advance Scout Â· v{APP_VERSION}</span>
+              <span className="block truncate text-[11px] text-slate-400">Advance Scout · v{APP_VERSION}</span>
             </div>
           </div>
         )}
