@@ -1650,9 +1650,9 @@
     "semantic_hash": ""
   },
   "shared/i18n.ts": {
-    "mtime": 1794345016.113135,
-    "seen": 1794427326.1774178,
-    "ast_hash": "41aabd16028ab3e4373f8db69f859386",
+    "mtime": 1794909376.5482354,
+    "seen": 1794909964.92815,
+    "ast_hash": "9f99121795e2dbb7b57482bec5c04ce2",
     "semantic_hash": ""
   },
   "shared/i18nPlaybook.ts": {
@@ -1674,9 +1674,9 @@
     "semantic_hash": ""
   },
   "src/App.tsx": {
-    "mtime": 1794340754.5274613,
-    "seen": 1794427326.1774228,
-    "ast_hash": "4b12b66aa500d97f49534ccc8b690e53",
+    "mtime": 1794909437.8098967,
+    "seen": 1794909964.9281635,
+    "ast_hash": "1360b602c0d273ae3ac8a0bcd6709363",
     "semantic_hash": ""
   },
   "src/api/client.ts": {
@@ -1740,9 +1740,9 @@
     "semantic_hash": ""
   },
   "src/components/Navigation.tsx": {
-    "mtime": 1794350697.0444057,
-    "seen": 1794427326.177438,
-    "ast_hash": "a70c60f3ce8cce612527d1fc33de7ef2",
+    "mtime": 1794909540.816967,
+    "seen": 1794909964.9282005,
+    "ast_hash": "2a9b786c0d086574f2ea5422045d6683",
     "semantic_hash": ""
   },
   "src/components/SingleFrameBenchmarkPanel.tsx": {
@@ -1896,9 +1896,9 @@
     "semantic_hash": ""
   },
   "src/pages/Dashboard.tsx": {
-    "mtime": 1794350697.0541098,
-    "seen": 1794427326.1774862,
-    "ast_hash": "b421d270345baad56e839bbed990ed32",
+    "mtime": 1794909443.749436,
+    "seen": 1794909964.9283073,
+    "ast_hash": "c0599a5956cd6427d7594f479ded05c7",
     "semantic_hash": ""
   },
   "src/pages/ExportsView.tsx": {
@@ -5700,9 +5700,9 @@
     "semantic_hash": ""
   },
   "src/components/UserTopBar.tsx": {
-    "mtime": 1794318550.9705498,
-    "seen": 1794427326.17744,
-    "ast_hash": "5e39baeb5270f59dbe6657833fabf800",
+    "mtime": 1794909439.4412608,
+    "seen": 1794909964.92821,
+    "ast_hash": "d5dfc5e7eb9abcb93939121a70301fe0",
     "semantic_hash": ""
   },
   "src/components/copilot/CoachCopilotLauncher.tsx": {
@@ -5736,9 +5736,9 @@
     "semantic_hash": ""
   },
   "src/components/ui/index.tsx": {
-    "mtime": 1794345016.113135,
-    "seen": 1794427326.1774774,
-    "ast_hash": "489c0a3e93dc8bde17db16a971b0bf74",
+    "mtime": 1794909419.430678,
+    "seen": 1794909964.9282877,
+    "ast_hash": "0ccb323018f299b54af28ef7a8323c77",
     "semantic_hash": ""
   },
   "src/components/useFilmPlayerShortcuts.ts": {
@@ -5886,9 +5886,9 @@
     "semantic_hash": ""
   },
   "tests/vqc-mobile-polish.test.ts": {
-    "mtime": 1794339734.873968,
-    "seen": 1794427326.1776001,
-    "ast_hash": "f29b239e17f0e1fea8dcfee183c16b32",
+    "mtime": 1794909561.3494437,
+    "seen": 1794909964.9285884,
+    "ast_hash": "0053781089e9ab1287742289fc03fb70",
     "semantic_hash": ""
   },
   "tests/vqc-nav-icons.test.ts": {
@@ -5934,9 +5934,9 @@
     "semantic_hash": ""
   },
   "tests/vqc-sidebar-user-bar.test.ts": {
-    "mtime": 1794318550.973325,
-    "seen": 1794427326.1777117,
-    "ast_hash": "c1fe0411d0e4f5e69b0955284e6c74e4",
+    "mtime": 1794909575.420562,
+    "seen": 1794909964.9288187,
+    "ast_hash": "a71fe872d2964eca0231fd4abdc80af0",
     "semantic_hash": ""
   },
   "tests/vqc-storage-cleanup-local.test.ts": {
@@ -6129,6 +6129,30 @@
     "mtime": 1794884172.5000827,
     "seen": 1794884256.4293134,
     "ast_hash": "fbd97625a3b9c9411eae16f33b9be785",
+    "semantic_hash": ""
+  },
+  "src/components/ThemeToggle.tsx": {
+    "mtime": 1794909376.2542355,
+    "seen": 1794909964.9282064,
+    "ast_hash": "0e540ae44f59a6518271dd57073f987d",
+    "semantic_hash": ""
+  },
+  "src/theme/ThemeContext.tsx": {
+    "mtime": 1794909376.0850706,
+    "seen": 1794909964.928351,
+    "ast_hash": "5a443b09b56a9147d8dd94b0e3a3edaf",
+    "semantic_hash": ""
+  },
+  "src/theme/themeMode.ts": {
+    "mtime": 1794909375.813834,
+    "seen": 1794909964.9283538,
+    "ast_hash": "700a20717f0a8687ad2512a8f051bafe",
+    "semantic_hash": ""
+  },
+  "tests/vqc-theme-mode.test.ts": {
+    "mtime": 1794909376.4203768,
+    "seen": 1794909964.9288409,
+    "ast_hash": "5ea091064ba4c91fffb83173bafa92bb",
     "semantic_hash": ""
   },
   "package-lock.json": {
