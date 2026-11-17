@@ -193,3 +193,5 @@ DocumentaÃ§Ã£o detalhada:
 - **Revisão** `vqc-app-00008-g5m`, imagem `...vqc-app:ce4f2e91f3c06f31801b5b3ad42854f3f22c77a6`, Cloud Build `b2d220ab-6ae0-4818-bd94-7e5131067e96`. Film Room: marcação de formação do treinador movida para o fim da página e recolhível. Só a imagem foi atualizada.
 
 - **Revisão** `vqc-app-00009-wnl`, imagem `...vqc-app:804a7880f42244b3d3cbb5eb0029b58053bba09b`, Cloud Build `46a2a0b6-cd83-4d4b-a204-05f980dd9b73`. Film Room: botão pequeno 'Refazer Film Tagger' no cabeçalho do snap. Só a imagem foi atualizada.
+
+- **Revisão** `vqc-app-00010-qgh`, imagem `...vqc-app:a8d1910dcf3b337a7e1826ebbc99e770037f6325`, Cloud Build `e40b2b8d-6f57-44c2-88a8-c5584971bcd4`. Divergência Tagger × Verifier vira CONTESTED (sem sobrescrever a leitura do Tagger); o Verifier passa a ver o vídeo do snap e a proposta do Tagger como hipótese. Implementado e testado com material sintético; **não homologado em vídeo real**. Só a imagem foi atualizada.
