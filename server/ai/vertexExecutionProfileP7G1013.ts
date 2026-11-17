@@ -21,6 +21,18 @@ const OUTPUT_CAPS:Record<AiCostAgent,number>={
   TACTICAL_ANALYST:8192,
   QC_VALIDATOR:8192
 };
+/**
+ * Gemini 4 spends part of this budget on thinking too. The first gemini-4-carbon Film Tagger call used all 16384 tokens
+ * and returned no answer, so Gemini 4 gets a larger ceiling AND a low thinking level (documented levels for Carbon:
+ * LOW, MEDIUM default, HIGH; `thinking_budget` is rejected with 400 on Gemini 4). Ceilings only: billing follows tokens
+ * actually generated, and the spend gate reserves against its own fixed worst case.
+ */
+const GEMINI_4_OUTPUT_CAPS:Partial<Record<AiCostAgent,number>>={
+  FORMATION_VERIFIER:16384,
+  FILM_TAGGER:32768,
+  TACTICAL_ANALYST:16384,
+  QC_VALIDATOR:16384
+};
 const MAX_OUTPUT_TOKENS_31_PRO=65536;
 
 export type VertexExecutionProfileP7G1013={
@@ -40,12 +52,13 @@ export function buildVertexExecutionProfileP7G1013(
  if(!/^gemini-[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(modelName) ||
     !Object.prototype.hasOwnProperty.call(OUTPUT_CAPS,agent))
    throw new Error('VQC_VERTEX_PROFILE_MODEL_OR_AGENT_NOT_ALLOWED');
- const maxOutputTokens=OUTPUT_CAPS[agent];
+ const isGemini4=modelName.startsWith('gemini-4');
+ const maxOutputTokens=(isGemini4&&GEMINI_4_OUTPUT_CAPS[agent])||OUTPUT_CAPS[agent];
  if(!Number.isSafeInteger(maxOutputTokens)||maxOutputTokens<128||
     maxOutputTokens>MAX_OUTPUT_TOKENS_31_PRO)
    throw new Error('VQC_VERTEX_PROFILE_OUTPUT_CAP_INVALID');
- // thinkingLevel is only sent to Gemini 3 models. Older 2.5 families do not support it, and for Gemini 4 no documented
- // thinking control was found, so it keeps its native default rather than risking a rejected request.
+ // Gemini 3 and 4 take `thinkingLevel`; the 2.5 families do not support it and keep their native behavior.
+ if(isGemini4)return {maxOutputTokens,thinkingConfig:{thinkingLevel:ThinkingLevel.LOW}};
  return modelName.startsWith('gemini-3') ? {
    maxOutputTokens,
    thinkingConfig:{thinkingLevel:agent==='MODEL_SMOKE_TEST'?ThinkingLevel.LOW:ThinkingLevel.HIGH}

@@ -43,12 +43,16 @@ describe('P7-G10.13 Vertex multimodal model execution profiles',()=>{
    assert.ok(p('TACTICAL_ANALYST')>=p('QC_VALIDATOR'));
    assert.ok(p('FORMATION_VERIFIER')>p('SINGLE_FRAME_BENCHMARK'));
  });
- it('keeps the native thinking behavior on Gemini 4 instead of sending a Gemini 3 thinkingLevel',()=>{
+ it('runs Gemini 4 at a low thinking level with a larger output ceiling',()=>{
    for(const agent of ALL_AGENTS){
      const p=buildVertexExecutionProfileP7G1013('gemini-4-carbon',agent);
-     assert.equal(p.thinkingConfig,undefined,agent);
+     assert.equal(p.thinkingConfig?.thinkingLevel,ThinkingLevel.LOW,agent);
      assert.ok(p.maxOutputTokens>=128,agent);
    }
+   const cap=(agent:AiCostAgent)=>buildVertexExecutionProfileP7G1013('gemini-4-carbon',agent).maxOutputTokens;
+   // the first Carbon Film Tagger call used all 16384 tokens and answered nothing
+   assert.ok(cap('FILM_TAGGER')>16384);
+   assert.ok(cap('FORMATION_VERIFIER')>=16384&&cap('QC_VALIDATOR')>=16384&&cap('TACTICAL_ANALYST')>=16384);
  });
  it('rejects malformed or alternate provider model identifiers',()=>{
    for(const value of ['', 'models/gemini-3.1-pro-preview',

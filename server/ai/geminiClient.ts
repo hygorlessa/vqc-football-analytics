@@ -466,7 +466,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
     }
 
     const rawOutput = response.text || '';
-    if (!rawOutput) throw new StructuredOutputError('Formation Verifier returned an empty response.', { snapId: snap.snapId, modelName });
+    if (!rawOutput) throw new StructuredOutputError(`Formation Verifier returned an empty response.${truncationNote(response)}`, { snapId: snap.snapId, modelName });
 
     let parsed: unknown;
     try {
@@ -890,7 +890,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
     const text = response.text || '';
     if (!text) {
       throw new StructuredOutputError(
-        `Vertex AI Film Tagger (${modelName}) returned an empty response.`,
+        `Vertex AI Film Tagger (${modelName}) returned an empty response.${truncationNote(response)}`,
         { snapId: snap.snapId, modelName }
       );
     }
@@ -1346,7 +1346,7 @@ Return strictly JSON matching these exact enum options:
     const text = response.text || '';
     if (!text) {
       throw new StructuredOutputError(
-        `Vertex AI Tactical Analyst (${modelName}) returned an empty response.`,
+        `Vertex AI Tactical Analyst (${modelName}) returned an empty response.${truncationNote(response)}`,
         { snapId: snap.snapId, modelName }
       );
     }
@@ -1806,7 +1806,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
     const text = response.text || '';
     if (!text) {
       throw new StructuredOutputError(
-        `Vertex AI QC Validator (${modelName}) returned an empty response.`,
+        `Vertex AI QC Validator (${modelName}) returned an empty response.${truncationNote(response)}`,
         { snapId: snap.snapId, modelName }
       );
     }

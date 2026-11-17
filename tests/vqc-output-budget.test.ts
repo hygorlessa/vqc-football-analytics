@@ -13,8 +13,9 @@ test('agents that answer with a long JSON and think at HIGH level have headroom 
   for (const agent of ['QC_VALIDATOR', 'FORMATION_VERIFIER', 'FILM_TAGGER', 'TACTICAL_ANALYST'] as const) assert.ok(cap(agent) <= 65536, agent);
 });
 
-test('a cut-off answer is reported as such at every JSON parse site', () => {
+test('a cut-off or empty answer is reported as a token-limit stop at every parse site', () => {
   const src = readFileSync(new URL('../server/ai/geminiClient.ts', import.meta.url), 'utf8');
-  assert.equal((src.match(/truncationNote\(response\)/g) || []).length, 4);
+  // four agents x (invalid JSON, empty response); an empty answer is what a Gemini 4 call returned when thinking ate the budget
+  assert.equal((src.match(/truncationNote\(response\)/g) || []).length, 8);
   assert.match(src, /finishReason === 'MAX_TOKENS'/);
 });
