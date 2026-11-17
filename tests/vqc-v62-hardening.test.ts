@@ -1678,7 +1678,7 @@ describe('VQC v6.2 Production Hardening & Evidence Integrity Suite', () => {
     );
     assert.equal(
       GeminiAIService.resolveVertexModel({ analysisRunId: 'RUN-V623-2' }, 'TAGGER'),
-      'gemini-3.1-pro-preview'
+      'gemini-4-carbon'
     );
 
     // 2. P0-03 & P0-04: Legacy snap with artifacts lacking analysisRunId is marked LEGACY_UNVERIFIED (never synthetic RUN-V622-* or AI_PIPELINE_AUDITED)

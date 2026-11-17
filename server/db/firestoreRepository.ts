@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { GCPConfig } from '../config/gcpConfig';
+import { VQC_FLAGSHIP_MODEL, VQC_PREVIOUS_FLAGSHIP_MODEL } from '../config/flagshipModelPricing';
 import { isSafeOpponentId } from './opponentId';
 import {
   GameRecord,
@@ -1453,10 +1454,10 @@ export class FirestoreRepository {
     }
     const existing = doc.data() as EngineConfig;
     // One-time migration of the prior default. Do not clobber explicit nondefault models.
-    if (existing.geminiDeepModel === 'gemini-2.5-pro') {
-      const migrated = {...existing,geminiDeepModel:'gemini-3.1-pro-preview'};
+    if (existing.geminiDeepModel === 'gemini-2.5-pro' || existing.geminiDeepModel === VQC_PREVIOUS_FLAGSHIP_MODEL) {
+      const migrated = {...existing,geminiDeepModel:VQC_FLAGSHIP_MODEL};
       await this.db.collection('engineConfigs').doc(ownerId).set({
-        geminiDeepModel:'gemini-3.1-pro-preview'
+        geminiDeepModel:VQC_FLAGSHIP_MODEL
       },{merge:true});
       return migrated;
     }

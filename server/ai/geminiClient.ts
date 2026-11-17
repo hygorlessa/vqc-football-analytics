@@ -16,6 +16,15 @@ import { FORMATION_VERIFIER_SYSTEM_PROMPT, FORMATION_VERIFIER_PROMPT_VERSION } f
 import { isValidFrameDeltaCitation } from '../analytics/frameDeltaCitations';
 import { normalizeDefensiveAlignment } from '../football/defensiveAlignment';
 
+import { VQC_FLAGSHIP_MODEL } from '../config/flagshipModelPricing';
+
+/**
+ * Sampling settings per model family. Gemini 3 is run at temperature 1 (lower values degrade its reasoning); for Gemini 4
+ * no recommendation was found, so none is forced and the model default applies. Older families keep temperature 0.
+ */
+export const samplingFor = (model: string): { temperature?: number } =>
+  model.startsWith('gemini-3') ? { temperature: 1 } : model.startsWith('gemini-4') ? {} : { temperature: 0 };
+
 /** Gemini 3 thinking tokens share maxOutputTokens with the answer: a cut-off JSON usually means the budget ran out. */
 const truncationNote = (response: any): string =>
   response?.candidates?.[0]?.finishReason === 'MAX_TOKENS'
@@ -155,7 +164,7 @@ export class GeminiAIService {
         contents:[{role:'user',parts:[{text:'Return ONLY the JSON object {"vqc_smoke_test":"OK"}. Do not include any other fields.'}]}],
         config:{
           responseMimeType:'application/json',
-          temperature:model.startsWith('gemini-3')?1:0,
+          ...samplingFor(model),
           ...buildVertexExecutionProfileP7G1013(model,'MODEL_SMOKE_TEST'),
           maxOutputTokens:MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS
         }
@@ -211,7 +220,7 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
         ...mediaParts,
         {text:prompt}
       ]}],
-      config:{responseMimeType:'application/json',temperature:params.modelName.startsWith('gemini-3')?1:0,
+      config:{responseMimeType:'application/json',...samplingFor(params.modelName),
         ...buildVertexExecutionProfileP7G1013(params.modelName,'SINGLE_FRAME_BENCHMARK'),
         maxOutputTokens:1536}
     }),{ownerId:params.ownerId,gameId:params.gameId,snapId:params.snapId,
@@ -237,7 +246,7 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
     // VQC 7.3 default: legacy GEMINI_DEEP_MODEL / VERTEX_* envs must not
     // silently downgrade specialist agents to 2.5. Explicit modelOverride
     // and new VQC_VERTEX_FLAGSHIP_MODEL remain user-controlled.
-    return process.env.VQC_VERTEX_FLAGSHIP_MODEL || 'gemini-3.1-pro-preview';
+    return process.env.VQC_VERTEX_FLAGSHIP_MODEL || VQC_FLAGSHIP_MODEL;
   }
 
   /** Specialist AI reads only already-audited VQC records, never source benchmark records as opponent facts. */
@@ -271,7 +280,7 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
         '"evidenceIds":["existing-id"], "confidence":"HIGH|MEDIUM|LOW"}]}.\n' +
         'Only include cited record identifiers from the input; no new IDs. ' +
         'A tendency requires at least five distinct evidence IDs. Empty claims is valid.' }] }],
-      config: { responseMimeType: 'application/json', temperature: model.startsWith('gemini-3') ? 1 : 0,
+      config: { responseMimeType: 'application/json', ...samplingFor(model),
         ...buildVertexExecutionProfileP7G1013(model,agent) }
     }), {ownerId,gameId:null,snapId:null,analysisRunId:requestId,
           agent,modelName:model,evidenceVersion:1,requestId});
@@ -445,7 +454,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
         config: {
           responseMimeType: 'application/json',
           responseSchema: FormationVerifierVertexResponseSchema,
-          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...samplingFor(modelName),
           ...buildVertexExecutionProfileP7G1013(modelName,'FORMATION_VERIFIER')
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
@@ -866,7 +875,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
         config: {
           responseMimeType: 'application/json',
           responseSchema: FilmTaggerVertexResponseSchema,
-          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...samplingFor(modelName),
           ...buildVertexExecutionProfileP7G1013(modelName,'FILM_TAGGER')
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
@@ -1322,7 +1331,7 @@ Return strictly JSON matching these exact enum options:
         config: {
           responseMimeType: 'application/json',
           responseSchema: TacticalAnalystVertexResponseSchema,
-          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...samplingFor(modelName),
           ...buildVertexExecutionProfileP7G1013(modelName,'TACTICAL_ANALYST')
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
@@ -1782,7 +1791,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
         config: {
           responseMimeType: 'application/json',
           responseSchema: QCValidatorVertexResponseSchema,
-          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...samplingFor(modelName),
           ...buildVertexExecutionProfileP7G1013(modelName,'QC_VALIDATOR')
         }
       }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,

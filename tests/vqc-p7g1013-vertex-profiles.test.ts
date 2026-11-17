@@ -43,6 +43,13 @@ describe('P7-G10.13 Vertex multimodal model execution profiles',()=>{
    assert.ok(p('TACTICAL_ANALYST')>=p('QC_VALIDATOR'));
    assert.ok(p('FORMATION_VERIFIER')>p('SINGLE_FRAME_BENCHMARK'));
  });
+ it('keeps the native thinking behavior on Gemini 4 instead of sending a Gemini 3 thinkingLevel',()=>{
+   for(const agent of ALL_AGENTS){
+     const p=buildVertexExecutionProfileP7G1013('gemini-4-carbon',agent);
+     assert.equal(p.thinkingConfig,undefined,agent);
+     assert.ok(p.maxOutputTokens>=128,agent);
+   }
+ });
  it('rejects malformed or alternate provider model identifiers',()=>{
    for(const value of ['', 'models/gemini-3.1-pro-preview',
      'javascript:evil','gemini-3.1-pro-preview;injection',

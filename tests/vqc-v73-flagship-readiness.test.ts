@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {describe,it} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {probeVertexModelMetadata,classifyModelMetadataError} from '../server/ai/modelReadiness';
-const model='gemini-3.1-pro-preview';
+const model='gemini-4-carbon';
 describe('VQC Flagship model: on-demand, metadata-only readiness',()=>{
  it('reports metadata visibility but explicitly not inference authorization',async()=>{
   const result=await probeVertexModelMetadata(model,async()=>({name:model}));

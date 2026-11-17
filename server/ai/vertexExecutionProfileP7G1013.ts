@@ -44,7 +44,8 @@ export function buildVertexExecutionProfileP7G1013(
  if(!Number.isSafeInteger(maxOutputTokens)||maxOutputTokens<128||
     maxOutputTokens>MAX_OUTPUT_TOKENS_31_PRO)
    throw new Error('VQC_VERTEX_PROFILE_OUTPUT_CAP_INVALID');
- // Don't send Gemini-3 thinkingLevel fields to older 2.5 model families.
+ // thinkingLevel is only sent to Gemini 3 models. Older 2.5 families do not support it, and for Gemini 4 no documented
+ // thinking control was found, so it keeps its native default rather than risking a rejected request.
  return modelName.startsWith('gemini-3') ? {
    maxOutputTokens,
    thinkingConfig:{thinkingLevel:agent==='MODEL_SMOKE_TEST'?ThinkingLevel.LOW:ThinkingLevel.HIGH}

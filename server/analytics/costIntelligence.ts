@@ -90,7 +90,7 @@ export function buildAiCostReport(events:readonly AiUsageEvent[],rawSettings:Cos
   const audit=byAudit.get(auditKey)!;audit.calls++;
   if(e.status==='RESPONDED')row.responded++;else if(e.status==='QUOTA_REJECTED')row.quotaRejected++;else row.failed++;
   const thoughts=e.thoughtsTokens;
-  const ambiguousReasoning=e.modelName.startsWith('gemini-3') &&
+  const ambiguousReasoning=/^gemini-[34]/.test(e.modelName) &&
     !measurable(thoughts) &&
     !(measurable(e.totalTokens)&&measurable(e.inputTokens)&&measurable(e.outputTokens)&&
       e.totalTokens===e.inputTokens+e.outputTokens);

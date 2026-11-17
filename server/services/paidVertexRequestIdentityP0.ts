@@ -23,13 +23,15 @@ export function fingerprintPaidVertexSourceP0(value:unknown):string {
   return createHash('sha256').update(serialized,'utf8').digest('hex');
 }
 
+import {VQC_FLAGSHIP_MODEL} from '../config/flagshipModelPricing';
+
 export function deriveWindowedPaidVertexRequestIdP0(input:{
   ownerId:string;agent:AiCostAgent;modelName:string;
   sourceSha256:string;atUtc:Date;
 }):string {
   if(typeof input.ownerId!=='string'||!input.ownerId.trim()||
      input.ownerId.length>200||!ALLOWED.has(input.agent)||
-     input.modelName!=='gemini-3.1-pro-preview'||
+     input.modelName!==VQC_FLAGSHIP_MODEL||
      !SHA256.test(input.sourceSha256)||
      !(input.atUtc instanceof Date)||!Number.isFinite(input.atUtc.valueOf()))
     throw new Error('VQC_PAID_VERTEX_REQUEST_IDENTITY_INVALID');

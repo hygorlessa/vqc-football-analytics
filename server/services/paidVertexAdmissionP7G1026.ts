@@ -4,6 +4,7 @@
  * No caller-provided coach pricing, untrusted boolean admission or fallback.
  */
 import {createHash} from 'node:crypto';
+import {VQC_FLAGSHIP_MODEL} from '../config/flagshipModelPricing';
 import type {AiCostAgent} from '../analytics/costIntelligence';
 import type {VertexMoneyRequestP7G1014} from '../ai/vertexMoneyPreflightP7G1014';
 
@@ -68,7 +69,7 @@ export function preparePaidVertexAdmissionP7G1026(input:{
     return deny('VQC_PAID_VERTEX_TRUSTED_OPERATOR_POLICY_REQUIRED');
   if(!(now instanceof Date)||!Number.isFinite(now.getTime()))
     return deny('VQC_PAID_VERTEX_INVALID_UTC_TIME');
-  if(c.modelName!=='gemini-3.1-pro-preview')
+  if(c.modelName!==VQC_FLAGSHIP_MODEL)
     return deny('VQC_PAID_VERTEX_UNAPPROVED_MODEL');
   if(!c.ownerId?.trim()||c.ownerId.length>200||
      !c.requestId||c.requestId.length<12||c.requestId.length>220||
@@ -93,7 +94,7 @@ export function preparePaidVertexAdmissionP7G1026(input:{
       contract:'VQC-P7G10.14-CONSERVATIVE-RESERVATION-01',
       period,projectId:'analise-de-videos-vqc-staging',
       ownerId:c.ownerId,requestId:c.requestId,
-      evidenceVersion:c.evidenceVersion,modelName:'gemini-3.1-pro-preview',
+      evidenceVersion:c.evidenceVersion,modelName:VQC_FLAGSHIP_MODEL,
       agent:c.agent,
       // Every attempt charges against the full trusted model envelope:
       // no attacker-supplied cheap token estimate can lower the reserve.

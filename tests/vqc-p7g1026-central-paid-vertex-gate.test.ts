@@ -9,7 +9,7 @@ const fixedDate=new Date('2026-10-26T16:05:00.000Z');
 const context={
   ownerId:'SYNTHETIC-OWNER',gameId:'SYNTHETIC-GAME',
   snapId:'SYNTHETIC-SNAP',analysisRunId:'SYNTHETIC-ANALYSIS-RUN',
-  agent:'FILM_TAGGER' as const,modelName:'gemini-3.1-pro-preview',
+  agent:'FILM_TAGGER' as const,modelName:'gemini-4-carbon',
   evidenceVersion:1,requestId:'VQC-SYNTHETIC-STABLE-REQUEST-001'
 };
 const operator={

@@ -15,6 +15,8 @@ import {z} from 'zod';
 const cents=z.number().int().min(0).max(10_000_000_000);
 const positiveCents=cents.min(1);
 const contract=z.literal('VQC-P7G10.14-CONSERVATIVE-RESERVATION-01');
+import {VQC_FLAGSHIP_MODEL} from '../config/flagshipModelPricing';
+
 const sha=z.string().regex(/^[a-f0-9]{64}$/);
 
 export const VertexMoneyPolicySchemaP7G1014=z.object({
@@ -22,7 +24,7 @@ export const VertexMoneyPolicySchemaP7G1014=z.object({
  operatorApproved:z.literal(true),
  environment:z.literal('staging'),
  projectId:z.literal('analise-de-videos-vqc-staging'),
- modelName:z.literal('gemini-3.1-pro-preview'),
+ modelName:z.literal(VQC_FLAGSHIP_MODEL),
  pricingReferenceId:z.string().min(1).max(160),
  // Trusted operator-provisioned long-context/worst-case non-discounted BRL cents
  // per million *charged* tokens, never coach-editable or VQC default display.
@@ -52,7 +54,7 @@ export const VertexMoneyRequestSchemaP7G1014=z.object({
  ownerId:z.string().min(1).max(200),
  requestId:z.string().min(12).max(220),
  evidenceVersion:z.number().int().min(1),
- modelName:z.literal('gemini-3.1-pro-preview'),
+ modelName:z.literal(VQC_FLAGSHIP_MODEL),
  agent:z.enum([
    'FILM_TAGGER','FORMATION_VERIFIER','TACTICAL_ANALYST','QC_VALIDATOR',
    'SCOUT','SPECIAL_TEAMS','MODEL_SMOKE_TEST','SINGLE_FRAME_BENCHMARK'
