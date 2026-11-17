@@ -439,9 +439,9 @@ export function decideFormationVerification(params: {
       : 'CONTESTED';
     issues.push(...taggerAssessment.issues.map((issue) => `TAGGER_${issue}`));
   } else if (comparison.status === 'DISAGREE') {
-    status = params.verifierGeometry.confidence === 'HIGH' || params.verifierGeometry.confidence === 'CONFIRMED'
-      ? 'CORRECTED'
-      : 'CONTESTED';
+    // Two independent AI censuses that disagree are two hypotheses, not a correction: neither one overrides the
+    // other. A coach decides (confirmation or T=0 marking); the Film Tagger's labels stay until then.
+    status = 'CONTESTED';
     issues.push(...comparison.reasons);
   } else if (status === 'UNVERIFIED') {
     status = 'VERIFIED';

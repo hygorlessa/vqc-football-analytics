@@ -493,6 +493,15 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
       );
     }
 
+    // Both censuses were usable and differ: keep what the Film Tagger read on the snap, record the verifier's reading
+    // only in the verification record, and leave the decision to the coach.
+    const keepTaggerReading = status === 'CONTESTED' && decision.comparison.status === 'DISAGREE';
+    if (keepTaggerReading) {
+      issues.push(
+        `FORMATION_AI_DISAGREEMENT: Film Tagger read "${snap.formation || 'UNKNOWN'}" (${snap.formationFamily || 'UNKNOWN'}); ` +
+        `independent verifier counted "${decision.canonicalFormation}" (${decision.canonicalFamily}). Coach decision required.`
+      );
+    }
     const finalFamily = status === 'CONTESTED' ? 'UNKNOWN' : decision.canonicalFamily;
     const finalFormation = status === 'CONTESTED' ? 'UNKNOWN' : decision.canonicalFormation;
     const nowIso = new Date().toISOString();
@@ -521,6 +530,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
       ...(nextEvidence.formationFamily?.sourceObservationIds || []),
       ...(nextEvidence.formation?.sourceObservationIds || [])
     ]));
+    if (!keepTaggerReading) {
     nextEvidence.formationFamily = {
       value: finalFamily,
       confidence: verifierConfidence,
@@ -537,6 +547,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
       uncertaintyReason: status === 'CONTESTED' ? issues.join(' | ') || 'Formation verifier could not establish geometry' : undefined,
       updatedAt: nowIso
     };
+    }
 
     const visualEvidence = this.buildVisualEvidenceLineage(snap);
     const latencyMs = Date.now() - startedAtMs;
@@ -580,14 +591,16 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
 
     return {
       verification,
-      snapUpdates: {
-        formationGeometry: d.geometry,
-        formationVerification: verification,
-        formationFamily: finalFamily,
-        formation: finalFormation,
-        classificationEvidence: nextEvidence,
-        currentAnalysisRunId: analysisRunId
-      },
+      snapUpdates: keepTaggerReading
+        ? { formationVerification: verification, currentAnalysisRunId: analysisRunId }
+        : {
+            formationGeometry: d.geometry,
+            formationVerification: verification,
+            formationFamily: finalFamily,
+            formation: finalFormation,
+            classificationEvidence: nextEvidence,
+            currentAnalysisRunId: analysisRunId
+          },
       aiLineage,
       analysisRunRecord,
       rawOutput,

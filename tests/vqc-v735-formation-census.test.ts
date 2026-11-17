@@ -328,7 +328,7 @@ describe('VQC 7.3.5 role-agnostic formation census', () => {
       taggerGeometry: left,
       modelStatus: 'VERIFIED'
     });
-    assert.equal(verifier.status, 'CORRECTED');
+    assert.equal(verifier.status, 'CONTESTED', 'two disagreeing AI censuses are contested, never a silent correction');
     assert.equal(verifier.agreesWithTagger, false);
     assert.equal(assessQcFormationRecount(right, left).validatedAgreement, false);
 
