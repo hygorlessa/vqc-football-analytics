@@ -80,6 +80,25 @@ test('with unreadable personnel the counts cannot be checked, so only shape is v
   assert.deepEqual(parseDefensivePersonnelCounts('4-2-5 NICKEL'), { dl: 4, lb: 2, db: 5 });
 });
 
+test('sides given in screen terms are turned into the offense left/right by the resolver, and dropped when it cannot', () => {
+  const screen = {
+    nickelSide: 'SCREEN_LEFT',
+    dl: [{ side: 'SCREEN_LEFT', technique: '5' }, { side: 'SCREEN_LEFT', technique: '3' }, { side: 'SCREEN_RIGHT', technique: '3' }, { side: 'SCREEN_RIGHT', technique: '5' }],
+    linebackers: [{ side: 'SCREEN_LEFT', depth: 'MID' }, { side: 'CENTER', depth: 'DEEP' }],
+    evidenceFrameIndices: [1], confidence: 'HIGH'
+  };
+  // defense below the line: the offense faces down, so screen-left is the offense's RIGHT
+  const faceDown = (v: string) => (v === 'SCREEN_LEFT' ? 'RIGHT' : v === 'SCREEN_RIGHT' ? 'LEFT' : v === 'CENTER' ? 'MIDDLE' : null);
+  const a = normalizeDefensiveAlignment(screen, { ...ctx, resolveSide: faceDown })!;
+  assert.equal(a.nickelSide, 'RIGHT');
+  assert.deepEqual(a.dl.map((d) => d.side), ['RIGHT', 'RIGHT', 'LEFT', 'LEFT']);
+  assert.deepEqual(a.linebackers.map((l) => l.side), ['RIGHT', 'MIDDLE']);
+  // direction not established: nothing about sides can be trusted
+  assert.equal(normalizeDefensiveAlignment(screen, { ...ctx, resolveSide: () => null }), null);
+  // a screen word is not an offense side when no resolver is supplied
+  assert.equal(normalizeDefensiveAlignment(screen, ctx), null);
+});
+
 test('an alignment stops applying when the evidence version or the labels it was read with change', () => {
   const a = normalizeDefensiveAlignment(good, ctx)!;
   assert.equal(isAlignmentCurrent(a, { evidenceVersion: 2, front: 'EVEN', defensivePersonnel: '4-2-5 NICKEL' }), true);

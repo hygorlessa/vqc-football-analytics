@@ -47,6 +47,11 @@ export interface AlignmentContext {
   defensivePersonnel: string;
   /** How many frames were sent to the model: evidence indices must point at one of them. */
   frameCount: number;
+  /**
+   * Turns a side the model gave in SCREEN terms (SCREEN_LEFT, SCREEN_TOP, CENTER...) into the offense's own left/right,
+   * or null when the offense's direction is not established. Without it, sides must already be LEFT/MIDDLE/RIGHT.
+   */
+  resolveSide?: (value: string) => AlignmentSide | null;
 }
 
 export function normalizeDefensiveAlignment(raw: unknown, ctx: AlignmentContext): DefensiveAlignment | null {
@@ -62,7 +67,15 @@ export function normalizeDefensiveAlignment(raw: unknown, ctx: AlignmentContext)
 
   const counts = parseDefensivePersonnelCounts(ctx.defensivePersonnel);
 
-  let nickelSide: NickelSide = (['LEFT', 'RIGHT', 'NONE'] as const).find((s) => s === up(r.nickelSide)) ?? 'UNKNOWN';
+  const toSide = (value: unknown): AlignmentSide | null => {
+    const v = up(value);
+    if (ctx.resolveSide) return ctx.resolveSide(v);
+    return SIDES.includes(v) ? (v as AlignmentSide) : null;
+  };
+
+  const nickelRaw = up(r.nickelSide);
+  const nickelResolved = nickelRaw === 'NONE' ? 'NONE' : toSide(nickelRaw);
+  let nickelSide: NickelSide = nickelResolved === 'LEFT' || nickelResolved === 'RIGHT' || nickelResolved === 'NONE' ? nickelResolved : 'UNKNOWN';
   // The nickel is the fifth defensive back: a base defense has none, a nickel or dime defense has one.
   if (counts && counts.db === 4 && nickelSide !== 'NONE' && nickelSide !== 'UNKNOWN') nickelSide = 'UNKNOWN';
   if (counts && counts.db >= 5 && nickelSide === 'NONE') nickelSide = 'UNKNOWN';
@@ -72,11 +85,11 @@ export function normalizeDefensiveAlignment(raw: unknown, ctx: AlignmentContext)
   if (rawDl && rawDl.length > 0 && rawDl.length <= 6) {
     const entries = rawDl.map((e) => {
       const o = (e ?? {}) as Record<string, unknown>;
-      const side = up(o.side);
+      const side = toSide(o.side);
       const technique = String(o.technique ?? '').trim().toLowerCase();
       const okTechnique = (DL_TECHNIQUES as readonly string[]).includes(technique);
       // Only the nose (0) can be head-up on the center; every other technique sits to one side of it.
-      const okSide = SIDES.includes(side) && (technique === '0' ? side === 'MIDDLE' : side !== 'MIDDLE');
+      const okSide = side !== null && (technique === '0' ? side === 'MIDDLE' : side !== 'MIDDLE');
       return okTechnique && okSide ? { side: side as AlignmentSide, technique: technique as DlTechnique } : null;
     });
     const allValid = entries.every((e) => e !== null);
@@ -89,10 +102,10 @@ export function normalizeDefensiveAlignment(raw: unknown, ctx: AlignmentContext)
   if (rawLb && rawLb.length > 0 && rawLb.length <= 5) {
     const entries = rawLb.map((e) => {
       const o = (e ?? {}) as Record<string, unknown>;
-      const side = up(o.side);
+      const side = toSide(o.side);
       const depth = up(o.depth);
-      return SIDES.includes(side) && (LB_DEPTHS as readonly string[]).includes(depth)
-        ? { side: side as AlignmentSide, depth: depth as LbDepth }
+      return side !== null && (LB_DEPTHS as readonly string[]).includes(depth)
+        ? { side, depth: depth as LbDepth }
         : null;
     });
     const allValid = entries.every((e) => e !== null);

@@ -400,23 +400,23 @@ const CENSUS_VERTEX_SCHEMA: Schema = {
   type: Type.OBJECT,
   nullable: true,
   properties: {
-    offenseFacing: { type: Type.STRING },
-    facingEvidence: { type: Type.STRING },
+    defenseOnScreen: { type: Type.STRING },
+    orientationEvidence: { type: Type.STRING },
     players: {
       type: Type.ARRAY,
       items: {
         type: Type.OBJECT,
         properties: {
           role: { type: Type.STRING },
-          side: { type: Type.STRING },
+          across: { type: Type.STRING },
           placement: { type: Type.STRING },
           frameIndex: { type: Type.INTEGER }
         },
-        required: ['role', 'side', 'placement', 'frameIndex']
+        required: ['role', 'across', 'placement', 'frameIndex']
       }
     }
   },
-  required: ['offenseFacing', 'facingEvidence', 'players']
+  required: ['defenseOnScreen', 'orientationEvidence', 'players']
 };
 
 export const FilmTaggerVertexResponseSchema: Schema = {

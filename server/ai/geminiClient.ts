@@ -15,7 +15,7 @@ import { FILM_TAGGER_SYSTEM_PROMPT, PROMPT_VERSION as TAGGER_PROMPT_VERSION } fr
 import { FORMATION_VERIFIER_SYSTEM_PROMPT, FORMATION_VERIFIER_PROMPT_VERSION } from '../prompts/formationVerifier';
 import { isValidFrameDeltaCitation } from '../analytics/frameDeltaCitations';
 import { normalizeDefensiveAlignment } from '../football/defensiveAlignment';
-import { applyCensusToGeometry, compareCensuses, normalizeOffenseCensus } from '../football/playerCensus';
+import { acrossToOffenseSide, applyCensusToGeometry, compareCensuses, normalizeOffenseCensus, resolveFacing } from '../football/playerCensus';
 import { filmIngestHint } from '../analytics/filmIngestContext';
 import { TACTICAL_ANALYST_SYSTEM_PROMPT, PROMPT_VERSION as TACTICAL_PROMPT_VERSION } from '../prompts/tacticalAnalyst';
 import { QC_VALIDATOR_SYSTEM_PROMPT, PROMPT_VERSION as QC_PROMPT_VERSION } from '../prompts/qcValidator';
@@ -417,33 +417,15 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
       ? this.buildMediaParts({ snap, includeVideo: true, includeFrames: false })
       : [];
     const mediaParts = [...snapClip, ...frameParts];
-    const claim = {
-      formation: claimedFormation || 'UNKNOWN',
-      formationFamily: claimedFormationFamily || 'UNKNOWN',
-      atSnapDistribution: claimedGeometry?.atSnapDistribution ?? 'UNKNOWN',
-      eligibleLeft: claimedGeometry?.eligibleLeft ?? null,
-      eligibleRight: claimedGeometry?.eligibleRight ?? null,
-      backfieldEligibleCount: claimedGeometry?.backfieldEligibleCount ?? null,
-      attachedEligibleLeft: claimedGeometry?.attachedEligibleLeft ?? null,
-      attachedEligibleRight: claimedGeometry?.attachedEligibleRight ?? null,
-      detachedEligibleLeft: claimedGeometry?.detachedEligibleLeft ?? null,
-      detachedEligibleRight: claimedGeometry?.detachedEligibleRight ?? null,
-      tripsSide: claimedGeometry?.tripsSide ?? 'UNKNOWN',
-      notes: (claimedGeometry?.notes ?? []).slice(0, 4)
-    };
-
     const prompt = `${filmIngestHint(snap.filmIngestContext)}\n\nIndependently verify the offensive formation for Snap ${snap.snapId}.
 
-SECOND-CHECK RULE: the Film Tagger already proposed a reading (below, as DATA to test, not as truth). You are a second check, not the authority: you do not overrule it and it does not overrule you; when you differ, a coach decides.
+SECOND-CHECK RULE: you are a second, independent look at the snap video and frames. You are intentionally NOT shown the Film Tagger's reading: when a second reader is shown the first one's answer it tends to repeat it, including its mistakes. Describe only what you see. The server compares your player list with the Film Tagger's player list; where they differ, a coach decides, so neither of you is the authority.
 Work in this order:
-1. In census.offenseFacing and census.facingEvidence, state which way the offense moves on screen (SCREEN_LEFT, SCREEN_RIGHT, SCREEN_UP, SCREEN_DOWN or UNKNOWN) and the visible reason (which side of the line the QB/backs stand on, where the defense is).
-2. In census.players, list every offensive player you see: role (QB, RB, TE, WR, OL), side relative to the OFFENSE's own left/right (MIDDLE only for backfield players), placement (ATTACHED in the line next to the OL, DETACHED split out, BACKFIELD behind the line) and the frame index. List exactly five non-QB eligibles. Do this BEFORE comparing with the proposal. The server computes the counts from this list, so do not rely on your own summary of the counts.
-3. Only then compare your list with the proposal. Where you agree, say so. Where you differ, name the exact player or side and the frames that show it. If a player cannot be placed with confidence, keep that count UNKNOWN instead of choosing the proposal's number or your own.
-Do not copy the proposal's numbers to avoid a disagreement, and do not change them just to disagree.
+1. Use SCREEN TERMS ONLY, as the image shows them; never convert to the offense's own left/right (the server does that), and do not assume the field runs horizontally: the camera may be behind an end zone. In census.defenseOnScreen and census.orientationEvidence, say where the DEFENSE lines up relative to the offensive line on the screen (ABOVE, BELOW, LEFT, RIGHT or UNKNOWN) and why.
+2. In census.players, list every offensive player you see: role (QB, RB, TE, WR, OL), across (SCREEN_LEFT or SCREEN_RIGHT of the center when the line runs across the screen, SCREEN_TOP or SCREEN_BOTTOM when it runs up and down, CENTER only for backfield players), placement (ATTACHED in the line next to the OL, DETACHED split out, BACKFIELD behind the line) and the frame index. List exactly five non-QB eligibles. Do this BEFORE comparing with the proposal. The server computes the counts from this list, so do not rely on your own summary of the counts.
+3. If a player cannot be placed with confidence, leave that count UNKNOWN instead of guessing.
 
-FILM TAGGER PROPOSAL (hypothesis): ${JSON.stringify(claim)}
-
-Return the alignment AT THE SNAP. First establish offense direction and the Center/ball axis. Count eligible formation threats offense-left and offense-right. The QB is excluded. A primary RB who remains in the backfield is excluded from receiver distribution; if flexed out at the snap, include that player on the appropriate side. If offense-left/right cannot be established, preserve the numeric structure you can prove and keep the side UNKNOWN.
+Return the alignment AT THE SNAP. The geometry fields are still required, but the server recomputes the counts from your player list, so fill them from that same list. The QB is excluded. A primary RB who remains in the backfield is excluded from receiver distribution; if flexed out at the snap, include that player on the appropriate side.
 
 Critical regression rule: a 3x1/1x3 count or a two-back 3x0/0x3 count is TRIPS even when the receivers are widely spread. BUNCH/STACK/CONDENSED are modifiers. A 2x2 count is DOUBLES / 2x2.
 
@@ -773,9 +755,9 @@ Return strictly JSON matching this schema. Numeric values and specific formation
   "formationFamily": "TRIPS"|"TREY"|"TRIO"|"BUNCH"|"STACK"|"DOUBLES / 2x2"|"SPREAD"|"ACE"|"SLOT"|"EMPTY"|"QUADS / 4x1"|"HEAVY"|"I-FORMATION"|"PRO"|"SPLIT-BACKS"|"2-BACK"|"UNKNOWN",
   "formation": "<coach name derived from the census, e.g. TREY RIGHT, BUNCH LEFT, ACE TWINS, I-FORM PRO RIGHT, PISTOL DIAMOND, SPREAD 2x2>"|"UNKNOWN",
   "offenseCensus": {
-    "offenseFacing": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_UP"|"SCREEN_DOWN"|"UNKNOWN",
-    "facingEvidence": "<what you see that shows which way the offense moves: where the QB/backs stand relative to the line, where the defense is>",
-    "players": [{"role": "QB"|"RB"|"TE"|"WR"|"OL", "side": "LEFT"|"MIDDLE"|"RIGHT", "placement": "ATTACHED"|"DETACHED"|"BACKFIELD", "frameIndex": 4}]
+    "defenseOnScreen": "ABOVE"|"BELOW"|"LEFT"|"RIGHT"|"UNKNOWN",
+    "orientationEvidence": "<what you see that places the defense relative to the offensive line on the screen>",
+    "players": [{"role": "QB"|"RB"|"TE"|"WR"|"OL", "across": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"CENTER", "placement": "ATTACHED"|"DETACHED"|"BACKFIELD", "frameIndex": 4}]
   },
   "formationGeometry": {
     "classificationMoment": "AT_SNAP",
@@ -805,9 +787,9 @@ Return strictly JSON matching this schema. Numeric values and specific formation
   "boxCount": 6,
   "dlTechniques": "2i, 3, 5, 9",
   "defensiveAlignment": null | {
-    "nickelSide": "LEFT"|"RIGHT"|"NONE"|"UNKNOWN",
-    "dl": [{"side": "LEFT"|"MIDDLE"|"RIGHT", "technique": "0"|"1"|"2"|"2i"|"3"|"4"|"4i"|"5"|"6"|"7"|"9"}],
-    "linebackers": [{"side": "LEFT"|"MIDDLE"|"RIGHT", "depth": "ON_LINE"|"SHALLOW"|"MID"|"DEEP"}],
+    "nickelSide": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"NONE"|"UNKNOWN",
+    "dl": [{"side": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"CENTER", "technique": "0"|"1"|"2"|"2i"|"3"|"4"|"4i"|"5"|"6"|"7"|"9"}],
+    "linebackers": [{"side": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"CENTER", "depth": "ON_LINE"|"SHALLOW"|"MID"|"DEEP"}],
     "evidenceFrameIndices": [1,2],
     "confidence": "HIGH"|"MEDIUM"|"LOW"
   },
@@ -919,6 +901,9 @@ Return strictly JSON matching this schema. Numeric values and specific formation
     const d = validated.data;
     // The Tagger lists the players it sees; the counts (and the family they imply) are computed here, not taken from its summary.
     const taggerCensus = normalizeOffenseCensus(d.offenseCensus, snap.extractedFrames?.length || 0);
+    // Which way the offense moves comes from where the defense lines up on screen; every side the agents give in screen
+    // terms (offense census and defensive alignment) is turned into the offense's own left/right with this one rule.
+    const taggerFacing = taggerCensus ? resolveFacing(taggerCensus).facing : 'UNKNOWN';
     const censusApplied = applyCensusToGeometry(d.formationGeometry as FormationGeometry, taggerCensus);
     if (censusApplied.applied) {
       d.formationGeometry = censusApplied.geometry as typeof d.formationGeometry;
@@ -933,8 +918,11 @@ Return strictly JSON matching this schema. Numeric values and specific formation
         d.formation = reconciled.canonicalFormation;
         d.formationGeometry.notes = [...d.formationGeometry.notes, ...reconciled.warnings];
       }
-    } else if (censusApplied.notes.length) {
-      d.formationGeometry.notes = [...d.formationGeometry.notes, ...censusApplied.notes];
+    } else {
+      d.formationGeometry.notes = [
+        ...d.formationGeometry.notes,
+        ...(taggerCensus ? censusApplied.notes : ['CENSUS_NOT_READ: the Film Tagger returned no valid per-player list; its stated counts are unverified.'])
+      ];
     }
     const originalMotion=d.motion;
     const temporal=validateMotionEvidence(d.motionEvidence,snap.extractedFrames||[],snap.snapMomentSeconds);
@@ -996,7 +984,8 @@ Return strictly JSON matching this schema. Numeric values and specific formation
         analysisRunId: analysisRunId ?? '',
         front: d.front,
         defensivePersonnel: d.defensivePersonnel,
-        frameCount: snap.extractedFrames?.length || 0
+        frameCount: snap.extractedFrames?.length || 0,
+        resolveSide: (value) => acrossToOffenseSide(value, taggerFacing)
       }) ?? undefined,
       shellPre: d.shellPre,
       rotation: d.rotation,

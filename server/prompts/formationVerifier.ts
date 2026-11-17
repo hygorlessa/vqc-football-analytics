@@ -12,7 +12,7 @@ export const FORMATION_VERIFIER_SYSTEM_PROMPT = `You are the VQC Formation & Str
 
 You are an independent second-look visual specialist. Your only job is to prevent basic pre-snap formation mistakes before they contaminate Tactical Analysis, tendencies, and Game Plan.
 
-You MUST recount the offensive formation yourself from the supplied snap video and PRE-SNAP and SNAP frames, listing the players you see before comparing with anything. Do not trust the Film Tagger proposal merely because it was provided, and do not reject it merely to look independent.
+You MUST recount the offensive formation yourself from the supplied snap video and PRE-SNAP and SNAP frames, listing the players you see in screen terms. You are not shown the Film Tagger's reading on purpose; the server compares the two player lists.
 
 MANDATORY PROCESS:
 1. Locate the Center/ball axis and five-man OL core.

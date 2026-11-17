@@ -1,30 +1,52 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assessFormationGeometry } from '../server/football/formationRules';
-import { applyCensusToGeometry, compareCensuses, deriveGeometryFromCensus, normalizeOffenseCensus } from '../server/football/playerCensus';
+import { acrossToOffenseSide, applyCensusToGeometry, compareCensuses, deriveGeometryFromCensus, facingFromDefense, normalizeOffenseCensus } from '../server/football/playerCensus';
 
-const P = (role: string, side: string, placement: string, frameIndex = 3) => ({ role, side, placement, frameIndex });
+const P = (role: string, across: string, placement: string, frameIndex = 3) => ({ role, across, placement, frameIndex });
+/** An end-zone style view: the line of scrimmage runs across the screen and the defense is below it. */
 const doubles = (extra: Record<string, unknown> = {}) => ({
-  offenseFacing: 'SCREEN_UP',
-  facingEvidence: 'QB and RB stand below the line, defense above it',
+  defenseOnScreen: 'BELOW',
+  orientationEvidence: 'The defense lines up below the offensive line; QB and back stand above it',
   players: [
-    P('QB', 'MIDDLE', 'BACKFIELD'),
-    P('WR', 'LEFT', 'DETACHED'), P('WR', 'LEFT', 'DETACHED'),
-    P('TE', 'RIGHT', 'ATTACHED'), P('WR', 'RIGHT', 'DETACHED'),
-    P('RB', 'LEFT', 'BACKFIELD')
+    P('QB', 'CENTER', 'BACKFIELD'),
+    P('WR', 'SCREEN_LEFT', 'DETACHED'), P('WR', 'SCREEN_LEFT', 'DETACHED'),
+    P('TE', 'SCREEN_RIGHT', 'ATTACHED'), P('WR', 'SCREEN_RIGHT', 'DETACHED'),
+    P('RB', 'CENTER', 'BACKFIELD')
   ],
   ...extra
 });
+const threeOnScreenLeft = (defense: string) => ({
+  defenseOnScreen: defense,
+  orientationEvidence: 'seen on screen',
+  players: [P('QB', 'CENTER', 'BACKFIELD'), P('WR', 'SCREEN_LEFT', 'DETACHED'), P('WR', 'SCREEN_LEFT', 'DETACHED'), P('TE', 'SCREEN_LEFT', 'ATTACHED'), P('WR', 'SCREEN_RIGHT', 'DETACHED'), P('RB', 'CENTER', 'BACKFIELD')]
+});
 
-test('a complete census derives the counts: 2 left, 2 right, 1 back is 2x2', () => {
-  const census = normalizeOffenseCensus(doubles(), 12)!;
-  const d = deriveGeometryFromCensus(census);
+test('the offense moves toward the defense, and the screen side is turned into offense-left/right in code', () => {
+  assert.deepEqual(['ABOVE', 'BELOW', 'LEFT', 'RIGHT', 'UNKNOWN'].map((d) => facingFromDefense(d as never)), ['UP', 'DOWN', 'LEFT', 'RIGHT', 'UNKNOWN']);
+  // behind the offense, looking at the defense
+  assert.deepEqual([['UP', 'SCREEN_LEFT'], ['UP', 'SCREEN_RIGHT'], ['DOWN', 'SCREEN_LEFT'], ['DOWN', 'SCREEN_RIGHT']].map(([f, a]) => acrossToOffenseSide(a, f as never)), ['LEFT', 'RIGHT', 'RIGHT', 'LEFT']);
+  assert.deepEqual([['RIGHT', 'SCREEN_TOP'], ['RIGHT', 'SCREEN_BOTTOM'], ['LEFT', 'SCREEN_TOP'], ['LEFT', 'SCREEN_BOTTOM']].map(([f, a]) => acrossToOffenseSide(a, f as never)), ['LEFT', 'RIGHT', 'RIGHT', 'LEFT']);
+  assert.equal(acrossToOffenseSide('CENTER', 'UNKNOWN'), 'MIDDLE');
+  assert.equal(acrossToOffenseSide('SCREEN_TOP', 'UP'), null, 'a vertical position does not fit a horizontal line');
+});
+
+test('the same three receivers are trips LEFT or trips RIGHT depending only on which way the offense faces', () => {
+  const up = deriveGeometryFromCensus(normalizeOffenseCensus(threeOnScreenLeft('ABOVE'), 12)!);
+  assert.deepEqual([up.patch.atSnapDistribution, up.patch.tripsSide], ['3X1', 'LEFT']);
+  const down = deriveGeometryFromCensus(normalizeOffenseCensus(threeOnScreenLeft('BELOW'), 12)!);
+  assert.deepEqual([down.patch.atSnapDistribution, down.patch.tripsSide], ['1X3', 'RIGHT']);
+});
+
+test('a complete census derives the counts: 2 and 2 with one back is 2x2', () => {
+  const d = deriveGeometryFromCensus(normalizeOffenseCensus(doubles(), 12)!);
   assert.equal(d.usable, true);
   assert.deepEqual(
-    [d.patch.atSnapDistribution, d.patch.eligibleLeft, d.patch.eligibleRight, d.patch.backfieldEligibleCount, d.patch.emptyBackfield, d.patch.tripsSide],
-    ['2X2', 2, 2, 1, false, 'NONE']
+    [d.patch.atSnapDistribution, d.patch.eligibleLeft, d.patch.eligibleRight, d.patch.backfieldEligibleCount, d.patch.emptyBackfield, d.patch.tripsSide, d.facing, d.facingSource],
+    ['2X2', 2, 2, 1, false, 'NONE', 'DOWN', 'AI']
   );
-  assert.deepEqual([d.patch.attachedEligibleRight, d.patch.detachedEligibleRight, d.patch.detachedEligibleLeft], [1, 1, 2]);
+  // defense below: screen-right is the offense's left
+  assert.deepEqual([d.patch.attachedEligibleLeft, d.patch.detachedEligibleLeft, d.patch.detachedEligibleRight], [1, 1, 2]);
 });
 
 test('the derived counts pass the existing geometry audit', () => {
@@ -33,26 +55,26 @@ test('the derived counts pass the existing geometry audit', () => {
   assert.equal(assessFormationGeometry(geometry as never).classifiable, true);
 });
 
-test('trips are derived from the players, with the side following the three', () => {
-  const trips = (side: string, other: string) => ({
-    ...doubles(),
-    players: [P('QB', 'MIDDLE', 'BACKFIELD'), P('WR', side, 'DETACHED'), P('WR', side, 'DETACHED'), P('TE', side, 'ATTACHED'), P('WR', other, 'DETACHED'), P('RB', 'MIDDLE', 'BACKFIELD')]
-  });
-  const right = deriveGeometryFromCensus(normalizeOffenseCensus(trips('RIGHT', 'LEFT'), 12)!);
-  assert.deepEqual([right.patch.atSnapDistribution, right.patch.tripsSide], ['1X3', 'RIGHT']);
-  const left = deriveGeometryFromCensus(normalizeOffenseCensus(trips('LEFT', 'RIGHT'), 12)!);
-  assert.deepEqual([left.patch.atSnapDistribution, left.patch.tripsSide], ['3X1', 'LEFT']);
+test('a coach direction overrides the model, and one that does not fit the listed positions is refused', () => {
+  const census = normalizeOffenseCensus(threeOnScreenLeft('ABOVE'), 12)!;
+  const coach = deriveGeometryFromCensus(census, 'DOWN');
+  assert.deepEqual([coach.patch.atSnapDistribution, coach.facing, coach.facingSource], ['1X3', 'DOWN', 'COACH']);
+  const wrongAxis = deriveGeometryFromCensus(census, 'RIGHT');
+  assert.equal(wrongAxis.usable, false);
+  assert.ok(wrongAxis.issues.includes('CENSUS_AXIS_CONFLICT_WITH_COACH_DIRECTION'));
 });
 
-test('without a visible reason for the direction, left/right is not established', () => {
-  for (const patch of [{ facingEvidence: '' }, { offenseFacing: 'SIDEWAYS' }, { offenseFacing: 'UNKNOWN' }]) {
+test('without a visible reason for where the defense is, direction is unknown: only a symmetric split is used', () => {
+  for (const patch of [{ orientationEvidence: '' }, { defenseOnScreen: 'AROUND' }, { defenseOnScreen: 'UNKNOWN' }]) {
     const census = normalizeOffenseCensus(doubles(patch), 12)!;
-    assert.equal(census.offenseFacing, 'UNKNOWN');
+    assert.equal(census.defenseOnScreen, 'UNKNOWN');
     const d = deriveGeometryFromCensus(census);
-    assert.equal(d.usable, true, 'the unordered counts are still reliable');
+    assert.equal(d.usable, true, '2 and 2 is the same whichever way the offense faces');
     assert.equal(d.patch.tripsSide, 'UNKNOWN');
-    assert.ok(d.issues.some((i) => i.startsWith('CENSUS_OFFENSE_FACING_UNKNOWN')));
   }
+  const uneven = deriveGeometryFromCensus(normalizeOffenseCensus(threeOnScreenLeft('UNKNOWN'), 12)!);
+  assert.equal(uneven.usable, false, '3 and 1 cannot be assigned to a side');
+  assert.ok(uneven.issues[0].startsWith('CENSUS_OFFENSE_DIRECTION_UNKNOWN'));
 });
 
 test('a census that does not account for five eligibles exactly once is not used', () => {
@@ -61,13 +83,13 @@ test('a census that does not account for five eligibles exactly once is not used
   assert.equal(d.usable, false);
   assert.deepEqual(d.patch, {});
   assert.ok(d.issues[0].startsWith('CENSUS_ELIGIBLE_TOTAL_'));
-  const six = doubles({ players: [...doubles().players, P('WR', 'LEFT', 'DETACHED')] });
+  const six = doubles({ players: [...doubles().players, P('WR', 'SCREEN_LEFT', 'DETACHED')] });
   assert.equal(deriveGeometryFromCensus(normalizeOffenseCensus(six, 12)!).usable, false);
 });
 
-test('one invalid entry drops the whole census', () => {
+test('one invalid entry drops the whole census, including a position that contradicts the axis', () => {
   const bad = (i: number, patch: object) => doubles({ players: doubles().players.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
-  for (const patch of [{ role: 'CB' }, { side: 'UP' }, { placement: 'SLOT' }, { frameIndex: 40 }, { frameIndex: -1 }, { frameIndex: 1.5 }, { side: 'MIDDLE', placement: 'DETACHED' }]) {
+  for (const patch of [{ role: 'CB' }, { across: 'UP' }, { placement: 'SLOT' }, { frameIndex: 40 }, { frameIndex: -1 }, { frameIndex: 1.5 }, { across: 'CENTER', placement: 'DETACHED' }, { across: 'SCREEN_TOP' }]) {
     assert.equal(normalizeOffenseCensus(bad(1, patch), 12), null, JSON.stringify(patch));
   }
   for (const raw of [null, undefined, 'x', {}, { players: [] }, { players: 'x' }]) assert.equal(normalizeOffenseCensus(raw, 12), null);
@@ -86,9 +108,10 @@ test('the counts come from the listed players: a wrong stated summary is overrid
   assert.ok(out.overridden.includes('atSnapDistribution') && out.overridden.includes('tripsSide'));
   assert.ok(out.geometry.notes[0] === 'model summary' && out.geometry.notes.some((n) => n.startsWith('CENSUS_OVERRODE_STATED_COUNTS')));
   assert.equal(out.geometry.confidence, 'HIGH');
-  // facing unknown caps confidence; an unusable or missing census keeps the stated geometry untouched
-  const unknownFacing = applyCensusToGeometry(stated, normalizeOffenseCensus(doubles({ facingEvidence: '' }), 12)!);
-  assert.equal(unknownFacing.geometry.confidence, 'MEDIUM');
+  assert.equal(out.facing, 'DOWN');
+  // direction unknown caps confidence; an unusable or missing census keeps the stated geometry untouched
+  const unknown = applyCensusToGeometry(stated, normalizeOffenseCensus(doubles({ orientationEvidence: '' }), 12)!);
+  assert.equal(unknown.geometry.confidence, 'MEDIUM');
   assert.equal(applyCensusToGeometry(stated, null).geometry, stated);
   const broken = applyCensusToGeometry(stated, normalizeOffenseCensus(doubles({ players: doubles().players.slice(0, 4) }), 12)!);
   assert.equal(broken.applied, false);
@@ -96,14 +119,14 @@ test('the counts come from the listed players: a wrong stated summary is overrid
   assert.ok(broken.notes[0].startsWith('CENSUS_UNUSED'));
 });
 
-test('two censuses are compared player by player, naming where they differ', () => {
+test('two censuses are compared in screen terms, naming where they differ', () => {
   const a = normalizeOffenseCensus(doubles(), 12)!;
   const b = normalizeOffenseCensus({
     ...doubles(),
-    players: [P('QB', 'MIDDLE', 'BACKFIELD'), P('WR', 'LEFT', 'DETACHED'), P('WR', 'RIGHT', 'DETACHED'), P('TE', 'RIGHT', 'ATTACHED'), P('WR', 'RIGHT', 'DETACHED'), P('RB', 'LEFT', 'BACKFIELD')]
+    players: [P('QB', 'CENTER', 'BACKFIELD'), P('WR', 'SCREEN_LEFT', 'DETACHED'), P('WR', 'SCREEN_RIGHT', 'DETACHED'), P('TE', 'SCREEN_RIGHT', 'ATTACHED'), P('WR', 'SCREEN_RIGHT', 'DETACHED'), P('RB', 'CENTER', 'BACKFIELD')]
   }, 12)!;
-  assert.deepEqual(compareCensuses(a, b, 'Tagger', 'Verifier'), ['LEFT/DETACHED: Tagger 2 vs Verifier 1', 'RIGHT/DETACHED: Tagger 1 vs Verifier 2']);
+  assert.deepEqual(compareCensuses(a, b, 'Tagger', 'Verifier'), ['SCREEN_LEFT/DETACHED: Tagger 2 vs Verifier 1', 'SCREEN_RIGHT/DETACHED: Tagger 1 vs Verifier 2']);
   assert.deepEqual(compareCensuses(a, a), []);
-  const flipped = normalizeOffenseCensus(doubles({ offenseFacing: 'SCREEN_DOWN' }), 12)!;
-  assert.deepEqual(compareCensuses(a, flipped, 'T', 'V'), ['FACING: T SCREEN_UP vs V SCREEN_DOWN']);
+  const other = normalizeOffenseCensus(doubles({ defenseOnScreen: 'ABOVE' }), 12)!;
+  assert.deepEqual(compareCensuses(a, other, 'T', 'V'), ['DEFENSE_ON_SCREEN: T BELOW vs V ABOVE']);
 });
