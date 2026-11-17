@@ -129,15 +129,22 @@ export function normalizeDefensiveAlignment(raw: unknown, ctx: AlignmentContext)
   };
 }
 
-/** True only while the snap still carries the labels and evidence version the alignment was read with. */
+/**
+ * True only while the snap still carries the labels, evidence version AND analysis run the alignment was read with.
+ * The run check matters: a later Film Tagger run that reads no usable alignment does not erase the stored one, and the
+ * labels of two runs can match, so without it an old reading (made with a different model or an old rule) would keep
+ * being drawn as if it came from the current run.
+ */
 export function isAlignmentCurrent(
   alignment: DefensiveAlignment | null | undefined,
-  snap: { evidenceVersion?: number; front?: string; defensivePersonnel?: string }
+  snap: { evidenceVersion?: number; front?: string; defensivePersonnel?: string; currentAnalysisRunId?: string | null }
 ): alignment is DefensiveAlignment {
   return Boolean(
     alignment &&
       alignment.source === 'AI_HYPOTHESIS' &&
       alignment.evidenceVersion === (snap.evidenceVersion ?? 1) &&
+      alignment.analysisRunId &&
+      alignment.analysisRunId === snap.currentAnalysisRunId &&
       alignment.front === snap.front &&
       alignment.defensivePersonnel === snap.defensivePersonnel
   );

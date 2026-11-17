@@ -101,10 +101,18 @@ test('sides given in screen terms are turned into the offense left/right by the 
 
 test('an alignment stops applying when the evidence version or the labels it was read with change', () => {
   const a = normalizeDefensiveAlignment(good, ctx)!;
-  assert.equal(isAlignmentCurrent(a, { evidenceVersion: 2, front: 'EVEN', defensivePersonnel: '4-2-5 NICKEL' }), true);
-  assert.equal(isAlignmentCurrent(a, { evidenceVersion: 3, front: 'EVEN', defensivePersonnel: '4-2-5 NICKEL' }), false);
-  assert.equal(isAlignmentCurrent(a, { evidenceVersion: 2, front: 'OVER', defensivePersonnel: '4-2-5 NICKEL' }), false, 'the coach changed the front');
-  assert.equal(isAlignmentCurrent(a, { evidenceVersion: 2, front: 'EVEN', defensivePersonnel: '4-3 BASE' }), false);
+  assert.equal(isAlignmentCurrent(a, { evidenceVersion: 2, currentAnalysisRunId: 'RUN-1', front: 'EVEN', defensivePersonnel: '4-2-5 NICKEL' }), true);
+  assert.equal(isAlignmentCurrent(a, { evidenceVersion: 3, currentAnalysisRunId: 'RUN-1', front: 'EVEN', defensivePersonnel: '4-2-5 NICKEL' }), false);
+  assert.equal(isAlignmentCurrent(a, { evidenceVersion: 2, currentAnalysisRunId: 'RUN-1', front: 'OVER', defensivePersonnel: '4-2-5 NICKEL' }), false, 'the coach changed the front');
+  assert.equal(isAlignmentCurrent(a, { evidenceVersion: 2, currentAnalysisRunId: 'RUN-1', front: 'EVEN', defensivePersonnel: '4-3 BASE' }), false);
   assert.equal(isAlignmentCurrent(undefined, { evidenceVersion: 2 }), false);
-  assert.equal(isAlignmentCurrent({ ...a, source: 'COACH' as never }, { evidenceVersion: 2, front: 'EVEN', defensivePersonnel: '4-2-5 NICKEL' }), false);
+  assert.equal(isAlignmentCurrent({ ...a, source: 'COACH' as never }, { evidenceVersion: 2, currentAnalysisRunId: 'RUN-1', front: 'EVEN', defensivePersonnel: '4-2-5 NICKEL' }), false);
+});
+
+test('an alignment from an earlier run is not current, even when the labels and evidence version match', () => {
+  const a = normalizeDefensiveAlignment(good, ctx)!;
+  const snap = { evidenceVersion: 2, front: 'EVEN', defensivePersonnel: '4-2-5 NICKEL' };
+  assert.equal(isAlignmentCurrent(a, { ...snap, currentAnalysisRunId: 'RUN-1' }), true);
+  assert.equal(isAlignmentCurrent(a, { ...snap, currentAnalysisRunId: 'RUN-2' }), false, 'a later run that read no alignment must not keep drawing this one');
+  assert.equal(isAlignmentCurrent(a, snap), false, 'no current run recorded');
 });

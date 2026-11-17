@@ -84,8 +84,9 @@ export function normalizeOffenseCensus(raw: unknown, frameCount: number): Offens
     if (!allowed.includes(across)) return null; // e.g. "top" when the line of scrimmage is horizontal on screen
     if (!['ATTACHED', 'DETACHED', 'BACKFIELD'].includes(placement)) return null;
     if (!Number.isInteger(frameIndex) || (frameIndex as number) < 0 || (frameIndex as number) >= frameCount) return null;
-    // Only backfield players (and the QB) sit on the center line; everyone else is on one side of it.
-    if (placement !== 'BACKFIELD' && across === 'CENTER') return null;
+    // The center and the QB sit on the center line whatever their placement. A receiver or back that is not in the
+    // backfield is on one side of it, never on the line itself.
+    if (ELIGIBLE.includes(role) && placement !== 'BACKFIELD' && across === 'CENTER') return null;
     players.push({ role, across, placement, frameIndex: frameIndex as number });
   }
 
