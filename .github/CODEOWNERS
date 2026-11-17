@@ -1,0 +1,14 @@
+# Dono padrão de tudo.
+# shortcut: no plano gratuito o GitHub só pede revisão, não bloqueia o merge; trocar por ruleset se o repo migrar para plano pago.
+*                   @hygorlessa
+
+# Áreas sensíveis (custos, segurança, contratos, validação): ficam com o dono mesmo que o padrão mude.
+/shared/            @hygorlessa
+/firestore.rules    @hygorlessa
+/server/ai/         @hygorlessa
+/server/config/     @hygorlessa
+/validation/        @hygorlessa
+/.github/           @hygorlessa
+/ops/               @hygorlessa
+/infra/             @hygorlessa
+/AGENTS.md          @hygorlessa

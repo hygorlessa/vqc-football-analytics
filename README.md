@@ -4,7 +4,7 @@ Production-oriented American Football film analysis, Quality Control, Advance Sc
 
 ## Development and collaboration
 
-Before changing the repository, read [AGENTS.md](AGENTS.md), the [current project status](docs/VQC_STATUS.md), the [technical architecture and evidence boundaries](docs/VQC_ARCHITECTURE.md), and the [ChatGPT + Codex + Antigravity + GitHub collaboration protocol](docs/VQC_COLLABORATION.md).
+New collaborators: start with [CONTRIBUTING.md](CONTRIBUTING.md) (PR-only workflow, what must never enter Git). Before changing the repository, read [AGENTS.md](AGENTS.md), the [current project status](docs/VQC_STATUS.md), the [technical architecture and evidence boundaries](docs/VQC_ARCHITECTURE.md), and the [ChatGPT + Codex + Antigravity + GitHub collaboration protocol](docs/VQC_COLLABORATION.md).
 
 ## Versioning
 
