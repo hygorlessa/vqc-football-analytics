@@ -322,6 +322,8 @@ export const FilmTaggerResponseSchema = z.object({
   front: DefensiveFrontSchema,
   boxCount: z.number().int().min(0).max(11).nullable().catch(null),
   dlTechniques: z.string().nullable().optional(),
+  // Raw model output; server/football/defensiveAlignment.ts validates it before anything is stored.
+  defensiveAlignment: z.unknown().optional(),
   shellPre: SafetyShellSchema,
   rotation: nonNullStringWithDefault('UNKNOWN'),
   playType: PlayTypeSchema,
@@ -451,6 +453,18 @@ export const FilmTaggerVertexResponseSchema: Schema = {
     front: { type: Type.STRING },
     boxCount: { type: Type.INTEGER, nullable: true },
     dlTechniques: { type: Type.STRING, nullable: true },
+    defensiveAlignment: {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        nickelSide: { type: Type.STRING },
+        dl: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { side: { type: Type.STRING }, technique: { type: Type.STRING } }, required: ['side', 'technique'] } },
+        linebackers: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { side: { type: Type.STRING }, depth: { type: Type.STRING } }, required: ['side', 'depth'] } },
+        evidenceFrameIndices: { type: Type.ARRAY, items: { type: Type.INTEGER } },
+        confidence: { type: Type.STRING }
+      },
+      required: ['nickelSide', 'dl', 'linebackers', 'evidenceFrameIndices', 'confidence']
+    },
     shellPre: { type: Type.STRING },
     rotation: { type: Type.STRING },
     playType: { type: Type.STRING },

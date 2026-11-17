@@ -41,6 +41,8 @@ import {
 import type { DefensiveFront, CoverageCall, OffensivePersonnel, DefensivePersonnel, PlayerProfile } from '../../../server/types/football';
 import { findProfileForCoachJersey } from './tacticalRosters';
 import { geometryFromLabels, isBaseDefense, offsetSideFromBackfield } from './filmTaggerFieldModel';
+import { applyDefensiveAlignment } from './alignmentPlacement';
+import type { DefensiveAlignment } from '../../../server/football/defensiveAlignment';
 import { useOptionalAuth } from '../../auth/AuthContext';
 import { fill } from '../../../shared/i18n';
 import { useOptionalLocale } from '../../i18n/LocaleContext';
@@ -122,6 +124,8 @@ export interface TacticalField2DProps {
   showGapMatrixDefault?: boolean;
   /** True quando não há snaps validados: o desenho é só um exemplo e nunca é rotulado como dado de vídeo/IA */
   illustrative?: boolean;
+  /** Film Tagger reading of nickel side, DL techniques and LB spots (AI hypothesis); already checked as current. */
+  defensiveAlignment?: DefensiveAlignment | null;
 }
 
 export interface GapTelemetry {
@@ -265,7 +269,8 @@ export const TacticalField2D: React.FC<TacticalField2DProps> = ({
   clipDuration,
   onSeekVideo,
   showGapMatrixDefault = false,
-  illustrative = false
+  illustrative = false,
+  defensiveAlignment = null
 }) => {
   // Manual preset selector (starts at AUTO_AI so it directly reflects what the AI and video identify)
   const [selectedPreset, setSelectedPreset] = useState<FormationPreset>('AUTO_AI');
@@ -1370,6 +1375,12 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       }
     }
 
+    // The Film Tagger's reading of nickel side, DL techniques and LB spots (AI hypothesis) moves template markers only.
+    if (selectedPreset === 'AUTO_AI' && !illustrative && defensiveAlignment) {
+      const placed = applyDefensiveAlignment(list, defensiveAlignment);
+      list.splice(0, list.length, ...placed);
+    }
+
     // Identity only comes from the coach: a roster athlete is attached to a field spot when the coach typed that
     // jersey for the spot AND the team's real profiles hold exactly one athlete with that number. Positions are
     // never matched to athletes by role or order (a box is not an identity).
@@ -1389,7 +1400,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         profile: matchedProfile
       };
     });
-  }, [effectiveStrength, effectiveGeometry, effectiveBackfield, activeFront, activeCoverage, motion, customJerseys, customRoster, offenseTeam, defenseTeam, backfield, baseDefensivePersonnel]);
+  }, [effectiveStrength, effectiveGeometry, effectiveBackfield, activeFront, activeCoverage, motion, customJerseys, customRoster, offenseTeam, defenseTeam, backfield, baseDefensivePersonnel, selectedPreset, illustrative, defensiveAlignment]);
 
   // -------------------------------------------------------------
   // MOTOR DE TRAJETÓRIAS E ROTAS TEMPORAIS (FASE 2)

@@ -636,6 +636,8 @@ export interface SnapMaster {
   front: DefensiveFront;
   boxCount: number | null;
   dlTechniques?: string;
+  /** AI hypothesis of nickel side, DL techniques and LB spots; see server/football/defensiveAlignment.ts. */
+  defensiveAlignment?: import('../football/defensiveAlignment').DefensiveAlignment;
   shellPre: SafetyShell;
   rotation: string;
   coverageFamily: string;

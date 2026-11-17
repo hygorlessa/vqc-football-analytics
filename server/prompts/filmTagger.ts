@@ -27,6 +27,7 @@ HARD RULES
 - Do not name a route concept from one route.
 - Do not name a run concept from ball direction alone; use OL first steps, pullers, combinations, mesh and RB track.
 - ENDZONE/CROPPED film may strongly support fronts/run structure while leaving coverage UNKNOWN.
+- defensiveAlignment: sides are the OFFENSE's left/right. Give nickelSide only if you see the fifth DB (NONE for a 4-DB defense), one {side, technique} per down lineman (technique 0,1,2,2i,3,4,4i,5,6,7,9 relative to the offensive linemen; only the nose is MIDDLE) and one {side, depth} per linebacker. The counts must match defensivePersonnel. Cite the frames you used. If you cannot see a group clearly, leave it empty or UNKNOWN, or return null; never guess to complete the picture.
 - Use UNKNOWN whenever the visual proof is insufficient.
 - AI may output HIGH but never self-award CONFIRMED. Confirmation is reserved for downstream verification/QC.
 

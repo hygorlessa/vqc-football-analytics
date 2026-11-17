@@ -14,6 +14,7 @@ import {
 import { FILM_TAGGER_SYSTEM_PROMPT, PROMPT_VERSION as TAGGER_PROMPT_VERSION } from '../prompts/filmTagger';
 import { FORMATION_VERIFIER_SYSTEM_PROMPT, FORMATION_VERIFIER_PROMPT_VERSION } from '../prompts/formationVerifier';
 import { isValidFrameDeltaCitation } from '../analytics/frameDeltaCitations';
+import { normalizeDefensiveAlignment } from '../football/defensiveAlignment';
 import { filmIngestHint } from '../analytics/filmIngestContext';
 import { TACTICAL_ANALYST_SYSTEM_PROMPT, PROMPT_VERSION as TACTICAL_PROMPT_VERSION } from '../prompts/tacticalAnalyst';
 import { QC_VALIDATOR_SYSTEM_PROMPT, PROMPT_VERSION as QC_PROMPT_VERSION } from '../prompts/qcValidator';
@@ -748,6 +749,13 @@ Return strictly JSON matching this schema. Numeric values and specific formation
   "front": "OVER"|"UNDER"|"ODD"|"EVEN"|"TITE"|"MINT"|"BEAR"|"OKIE"|"PENNY"|"UNKNOWN",
   "boxCount": 6,
   "dlTechniques": "2i, 3, 5, 9",
+  "defensiveAlignment": null | {
+    "nickelSide": "LEFT"|"RIGHT"|"NONE"|"UNKNOWN",
+    "dl": [{"side": "LEFT"|"MIDDLE"|"RIGHT", "technique": "0"|"1"|"2"|"2i"|"3"|"4"|"4i"|"5"|"6"|"7"|"9"}],
+    "linebackers": [{"side": "LEFT"|"MIDDLE"|"RIGHT", "depth": "ON_LINE"|"SHALLOW"|"MID"|"DEEP"}],
+    "evidenceFrameIndices": [1,2],
+    "confidence": "HIGH"|"MEDIUM"|"LOW"
+  },
   "shellPre": "0-HIGH"|"1-HIGH"|"2-HIGH"|"3-HIGH"|"ROTATING"|"RED_GOAL"|"MOFC"|"MOFO"|"UNKNOWN",
   "rotation": "NONE"|"SPIN TO 1-HIGH"|"ROLL TO 2-HIGH"|"BUZZ"|"SKY"|"CLOUD"|"ROBBER"|"UNKNOWN",
   "playType": "RUN"|"PASS"|"RPO"|"SCREEN"|"SPECIAL_TEAMS"|"UNKNOWN",
@@ -908,6 +916,13 @@ Return strictly JSON matching this schema. Numeric values and specific formation
       front: d.front,
       boxCount: d.boxCount,
       dlTechniques: d.dlTechniques ?? undefined,
+      defensiveAlignment: normalizeDefensiveAlignment(d.defensiveAlignment, {
+        evidenceVersion,
+        analysisRunId: analysisRunId ?? '',
+        front: d.front,
+        defensivePersonnel: d.defensivePersonnel,
+        frameCount: snap.extractedFrames?.length || 0
+      }) ?? undefined,
       shellPre: d.shellPre,
       rotation: d.rotation,
       playType: d.playType,

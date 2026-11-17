@@ -46,6 +46,7 @@ import { ConfidenceBadge } from '../components/ConfidenceBadge';
 import { VideoUploadZone } from '../components/VideoUploadZone';
 import { CoachFieldLayoutPanel } from '../components/field/CoachFieldLayoutPanel';
 import { TacticalField2D } from '../components/field/TacticalField2D';
+import { isAlignmentCurrent } from '../../server/football/defensiveAlignment';
 import { CoachFieldLayoutBoard } from '../components/field/CoachFieldLayoutBoard';
 import { isLayoutCurrent } from '../../server/football/coachFieldLayout';
 import { snapFieldIsIllustrative } from '../utils/snapFieldLabels';
@@ -814,6 +815,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               )}
               <TacticalField2D
                 illustrative={fieldIllustrative}
+                defensiveAlignment={isAlignmentCurrent(selectedSnap.defensiveAlignment, selectedSnap) ? selectedSnap.defensiveAlignment : null}
                 key={selectedSnap.snapId}
                 snapId={selectedSnap.snapId}
                 formation={selectedSnap.formation}

@@ -28,6 +28,13 @@
 - **Novo:** temas claro e escuro, página inicial, calendário (coleção `calendarGames`, sem índice composto) e logo opcional da equipe (data URL no registro da equipe, PNG/JPEG/WebP até cerca de 300 KB).
 - **Verificado no serviço publicado:** `/api/health` responde `OK`, `/api/calendar` exige login (401) e o bundle servido contém a rota do calendário e o campo da logo. **Não verificado:** login, criação de equipe com logo, calendário e tema claro no ambiente publicado.
 
+### Revisão com o campinho 2D lendo o Film Tagger (2026-11-17 UTC)
+
+- **Revisão** `vqc-app-00006-77v`, imagem `...vqc-app:ed660d58241143402b76a2b55977f0dcb9e6bdf2`, digest `sha256:f5a81afff5e85998a6b5335f64a5e92165ba7d4446515b9f5947660b5aadd074`, Cloud Build `b070d111-7497-451e-b2da-bc6d46fcdaa9`, CI verde no mesmo SHA. Só a imagem mudou; as 14 variáveis foram mantidas.
+- **Correção:** o campinho 2D passa a desenhar a formação pelo nome lido (Doubles 2x2 com 10P deixa de aparecer como Empty), o back pelo lado do rótulo ("shotgun offset right") e uma defesa 4-3 sem nickel. O selo "IA & Vídeo Sincronizados" virou "Rótulos da IA e da revisão".
+- **Verificado no serviço publicado:** `/api/health` responde `OK` e o bundle servido contém o selo novo. **Não verificado:** a jogada de teste aberta no Film Room publicado (exige login).
+- **Limite:** o desenho continua sendo um modelo por formação, não a posição real dos jogadores; lado de força e frente não lidos ainda caem em direita e Over.
+
 ### Complementos do mesmo dia (2026-11-17 UTC)
 
 - **Índices do Firestore:** `firebase deploy --only firestore:indexes` no staging. Sem o índice de collection group `memberships.userId`, `GET /api/me/teams` respondia 500 logo após o login. As regras não foram alteradas.
