@@ -25,7 +25,7 @@ import { Home } from './pages/Home';
 import { LoginView } from './components/LoginView';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { api } from './api/client';
-import { APP_VERSION, isPendingAuditSnapRecord } from '../server/types/football';
+import { isPendingAuditSnapRecord } from '../server/types/football';
 import { TeamContextProvider, extractInviteToken, useTeamContext } from './teams/TeamContext';
 import { TeamAccess } from './pages/TeamAccess';
 import { TeamThemeScope } from './teams/TeamTheme';
@@ -53,7 +53,7 @@ function AuthenticatedWorkspace() {
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    document.title = `VQC v${APP_VERSION} — Virtual Quality Control & Advance Scout`;
+    document.title = 'VQC';
   }, []);
 
   useEffect(() => {

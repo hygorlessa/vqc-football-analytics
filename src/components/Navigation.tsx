@@ -4,7 +4,6 @@ import {
   FileSpreadsheet,Settings,LayoutDashboard,BookOpen,CalendarDays,House,
   LogOut,ScanSearch,BarChart3,Menu,X
 } from 'lucide-react';
-import {APP_VERSION} from '../../server/types/football';
 import {LanguageSelector,useLocale} from '../i18n/LocaleContext';
 import {ThemeToggle} from './ThemeToggle';
 
@@ -162,7 +161,7 @@ export const Navigation:React.FC<Props>=({
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-cyan-500 text-xs font-black text-white">VQC</span>
             <div className="min-w-0">
               <span className="block truncate text-sm font-semibold text-white">Virtual QC</span>
-              <span className="block truncate text-[11px] text-slate-400">Advance Scout · v{APP_VERSION}</span>
+              <span className="block truncate text-[11px] text-slate-400">Advance Scout</span>
             </div>
           </div>
         )}
