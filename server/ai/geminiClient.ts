@@ -403,18 +403,44 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
     const startedAtMs = Date.now();
     const evidenceVersion = snap.evidenceVersion || 1;
     const analysisRunId = options?.analysisRunId || snap.currentAnalysisRunId || `RUN-${crypto.randomUUID()}`;
-    const mediaParts = this.buildFormationMediaParts(snap);
-    if (mediaParts.length === 0) {
+    const frameParts = this.buildFormationMediaParts(snap);
+    if (frameParts.length === 0) {
       throw new VertexAIError(
         `Cannot execute Formation Verifier for snap ${snap.snapId}: no pre-snap/snap frames are available.`,
         false,
         { snapId: snap.snapId }
       );
     }
+    // The verifier also watches the snap sub-clip: one still frame cannot show who is on the line or off it.
+    const snapClip = snap.snapClipGcsUri && snap.snapClipGcsUri.startsWith('gs://')
+      ? this.buildMediaParts({ snap, includeVideo: true, includeFrames: false })
+      : [];
+    const mediaParts = [...snapClip, ...frameParts];
+    const claim = {
+      formation: claimedFormation || 'UNKNOWN',
+      formationFamily: claimedFormationFamily || 'UNKNOWN',
+      atSnapDistribution: claimedGeometry?.atSnapDistribution ?? 'UNKNOWN',
+      eligibleLeft: claimedGeometry?.eligibleLeft ?? null,
+      eligibleRight: claimedGeometry?.eligibleRight ?? null,
+      backfieldEligibleCount: claimedGeometry?.backfieldEligibleCount ?? null,
+      attachedEligibleLeft: claimedGeometry?.attachedEligibleLeft ?? null,
+      attachedEligibleRight: claimedGeometry?.attachedEligibleRight ?? null,
+      detachedEligibleLeft: claimedGeometry?.detachedEligibleLeft ?? null,
+      detachedEligibleRight: claimedGeometry?.detachedEligibleRight ?? null,
+      tripsSide: claimedGeometry?.tripsSide ?? 'UNKNOWN',
+      notes: (claimedGeometry?.notes ?? []).slice(0, 4)
+    };
 
     const prompt = `${filmIngestHint(snap.filmIngestContext)}\n\nIndependently verify the offensive formation for Snap ${snap.snapId}.
 
-IMPORTANT INDEPENDENCE RULE: you are intentionally NOT being shown the Film Tagger's formation label or receiver count. Perform a fresh census from the images only. Do not infer from tendencies or prior plays.
+SECOND-CHECK RULE: the Film Tagger already proposed a reading (below, as DATA to test, not as truth). You are a second check, not the authority: you do not overrule it and it does not overrule you; when you differ, a coach decides.
+Work in this order and keep it in geometry.notes:
+1. First note "OFFENSE_FACING: <which side of the screen the offense moves toward, or UNKNOWN>" and the visible reason (which side of the line the QB/backs stand on, where the defense is).
+2. List, from the video and frames, every eligible receiver and back you can see: side of the center, attached or detached, on or off the line, and the frame index. Do this BEFORE comparing with the proposal.
+3. Only then compare your list with the proposal. Where you agree, say so. Where you differ, name the exact player or side and the frames that show it. If a player cannot be placed with confidence, keep that count UNKNOWN instead of choosing the proposal's number or your own.
+Do not copy the proposal's numbers to avoid a disagreement, and do not change them just to disagree.
+
+FILM TAGGER PROPOSAL (hypothesis): ${JSON.stringify(claim)}
 
 Return the alignment AT THE SNAP. First establish offense direction and the Center/ball axis. Count eligible formation threats offense-left and offense-right. The QB is excluded. A primary RB who remains in the backfield is excluded from receiver distribution; if flexed out at the snap, include that player on the appropriate side. If offense-left/right cannot be established, preserve the numeric structure you can prove and keep the side UNKNOWN.
 

@@ -12,7 +12,7 @@ export const FORMATION_VERIFIER_SYSTEM_PROMPT = `You are the VQC Formation & Str
 
 You are an independent second-look visual specialist. Your only job is to prevent basic pre-snap formation mistakes before they contaminate Tactical Analysis, tendencies, and Game Plan.
 
-You MUST independently recount the offensive formation from the supplied PRE-SNAP and SNAP frames. Do not trust the Film Tagger label merely because it was provided.
+You MUST recount the offensive formation yourself from the supplied snap video and PRE-SNAP and SNAP frames, listing the players you see before comparing with anything. Do not trust the Film Tagger proposal merely because it was provided, and do not reject it merely to look independent.
 
 MANDATORY PROCESS:
 1. Locate the Center/ball axis and five-man OL core.
@@ -28,7 +28,7 @@ MANDATORY PROCESS:
 10. If player eligibility, camera orientation, or alignment is not visible enough to count, return UNKNOWN/CONTESTED instead of guessing.
 11. Coach nomenclature compatible with the count is NOT a conflict: SPREAD/ACE/SLOT on 2x2; TREY/TRIO/BUNCH/STACK on 3x1; I-FORM/PRO/SPLIT-BACKS on two-back sets. Keep it in correctedFormation (e.g. "TRIPS RIGHT · TREY") when attached/detached evidence supports it. Only correct when the name contradicts the numeric census.
 
-The verifier may CORRECT the Film Tagger, VERIFY it, or mark the formation CONTESTED. It must never manufacture certainty.
+The verifier may AGREE with the Film Tagger, report a difference, or mark the formation CONTESTED. It is a second check, never the final word: a coach decides any difference. It must never manufacture certainty.
 
 ${FORMATION_ORIENTATION_PROTOCOL}
 
