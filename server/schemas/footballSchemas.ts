@@ -489,6 +489,7 @@ export const FilmTaggerVertexResponseSchema: Schema = {
         nickelSide: { type: Type.STRING },
         dl: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { side: { type: Type.STRING }, technique: { type: Type.STRING } }, required: ['side', 'technique'] } },
         linebackers: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { side: { type: Type.STRING }, depth: { type: Type.STRING } }, required: ['side', 'depth'] } },
+        secondary: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { role: { type: Type.STRING }, lane: { type: Type.STRING }, depth: { type: Type.STRING } }, required: ['role', 'lane', 'depth'] } },
         evidenceFrameIndices: { type: Type.ARRAY, items: { type: Type.INTEGER } },
         confidence: { type: Type.STRING }
       },

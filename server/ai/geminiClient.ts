@@ -61,7 +61,7 @@ const truncationNote = (response: any): string =>
   response?.candidates?.[0]?.finishReason === 'MAX_TOKENS'
     ? ' The model stopped at its output limit (MAX_TOKENS; thinking and the answer share one budget), so the answer was cut off.'
     : '';
-import { acrossToOffenseSide, applyCensusToGeometry, compareCensuses, normalizeOffenseCensus, resolveFacing } from '../football/playerCensus';
+import { acrossToOffenseLane, acrossToOffenseSide, applyCensusToGeometry, compareCensuses, normalizeOffenseCensus, resolveFacing } from '../football/playerCensus';
 import { filmIngestHint } from '../analytics/filmIngestContext';
 import { TACTICAL_ANALYST_SYSTEM_PROMPT, PROMPT_VERSION as TACTICAL_PROMPT_VERSION } from '../prompts/tacticalAnalyst';
 import { QC_VALIDATOR_SYSTEM_PROMPT, PROMPT_VERSION as QC_PROMPT_VERSION } from '../prompts/qcValidator';
@@ -836,6 +836,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
     "nickelSide": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"NONE"|"UNKNOWN",
     "dl": [{"side": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"CENTER", "technique": "0"|"1"|"2"|"2i"|"3"|"4"|"4i"|"5"|"6"|"7"|"9"}],
     "linebackers": [{"side": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"CENTER", "depth": "ON_LINE"|"SHALLOW"|"MID"|"DEEP"}],
+    "secondary": [{"role": "CB"|"S"|"NICKEL"|"DB", "lane": "FAR_SCREEN_LEFT"|"SCREEN_LEFT"|"CENTER"|"SCREEN_RIGHT"|"FAR_SCREEN_RIGHT"|"FAR_SCREEN_TOP"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"FAR_SCREEN_BOTTOM", "depth": "ON_LINE"|"SHALLOW"|"MID"|"DEEP"}],
     "evidenceFrameIndices": [1,2],
     "confidence": "HIGH"|"MEDIUM"|"LOW"
   },
@@ -1031,7 +1032,8 @@ Return strictly JSON matching this schema. Numeric values and specific formation
         front: d.front,
         defensivePersonnel: d.defensivePersonnel,
         frameCount: snap.extractedFrames?.length || 0,
-        resolveSide: (value) => acrossToOffenseSide(value, taggerFacing)
+        resolveSide: (value) => acrossToOffenseSide(value, taggerFacing),
+        resolveLane: (value) => acrossToOffenseLane(value, taggerFacing)
       }) ?? undefined,
       shellPre: d.shellPre,
       rotation: d.rotation,

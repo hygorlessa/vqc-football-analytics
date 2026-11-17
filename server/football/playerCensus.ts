@@ -62,6 +62,18 @@ export function acrossToOffenseSide(across: string, facing: OffenseFacing): Offe
   }
 }
 
+/**
+ * Offense-relative lane across the field, -2 (far left) to +2 (far right), from a screen position that may carry a FAR_
+ * prefix (outside the numbers, near the sideline). Null when the offense's direction is not established.
+ */
+export function acrossToOffenseLane(across: string, facing: OffenseFacing): number | null {
+  const a = up(across);
+  const far = a.startsWith('FAR_');
+  const side = acrossToOffenseSide(far ? a.slice(4) : a, facing);
+  if (side === null) return null;
+  return side === 'MIDDLE' ? 0 : (side === 'LEFT' ? -1 : 1) * (far ? 2 : 1);
+}
+
 export function normalizeOffenseCensus(raw: unknown, frameCount: number): OffenseCensus | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;

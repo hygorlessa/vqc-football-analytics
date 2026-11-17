@@ -23,6 +23,9 @@ const LB_Y = { ON_LINE: 190, SHALLOW: 172, MID: 160, DEEP: 146 } as const;
 const LB_SIDE_X = { LEFT: 318, MIDDLE: CENTER_X, RIGHT: 402 } as const;
 const NICKEL_X = { LEFT: 185, RIGHT: 535 } as const;
 const LB_SPREAD = 34;
+/** Lane -2..+2 across the 720-wide field: far left 100, left 230, center 360, right 490, far right 620. */
+const LANE_WIDTH = 130;
+const DB_Y = { ON_LINE: 190, SHALLOW: 175, MID: 135, DEEP: 95 } as const;
 
 const byX = <T extends { x: number }>(list: T[]) => [...list].sort((a, b) => a.x - b.x);
 
@@ -63,5 +66,38 @@ export function applyDefensiveAlignment<T extends PlacedPlayer>(players: T[], al
     });
   }
 
+  // The whole secondary, when the Tagger read every back: lane across the field and depth, matched to the template's
+  // defensive-back slots from left to right. This runs last, so a read nickel position wins over the vaguer nickelSide.
+  const secondary = alignment.secondary ?? [];
+  const dbSlots = byX(players.filter((p) => p.side === 'DEFENSE' && p.unit === 'DB'));
+  if (secondary.length > 0 && dbSlots.length === secondary.length) {
+    const seen = new Map<string, number>();
+    const reads = secondary
+      .map((s) => {
+        const key = `${s.lane}/${s.depth}`;
+        const n = seen.get(key) ?? 0;
+        seen.set(key, n + 1);
+        return { ...s, x: CENTER_X + s.lane * LANE_WIDTH + n * 22, y: DB_Y[s.depth] };
+      })
+      .sort((a, b) => a.x - b.x);
+    dbSlots.forEach((slot, i) => {
+      const r = reads[i];
+      const label = r.role === 'NICKEL' ? 'NCK' : r.role === 'S' ? 'S' : r.role === 'CB' ? 'CB' : 'DB';
+      next.set(slot.id, { ...slot, x: r.x, y: r.y, label, position: label, alignment: `${r.role} · faixa ${r.lane} · ${r.depth} (leitura da IA)` });
+    });
+  }
+
   return next.size === 0 ? players : players.map((p) => next.get(p.id) ?? p);
+}
+
+/** What the Tagger read of the defense and what the field still draws from its template, for the caption under the field. */
+export function describeDefenseReading(alignment: DefensiveAlignment | null | undefined, hasShell: boolean): { read: string[]; template: string[] } {
+  const read: string[] = [];
+  const template: string[] = [];
+  if (alignment && alignment.dl.length > 0) read.push('linha defensiva'); else template.push('linha defensiva');
+  if (alignment && alignment.linebackers.length > 0) read.push('linebackers'); else template.push('linebackers');
+  if (alignment && (alignment.secondary?.length ?? 0) > 0) read.push('secundária');
+  else if (alignment && (alignment.nickelSide === 'LEFT' || alignment.nickelSide === 'RIGHT')) { read.push('nickel'); template.push('CBs e safeties'); }
+  else template.push(hasShell ? 'nickel, CBs e safeties (o shell lido não move os marcadores)' : 'nickel, CBs e safeties');
+  return { read, template };
 }

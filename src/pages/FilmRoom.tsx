@@ -47,6 +47,7 @@ import { VideoUploadZone } from '../components/VideoUploadZone';
 import { CoachFieldLayoutPanel } from '../components/field/CoachFieldLayoutPanel';
 import { TacticalField2D } from '../components/field/TacticalField2D';
 import { isAlignmentCurrent } from '../../server/football/defensiveAlignment';
+import { describeDefenseReading } from '../components/field/alignmentPlacement';
 import { CoachFieldLayoutBoard } from '../components/field/CoachFieldLayoutBoard';
 import { isLayoutCurrent } from '../../server/football/coachFieldLayout';
 import { snapFieldIsIllustrative } from '../utils/snapFieldLabels';
@@ -165,6 +166,8 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const selectedSnap = snaps.find((s) => s.snapId === selectedSnapId) || snaps[0];
   const fieldIllustrative = Boolean(selectedSnap) && snapFieldIsIllustrative(selectedSnap);
   const taggerRead = describeTaggerRead(selectedSnap ?? {});
+  const currentAlignment = selectedSnap && isAlignmentCurrent(selectedSnap.defensiveAlignment, selectedSnap) ? selectedSnap.defensiveAlignment : null;
+  const defenseReading = describeDefenseReading(currentAlignment, Boolean(selectedSnap?.shellPre && selectedSnap.shellPre !== 'UNKNOWN'));
   const qcDisplay = partitionQCReviews(qcReviews, selectedSnap?.currentAnalysisRunId, selectedSnap?.evidenceVersion ?? 1);
 
   useEffect(() => {
@@ -816,7 +819,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               )}
               <TacticalField2D
                 illustrative={fieldIllustrative}
-                defensiveAlignment={isAlignmentCurrent(selectedSnap.defensiveAlignment, selectedSnap) ? selectedSnap.defensiveAlignment : null}
+                defensiveAlignment={currentAlignment}
                 key={selectedSnap.snapId}
                 snapId={selectedSnap.snapId}
                 formation={selectedSnap.formation}
@@ -843,7 +846,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                 title={`Campinho Tático 2D — Snap ${selectedSnap.snapId} (${selectedSnap.downBucket} & ${selectedSnap.distance ?? '?'})`}
                 subtitle={fieldIllustrative
                   ? 'Exemplo ilustrativo: esta jogada ainda não tem formação, frente ou cobertura registradas, então o desenho abaixo não vem do vídeo nem da IA'
-                  : `Modelo desenhado a partir da leitura da jogada (Film Tagger ou sua revisão). Ataque: ${taggerRead.offense.join(' · ') || 'não lido'}. Defesa: ${taggerRead.defense.join(' · ') || 'não lida'}.`}
+                  : `Modelo desenhado a partir da leitura da jogada (Film Tagger ou sua revisão). Ataque: ${taggerRead.offense.join(' · ') || 'não lido'}. Defesa: ${taggerRead.defense.join(' · ') || 'não lida'}. Posições lidas pelo Tagger no campo: ${defenseReading.read.join(', ') || 'nenhuma'}. Ainda em desenho padrão (não lido): ${defenseReading.template.join(', ') || 'nada'}.`}
               />
             </div>
           )}

@@ -12,6 +12,10 @@ export type DlTechnique = (typeof DL_TECHNIQUES)[number];
 export const LB_DEPTHS = ['ON_LINE', 'SHALLOW', 'MID', 'DEEP'] as const;
 export type LbDepth = (typeof LB_DEPTHS)[number];
 export type NickelSide = 'LEFT' | 'RIGHT' | 'NONE' | 'UNKNOWN';
+export const SECONDARY_ROLES = ['CB', 'S', 'NICKEL', 'DB'] as const;
+export type SecondaryRole = (typeof SECONDARY_ROLES)[number];
+/** Where a defensive back stands: lane across the field (-2 far left ... +2 far right, offense-relative) and depth. */
+export interface SecondaryRead { role: SecondaryRole; lane: number; depth: LbDepth }
 
 export interface DefensiveAlignment {
   source: 'AI_HYPOTHESIS';
@@ -23,6 +27,8 @@ export interface DefensiveAlignment {
   nickelSide: NickelSide;
   dl: Array<{ side: AlignmentSide; technique: DlTechnique }>;
   linebackers: Array<{ side: AlignmentSide; depth: LbDepth }>;
+  /** Every defensive back, when the Tagger read all of them; empty or absent (older readings) when it did not. */
+  secondary?: SecondaryRead[];
   evidenceFrameIndices: number[];
   confidence: 'HIGH' | 'MEDIUM' | 'LOW';
 }
@@ -52,6 +58,8 @@ export interface AlignmentContext {
    * or null when the offense's direction is not established. Without it, sides must already be LEFT/MIDDLE/RIGHT.
    */
   resolveSide?: (value: string) => AlignmentSide | null;
+  /** Same for the lane of a defensive back, including the FAR_ positions (-2..2); without it lanes are LEFT/MIDDLE/RIGHT. */
+  resolveLane?: (value: string) => number | null;
 }
 
 export function normalizeDefensiveAlignment(raw: unknown, ctx: AlignmentContext): DefensiveAlignment | null {
@@ -113,7 +121,35 @@ export function normalizeDefensiveAlignment(raw: unknown, ctx: AlignmentContext)
     if (allValid && countOk) linebackers = entries as DefensiveAlignment['linebackers'];
   }
 
-  if (nickelSide === 'UNKNOWN' && dl.length === 0 && linebackers.length === 0) return null;
+  const toLane = (value: unknown): number | null => {
+    const v = up(value);
+    if (ctx.resolveLane) return ctx.resolveLane(v);
+    const s = SIDES.includes(v) ? (v as AlignmentSide) : null;
+    return s === null ? null : s === 'LEFT' ? -1 : s === 'RIGHT' ? 1 : 0;
+  };
+  const rawSecondary = Array.isArray(r.secondary) ? r.secondary : null;
+  let secondary: SecondaryRead[] = [];
+  if (rawSecondary && rawSecondary.length > 0 && rawSecondary.length <= 7) {
+    const entries = rawSecondary.map((e) => {
+      const o = (e ?? {}) as Record<string, unknown>;
+      const role = up(o.role);
+      const lane = toLane(o.lane);
+      const depth = up(o.depth);
+      return (SECONDARY_ROLES as readonly string[]).includes(role) && lane !== null && (LB_DEPTHS as readonly string[]).includes(depth)
+        ? { role: role as SecondaryRole, lane, depth: depth as LbDepth }
+        : null;
+    });
+    const allValid = entries.every((e) => e !== null);
+    // Every back must be accounted for exactly once: a partial list would hide where the others are.
+    const countOk = !counts || entries.length === counts.db;
+    const oneNickel = entries.filter((e) => e?.role === 'NICKEL').length <= 1;
+    if (allValid && countOk && oneNickel) secondary = entries as SecondaryRead[];
+  }
+  const readNickel = secondary.find((s) => s.role === 'NICKEL' && s.lane !== 0);
+  // The nickel's own position in a complete secondary read beats a separate, vaguer nickelSide.
+  if (readNickel) nickelSide = readNickel.lane < 0 ? 'LEFT' : 'RIGHT';
+
+  if (nickelSide === 'UNKNOWN' && dl.length === 0 && linebackers.length === 0 && secondary.length === 0) return null;
 
   // The model may say HIGH, never CONFIRMED; a missing or odd value is the weakest level.
   const c = up(r.confidence);
@@ -123,7 +159,7 @@ export function normalizeDefensiveAlignment(raw: unknown, ctx: AlignmentContext)
     analysisRunId: ctx.analysisRunId,
     front: ctx.front,
     defensivePersonnel: ctx.defensivePersonnel,
-    nickelSide, dl, linebackers,
+    nickelSide, dl, linebackers, secondary,
     evidenceFrameIndices: frames,
     confidence: c === 'HIGH' || c === 'CONFIRMED' ? 'HIGH' : c === 'MEDIUM' ? 'MEDIUM' : 'LOW'
   };
