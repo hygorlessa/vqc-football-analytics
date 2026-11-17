@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type MascotMood = 'idle' | 'thinking' | 'talking' | 'celebrating' | 'puzzled' | 'writing';
+export type MascotMood = 'idle' | 'thinking' | 'talking' | 'celebrating' | 'puzzled' | 'writing' | 'hiding' | 'peeking' | 'key';
 
 interface PixelFootballMascotProps {
   mood?: MascotMood;
@@ -81,8 +81,14 @@ export const PixelFootballMascot: React.FC<PixelFootballMascotProps> = ({
         .vqc-line-3 { animation-delay: 1.6s; }
         .vqc-pencil { animation: vqc-pencil-move 2.4s linear infinite; }
         .vqc-look { animation: vqc-look-around 7s ease-in-out infinite; }
+        @keyframes vqc-hands-press { 0% { transform: translateY(3px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
+        @keyframes vqc-key-swing { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+        @keyframes vqc-peek-finger { 0%, 60%, 100% { transform: translateY(0); } 70%, 90% { transform: translateY(-1px); } }
+        .vqc-hands { animation: vqc-hands-press 0.35s ease-out both; }
+        .vqc-key { transform-box: fill-box; transform-origin: 20% 50%; animation: vqc-key-swing 1.4s ease-in-out infinite; }
+        .vqc-peek { animation: vqc-peek-finger 2.2s ease-in-out infinite; }
         @media (prefers-reduced-motion: reduce) {
-          .vqc-float, .vqc-celebrate, .vqc-thinking, .vqc-puzzled, .vqc-blink, .vqc-mouth-talk, .vqc-mic-led, .vqc-dot-1, .vqc-dot-2, .vqc-dot-3, .vqc-sparkle, .vqc-writing, .vqc-line, .vqc-pencil, .vqc-look { animation: none !important; }
+          .vqc-float, .vqc-celebrate, .vqc-thinking, .vqc-puzzled, .vqc-blink, .vqc-mouth-talk, .vqc-mic-led, .vqc-dot-1, .vqc-dot-2, .vqc-dot-3, .vqc-sparkle, .vqc-writing, .vqc-line, .vqc-pencil, .vqc-look, .vqc-hands, .vqc-key, .vqc-peek { animation: none !important; }
         }      `}</style>
 
       {/* SVG Retro Pixel Art Football (24x24 pixel grid) */}
@@ -175,7 +181,7 @@ export const PixelFootballMascot: React.FC<PixelFootballMascotProps> = ({
         <rect x="8" y="16" width="1" height="1" fill="#A5F3FC" />
 
         {/* --- MASCOT EYES --- */}
-        {mood === 'celebrating' ? (
+        {mood === 'hiding' ? null : mood === 'celebrating' ? (
           /* Happy "^ ^" eyes */
           <g>
             <rect x="8" y="11" width="1" height="1" fill="#FFFFFF" />
@@ -256,6 +262,51 @@ export const PixelFootballMascot: React.FC<PixelFootballMascotProps> = ({
               <rect x="21" y="15" width="1" height="3" fill="#FACC15" />
               <rect x="21" y="18" width="1" height="1" fill="#1E293B" />
             </g>
+          </g>
+        )}
+        {/* Password typed: both gloves cover the eyes. */}
+        {mood === 'hiding' && (
+          <g data-testid="mascot-hands" className="vqc-hands">
+            <rect x="6" y="10" width="6" height="5" fill="#271306" />
+            <rect x="7" y="10" width="4" height="4" fill="#F1C9A0" />
+            <rect x="7" y="13" width="4" height="1" fill="#D4A373" />
+            <rect x="9" y="10" width="1" height="3" fill="#D4A373" />
+            <rect x="12" y="10" width="6" height="5" fill="#271306" />
+            <rect x="13" y="10" width="4" height="4" fill="#F1C9A0" />
+            <rect x="13" y="13" width="4" height="1" fill="#D4A373" />
+            <rect x="15" y="10" width="1" height="3" fill="#D4A373" />
+          </g>
+        )}
+        {/* Password shown: one glove stays, the other lifts so one eye looks at the screen. */}
+        {mood === 'peeking' && (
+          <g data-testid="mascot-peek">
+            <g className="vqc-hands">
+              <rect x="6" y="10" width="6" height="5" fill="#271306" />
+              <rect x="7" y="10" width="4" height="4" fill="#F1C9A0" />
+              <rect x="7" y="13" width="4" height="1" fill="#D4A373" />
+              <rect x="9" y="10" width="1" height="3" fill="#D4A373" />
+            </g>
+            <g className="vqc-peek">
+              <rect x="15" y="6" width="6" height="4" fill="#271306" />
+              <rect x="16" y="7" width="4" height="2" fill="#F1C9A0" />
+              <rect x="16" y="9" width="1" height="1" fill="#D4A373" />
+            </g>
+          </g>
+        )}
+        {/* Recovery: holds a golden key. */}
+        {mood === 'key' && (
+          <g data-testid="mascot-key" className="vqc-key">
+            <rect x="16" y="14" width="5" height="1" fill="#A16207" />
+            <rect x="15" y="15" width="1" height="3" fill="#A16207" />
+            <rect x="21" y="15" width="1" height="3" fill="#A16207" />
+            <rect x="16" y="18" width="5" height="1" fill="#A16207" />
+            <rect x="16" y="15" width="5" height="3" fill="#FACC15" />
+            <rect x="17" y="16" width="3" height="1" fill="#271306" />
+            <rect x="21" y="19" width="2" height="1" fill="#A16207" />
+            <rect x="18" y="19" width="3" height="1" fill="#FACC15" />
+            <rect x="18" y="20" width="1" height="2" fill="#FACC15" />
+            <rect x="20" y="20" width="1" height="1" fill="#FACC15" />
+            <rect x="17" y="21" width="2" height="1" fill="#A16207" />
           </g>
         )}
         {mood === 'puzzled' && (

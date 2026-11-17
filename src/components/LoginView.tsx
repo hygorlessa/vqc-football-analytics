@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Lock, Mail, User as UserIcon, AlertCircle, RefreshCw, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import {LanguageSelector,useLocale} from '../i18n/LocaleContext';
 import { ThemeToggle } from './ThemeToggle';
-import { PixelFootballMascot } from './copilot/PixelFootballMascot';
+import { PixelFootballMascot, type MascotMood } from './copilot/PixelFootballMascot';
+import { MOOD_MIN_HOLD_MS, useHeldMood } from './copilot/heldMood';
 
 const FIELD_ICON = 'pointer-events-none absolute left-4 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-slate-500';
 const FIELD = 'w-full rounded-2xl border border-transparent bg-white/[0.06] py-4 pl-12 pr-4 text-[15px] text-white placeholder:text-slate-500 outline-none transition focus:border-white/25 focus:bg-white/10';
@@ -42,6 +43,33 @@ export const LoginView: React.FC = () => {
   const [localError, setLocalError] = useState<string | null>(null);
   const [resetSent, setResetSent] = useState<boolean>(false);
 
+  // Coach Pigskin follows what the person is doing. Reactions (confused, celebrating) are short-lived on their own;
+  // useHeldMood also keeps every pose on screen long enough to be seen.
+  const [focusKind, setFocusKind] = useState<'text' | 'password' | null>(null);
+  const [reaction, setReaction] = useState<'puzzled' | 'celebrating' | null>(null);
+  useEffect(() => {
+    if (!reaction) return;
+    const id = setTimeout(() => setReaction(null), MOOD_MIN_HOLD_MS[reaction]);
+    return () => clearTimeout(id);
+  }, [reaction]);
+  const desiredMood: MascotMood =
+    reaction ??
+    (submitting ? 'thinking'
+      : focusKind === 'password' ? (showPassword ? 'peeking' : 'hiding')
+      : focusKind === 'text' ? 'writing'
+      : view === 'reset' ? 'key'
+      : 'idle');
+  const mood = useHeldMood(desiredMood);
+
+  const onFormFocus = (e: React.FocusEvent<HTMLFormElement>) => {
+    const el = e.target as HTMLElement;
+    if (el.closest('[data-secret]')) setFocusKind('password');
+    else setFocusKind(el.tagName === 'INPUT' ? 'text' : null);
+  };
+  const onFormBlur = (e: React.FocusEvent<HTMLFormElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusKind(null);
+  };
+
   const goTo = (next: View) => {
     setView(next);
     setLocalError(null);
@@ -56,6 +84,7 @@ export const LoginView: React.FC = () => {
       if (view === 'reset') {
         await sendPasswordReset(email);
         setResetSent(true);
+        setReaction('celebrating');
       } else if (view === 'signin') {
         await signInWithEmail(email, password);
       } else {
@@ -63,6 +92,7 @@ export const LoginView: React.FC = () => {
       }
     } catch (err: any) {
       setLocalError(err.message || 'Authentication failed');
+      setReaction('puzzled');
     } finally {
       setSubmitting(false);
     }
@@ -75,6 +105,7 @@ export const LoginView: React.FC = () => {
       await signInWithGoogle();
     } catch (err: any) {
       setLocalError(err.message || 'Google Sign-In failed');
+      setReaction('puzzled');
     } finally {
       setSubmitting(false);
     }
@@ -113,7 +144,7 @@ export const LoginView: React.FC = () => {
 
         <div className="relative space-y-3 text-center">
           <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-[1.75rem] border border-white/10 bg-white/10 shadow-xl">
-            <PixelFootballMascot mood="idle" size="lg" />
+            <PixelFootballMascot mood={mood} size="lg" />
           </div>
           <h1 className="pt-1 text-2xl font-bold tracking-tight text-white">{title}</h1>
           <p className="mx-auto max-w-xs text-sm leading-relaxed text-slate-400">{subtitle}</p>
@@ -164,7 +195,7 @@ export const LoginView: React.FC = () => {
                 <button type="button" onClick={() => goTo('signin')} className={PRIMARY}>{t('Back to sign in')}</button>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="relative space-y-3">
+              <form onSubmit={handleSubmit} onFocus={onFormFocus} onBlur={onFormBlur} className="relative space-y-3">
                 {view === 'signup' && (
                   <div className="relative">
                     <UserIcon className={FIELD_ICON} aria-hidden="true" />
@@ -194,7 +225,7 @@ export const LoginView: React.FC = () => {
                 </div>
 
                 {view !== 'reset' && (
-                  <div className="relative">
+                  <div className="relative" data-secret="true">
                     <Lock className={FIELD_ICON} aria-hidden="true" />
                     <input
                       type={showPassword ? 'text' : 'password'}

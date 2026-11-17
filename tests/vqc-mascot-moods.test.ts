@@ -7,7 +7,7 @@ import { PixelFootballMascot, type MascotMood } from '../src/components/copilot/
 const html = (mood: MascotMood) => renderToStaticMarkup(React.createElement(PixelFootballMascot, { mood }));
 
 test('every mascot mood renders and only its own overlay appears', () => {
-  const moods: MascotMood[] = ['idle', 'thinking', 'talking', 'celebrating', 'puzzled', 'writing'];
+  const moods: MascotMood[] = ['idle', 'thinking', 'talking', 'celebrating', 'puzzled', 'writing', 'hiding', 'peeking', 'key'];
   for (const m of moods) assert.ok(html(m).includes('<svg'), m);
   assert.ok(html('thinking').includes('class="vqc-dot-1"'));
   assert.ok(!html('idle').includes('class="vqc-dot-1"'));
