@@ -1,17 +1,17 @@
 # Graph Report - VQC-COPILOT  (2026-11-17)
 
 ## Corpus Check
-- 996 files · ~726,629 words
+- 996 files · ~726,980 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 29 file(s) not represented in the graph (top: .log 9, (none) 5, .jsonl 5)
 
 ## Summary
-- 8009 nodes · 16363 edges · 559 communities (482 shown, 77 thin omitted)
+- 8009 nodes · 16366 edges · 556 communities (479 shown, 77 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 520 edges (avg confidence: 0.92)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3e80f8fe`
+- Built from commit: `216b7381`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -48,7 +48,6 @@
 - annotate-trajectories-offline.py
 - TacticalField2D.tsx
 - env
-- FilmRoom.tsx
 - app.ts
 - normalizedCurriculum.ts
 - formationCoachComparison.ts
@@ -407,7 +406,6 @@
 - VQC 7.3 — Benchmark Center e preparação multimodal do vídeo
 - .processSnapMedia
 - VQC P7-G10.14 — Offline conservative Vertex monetary envelope (DRAFT)
-- ThemeContext.tsx
 - VQC v7.2.0 — External Football Curriculum & Multisource Benchmark Memory
 - VQC P7-G10.23 — Atomic audit stage publication
 - Gemini CLI Tool Mapping
@@ -526,13 +524,12 @@
 - P7-G10.6 — Coach UI E2E with real localhost emulators
 - modelReadiness.ts
 - vqc-p7g1032-exact-media-selection.test.ts
-- VQC P8.2 — Mobile continuity across the scouting workspace
 - src/README.md
 - Hermes Agent Tool Mapping
 - Marcação automática só com vídeo — pesquisa de fontes públicas
 - What users of the original hate and want
 - formationDevelopmentComparisonP7G105.ts
-- CostIntelligence.tsx
+- useLocale
 - scene
 - VQC P7-G10.11 — Independent checkpoint custody + synthetic CAS
 - vertexSafeFrameLabelP7G1038.ts
@@ -568,7 +565,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (559 total, 77 thin omitted)
+## Communities (556 total, 77 thin omitted)
 
 ### Community 0 - "ref_node_assert"
 Cohesion: 0.10
@@ -576,7 +573,7 @@ Nodes (18): forwardAsyncErrors(), createCachedProbe(), StoredRecord, assertEmula
 
 ### Community 1 - "App.tsx"
 Cohesion: 0.12
-Nodes (35): Task 3: Shared team access, creation, and management screens, version, TeamContext, APP_VERSION, TeamStaffRole, clearMediaBlobCache(), MediaSessionLogoutResult, App() (+27 more)
+Nodes (33): Task 3: Shared team access, creation, and management screens, version, TeamContext, APP_VERSION, TeamStaffRole, clearMediaBlobCache(), MediaSessionLogoutResult, App() (+25 more)
 
 ### Community 2 - "ref_node_crypto"
 Cohesion: 0.09
@@ -691,16 +688,12 @@ Cohesion: 0.12
 Nodes (33): atomic_write_json(), build_parser(), build_recovery_draft(), is_number(), main(), parse_args(), prepare_legacy_recovery(), read_legacy_recovery() (+25 more)
 
 ### Community 30 - "TacticalField2D.tsx"
-Cohesion: 0.10
-Nodes (24): CoverageCall, DefensiveFront, DefensivePersonnel, OffensivePersonnel, useOptionalAuth(), BoxAdvantageAnalysis, FIELD_CHIP_ON, fieldChipTone() (+16 more)
+Cohesion: 0.09
+Nodes (30): CoverageCall, DefensiveFront, DefensivePersonnel, OffensivePersonnel, useOptionalAuth(), BoxAdvantageAnalysis, FIELD_CHIP_ON, fieldChipTone() (+22 more)
 
 ### Community 31 - "env"
 Cohesion: 0.05
 Nodes (41): CI, FIREBASE_CLI_DISABLE_UPDATE_CHECK, FIREBASE_TOKEN, GCP_PROJECT_ID, GCP_SERVICE_ACCOUNT_KEY, GOOGLE_APPLICATION_CREDENTIALS, GOOGLE_CLOUD_PROJECT, NODE_ENV (+33 more)
-
-### Community 32 - "FilmRoom.tsx"
-Cohesion: 0.18
-Nodes (17): browserStorage(), CoachTip(), ActionMenu(), ActionMenuItem, ProgressBar(), VideoUploadZone(), Games(), Props (+9 more)
 
 ### Community 33 - "app.ts"
 Cohesion: 0.08
@@ -744,7 +737,7 @@ Nodes (37): scripts, audit:dev:readiness:wif, audit:vertex:readonly, audit:verte
 
 ### Community 43 - "i18n.ts"
 Cohesion: 0.07
-Nodes (30): allPortugueseSourcePairs, localeLabels, nativeSourceTranslations, pairs, portugueseSourcePairs, preferredLocale(), resolveLocale(), supportedLocales (+22 more)
+Nodes (33): allPortugueseSourcePairs, localeLabels, nativeSourceTranslations, pairs, portugueseSourcePairs, preferredLocale(), resolveLocale(), supportedLocales (+25 more)
 
 ### Community 44 - "vertexReconciliationCaseP7G1029.ts"
 Cohesion: 0.15
@@ -823,8 +816,8 @@ Cohesion: 0.06
 Nodes (55): bootstrapPage(), brandMarkup(), broadcast(), chmodOwnerOnly(), clients, companionUrl(), computeAcceptKey(), CONTENT_DIR (+47 more)
 
 ### Community 63 - "FilmRoom.tsx"
-Cohesion: 0.16
-Nodes (15): CoachSnapSituationEditor(), ConfidenceBadge(), AgentHeader(), Panel(), QcFlag(), WinTile(), FilmShortcutHelp(), shortcutTargetFlags() (+7 more)
+Cohesion: 0.13
+Nodes (20): Landscape viewport height and safe area, Observed risk, Verification and caveats, VQC P8.2 — Mobile continuity across the scouting workspace, CoachSnapSituationEditor(), AgentHeader(), Panel(), QcFlag() (+12 more)
 
 ### Community 64 - "trajectoryCalibrationSchema.ts"
 Cohesion: 0.09
@@ -875,8 +868,8 @@ Cohesion: 0.17
 Nodes (4): OfflineSupervisorRiskDiagnosticTests, read_json(), SyntheticRiskFixture, write_json()
 
 ### Community 76 - "QCQueue.tsx"
-Cohesion: 0.20
-Nodes (17): classifySnapAuditBucket(), isFailedSnapRecord(), isInconsistentSnapRecord(), isPendingAuditSnapRecord(), isTerminalAuditedSnapRecord(), Skeleton(), StatCard(), browserStorage() (+9 more)
+Cohesion: 0.12
+Nodes (29): classifySnapAuditBucket(), isFailedSnapRecord(), isInconsistentSnapRecord(), isPendingAuditSnapRecord(), isTerminalAuditedSnapRecord(), ProgressBar(), Skeleton(), browserStorage() (+21 more)
 
 ### Community 77 - "multiClipTrackingDatasetSchema.ts"
 Cohesion: 0.08
@@ -964,7 +957,7 @@ Nodes (15): MediaPlaybackStatus, canCoachConfirmSnapMoment(), describeMediaPlayb
 
 ### Community 99 - "client.ts"
 Cohesion: 0.08
-Nodes (30): StorageConfigStatus, MediaErrorMetadata, OpponentRecord, api, buildAuthenticatedMediaUrl(), fetchJson(), getAuthHeaders(), mediaBlobUrlCache (+22 more)
+Nodes (28): StorageConfigStatus, MediaErrorMetadata, buildAuthenticatedMediaUrl(), fetchJson(), getAuthHeaders(), mediaBlobUrlCache, MediaSessionLogoutStatus, FirebaseWebConfig (+20 more)
 
 ### Community 100 - "substitutions"
 Cohesion: 0.10
@@ -1027,8 +1020,8 @@ Cohesion: 0.06
 Nodes (41): dependencies, dotenv@^17.2.3, express@^4.21.2, @google-cloud/firestore@^9.3.1, @google-cloud/storage@^8.2.0, lucide-react@^0.546.0, motion@^12.23.24, react@^19.0.1 (+33 more)
 
 ### Community 115 - "fill"
-Cohesion: 0.10
-Nodes (65): Changes, Observed risk, lucide-react, LiveTendencyRow, fill(), CoachCopilotLauncher(), FormationCounterCardView(), chip() (+57 more)
+Cohesion: 0.09
+Nodes (62): Changes, lucide-react, OpponentRecord, fill(), api, ConfidenceBadge(), ActionMenuItem, Badge() (+54 more)
 
 ### Community 116 - "developmentVisualCohortP7G1017.ts"
 Cohesion: 0.07
@@ -1311,8 +1304,8 @@ Cohesion: 0.18
 Nodes (11): mode, default, description, options, required, type, on, pull_request (+3 more)
 
 ### Community 189 - "QCQueue.tsx"
-Cohesion: 0.16
-Nodes (17): canRestoreQcStatus(), COACH_WRITABLE_QC_STATUSES, Decision, DECISION_PATCH, DECISION_REASON, FilterMode, FrameThumb(), hasNoClassification() (+9 more)
+Cohesion: 0.14
+Nodes (19): browserStorage(), CoachTip(), canRestoreQcStatus(), COACH_WRITABLE_QC_STATUSES, Decision, DECISION_PATCH, DECISION_REASON, FilterMode (+11 more)
 
 ### Community 190 - "vqc-v73-video-playback.test.ts"
 Cohesion: 0.11
@@ -2094,10 +2087,6 @@ Nodes (6): FrameExtractionError, MediaProcessingError, cachedFfmpegAvailability,
 Cohesion: 0.40
 Nodes (4): Blocked next: durable atomic reservation, Integration state, VQC P7-G10.14 — Offline conservative Vertex monetary envelope (DRAFT), What is implemented
 
-### Community 391 - "ThemeContext.tsx"
-Cohesion: 0.30
-Nodes (12): browserStorage(), fallback, ThemeContext, ThemeProvider(), ThemeValue, oppositeThemeMode(), readStoredThemeMode(), resolveThemeMode() (+4 more)
-
 ### Community 392 - "VQC v7.2.0 — External Football Curriculum & Multisource Benchmark Memory"
 Cohesion: 0.29
 Nodes (6): Addendum — VQC 7.2.1 hardening, Critical integrity rule, Major changes, Purpose, Sources integrated, VQC v7.2.0 — External Football Curriculum & Multisource Benchmark Memory
@@ -2347,7 +2336,7 @@ Cohesion: 0.50
 Nodes (3): Automated Quality Commands, Baseline Architectural Invariants, VQC Football Intelligence — Quality Gates & Verification
 
 ### Community 517 - "react"
-Cohesion: 0.15
+Cohesion: 0.16
 Nodes (17): react, react-dom, CopilotAnswer, makeTranslate(), ChatMessage, CoachCopilotDrawer(), parseCvCandidateFile(), MascotMood (+9 more)
 
 ### Community 518 - "VQC P8.5 — Film Room: rolagem unificada e reprodução próxima do vídeo"
@@ -2450,10 +2439,6 @@ Nodes (5): classifyModelMetadataError(), detail, ModelMetadataReadiness, ModelMe
 Cohesion: 0.19
 Nodes (10): @google/genai@^2.4.0, @google/genai, OUTPUT_CAPS, VertexExecutionProfileP7G1013, VQC_VERTEX_PROFILE_VERSION, ALL_AGENTS, client, clip (+2 more)
 
-### Community 545 - "VQC P8.2 — Mobile continuity across the scouting workspace"
-Cohesion: 0.50
-Nodes (3): Landscape viewport height and safe area, Verification and caveats, VQC P8.2 — Mobile continuity across the scouting workspace
-
 ### Community 546 - "src/README.md"
 Cohesion: 0.25
 Nodes (5): Frontend Subsystem Blueprint, Global Side Effects, Overview, Subdirectories & Boundaries, Verification
@@ -2474,9 +2459,9 @@ Nodes (3): What they ask for, What they hate, What users of the original hate an
 Cohesion: 0.09
 Nodes (28): FORMATION_DATASET_GATE_CONTRACT, FormationDatasetAttestation, FormationDatasetAttestationSchema, AXES, AxisAggregate, compareFormationDevelopment(), count(), DevelopmentBenchmarkScope (+20 more)
 
-### Community 551 - "CostIntelligence.tsx"
-Cohesion: 0.52
-Nodes (6): brl(), CostIntelligence(), displayRate(), format(), n(), num()
+### Community 551 - "useLocale"
+Cohesion: 0.20
+Nodes (17): LiveTendencyRow, CoachCopilotLauncher(), FormationCounterCardView(), chip(), DISTANCES, LiveTendencyPanel(), useLocale(), brl() (+9 more)
 
 ### Community 553 - "VQC P7-G10.11 — Independent checkpoint custody + synthetic CAS"
 Cohesion: 0.33
@@ -2507,7 +2492,7 @@ Nodes (4): Critical User Journeys (CUJs), CUJ 1: Coach Audits Complex Split-Fiel
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Coach Copilot Component` connect `Coach Copilot Component` to `Coach Copilot & Pixel Football Mascot Implementation Plan`?**
-  _High betweenness centrality (0.135) - this node is a cross-community bridge._
+  _High betweenness centrality (0.140) - this node is a cross-community bridge._
 - **Are the 27 inferred relationships involving `SnapMaster` (e.g. with `1. [`server/types/football.ts`](../../server/types/football.ts) (Modify)` and `3. Data Contracts & Domain Model Reuse`) actually correct?**
   _`SnapMaster` has 27 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `RFC-6455`, `RFC-4180`, `RFC-9110` to the rest of the system?**
@@ -2515,8 +2500,8 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `ref_node_assert` be split into smaller, more focused modules?**
   _Cohesion score 0.09639953542392567 - nodes in this community are weakly interconnected._
 - **Why does `Verification` connect `Coach Copilot Component` to `argparse`?**
-  _High betweenness centrality (0.135) - this node is a cross-community bridge._
+  _High betweenness centrality (0.140) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `FirestoreRepository` (e.g. with `🔴 Blockers (Must Resolve Before Implementation)` and `3. Transparência sobre Datasets, Credenciais e Limitações de Produção (ETAPA 7)`) actually correct?**
   _`FirestoreRepository` has 2 INFERRED edges - model-reasoned connections that need verification._
 - **Should `App.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.11818181818181818 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.11733615221987315 - nodes in this community are weakly interconnected._
