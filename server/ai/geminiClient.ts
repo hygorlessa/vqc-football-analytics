@@ -23,10 +23,21 @@ import { VQC_FLAGSHIP_MODEL } from '../config/flagshipModelPricing';
  * no recommendation was found, so none is forced and the model default applies. Older families keep temperature 0.
  */
 export const samplingFor = (model: string): { temperature?: number } =>
-  model.startsWith('gemini-3') ? { temperature: 1 } : model.startsWith('gemini-4') ? {} : { temperature: 0 };
+  model.startsWith('gemini-3') ? { temperature: 1 } : model.startsWith('gemini-4') || isClaudeModel(model) ? {} : { temperature: 0 };
 
+// 429 is Vertex shared-capacity pressure; 529 is Anthropic's "overloaded". Neither executes the request.
 const isVertexQuotaError = (err: any): boolean =>
-  err?.status === 429 || err?.code === 429 || /RESOURCE_EXHAUSTED|\b429\b/.test(String(err?.message || ''));
+  err?.status === 429 || err?.status === 529 || err?.code === 429 || /RESOURCE_EXHAUSTED|overloaded_error|\b429\b|\b529\b/.test(String(err?.message || ''));
+
+/** Downloads one of our own frames (gs://bucket/path) so Claude can receive it as a base64 image. */
+async function loadGcsImage(gcsUri: string): Promise<{ data: Buffer; mediaType: string }> {
+  const m = /^gs:\/\/([^/]+)\/(.+)$/.exec(gcsUri);
+  if (!m) throw new Error('CLAUDE_FRAME_URI_INVALID');
+  const file = GCPConfig.getStorage().bucket(m[1]).file(m[2]);
+  const [data] = await file.download();
+  const [meta] = await file.getMetadata();
+  return { data, mediaType: String(meta.contentType || 'image/jpeg') };
+}
 
 /**
  * Retries ONE provider call a couple of times when Vertex answers 429. A 429 is not executed and not billed, and the retry
@@ -68,6 +79,7 @@ const truncationNote = (response: any): string =>
   response?.candidates?.[0]?.finishReason === 'MAX_TOKENS'
     ? ' The model stopped at its output limit (MAX_TOKENS; thinking and the answer share one budget), so the answer was cut off.'
     : '';
+import { generateWithClaude, getClaudeVertexClient, isClaudeModel } from './claudeClient';
 import { acrossToOffenseLane, acrossToOffenseSide, applyCensusToGeometry, compareCensuses, normalizeOffenseCensus, resolveFacing } from '../football/playerCensus';
 import { filmIngestHint } from '../analytics/filmIngestContext';
 import { TACTICAL_ANALYST_SYSTEM_PROMPT, PROMPT_VERSION as TACTICAL_PROMPT_VERSION } from '../prompts/tacticalAnalyst';
@@ -172,6 +184,16 @@ export class GeminiAIService {
       }
     }
     return this.clientInstance;
+  }
+
+  /**
+   * One entry point for the four paid agents: Claude models go through the Claude adapter (frames as images, no video),
+   * every other model through the Gemini SDK exactly as before.
+   */
+  private static callModel(client: GoogleGenAI, agent: string, request: any): Promise<any> {
+    if (!isClaudeModel(request.model)) return client.models.generateContent(request);
+    const claude = getClaudeVertexClient(String(GCPConfig.getProjectId() ?? ''),process.env.VQC_CLAUDE_INFERENCE_LOCATION || process.env.VQC_VERTEX_INFERENCE_LOCATION || 'global');
+    return generateWithClaude(request, agent, { client: claude, loadImage: loadGcsImage });
   }
 
   /** Read-only SDK models.get (GET): no generateContent, no video frames, no billable model tokens.
@@ -486,7 +508,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
 
     let response: any;
     try {
-      response = await meteredVertexCall(() => retryOnVertexQuota(() => client.models.generateContent({
+      response = await meteredVertexCall(() => retryOnVertexQuota(() => this.callModel(client, 'FORMATION_VERIFIER', {
         model: modelName,
         contents: [{ role: 'user', parts: [...mediaParts, { text: `${FORMATION_VERIFIER_SYSTEM_PROMPT}\n\n${runtimeCurriculumContext('FORMATION')}\n\n${prompt}` }] }],
         config: {
@@ -900,7 +922,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
 
     let response: any;
     try {
-      response = await meteredVertexCall(() => retryOnVertexQuota(() => client.models.generateContent({
+      response = await meteredVertexCall(() => retryOnVertexQuota(() => this.callModel(client, 'FILM_TAGGER', {
         model: modelName,
         contents: [
           {
@@ -1357,7 +1379,7 @@ Return strictly JSON matching these exact enum options:
 
     let response: any;
     try {
-      response = await meteredVertexCall(() => retryOnVertexQuota(() => client.models.generateContent({
+      response = await meteredVertexCall(() => retryOnVertexQuota(() => this.callModel(client, 'TACTICAL_ANALYST', {
         model: modelName,
         contents: [
           {
@@ -1817,7 +1839,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
 
     let response: any;
     try {
-      response = await meteredVertexCall(() => retryOnVertexQuota(() => client.models.generateContent({
+      response = await meteredVertexCall(() => retryOnVertexQuota(() => this.callModel(client, 'QC_VALIDATOR', {
         model: modelName,
         contents: [
           {

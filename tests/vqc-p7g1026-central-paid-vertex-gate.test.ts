@@ -9,7 +9,7 @@ const fixedDate=new Date('2026-10-26T16:05:00.000Z');
 const context={
   ownerId:'SYNTHETIC-OWNER',gameId:'SYNTHETIC-GAME',
   snapId:'SYNTHETIC-SNAP',analysisRunId:'SYNTHETIC-ANALYSIS-RUN',
-  agent:'FILM_TAGGER' as const,modelName:'gemini-4-hydrogen',
+  agent:'FILM_TAGGER' as const,modelName:'claude-sonnet-5',
   evidenceVersion:1,requestId:'VQC-SYNTHETIC-STABLE-REQUEST-001'
 };
 const operator={
@@ -75,8 +75,9 @@ describe('P7-G10.26 central paid Vertex fail-closed admission',()=>{
     assert.equal(x.request.period,'2026-10');
     assert.equal(x.request.ownerId,context.ownerId);
     assert.equal(x.request.requestId,context.requestId);
-    assert.equal(x.request.knownInputCeilingTokens,1_048_576);
-    assert.equal(x.request.knownOutputCeilingTokens,65_536);
+    // Claude's input ceiling is real (the adapter refuses anything larger), so it reserves against 300K in / 20K out
+    assert.equal(x.request.knownInputCeilingTokens,300_000);
+    assert.equal(x.request.knownOutputCeilingTokens,20_000);
     assert.equal(x.maxMonthlyCapCents,125);
     assert.equal(x.policySha256,'a'.repeat(64));
   });
@@ -94,7 +95,7 @@ describe('P7-G10.26 central paid Vertex fail-closed admission',()=>{
   it('routes all seven generateContent sites through the protected meter',()=>{
     const ai=readFileSync(new URL('../server/ai/geminiClient.ts',import.meta.url),'utf8');
     const meter=readFileSync(new URL('../server/services/aiUsageMeter.ts',import.meta.url),'utf8');
-    assert.equal((ai.match(/models\.generateContent\(/g)||[]).length,7);
+    assert.equal((ai.match(/models\.generateContent\(/g)||[]).length+(ai.match(/this\.callModel\(client,/g)||[]).length-1,7);
     assert.equal((ai.match(/meteredVertexCall\(/g)||[]).length,7);
     assert.match(meter,/preparePaidVertexAdmissionP7G1026/);
     const executor=readFileSync(new URL('../server/services/vertexReservedExecutorP7G1027.ts',import.meta.url),'utf8');

@@ -42,6 +42,6 @@ test('a 429 reported only in the message text is recognized too', async () => {
 test('all four paid agents run their provider call through the retry, inside the spend gate', () => {
   const src = readFileSync(new URL('../server/ai/geminiClient.ts', import.meta.url), 'utf8');
   for (const agent of ['FORMATION_VERIFIER', 'FILM_TAGGER', 'TACTICAL_ANALYST', 'QC_VALIDATOR']) {
-    assert.match(src, new RegExp(`meteredVertexCall\\(\\(\\) => retryOnVertexQuota\\(\\(\\) => client\\.models\\.generateContent\\(\\{[\\s\\S]*?\\}\\), '${agent}'\\), \\{ownerId`), agent);
+    assert.match(src, new RegExp(`meteredVertexCall\\(\\(\\) => retryOnVertexQuota\\(\\(\\) => this\\.callModel\\(client, '${agent}', \\{[\\s\\S]*?\\}\\), '${agent}'\\), \\{ownerId`), agent);
   }
 });

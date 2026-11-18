@@ -7,7 +7,7 @@ import {
 } from '../server/services/paidVertexRequestIdentityP0';
 
 const ownerId='SYNTHETIC-OWNER';
-const modelName='gemini-4-hydrogen';
+const modelName='claude-sonnet-5';
 const sourceSha256=fingerprintPaidVertexSourceP0({
   game:'synthetic-game',snap:'synthetic-snap',evidenceVersion:3
 });
@@ -48,7 +48,7 @@ describe('P0 paid Vertex request lineage, no live billing',()=>{
     const src=readFileSync(new URL('../server/ai/geminiClient.ts',import.meta.url),'utf8');
     const api=readFileSync(new URL('../server/routes/api.ts',import.meta.url),'utf8');
     const meter=readFileSync(new URL('../server/services/aiUsageMeter.ts',import.meta.url),'utf8');
-    assert.equal((src.match(/models\.generateContent\(/g)||[]).length,7);
+    assert.equal((src.match(/models\.generateContent\(/g)||[]).length+(src.match(/this\.callModel\(client,/g)||[]).length-1,7);
     assert.equal((src.match(/meteredVertexCall\(/g)||[]).length,7);
     assert.match(src,/agent:'MODEL_SMOKE_TEST',modelName:model,evidenceVersion:1,requestId/);
     assert.match(src,/agent:'SINGLE_FRAME_BENCHMARK',[\s\S]{0,160}requestId:params\.requestId,media:/);

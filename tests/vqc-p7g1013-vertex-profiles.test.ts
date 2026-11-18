@@ -71,9 +71,11 @@ describe('P7-G10.13 Vertex multimodal model execution profiles',()=>{
    const generators=source.match(/\.models\.generateContent\(/g)||[];
    const meters=source.match(/meteredVertexCall\(/g)||[];
    const profiles=source.match(/buildVertexExecutionProfileP7G1013\(/g)||[];
-   assert.equal(generators.length,7);
-   assert.equal(meters.length,generators.length);
-   assert.equal(profiles.length,generators.length);
+   // the four agents reach the provider through one dispatcher (this.callModel), which holds a single generateContent
+   const sites=generators.length+(source.match(/this\.callModel\(client,/g)||[]).length-1;
+   assert.equal(sites,7);
+   assert.equal(meters.length,sites);
+   assert.equal(profiles.length,sites);
    for(const agent of ALL_AGENTS){
      // SCOUT / SPECIAL_TEAMS are selected dynamically by the shared specialist.
      if(agent==='SPECIAL_TEAMS')continue;

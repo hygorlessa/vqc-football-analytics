@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { GCPConfig } from '../config/gcpConfig';
-import { VQC_CARBON_MODEL, VQC_FLAGSHIP_MODEL, VQC_PREVIOUS_FLAGSHIP_MODEL } from '../config/flagshipModelPricing';
-import { LEGACY_FAST_AND_VIDEO_MODEL, VQC_FAST_MODEL, VQC_VIDEO_MODEL } from './engineConfig';
+import { VQC_CARBON_MODEL, VQC_FLAGSHIP_MODEL, VQC_HYDROGEN_MODEL, VQC_PREVIOUS_FLAGSHIP_MODEL } from '../config/flagshipModelPricing';
+import { LEGACY_FAST_AND_VIDEO_MODELS, VQC_FAST_MODEL, VQC_VIDEO_MODEL } from './engineConfig';
 import { isSafeOpponentId } from './opponentId';
 import {
   GameRecord,
@@ -1456,11 +1456,11 @@ export class FirestoreRepository {
     const existing = doc.data() as EngineConfig;
     // One-time migration of the prior defaults. Do not clobber explicit nondefault models.
     const patch: Partial<EngineConfig> = {};
-    if (existing.geminiDeepModel === 'gemini-2.5-pro' || existing.geminiDeepModel === VQC_PREVIOUS_FLAGSHIP_MODEL || existing.geminiDeepModel === VQC_CARBON_MODEL) {
+    if (['gemini-2.5-pro', VQC_PREVIOUS_FLAGSHIP_MODEL, VQC_CARBON_MODEL, VQC_HYDROGEN_MODEL].includes(existing.geminiDeepModel)) {
       patch.geminiDeepModel = VQC_FLAGSHIP_MODEL;
     }
-    if (existing.geminiFastModel === LEGACY_FAST_AND_VIDEO_MODEL) patch.geminiFastModel = VQC_FAST_MODEL;
-    if (existing.geminiVideoModel === LEGACY_FAST_AND_VIDEO_MODEL) patch.geminiVideoModel = VQC_VIDEO_MODEL;
+    if (LEGACY_FAST_AND_VIDEO_MODELS.includes(existing.geminiFastModel)) patch.geminiFastModel = VQC_FAST_MODEL;
+    if (LEGACY_FAST_AND_VIDEO_MODELS.includes(existing.geminiVideoModel)) patch.geminiVideoModel = VQC_VIDEO_MODEL;
     if (Object.keys(patch).length > 0) {
       await this.db.collection('engineConfigs').doc(ownerId).set(patch, { merge: true });
       return { ...existing, ...patch };

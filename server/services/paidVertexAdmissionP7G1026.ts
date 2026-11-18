@@ -4,7 +4,7 @@
  * No caller-provided coach pricing, untrusted boolean admission or fallback.
  */
 import {createHash} from 'node:crypto';
-import {VQC_FLAGSHIP_MODEL} from '../config/flagshipModelPricing';
+import {VQC_FLAGSHIP_MODEL,gateCeilingsFor} from '../config/flagshipModelPricing';
 import type {AiCostAgent} from '../analytics/costIntelligence';
 import type {VertexMoneyRequestP7G1014} from '../ai/vertexMoneyPreflightP7G1014';
 
@@ -98,7 +98,8 @@ export function preparePaidVertexAdmissionP7G1026(input:{
       agent:c.agent,
       // Every attempt charges against the full trusted model envelope:
       // no attacker-supplied cheap token estimate can lower the reserve.
-      knownInputCeilingTokens:1_048_576,knownOutputCeilingTokens:65_536
+      knownInputCeilingTokens:gateCeilingsFor(VQC_FLAGSHIP_MODEL).input,
+      knownOutputCeilingTokens:gateCeilingsFor(VQC_FLAGSHIP_MODEL).output
     },
     policySha256:digest,maxMonthlyCapCents:Number(cap),
     allowMultipleHeldReservations

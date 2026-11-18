@@ -49,9 +49,11 @@ export type VertexExecutionProfileP7G1013={
 export function buildVertexExecutionProfileP7G1013(
  modelName:string,agent:AiCostAgent
 ):VertexExecutionProfileP7G1013{
- if(!/^gemini-[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(modelName) ||
+ if(!/^(gemini|claude)-[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(modelName) ||
     !Object.prototype.hasOwnProperty.call(OUTPUT_CAPS,agent))
    throw new Error('VQC_VERTEX_PROFILE_MODEL_OR_AGENT_NOT_ALLOWED');
+ // Claude: effort and max_tokens are set by the Claude adapter, which ignores these Gemini config fields.
+ if(modelName.startsWith('claude-'))return {maxOutputTokens:OUTPUT_CAPS[agent]};
  const isGemini4=modelName.startsWith('gemini-4');
  const maxOutputTokens=(isGemini4&&GEMINI_4_OUTPUT_CAPS[agent])||OUTPUT_CAPS[agent];
  if(!Number.isSafeInteger(maxOutputTokens)||maxOutputTokens<128||
