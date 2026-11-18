@@ -11,8 +11,10 @@
  */
 export const VQC_HYDROGEN_MODEL='gemini-4-hydrogen' as const;
 export const VQC_CLAUDE_MODEL='claude-sonnet-5' as const;
+/** The reserve for when Hydrogen answers 429 (shared capacity): a GA model on its own capacity pool, switched in at deploy time. */
+export const VQC_GEMINI_38_FLASH_MODEL='gemini-3.8-flash' as const;
 /** The only models the paid gates may be pointed at; anything else falls back to the default (Claude). */
-export const VQC_PAID_MODEL_CHOICES=[VQC_CLAUDE_MODEL,VQC_HYDROGEN_MODEL] as const;
+export const VQC_PAID_MODEL_CHOICES=[VQC_CLAUDE_MODEL,VQC_HYDROGEN_MODEL,VQC_GEMINI_38_FLASH_MODEL] as const;
 export type VqcPaidModel=(typeof VQC_PAID_MODEL_CHOICES)[number];
 export function resolvePaidModel(requested:string|undefined):VqcPaidModel{
  return (VQC_PAID_MODEL_CHOICES as readonly string[]).includes(String(requested))?requested as VqcPaidModel:VQC_CLAUDE_MODEL;
@@ -70,6 +72,19 @@ export const VQC_MODEL_PRICING_BRLS=[
   longContextOutputBrlPerMillion:40*VQC_USD_BRL_INDICATIVE_RATE,
   cachedInputBrlPerMillion:0.4*VQC_USD_BRL_INDICATIVE_RATE,
   longContextCachedInputBrlPerMillion:0.8*VQC_USD_BRL_INDICATIVE_RATE
+ },
+ {
+  // UNVERIFIED display estimate for gemini-3.8-flash: search results quote Google's Vertex page at US$0.75 input and
+  // US$3.75 output per million tokens until 2026-12-31 and US$1.50 / US$7.50 from 2027-01-01; the post-promo figures are
+  // used. Long-context tier assumed at twice that and cache read at the Hydrogen ratio. The spend gate does NOT use these
+  // numbers: it uses the separately pinned, deliberately higher ceilings in the operator policy.
+  modelName:VQC_GEMINI_38_FLASH_MODEL,
+  inputBrlPerMillion:1.5*VQC_USD_BRL_INDICATIVE_RATE,
+  outputBrlPerMillion:7.5*VQC_USD_BRL_INDICATIVE_RATE,
+  longContextInputBrlPerMillion:3*VQC_USD_BRL_INDICATIVE_RATE,
+  longContextOutputBrlPerMillion:15*VQC_USD_BRL_INDICATIVE_RATE,
+  cachedInputBrlPerMillion:0.15*VQC_USD_BRL_INDICATIVE_RATE,
+  longContextCachedInputBrlPerMillion:0.3*VQC_USD_BRL_INDICATIVE_RATE
  },
  {
   modelName:VQC_PREVIOUS_FLAGSHIP_MODEL,

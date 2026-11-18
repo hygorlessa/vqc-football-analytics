@@ -54,7 +54,8 @@ export function buildVertexExecutionProfileP7G1013(
    throw new Error('VQC_VERTEX_PROFILE_MODEL_OR_AGENT_NOT_ALLOWED');
  // Claude: effort and max_tokens are set by the Claude adapter, which ignores these Gemini config fields.
  if(modelName.startsWith('claude-'))return {maxOutputTokens:OUTPUT_CAPS[agent]};
- const isGemini4=modelName.startsWith('gemini-4');
+ // gemini-3.8-flash is the reserve for Hydrogen: it gets the same large output caps and LOW thinking, so a switch changes the model, not the budget shape.
+ const isGemini4=modelName.startsWith('gemini-4')||modelName.startsWith('gemini-3.8');
  const maxOutputTokens=(isGemini4&&GEMINI_4_OUTPUT_CAPS[agent])||OUTPUT_CAPS[agent];
  if(!Number.isSafeInteger(maxOutputTokens)||maxOutputTokens<128||
     maxOutputTokens>MAX_OUTPUT_TOKENS_31_PRO)

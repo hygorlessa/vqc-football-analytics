@@ -19,7 +19,8 @@ test('only earlier defaults are migrated, never a model the coach typed', () => 
 
 test('the paid model is chosen from a short allowlist at deploy time and defaults to Claude', async () => {
   const { resolvePaidModel, VQC_PAID_MODEL_CHOICES } = await import('../server/config/flagshipModelPricing');
-  assert.deepEqual([...VQC_PAID_MODEL_CHOICES], ['claude-sonnet-5', 'gemini-4-hydrogen']);
+  assert.deepEqual([...VQC_PAID_MODEL_CHOICES], ['claude-sonnet-5', 'gemini-4-hydrogen', 'gemini-3.8-flash']);
+  assert.equal(resolvePaidModel('gemini-3.8-flash'), 'gemini-3.8-flash');
   assert.equal(resolvePaidModel('gemini-4-hydrogen'), 'gemini-4-hydrogen');
   assert.equal(resolvePaidModel('claude-sonnet-5'), 'claude-sonnet-5');
   for (const odd of [undefined, '', 'gemini-3.1-pro-preview', 'claude-opus-5-5', 'x; rm -rf']) assert.equal(resolvePaidModel(odd), 'claude-sonnet-5', String(odd));
