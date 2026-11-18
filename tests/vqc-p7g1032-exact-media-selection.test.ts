@@ -67,8 +67,16 @@ describe('P7-G10.32 exact outgoing paid media gate — offline synthetic only',(
     assert.throws(()=>run([{fileData:{
       mimeType:'application/pdf',fileUri:`gs://${bucket}/synthetic/file.pdf`
     }}]),/TYPE_OR_COUNT_INVALID/);
-    assert.throws(()=>run([frame(0),{text:'Z'.repeat(9000)}]),
+    assert.throws(()=>run([frame(0),{text:'Z'.repeat(20000)}]),
       /CAPTION_TOO_LARGE/);
+  });
+  it('accepts the 24-frame plan (a video, 24 stills, 24 captions) and refuses a 25th still',()=>{
+    const snapWith=(n:number)=>({...mkSnap(),extractedFrames:Array.from({length:n},(_,i)=>mkFrame(i))} as SnapMaster);
+    const parts=(n:number)=>[video,...Array.from({length:n},(_,i)=>[frame(i),{text:`Frame ${i} | T${(i*0.25).toFixed(2)}s`}]).flat()];
+    const ok=run(parts(24),snapWith(24));
+    assert.equal(ok.frameCount,24);
+    assert.equal(ok.videoIncluded,true);
+    assert.throws(()=>run(parts(25),snapWith(25)),/TYPE_OR_COUNT_INVALID|FRAME_COUNT|PARTS_INVALID/);
   });
   it('checks four visual agent callsites and central gate before money reservation',()=>{
     const ai=readFileSync(new URL('../server/ai/geminiClient.ts',import.meta.url),'utf8');
