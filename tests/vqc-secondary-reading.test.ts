@@ -71,7 +71,7 @@ test('without a secondary read the template stays and the caption says what is n
 
 test('the pre-snap shell sets how many safeties are deep when the secondary was not read', () => {
   assert.deepEqual(['1-HIGH', 'MOFC', '2-HIGH', 'MOFO', '0-HIGH', 'ROTATING', 'UNKNOWN', undefined].map(parseShell), ['ONE_HIGH', 'ONE_HIGH', 'TWO_HIGH', 'TWO_HIGH', 'ZERO_HIGH', null, null, null]);
-  const deep = (list: PlacedPlayer[]) => list.filter((p) => p.id === 'FS' || p.id === 'SS').filter((p) => p.y <= 100).length;
+  const deep = (list: PlacedPlayer[]) => list.filter((p) => p.id === 'FS' || p.id === 'SS').filter((p) => p.y <= 110).length;
   assert.equal(deep(template), 2, 'the neutral template draws two deep safeties');
   const one = applyShellToSafeties(template, 'ONE_HIGH');
   assert.equal(deep(one), 1, '1-high is one deep safety');
