@@ -488,6 +488,18 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                 <RotateCcw className="h-3 w-3" />
                 Refazer Film Tagger
               </button>
+              {selectedSnap && selectedSnap.mediaProcessingStatus === 'MEDIA_READY' && (selectedSnap.extractedFrames?.length ?? 0) < 24 && (
+                <button
+                  type="button"
+                  onClick={handleRetryMedia}
+                  disabled={!!runningAgent}
+                  title="Esta jogada tem poucos frames (plano antigo de 12). Extrai de novo com o plano atual de 24 frames, 8 deles antes do snap."
+                  className="inline-flex min-h-7 items-center gap-1 rounded-full border border-white/15 px-2.5 text-xs font-medium text-slate-300 transition-colors hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Reextrair frames (24)
+                </button>
+              )}
             </div>
           </div>
         </div>
