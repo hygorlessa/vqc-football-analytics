@@ -2060,6 +2060,8 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     const cov = String(activeCoverage || '').toUpperCase();
     const isTrips = effectiveGeometry === 'TRIPS' || effectiveGeometry === 'TREY' || effectiveGeometry === 'BUNCH' || effectiveGeometry === 'STACK';
     const isLeft = effectiveStrength === 'LEFT';
+    // the apex defender is the SAM only when the field has one (a nickel look has the nickel there)
+    const apexId = players.some(p => p.id === 'SAM') ? 'SAM' : players.some(p => p.id === 'NCK') ? 'NCK' : 'SAM';
 
     if (cov.includes('COVER 3') || cov.includes('SKY')) {
       const defenderId = isLeft ? 'SAM' : 'SS';
@@ -2095,8 +2097,8 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
 
     if (cov.includes('COVER 4') || cov.includes('QUARTERS') || cov.includes('PALMS')) {
       return {
-        conflictedDefenderId: 'SAM',
-        defenderLabel: 'SAM / Apex Defender',
+        conflictedDefenderId: apexId,
+        defenderLabel: apexId + ' / Apex Defender',
         conflictName: 'Quarters Run-Pass Conflict (Palms / 2-Read)',
         coverageType: 'COVER 4',
         coachingRead: tr('Em Quarters, os safeties têm leitura de corrida pelo tackle. O Apex defender fica estressado na flat imediata, cedendo espaço livre no perímetro para passes rápidos.'),
@@ -2134,8 +2136,8 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     }
 
     return {
-      conflictedDefenderId: 'SAM',
-      defenderLabel: 'SAM (Apex Defender)',
+      conflictedDefenderId: apexId,
+      defenderLabel: apexId + ' (Apex Defender)',
       conflictName: 'Apex Overhang Conflict',
       coverageType: activeCoverage,
       coachingRead: tr('Defensor overhang responsável por balancear a contenção externa e a cobertura da primeira janela de passe.'),
@@ -2143,7 +2145,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         { name: 'Perimeter Soft Spot', x: 500, y: 150, rx: 45, ry: 22, label: 'SOFT SPOT' }
       ]
     };
-  }, [activeCoverage, effectiveStrength, effectiveGeometry, tr]);
+  }, [activeCoverage, effectiveStrength, effectiveGeometry, tr, players]);
 
   // Contagem de defensores no box
   const computedBoxCount = useMemo(() => {
