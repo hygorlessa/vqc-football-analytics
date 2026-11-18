@@ -143,7 +143,7 @@ export function assessFormationGeometry(
   if (!Array.isArray(geometry.evidenceFrameIndices) || geometry.evidenceFrameIndices.length === 0) {
     issues.push('MISSING_FRAME_EVIDENCE');
   } else if (!geometry.evidenceFrameIndices.every((index) =>
-    Number.isInteger(index) && index >= 0 && index <= 20
+    Number.isInteger(index) && index >= 0 && index <= 40
   )) {
     issues.push('INVALID_FRAME_EVIDENCE');
   }

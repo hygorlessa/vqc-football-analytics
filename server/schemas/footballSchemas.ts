@@ -254,7 +254,7 @@ export const FormationGeometrySchema = z.object({
   stackSide: FormationSideSchema,
   nubSide: FormationSideSchema,
   presentation: FormationPresentationSchema,
-  evidenceFrameIndices: z.array(z.number().int().min(0).max(20)).default([]),
+  evidenceFrameIndices: z.array(z.number().int().min(0).max(40)).default([]),
   confidence: ConfidenceLevelSchema,
   notes: z.array(z.string()).default([])
 });
