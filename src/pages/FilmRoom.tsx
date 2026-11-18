@@ -820,6 +820,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               <TacticalField2D
                 illustrative={fieldIllustrative}
                 defensiveAlignment={currentAlignment}
+                atSnapDistribution={selectedSnap.formationGeometry?.atSnapDistribution}
                 key={selectedSnap.snapId}
                 snapId={selectedSnap.snapId}
                 formation={selectedSnap.formation}

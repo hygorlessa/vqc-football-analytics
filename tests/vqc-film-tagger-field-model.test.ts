@@ -23,6 +23,11 @@ test('personnel is backs then tight ends: only a set with no back is Empty', () 
   assert.equal(parsePersonnel(''), null);
   assert.equal(geometryFromLabels({ formation: 'UNKNOWN', personnel: '10P' }), 'TRIPS', '10P alone says nothing about the shape');
   assert.equal(geometryFromLabels({ formation: 'UNKNOWN', personnel: '00P' }), 'EMPTY');
+  // no formation name but a receiver count read from the players: 2x2 is doubles, not the personnel default (trips)
+  assert.equal(geometryFromLabels({ formation: 'UNKNOWN', formationFamily: 'UNKNOWN', personnel: '10P', distribution: '2X2' }), 'DOUBLES');
+  assert.equal(geometryFromLabels({ formation: 'UNKNOWN', personnel: '10P', distribution: '1x3' }), 'TRIPS');
+  assert.equal(geometryFromLabels({ formation: 'UNKNOWN', personnel: '12P', distribution: 'UNKNOWN' }), 'HEAVY', 'an unknown count changes nothing');
+  assert.equal(geometryFromLabels({ formation: 'TRIPS RIGHT', personnel: '10P', distribution: '2X2' }), 'TRIPS', 'a read name still wins over the count');
   assert.equal(geometryFromLabels({ formation: '', personnel: '12P' }), 'HEAVY');
   assert.equal(geometryFromLabels({ formation: 'UNKNOWN', personnel: '21P' }), 'HEAVY');
 });

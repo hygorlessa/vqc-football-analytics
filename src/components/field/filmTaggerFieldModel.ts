@@ -25,7 +25,7 @@ export function parsePersonnel(value: unknown): { backs: number; tightEnds: numb
  * Offense geometry from the formation name first, then the family, and only then from personnel.
  * Personnel alone never overrides a formation the model named: "DOUBLES / 2x2" with 10P is Doubles.
  */
-export function geometryFromLabels(input: { formation?: unknown; formationFamily?: unknown; personnel?: unknown }): OffenseGeometry {
+export function geometryFromLabels(input: { formation?: unknown; formationFamily?: unknown; personnel?: unknown; distribution?: unknown }): OffenseGeometry {
   const f = text(input.formation);
   const fam = text(input.formationFamily);
   const both = `${f} | ${fam}`;
@@ -41,6 +41,10 @@ export function geometryFromLabels(input: { formation?: unknown; formationFamily
   if (/2\s*X\s*2|DOUBLES/.test(both)) return 'DOUBLES';
   if (/TRIPS|3\s*X\s*1|1\s*X\s*3/.test(both)) return 'TRIPS';
   if (/HEAVY|I-FORM|JUMBO|TANK/.test(both)) return 'HEAVY';
+  // No usable name, but the receiver count read from the players is still a reading: 2x2 and 3x1/1x3 are unambiguous.
+  const dist = text(input.distribution).replace(/\s+/g, '');
+  if (dist === '2X2') return 'DOUBLES';
+  if (/^(3X1|1X3|3X0|0X3)$/.test(dist)) return 'TRIPS';
   // The model named no usable formation: fall back to personnel, and only for what personnel really says.
   if (p) {
     if (p.backs === 0) return 'EMPTY';

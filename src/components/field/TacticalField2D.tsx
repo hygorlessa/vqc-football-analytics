@@ -126,6 +126,8 @@ export interface TacticalField2DProps {
   illustrative?: boolean;
   /** Film Tagger reading of nickel side, DL techniques and LB spots (AI hypothesis); already checked as current. */
   defensiveAlignment?: DefensiveAlignment | null;
+  /** Receiver count at the snap (e.g. "2X2") derived from the player list; used only when no formation name was read. */
+  atSnapDistribution?: string;
 }
 
 export interface GapTelemetry {
@@ -270,7 +272,8 @@ export const TacticalField2D: React.FC<TacticalField2DProps> = ({
   onSeekVideo,
   showGapMatrixDefault = false,
   illustrative = false,
-  defensiveAlignment = null
+  defensiveAlignment = null,
+  atSnapDistribution
 }) => {
   // Manual preset selector (starts at AUTO_AI so it directly reflects what the AI and video identify)
   const [selectedPreset, setSelectedPreset] = useState<FormationPreset>('AUTO_AI');
@@ -809,8 +812,8 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     if (selectedPreset === 'I_FORM_PRO' || selectedPreset === 'HEAVY_ACE') return 'HEAVY';
 
     // AUTO_AI: o nome da formação lida pelo Film Tagger manda; o pessoal só entra quando não há nome (ver filmTaggerFieldModel).
-    return geometryFromLabels({ formation, formationFamily, personnel: baseOffensivePersonnel });
-  }, [selectedPreset, formation, formationFamily, baseOffensivePersonnel]);
+    return geometryFromLabels({ formation, formationFamily, personnel: baseOffensivePersonnel, distribution: atSnapDistribution });
+  }, [selectedPreset, formation, formationFamily, baseOffensivePersonnel, atSnapDistribution]);
 
     const effectiveBackfield = useMemo<'SHOTGUN' | 'PISTOL' | 'UNDER_CENTER' | 'SPLIT_BACKS' | 'DIAMOND'>(() => {
     if (selectedPreset === 'I_FORM_PRO') return 'UNDER_CENTER';
