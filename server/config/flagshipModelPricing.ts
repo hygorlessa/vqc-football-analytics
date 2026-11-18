@@ -9,8 +9,20 @@
  * gemini-4-carbon and gemini-4-hydrogen (2026-11-17), then claude-sonnet-5 on Vertex (2026-11-18), each at the operator's
  * request for all four agents.
  */
-export const VQC_FLAGSHIP_MODEL='claude-sonnet-5' as const;
 export const VQC_HYDROGEN_MODEL='gemini-4-hydrogen' as const;
+export const VQC_CLAUDE_MODEL='claude-sonnet-5' as const;
+/** The only models the paid gates may be pointed at; anything else falls back to the default (Claude). */
+export const VQC_PAID_MODEL_CHOICES=[VQC_CLAUDE_MODEL,VQC_HYDROGEN_MODEL] as const;
+export type VqcPaidModel=(typeof VQC_PAID_MODEL_CHOICES)[number];
+export function resolvePaidModel(requested:string|undefined):VqcPaidModel{
+ return (VQC_PAID_MODEL_CHOICES as readonly string[]).includes(String(requested))?requested as VqcPaidModel:VQC_CLAUDE_MODEL;
+}
+/**
+ * Chosen at deploy time with VQC_PAID_MODEL (the spend policy and its pinned digest must be switched together). Staging
+ * runs gemini-4-hydrogen while the project has no Claude request quota (limit 0 on 2026-11-18), so switching back to
+ * Claude is an environment change, not a code change.
+ */
+export const VQC_FLAGSHIP_MODEL:VqcPaidModel=resolvePaidModel(process.env.VQC_PAID_MODEL);
 /**
  * Token ceilings the spend gate reserves against, per model family. The Claude input ceiling is real: the Claude adapter
  * refuses to send a request whose estimated input exceeds it. Gemini keeps the full 1M context / 64K output envelope.

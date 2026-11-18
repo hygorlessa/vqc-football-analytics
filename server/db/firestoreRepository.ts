@@ -1456,7 +1456,8 @@ export class FirestoreRepository {
     const existing = doc.data() as EngineConfig;
     // One-time migration of the prior defaults. Do not clobber explicit nondefault models.
     const patch: Partial<EngineConfig> = {};
-    if (['gemini-2.5-pro', VQC_PREVIOUS_FLAGSHIP_MODEL, VQC_CARBON_MODEL, VQC_HYDROGEN_MODEL].includes(existing.geminiDeepModel)) {
+    // The deep model is whatever the paid gates accept (chosen at deploy time): any managed model name follows it.
+    if (['gemini-2.5-pro', VQC_PREVIOUS_FLAGSHIP_MODEL, VQC_CARBON_MODEL, VQC_HYDROGEN_MODEL, 'claude-sonnet-5'].includes(existing.geminiDeepModel) && existing.geminiDeepModel !== VQC_FLAGSHIP_MODEL) {
       patch.geminiDeepModel = VQC_FLAGSHIP_MODEL;
     }
     if (LEGACY_FAST_AND_VIDEO_MODELS.includes(existing.geminiFastModel)) patch.geminiFastModel = VQC_FAST_MODEL;
