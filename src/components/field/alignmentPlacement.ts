@@ -23,6 +23,7 @@ const LB_Y = { ON_LINE: 190, SHALLOW: 172, MID: 160, DEEP: 146 } as const;
 const LB_SIDE_X = { LEFT: 318, MIDDLE: CENTER_X, RIGHT: 402 } as const;
 const NICKEL_X = { LEFT: 185, RIGHT: 535 } as const;
 const LB_SPREAD = 34;
+const LB_GAP_SHIFT = 26;
 /** Lane -2..+2 across the 720-wide field: far left 100, left 230, center 360, right 490, far right 620. */
 const LANE_WIDTH = 130;
 const DB_Y = { ON_LINE: 190, SHALLOW: 175, MID: 135, DEEP: 95 } as const;
@@ -60,9 +61,13 @@ export function applyDefensiveAlignment<T extends PlacedPlayer>(players: T[], al
         return { ...l, x: LB_SIDE_X[l.side] + (i - (perSide[l.side] - 1) / 2) * LB_SPREAD, y: LB_Y[l.depth] };
       })
       .sort((a, b) => a.x - b.x);
+    const dlX = [...next.values()].filter((p) => p.unit === 'DL').map((p) => p.x);
     lbSlots.forEach((slot, i) => {
       const r = reads[i];
-      next.set(slot.id, { ...slot, x: r.x, y: r.y, alignment: `${r.side} · ${r.depth} (leitura da IA)` });
+      // a marker and its label take about 44 units: a linebacker right behind a lineman is stepped into the gap beside him
+      const clash = dlX.find((x) => Math.abs(x - r.x) < 22);
+      const x = clash === undefined ? r.x : r.x + (r.x >= clash ? 1 : -1) * (LB_GAP_SHIFT - Math.abs(r.x - clash));
+      next.set(slot.id, { ...slot, x, y: r.y, alignment: `${r.side} · ${r.depth} (leitura da IA)` });
     });
   }
 

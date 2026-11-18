@@ -69,6 +69,15 @@ test('without a secondary read the template stays and the caption says what is n
   assert.deepEqual(describeDefenseReading(null, false), { read: [], template: ['linha defensiva', 'linebackers', 'nickel, CBs e safeties'] });
 });
 
+test('a linebacker is stepped beside the lineman he would cover on screen, never left behind him', () => {
+  const out = applyDefensiveAlignment(template, normalizeDefensiveAlignment({ ...base, secondary }, ctx)!);
+  const dl = out.filter((p) => p.unit === 'DL');
+  const lb = out.filter((p) => p.unit === 'LB');
+  assert.equal(lb.length, 2);
+  for (const l of lb) for (const d of dl) assert.ok(Math.abs(l.x - d.x) >= 22 || Math.abs(l.y - d.y) >= 40, `${l.id} sits on ${d.id}`);
+  assert.ok(Math.abs(lb[0].x - lb[1].x) >= 22, 'the two linebackers do not stack either');
+});
+
 test('the pre-snap shell sets how many safeties are deep when the secondary was not read', () => {
   assert.deepEqual(['1-HIGH', 'MOFC', '2-HIGH', 'MOFO', '0-HIGH', 'ROTATING', 'UNKNOWN', undefined].map(parseShell), ['ONE_HIGH', 'ONE_HIGH', 'TWO_HIGH', 'TWO_HIGH', 'ZERO_HIGH', null, null, null]);
   const deep = (list: PlacedPlayer[]) => list.filter((p) => p.id === 'FS' || p.id === 'SS').filter((p) => p.y <= 110).length;

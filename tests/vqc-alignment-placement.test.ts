@@ -41,8 +41,9 @@ test('DL markers follow the read techniques, keeping the template ids', () => {
 
 test('linebackers follow side and depth', () => {
   const out = applyDefensiveAlignment(template, align());
-  assert.deepEqual([get(out, 'WILL').x, get(out, 'WILL').y], [318, 160]);
-  assert.deepEqual([get(out, 'MIKE').x, get(out, 'MIKE').y], [402, 172]);
+  // side LEFT/RIGHT is x 318/402, but each stands right behind a 3-tech (315/405), so he is stepped into the gap, 26 away
+  assert.deepEqual([get(out, 'WILL').x, get(out, 'WILL').y], [341, 160]);
+  assert.deepEqual([get(out, 'MIKE').x, get(out, 'MIKE').y], [379, 172]);
 });
 
 test('two linebackers on one side are spread, not stacked on the same point', () => {
