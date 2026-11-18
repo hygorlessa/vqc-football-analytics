@@ -41,7 +41,7 @@ import {
 import type { DefensiveFront, CoverageCall, OffensivePersonnel, DefensivePersonnel, PlayerProfile } from '../../../server/types/football';
 import { findProfileForCoachJersey } from './tacticalRosters';
 import { geometryFromLabels, isBaseDefense, offsetSideFromBackfield } from './filmTaggerFieldModel';
-import { applyDefensiveAlignment } from './alignmentPlacement';
+import { applyDefensiveAlignment, applyShellToSafeties, parseShell } from './alignmentPlacement';
 import type { DefensiveAlignment } from '../../../server/football/defensiveAlignment';
 import { useOptionalAuth } from '../../auth/AuthContext';
 import { fill } from '../../../shared/i18n';
@@ -128,6 +128,8 @@ export interface TacticalField2DProps {
   defensiveAlignment?: DefensiveAlignment | null;
   /** Receiver count at the snap (e.g. "2X2") derived from the player list; used only when no formation name was read. */
   atSnapDistribution?: string;
+  /** Pre-snap shell the Tagger read ("1-HIGH", "2-HIGH", "0-HIGH"); sets how many safeties are deep when no coverage was read. */
+  shellPre?: string;
 }
 
 export interface GapTelemetry {
@@ -273,7 +275,8 @@ export const TacticalField2D: React.FC<TacticalField2DProps> = ({
   showGapMatrixDefault = false,
   illustrative = false,
   defensiveAlignment = null,
-  atSnapDistribution
+  atSnapDistribution,
+  shellPre
 }) => {
   // Manual preset selector (starts at AUTO_AI so it directly reflects what the AI and video identify)
   const [selectedPreset, setSelectedPreset] = useState<FormationPreset>('AUTO_AI');
@@ -1383,6 +1386,12 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       const placed = applyDefensiveAlignment(list, defensiveAlignment);
       list.splice(0, list.length, ...placed);
     }
+    // No coverage was read and the secondary was not placed: the pre-snap shell (1-high, 2-high, 0-high) still says how many
+    // safeties are deep, so the neutral two-safety template must not contradict it.
+    if (selectedPreset === 'AUTO_AI' && !illustrative && activeCoverage === 'UNKNOWN' && !(defensiveAlignment?.secondary?.length)) {
+      const shaded = applyShellToSafeties(list, parseShell(shellPre));
+      list.splice(0, list.length, ...shaded);
+    }
 
     // Identity only comes from the coach: a roster athlete is attached to a field spot when the coach typed that
     // jersey for the spot AND the team's real profiles hold exactly one athlete with that number. Positions are
@@ -1403,7 +1412,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         profile: matchedProfile
       };
     });
-  }, [effectiveStrength, effectiveGeometry, effectiveBackfield, activeFront, activeCoverage, motion, customJerseys, customRoster, offenseTeam, defenseTeam, backfield, baseDefensivePersonnel, selectedPreset, illustrative, defensiveAlignment]);
+  }, [effectiveStrength, effectiveGeometry, effectiveBackfield, activeFront, activeCoverage, motion, customJerseys, customRoster, offenseTeam, defenseTeam, backfield, baseDefensivePersonnel, selectedPreset, illustrative, defensiveAlignment, shellPre]);
 
   // -------------------------------------------------------------
   // MOTOR DE TRAJETÓRIAS E ROTAS TEMPORAIS (FASE 2)

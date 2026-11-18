@@ -90,6 +90,33 @@ export function applyDefensiveAlignment<T extends PlacedPlayer>(players: T[], al
   return next.size === 0 ? players : players.map((p) => next.get(p.id) ?? p);
 }
 
+/** Pre-snap shell terms the Tagger uses, as the number of deep safeties: 1-HIGH/MOFC one, 2-HIGH/MOFO two, 0-HIGH none. */
+export type ShellRead = 'ONE_HIGH' | 'TWO_HIGH' | 'ZERO_HIGH' | null;
+export function parseShell(value: unknown): ShellRead {
+  const v = String(value ?? '').trim().toUpperCase();
+  if (v === '1-HIGH' || v === 'MOFC') return 'ONE_HIGH';
+  if (v === '2-HIGH' || v === 'MOFO') return 'TWO_HIGH';
+  if (v === '0-HIGH') return 'ZERO_HIGH';
+  return null;
+}
+
+/**
+ * The pre-snap shell says how many safeties are deep, not where the others stand. When the secondary itself was not read,
+ * this moves only the two safety markers' DEPTH (and the middle safety's lane for a 1-high shell); corners and the nickel
+ * keep the template, and a safety that is not deep keeps its template lane.
+ */
+export function applyShellToSafeties<T extends PlacedPlayer>(players: T[], shell: ShellRead): T[] {
+  if (!shell) return players;
+  const fs = players.find((p) => p.side === 'DEFENSE' && p.id === 'FS');
+  const ss = players.find((p) => p.side === 'DEFENSE' && p.id === 'SS');
+  if (!fs || !ss) return players;
+  const placed: Record<string, Partial<PlacedPlayer>> =
+    shell === 'ONE_HIGH' ? { FS: { x: CENTER_X, y: 90 }, SS: { y: 150 } }
+    : shell === 'TWO_HIGH' ? { FS: { x: 260, y: 95 }, SS: { x: 460, y: 95 } }
+    : { FS: { y: 150 }, SS: { y: 150 } };
+  return players.map((p) => (p === fs || p === ss ? { ...p, ...placed[p.id], alignment: `shell ${shell === 'ONE_HIGH' ? '1-HIGH' : shell === 'TWO_HIGH' ? '2-HIGH' : '0-HIGH'} (leitura da IA; faixa não lida)` } : p));
+}
+
 /** What the Tagger read of the defense and what the field still draws from its template, for the caption under the field. */
 export function describeDefenseReading(alignment: DefensiveAlignment | null | undefined, hasShell: boolean): { read: string[]; template: string[] } {
   const read: string[] = [];
@@ -97,7 +124,10 @@ export function describeDefenseReading(alignment: DefensiveAlignment | null | un
   if (alignment && alignment.dl.length > 0) read.push('linha defensiva'); else template.push('linha defensiva');
   if (alignment && alignment.linebackers.length > 0) read.push('linebackers'); else template.push('linebackers');
   if (alignment && (alignment.secondary?.length ?? 0) > 0) read.push('secundária');
-  else if (alignment && (alignment.nickelSide === 'LEFT' || alignment.nickelSide === 'RIGHT')) { read.push('nickel'); template.push('CBs e safeties'); }
-  else template.push(hasShell ? 'nickel, CBs e safeties (o shell lido não move os marcadores)' : 'nickel, CBs e safeties');
+  else {
+    if (hasShell) read.push('profundidade dos safeties (shell)');
+    if (alignment && (alignment.nickelSide === 'LEFT' || alignment.nickelSide === 'RIGHT')) read.push('nickel');
+    template.push(hasShell ? 'lado do nickel, CBs e faixa dos safeties' : 'nickel, CBs e safeties');
+  }
   return { read, template };
 }

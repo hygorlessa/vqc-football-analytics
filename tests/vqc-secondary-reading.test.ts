@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeDefensiveAlignment } from '../server/football/defensiveAlignment';
 import { acrossToOffenseLane, acrossToOffenseSide } from '../server/football/playerCensus';
-import { applyDefensiveAlignment, describeDefenseReading, type PlacedPlayer } from '../src/components/field/alignmentPlacement';
+import { applyDefensiveAlignment, applyShellToSafeties, describeDefenseReading, parseShell, type PlacedPlayer } from '../src/components/field/alignmentPlacement';
 
 const facing = 'DOWN' as const; // the defense is below the line on screen
 const ctx = {
@@ -64,7 +64,24 @@ test('without a secondary read the template stays and the caption says what is n
   const noSecondary = normalizeDefensiveAlignment({ ...base, secondary: [] }, ctx)!;
   const out = applyDefensiveAlignment(template, noSecondary);
   assert.deepEqual(out.filter((p) => p.unit === 'DB'), template.filter((p) => p.unit === 'DB'));
-  assert.deepEqual(describeDefenseReading(noSecondary, true), { read: ['linha defensiva', 'linebackers'], template: ['nickel, CBs e safeties (o shell lido não move os marcadores)'] });
+  assert.deepEqual(describeDefenseReading(noSecondary, true), { read: ['linha defensiva', 'linebackers', 'profundidade dos safeties (shell)'], template: ['lado do nickel, CBs e faixa dos safeties'] });
   assert.deepEqual(describeDefenseReading(normalizeDefensiveAlignment({ ...base, secondary }, ctx)!, true), { read: ['linha defensiva', 'linebackers', 'secundária'], template: [] });
   assert.deepEqual(describeDefenseReading(null, false), { read: [], template: ['linha defensiva', 'linebackers', 'nickel, CBs e safeties'] });
+});
+
+test('the pre-snap shell sets how many safeties are deep when the secondary was not read', () => {
+  assert.deepEqual(['1-HIGH', 'MOFC', '2-HIGH', 'MOFO', '0-HIGH', 'ROTATING', 'UNKNOWN', undefined].map(parseShell), ['ONE_HIGH', 'ONE_HIGH', 'TWO_HIGH', 'TWO_HIGH', 'ZERO_HIGH', null, null, null]);
+  const deep = (list: PlacedPlayer[]) => list.filter((p) => p.id === 'FS' || p.id === 'SS').filter((p) => p.y <= 100).length;
+  assert.equal(deep(template), 2, 'the neutral template draws two deep safeties');
+  const one = applyShellToSafeties(template, 'ONE_HIGH');
+  assert.equal(deep(one), 1, '1-high is one deep safety');
+  const fs = one.find((p) => p.id === 'FS')!;
+  assert.deepEqual([fs.x, fs.y], [360, 90], 'in the middle of the field');
+  assert.equal(one.find((p) => p.id === 'SS')!.y, 150, 'the other safety is not deep');
+  assert.equal(one.find((p) => p.id === 'SS')!.x, 430, 'his lane was not read, so the template lane stays');
+  assert.equal(deep(applyShellToSafeties(template, 'TWO_HIGH')), 2);
+  assert.equal(deep(applyShellToSafeties(template, 'ZERO_HIGH')), 0);
+  assert.equal(applyShellToSafeties(template, null), template, 'no shell, no change');
+  // corners and the nickel are never moved by the shell
+  for (const id of ['CB1', 'CB2', 'NCK']) assert.deepEqual(one.find((p) => p.id === id), template.find((p) => p.id === id));
 });
