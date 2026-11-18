@@ -50,7 +50,7 @@ async function loadGcsImage(gcsUri: string): Promise<{ data: Buffer; mediaType: 
  * not a project quota (no quota-exceeded counter moved); it usually clears within a minute or two, so the waits grow
  * to about three minutes in total. Still well inside the 900 s Cloud Run request limit.
  */
-export const VERTEX_QUOTA_RETRY_DELAYS_MS = [10_000, 25_000, 50_000, 90_000];
+export const VERTEX_QUOTA_RETRY_DELAYS_MS = [15_000, 30_000, 60_000, 90_000, 100_000]; // 295 s in all: the 429s on shared capacity often last minutes
 
 export async function retryOnVertexQuota<T>(
   call: () => Promise<T>,
