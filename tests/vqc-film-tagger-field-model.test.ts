@@ -81,7 +81,7 @@ test('only what the model really read is listed as the basis of the drawing', ()
 
 test('the field draws from this model, never from personnel first', () => {
   const src = fs.readFileSync('src/components/field/TacticalField2D.tsx', 'utf8');
-  assert.match(src, /return geometryFromLabels\(\{ formation, formationFamily, personnel: baseOffensivePersonnel \}\)/);
+  assert.match(src, /return geometryFromLabels\(\{ formation, formationFamily, personnel: baseOffensivePersonnel, distribution: atSnapDistribution \}\)/);
   assert.match(src, /offsetSideFromBackfield\(backfield\)/);
   assert.match(src, /isBaseDefense\(baseDefensivePersonnel\)/);
   assert.doesNotMatch(src, /p\.includes\('10P'\)/);
