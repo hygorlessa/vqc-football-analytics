@@ -34,12 +34,19 @@ const isVertexQuotaError = (err: any): boolean =>
  * neither creates a new paid request nor lifts the cap. Only 429 is retried; every other error surfaces at once. Before
  * giving up, the sanitized provider message is logged, which the plain "quota exhausted" code does not carry.
  */
+/**
+ * "Resource exhausted. Please try again later" (429) on a new Gemini 4 model is shared-capacity pressure on Google's side,
+ * not a project quota (no quota-exceeded counter moved); it usually clears within a minute or two, so the waits grow
+ * to about three minutes in total. Still well inside the 900 s Cloud Run request limit.
+ */
+export const VERTEX_QUOTA_RETRY_DELAYS_MS = [10_000, 25_000, 50_000, 90_000];
+
 export async function retryOnVertexQuota<T>(
   call: () => Promise<T>,
   label: string,
   options: { delaysMs?: number[]; sleep?: (ms: number) => Promise<void> } = {}
 ): Promise<T> {
-  const delays = options.delaysMs ?? [10_000, 25_000];
+  const delays = options.delaysMs ?? VERTEX_QUOTA_RETRY_DELAYS_MS;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   for (let attempt = 0; ; attempt++) {
     try {

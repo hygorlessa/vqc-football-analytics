@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { retryOnVertexQuota } from '../server/ai/geminiClient';
+import { retryOnVertexQuota, VERTEX_QUOTA_RETRY_DELAYS_MS } from '../server/ai/geminiClient';
 
 const quota = () => Object.assign(new Error('{"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"Resource exhausted"}}'), { status: 429 });
 const noWait = { sleep: async () => {} };
@@ -13,14 +13,16 @@ test('a 429 is retried inside the same call and a later success is returned', as
   assert.equal(out, 'ok');
   assert.equal(calls, 3);
   assert.equal(waited.length, 2);
-  assert.ok(waited[0] >= 10_000 && waited[1] >= 25_000, 'it backs off between attempts');
+  assert.ok(waited[0] >= VERTEX_QUOTA_RETRY_DELAYS_MS[0] && waited[1] >= VERTEX_QUOTA_RETRY_DELAYS_MS[1], 'it backs off between attempts');
+  assert.ok(VERTEX_QUOTA_RETRY_DELAYS_MS.every((d, i, a) => i === 0 || d > a[i - 1]), 'the waits grow');
+  assert.ok(VERTEX_QUOTA_RETRY_DELAYS_MS.reduce((s, d) => s + d, 0) < 300_000, 'the whole wait stays far inside the 900 s request limit');
 });
 
 test('it gives up after the last delay and rethrows the original error', async () => {
   let calls = 0;
   const err = quota();
   await assert.rejects(() => retryOnVertexQuota(async () => { calls++; throw err; }, 'FILM_TAGGER', noWait), (e) => e === err);
-  assert.equal(calls, 3, 'one attempt plus two retries, never more');
+  assert.equal(calls, 1 + VERTEX_QUOTA_RETRY_DELAYS_MS.length, 'one attempt plus the retries, never more');
 });
 
 test('only 429 is retried; any other failure surfaces at once', async () => {
