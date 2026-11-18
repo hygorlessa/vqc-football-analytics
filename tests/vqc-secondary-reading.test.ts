@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeDefensiveAlignment } from '../server/football/defensiveAlignment';
 import { acrossToOffenseLane, acrossToOffenseSide } from '../server/football/playerCensus';
-import { applyDefensiveAlignment, applyShellToSafeties, describeDefenseReading, parseShell, type PlacedPlayer } from '../src/components/field/alignmentPlacement';
+import { applyDefensiveAlignment, applyShellToSafeties, describeDefenseReading, parseShell, threeTechSideRead, type PlacedPlayer } from '../src/components/field/alignmentPlacement';
 
 const facing = 'DOWN' as const; // the defense is below the line on screen
 const ctx = {
@@ -76,6 +76,15 @@ test('a linebacker is stepped beside the lineman he would cover on screen, never
   assert.equal(lb.length, 2);
   for (const l of lb) for (const d of dl) assert.ok(Math.abs(l.x - d.x) >= 22 || Math.abs(l.y - d.y) >= 40, `${l.id} sits on ${d.id}`);
   assert.ok(Math.abs(lb[0].x - lb[1].x) >= 22, 'the two linebackers do not stack either');
+});
+
+test('the 3-tech side comes from the drawn reading, never from the formation strength', () => {
+  assert.equal(threeTechSideRead(template), null, 'the template is not a reading');
+  const read = applyDefensiveAlignment(template, normalizeDefensiveAlignment({ ...base, secondary }, ctx)!);
+  const three = read.filter((p) => p.position === '3T');
+  assert.equal(three.length, 1, 'the fixture has one 3-tech');
+  assert.equal(threeTechSideRead(read), three[0].x > 360 ? 'RIGHT' : 'LEFT');
+  assert.equal(threeTechSideRead([...read, { ...three[0], id: 'DT_X', x: 300 }]), null, 'two 3-techs: no single side');
 });
 
 test('the pre-snap shell sets how many safeties are deep when the secondary was not read', () => {

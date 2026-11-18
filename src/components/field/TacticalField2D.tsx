@@ -41,7 +41,7 @@ import {
 import type { DefensiveFront, CoverageCall, OffensivePersonnel, DefensivePersonnel, PlayerProfile } from '../../../server/types/football';
 import { findProfileForCoachJersey } from './tacticalRosters';
 import { geometryFromLabels, isBaseDefense, offsetSideFromBackfield } from './filmTaggerFieldModel';
-import { applyDefensiveAlignment, applyShellToSafeties, parseShell } from './alignmentPlacement';
+import { applyDefensiveAlignment, applyShellToSafeties, parseShell, threeTechSideRead } from './alignmentPlacement';
 import type { DefensiveAlignment } from '../../../server/football/defensiveAlignment';
 import { useOptionalAuth } from '../../auth/AuthContext';
 import { fill } from '../../../shared/i18n';
@@ -410,7 +410,8 @@ export const TacticalField2D: React.FC<TacticalField2DProps> = ({
         ctx.font = '14px sans-serif';
         ctx.fillText(fill(tr('• Cobertura: {coverage}'), { coverage: activeCoverage }), dossierX + 35, dossierY + 235);
         ctx.fillText(fill(tr('• Front & Box: {front} ({count} no box)'), { front: activeFront, count: displayBoxCount }), dossierX + 35, dossierY + 260);
-        ctx.fillText(fill(tr('• 3-Technique: {strength} B-Gap'), { strength: effectiveStrength }), dossierX + 35, dossierY + 285);
+        const dossierThreeTech = threeTechSideRead(players);
+        if (dossierThreeTech) ctx.fillText(fill(tr('• 3-Technique: {strength} B-Gap'), { strength: dossierThreeTech }), dossierX + 35, dossierY + 285);
 
         // Seção 3: Defensor em Conflito
         ctx.fillStyle = '#f87171';
@@ -2516,9 +2517,11 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                   <span className="rounded bg-rose-950/60 border border-rose-500/30 px-1.5 py-0.2 text-rose-300">
                     {fill(tr('Box: {count} Homens'), { count: displayBoxCount })}
                   </span>
-                  <span className="text-slate-400">
-                    • 3-Tech: <strong className="text-white">{effectiveStrength} B-Gap</strong>
-                  </span>
+                  {threeTechSideRead(players) && (
+                    <span className="text-slate-400">
+                      • 3-Tech: <strong className="text-white">{threeTechSideRead(players)} B-Gap</strong>
+                    </span>
+                  )}
                 </div>
               </div>
             </div>

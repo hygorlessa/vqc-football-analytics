@@ -95,6 +95,16 @@ export function applyDefensiveAlignment<T extends PlacedPlayer>(players: T[], al
   return next.size === 0 ? players : players.map((p) => next.get(p.id) ?? p);
 }
 
+/**
+ * Which side the 3-technique stands on, from the marker the field drew out of the Tagger's reading; null when the field is
+ * the template (no reading), when there is no 3-tech or more than one. x grows to the offense's right, so x > center is RIGHT.
+ */
+export function threeTechSideRead(players: PlacedPlayer[]): 'LEFT' | 'RIGHT' | null {
+  const read = players.filter((p) => p.side === 'DEFENSE' && p.unit === 'DL' && p.position === '3T' && p.alignment.includes('leitura da IA'));
+  if (read.length !== 1 || read[0].x === CENTER_X) return null;
+  return read[0].x > CENTER_X ? 'RIGHT' : 'LEFT';
+}
+
 /** Pre-snap shell terms the Tagger uses, as the number of deep safeties: 1-HIGH/MOFC one, 2-HIGH/MOFO two, 0-HIGH none. */
 export type ShellRead = 'ONE_HIGH' | 'TWO_HIGH' | 'ZERO_HIGH' | null;
 export function parseShell(value: unknown): ShellRead {
