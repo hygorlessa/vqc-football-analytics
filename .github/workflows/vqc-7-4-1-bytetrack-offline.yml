@@ -9,6 +9,8 @@ on:
       - 'scripts/experiment-bytetrack-player-perception-offline.py'
       - 'scripts/benchmark-bytetrack-associations-offline.ts'
       - 'scripts/run-bytetrack-development-pilot.ps1'
+      - 'scripts/experiment-rfdetr-native-pth-development-offline.py'
+      - 'tests/test_offline_rfdetr_native_pth_pilot.py'
       - 'tests/test_offline_bytetrack_perception_pilot.py'
       - 'tests/vqc-bytetrack-paired-association.test.ts'
       - '.github/workflows/vqc-7-4-1-bytetrack-offline.yml'
@@ -37,6 +39,10 @@ jobs:
       - name: Run real ByteTrack API against synthetic fixtures
         run: |
           python -m unittest discover -s tests -p 'test_offline_bytetrack_perception_pilot.py' -v
+      - name: Validate native RF-DETR adapter with synthetic-only tests
+        run: |
+          python -m unittest discover -s tests -p 'test_offline_rfdetr_native_pth_pilot.py' -v
+          python -m py_compile scripts/experiment-rfdetr-native-pth-development-offline.py
       - name: Parse PowerShell pilot launcher without running it
         shell: pwsh
         run: |
