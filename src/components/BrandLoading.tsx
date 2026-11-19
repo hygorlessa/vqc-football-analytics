@@ -1,32 +1,32 @@
 ﻿import React, { useEffect, useState } from 'react';
 import { useLocale } from '../i18n/LocaleContext';
 import { PixelFootballMascot } from './copilot/PixelFootballMascot';
-
-const START_SECONDS = 5;
-const TICK_MS = 700;
-const TIMEOUT_HOLD_MS = 1800;
+import { sceneElapsed, sceneSeconds } from './loadingScene';
 
 /** The scoreboard text for the seconds left, e.g. "0:05". */
 export const gameClockLabel = (seconds: number): string => `0:${String(Math.max(0, Math.min(59, seconds))).padStart(2, '0')}`;
 
+const prefersReducedMotion = (): boolean => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
 /**
  * The wait as a game: the clock runs down from 0:05, and at 0:00 Coach Pigskin calls a timeout with the coach's "T",
- * then the clock resets. With reduced motion it stays on the timeout pose and 0:00.
+ * then the clock resets. The scene follows the time since the first loading screen (see loadingScene), so it continues
+ * across the app's successive loading screens. With reduced motion it stays on the timeout pose and 0:00.
  */
 const TimeoutScene: React.FC = () => {
-  const [seconds, setSeconds] = useState(START_SECONDS);
+  const [now, setNow] = useState(() => Date.now());
   const [still, setStill] = useState(false);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    if (prefersReducedMotion()) {
       setStill(true);
-      setSeconds(0);
       return;
     }
-    const id = window.setTimeout(() => setSeconds((s) => (s > 0 ? s - 1 : START_SECONDS)), seconds === 0 ? TIMEOUT_HOLD_MS : TICK_MS);
-    return () => window.clearTimeout(id);
-  }, [seconds]);
+    const id = window.setInterval(() => setNow(Date.now()), 100);
+    return () => window.clearInterval(id);
+  }, []);
 
+  const seconds = still ? 0 : sceneSeconds(sceneElapsed(now));
   const calling = seconds === 0;
   return (
     <span aria-hidden="true" className="flex flex-col items-center gap-2">
@@ -37,8 +37,8 @@ const TimeoutScene: React.FC = () => {
           {gameClockLabel(seconds)}
         </span>
       </span>
-      <PixelFootballMascot size="xl" mood={calling || still ? 'timeout' : 'idle'} className="pointer-events-none" />
-      <span className="h-4 text-xs font-black uppercase tracking-[0.25em]" style={{ color: calling || still ? '#ff3b30' : 'transparent' }}>Timeout</span>
+      <PixelFootballMascot size="xl" mood={calling ? 'timeout' : 'idle'} className="pointer-events-none" />
+      <span className="h-4 text-xs font-black uppercase tracking-[0.25em]" style={{ color: calling ? '#ff3b30' : 'transparent' }}>Timeout</span>
     </span>
   );
 };

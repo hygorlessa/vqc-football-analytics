@@ -86,16 +86,16 @@ describe('VQC 7.3 Cost & Token Intelligence — no external billing assumptions'
   assert.match(routes,/runEvidenceSpecialist\('SPECIAL_TEAMS', brief, ids, uid\)/);
  });
  it('uses genuine Pro 3.1 preview, preserves explicit model overrides and uses 3.x temperature',()=>{
-  assert.equal(VQC_FLAGSHIP_MODEL,'claude-sonnet-5');
+  assert.equal(VQC_FLAGSHIP_MODEL,'gemini-4-hydrogen');
   assert.equal(GeminiAIService.resolveVertexModel(undefined,'TAGGER'),VQC_FLAGSHIP_MODEL);
-  assert.equal(GeminiAIService.resolveVertexModel('claude-sonnet-5','QC'),VQC_FLAGSHIP_MODEL);
+  assert.equal(GeminiAIService.resolveVertexModel('gemini-4-hydrogen','QC'),VQC_FLAGSHIP_MODEL);
   assert.equal(GeminiAIService.resolveVertexModel('gemini-2.5-pro','TAGGER'),'gemini-2.5-pro');
   const gemini=readFileSync(new URL('../server/ai/geminiClient.ts',import.meta.url),'utf8');
   assert.match(gemini,/VQC_VERTEX_INFERENCE_LOCATION \|\| 'global'/);
   // every paid call takes its sampling settings from the per-family helper
   assert.equal((gemini.match(/\.\.\.samplingFor\(/g)||[]).length,7);
   assert.deepEqual(samplingFor('gemini-3.1-pro-preview'),{temperature:1},'Gemini 3 runs at temperature 1');
-  assert.deepEqual(samplingFor('claude-sonnet-5'),{},'no temperature is forced on Gemini 4');
+  assert.deepEqual(samplingFor('gemini-4-hydrogen'),{},'no temperature is forced on Gemini 4');
   assert.deepEqual(samplingFor('gemini-2.5-pro'),{temperature:0});
  });
  it('prefills the owner-specific cost profile from public price list and indicative FX',()=>{
@@ -143,8 +143,7 @@ describe('VQC 7.3 Cost & Token Intelligence — no external billing assumptions'
   const expected=(70000*rate.inputBrlPerMillion+30000*rate.cachedInputBrlPerMillion!+
     3000*rate.outputBrlPerMillion)/1000000;
   assert.ok(Math.abs(r.knownEstimatedBrl-expected)<0.00000001);
-  // Gemini 3/4 report thinking separately; when it is missing the total cannot be trusted. Claude counts thinking inside
-  // its output tokens, so that ambiguity does not exist for it.
+  // Gemini 3/4 report thinking separately; when it is missing the total cannot be trusted.
   const unknown=buildAiCostReport([event({modelName:'gemini-3.1-pro-preview',
     inputTokens:100000,outputTokens:2000,totalTokens:130000,thoughtsTokens:null})],pro,'2026-10');
   assert.equal(unknown.unknownUsageCalls,1);

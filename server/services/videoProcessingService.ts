@@ -26,8 +26,8 @@ export interface SnapFrameOffsetSpec {
 }
 
 /**
- * High-density 24-frame football coaching sequence around Snap Moment (T=0). More stills than before because the
- * model may be one that cannot watch video (Claude): eight pre-snap stills show the alignment and any shift, the snap and
+ * High-density 24-frame football coaching sequence around Snap Moment (T=0). More stills than before so the read does not
+ * depend on the video alone: eight pre-snap stills show the alignment and any shift, the snap and
  * early post-snap stills show keys and first steps, then the concept, the decision and the finish.
  * The twelve original offsets are all still present, so frame-delta citations (milestones 0, .25, .5, .75, 1, 1.5, 2, 3) hold.
  */

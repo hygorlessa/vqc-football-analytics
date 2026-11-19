@@ -30,13 +30,15 @@ import { TeamContextProvider, extractInviteToken, useTeamContext } from './teams
 import { TeamAccess } from './pages/TeamAccess';
 import { TeamThemeScope } from './teams/TeamTheme';
 import { BrandLoading, TranslatedBrandLoading } from './components/BrandLoading';
+import { useLoadingSceneHold } from './components/loadingScene';
 import { ThemeProvider } from './theme/ThemeContext';
 
 const TeamAccessGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { teams, loading, error, reloadTeams } = useTeamContext();
   const [dismissedInvite, setDismissedInvite] = useState(false);
   const hasInvite = Boolean(extractInviteToken(window.location.search));
-  if (loading) return <TranslatedBrandLoading messageKey="Loading your teams..." />;
+  const holdScene = useLoadingSceneHold(loading);
+  if (loading || holdScene) return <TranslatedBrandLoading messageKey="Loading your teams..." />;
   if (error) return <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#060D1F] text-slate-300"><p>{error}</p><button onClick={() => void reloadTeams()} className="rounded border border-slate-700 px-4 py-2">Tentar novamente</button></div>;
   if (!teams.length || (hasInvite && !dismissedInvite)) {
     return <TeamAccess onContinue={() => setDismissedInvite(true)} />;
@@ -51,6 +53,9 @@ function AuthenticatedWorkspace() {
   const [filmRoomGameId, setFilmRoomGameId] = useState<string | null>(null);
   const [pendingQCCount, setPendingQCCount] = useState<number>(0);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
+
+  // Keeps the loading screen up until the whole timeout scene has played once, even when the session check is instant.
+  const holdScene = useLoadingSceneHold(loading);
 
   useEffect(() => {
     document.title = 'VQC';
@@ -72,7 +77,7 @@ function AuthenticatedWorkspace() {
     }
   };
 
-  if (loading) {
+  if (loading || holdScene) {
     return <BrandLoading message={t('Verifying Firebase Authentication session...')} />;
   }
 

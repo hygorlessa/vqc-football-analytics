@@ -9,7 +9,7 @@ const receipt={
   requestSha256:'a'.repeat(64),requestId:'SYNTHETIC-CALL-000001',
   ownerId:'SYNTHETIC-OWNER',agent:'FILM_TAGGER' as const,
   period:'2026-10',projectId:'analise-de-videos-vqc-staging' as const,
-  modelName:'claude-sonnet-5' as const,evidenceVersion:1,
+  modelName:'gemini-4-hydrogen' as const,evidenceVersion:1,
   reservationCents:500,policySha256:'b'.repeat(64),
   status:'RESERVED_PENDING_PROVIDER' as const,chargeUnknown:true,
   reservedAt:'2026-10-23T15:00:00.000Z'
