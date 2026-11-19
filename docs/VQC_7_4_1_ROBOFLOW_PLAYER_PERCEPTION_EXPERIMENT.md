@@ -30,6 +30,8 @@ dependentes de benchmark e direitos de uso.
   para entradas adulteradas, HOLDOUT, identidade ambígua e isolamento.
 - `tests/vqc-bytetrack-paired-association.test.ts`: comparação sintética sem
   qualquer modelo ou chamada de nuvem.
+- `scripts/run-bytetrack-development-pilot.ps1`: prepara o A/B em diretório
+  privado NEW, preflight padrão e execução opcional, sem deploy/serviços pagos.
 - `.github/workflows/vqc-7-4-1-bytetrack-offline.yml`: executa
   `trackers==2.7.0` com `supervision==0.31.3` em dados sintéticos
   para verificar a API mantida e os contratos do comparador.
@@ -52,6 +54,50 @@ dependentes de benchmark e direitos de uso.
    e `supervision==0.31.3`. Revise licenças e dependências; registre
    versões de pacotes e hashes no relatório local.
    Nenhuma dependência Python nova entra no runtime Node/Cloud Run.
+
+## Executor PowerShell simplificado (novo)
+
+Para minimizar erros operacionais, use preferencialmente
+`scripts/run-bytetrack-development-pilot.ps1`. Ele realiza preflight
+sem escrita por padrão e só executa com `-Execute` e
+`-DevelopmentConfirmed`. O launcher verifica que os caminhos estão fora do
+repositório, não sobrescreve pastas nem saídas e encerra em qualquer erro.
+Mantenha `node_modules` e as bibliotecas Python instaladas localmente,
+com versões revisadas, antes de usar.
+
+```powershell
+Set-Location 'C:\Users\hygor\Downloads\vqc'
+git fetch origin
+git switch experiment/roboflow-player-perception
+# npm ci somente se as dependências Node ainda não estiverem instaladas.
+
+$case = 'D:\VQC-PRIVATE\development\snap-001'
+$params = @{
+  Manifest = (Join-Path $case 'dense-manifest.json')
+  Detections = (Join-Path $case 'detections.json')
+  OutputDir = (Join-Path $case 'bytetrack-comparison-01')
+  DevelopmentConfirmed = $true
+}
+# Preflight sem escrita:
+.\scripts\run-bytetrack-development-pilot.ps1 @params
+
+# Só após confirmar GOLD, direitos de uso e ambiente Python:
+.\scripts\run-bytetrack-development-pilot.ps1 @params `
+  -Gold (Join-Path $case 'coach-gold.json') -Execute
+```
+
+`D:\VQC-PRIVATE\development\snap-001` é **apenas um exemplo**;
+substitua pelo local privado de DEVELOPMENT previamente verificado. A
+primeira passagem não cria o diretório indicado em `OutputDir`. A
+segunda exige um nome de diretório inexistente e gera os arquivos
+`baseline-associations.json`, `bytetrack-associations.json` e
+`paired-coach-gold-report.json`. Em caso de falha, os arquivos parciais
+não são apagados automaticamente.
+
+**Limite operacional:** este fluxo não acessa a máquina Windows nem
+descobre arquivos por si só. O script deverá ser executado no ambiente
+local com os dados privados aprovados. A comparação humana de precisão
+não ocorre no CI.
 
 ## Comandos no PowerShell (somente ambiente LOCAL)
 
