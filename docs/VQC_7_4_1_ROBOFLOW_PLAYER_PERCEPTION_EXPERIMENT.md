@@ -1,0 +1,156 @@
+# VQC 7.4.1 — Roboflow Sports / Player Perception Pilot (offline)
+
+**Estado:** IMPLEMENTADO EM BRANCH EXPERIMENTAL. **NÃO HOMOLOGADO.**
+**Branch:** `experiment/roboflow-player-perception`
+**Base:** `feat/live-formation-tendency`
+
+## Objetivo
+
+Medir, em MATERIAL DE DESENVOLVIMENTO autorizado, se uma associação temporal
+baseada em `supervision.ByteTrack` preserva melhor os tracklets de jogadores
+do que a associação conservadora do VQC. Ambos recebem **as mesmas detecções**
+e o **mesmo conjunto de frames**; o comparador consulta o GOLD humano somente
+depois que o ByteTrack produziu seu resultado cego.
+
+Este piloto **não** instala Roboflow Sports, não substitui o detector, não
+introduz modelo de detecção de soccer em filmagens de futebol americano, não
+treina SigLIP e não publica rastreamento no aplicativo. São etapas futuras,
+dependentes de benchmark e direitos de uso.
+
+## Arquivos introduzidos
+
+- `scripts/experiment-bytetrack-player-perception-offline.py`: replay cego de
+  detecções já geradas com o contrato `VQC-7.3.2-PLAYER-DETECTIONS-01`.
+  Valida SHA-256 dos JPEGs, run/evidence/frame, referências, bounding boxes
+  normalizadas e cobertura completa. Exige confirmação explícita de DEVELOPMENT.
+- `scripts/benchmark-bytetrack-associations-offline.ts`: avaliação posterior,
+  separada, usando `CoachDevelopmentGoldSchema` e `matchBoxes` existentes.
+  Relata pares consecutivos comparáveis, switches, abstenções e cobertura.
+- `tests/test_offline_bytetrack_perception_pilot.py`: regressão sintética
+  para entradas adulteradas, HOLDOUT, identidade ambígua e isolamento.
+- `tests/vqc-bytetrack-paired-association.test.ts`: comparação sintética sem
+  qualquer modelo ou chamada de nuvem.
+
+## Pré-condições (obrigatórias)
+
+1. Confirme que o arquivo de vídeo e o GOLD pertencem a DEVELOPMENT, com
+   direitos de uso documentados. **Não use HOLDOUT** (nem documentos derivados).
+2. Mantenha vídeo, JPEGs, GOLD, detections, modelos e resultados em pasta privada
+   **fora** de `C:\Users\hygor\Downloads\vqc` e fora de qualquer git.
+3. Use extração densa PRE-SNAP já existente, com T=0 confirmado pelo coach.
+   Não altere parâmetros com base em métricas do HOLDOUT.
+4. Utilize detecções **já existentes** de HOG, YOLOX ou RF-DETR; a qualidade do
+   detector limita o tracking. Não baixe pesos nem modelos automaticamente.
+5. Use um Python 3.11 dedicado e dependências revisadas manualmente:
+   `numpy` e `supervision` (ByteTrack). Confirme licença e registre
+   as versões exatas de pacotes e seus hashes no relatório local.
+   Nenhuma dependência Python nova entra no runtime Node/Cloud Run.
+
+## Comandos no PowerShell (somente ambiente LOCAL)
+
+Após sincronizar a branch experimental e instalar dependências do repositório:
+
+```powershell
+$root = 'C:\Users\hygor\Downloads\vqc'
+Set-Location $root
+git fetch origin
+git switch experiment/roboflow-player-perception
+npm ci
+
+# Use o Python do venv local isolado previamente revisado.
+$py = "$env:USERPROFILE\vqc-detector-env\Scripts\python.exe"
+
+# Testes sintéticos; estes não requerem vídeos reais ou pesos.
+& $py -m unittest discover -s tests -p 'test_offline_bytetrack_perception_pilot.py' -v
+npm run lint
+npm test
+
+# Valores a ajustar APENAS para arquivos locais de DEVELOPMENT.
+$private = 'D:\VQC-PRIVATE\development\snap-001'
+$manifest = Join-Path $private 'dense-manifest.json'
+$detections = Join-Path $private 'detections.json'
+$gold = Join-Path $private 'coach-gold.json'
+$baseline = Join-Path $private 'association-baseline.json'
+$challenger = Join-Path $private 'association-bytetrack.json'
+$paired = Join-Path $private 'association-paired-report.json'
+
+# 1. Conferir integridade antes de qualquer replay (sem importar ByteTrack).
+& $py scripts/experiment-bytetrack-player-perception-offline.py `
+  --manifest $manifest --detections $detections --out $challenger `
+  --development-confirmed --preflight-only
+
+# 2. Baseline existente. Novo arquivo fora do git.
+npm run tracks:offline -- $manifest $detections $baseline
+
+# 3. ByteTrack. Não escreve no aplicativo.
+& $py scripts/experiment-bytetrack-player-perception-offline.py `
+  --manifest $manifest --detections $detections --out $challenger `
+  --development-confirmed
+
+# 4. Comparação cega A/B. Este é o primeiro passo que pode ler GOLD.
+node .\node_modules\tsx\dist\cli.mjs `
+  scripts/benchmark-bytetrack-associations-offline.ts `
+  $manifest $gold $detections $challenger $paired
+```
+
+**Não execute o passo 3 antes de confirmar que a biblioteca `supervision`
+está instalada em ambiente isolado e sua licença foi revisada.** Os scripts não
+fazem download, instalação ou alteração em nuvem. O `npm ci` acima apenas
+sincroniza dependências Node locais existentes e pode exigir rede.
+
+Os comandos de detecção de HOG/YOLOX/RF-DETR e a comparação pareada de detecção
+permanecem documentados em `.agents/skills/vqc-visual-benchmark/SKILL.md`.
+
+## Critérios de comparação
+
+1. **Detector fixo**: os dois associadores recebem as mesmas caixas, scores,
+   frames e timestamps. Alterar detector exige outro experimento.
+2. **Contínuo**: observar `comparablePairs`, `unmatchedOpportunities`,
+   `switchRate`, `matchedConfirmedDetections` e pontos associados, por
+   câmera, clip e oclusão quando disponível.
+3. **Não confundir cobertura com acerto**: um braço que abstém mais pode
+   apresentar switches artificialmente menores. Switches brutos NÃO bastam.
+4. **Robustez**: testar cruzamento, grupos próximos, períodos sem detecções,
+   zoom/pan/cut, jogadores pequenos, jersey semelhante, árbitros e atletas
+   bloqueados pela linha ofensiva.
+5. **Sem promoção automática**: não há limiar universal pré-certificado. O
+   relatório é DESCRIPTIVE_DEVELOPMENT_ONLY e exige nova revisão formal para
+   qualquer adoção. Não ajustar thresholds com o GOLD reservado.
+
+## Restrições de evidência e identidade
+
+- `tracker_id` é apenas um identificador interno do algoritmo; não é jersey,
+  athleteId humano, posição tática nem prova de identidade estável.
+- Uma caixa detectada não prova quantos jogadores existem; ausência de caixas
+  nunca significa ausência de atleta.
+- O ByteTrack é alimentado por frames amostrados do VQC, não por PTS reais.
+  `FFMPEG_SEEK_REQUEST_NOT_VERIFIED_PTS` permanece explícito.
+- São produzidos segmentos separados após lacunas. A recuperação de um ID
+  numérico não certifica reidentificação e nunca vira motion/shift.
+- O ByteTrack não faz estabilização de câmera. Mesmo pontos contínuos podem
+  representar movimento de câmera e não movimento de jogador.
+- `canUseInTacticalAnalysis=false`,
+  `canUseInProduction=false`, `automaticMotionApproval=false`,
+  `canTrainOrSelectModel=false` permanecem obrigatórios.
+
+## Próximas etapas (não implementadas neste PR)
+
+- Comparar custo por frame e robustez por câmera com vídeos DEVELOPMENT diversos.
+- Testar embeddings SigLIP **em trilha separada**, sem converter cluster de cor
+  diretamente em ataque/defesa ou identidade real.
+- Estudar sugestões automáticas de yard lines/hash marks para calibragem,
+  preservando a confirmação humana e o mapeamento existente em
+  `shared/fieldCalibration.ts`.
+- Só depois decidir se há razão para integrar algum novo método ao supervisor
+  de trajetórias 7.3.4, mantendo os contratos atuais e o HOLDOUT lacrado.
+
+## Referências
+
+- [Roboflow Sports, exemplo ByteTrack](https://github.com/roboflow/sports/blob/main/examples/soccer/main.py)
+- [Roboflow Sports, TeamClassifier](https://github.com/roboflow/sports/blob/main/sports/common/team.py)
+- [Roboflow Sports, ViewTransformer](https://github.com/roboflow/sports/blob/main/sports/common/view.py)
+- [VQC — regras de engenharia](../AGENTS.md)
+
+**Critério para declarar resultados:** somente logs reais de execução nos
+mesmos dados de DEVELOPMENT, com SHA-256 e revisores registrados. Testes
+sintéticos, CI ou existência de código NÃO comprovam precisão esportiva.
