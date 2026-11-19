@@ -161,10 +161,10 @@ class ByteTrackExperimentTests(unittest.TestCase):
                 self.xyxy, self.confidence, self.class_id = xyxy, confidence, class_id
                 self.tracker_id = tracker_id
 
-        class FakeByteTrack:
+        class FakeByteTrackTracker:
             def __init__(self, **kwargs):
                 self.kwargs = kwargs
-            def update_with_detections(self, items):
+            def update(self, items):
                 return FakeDetections(
                     xyxy=items.xyxy, tracker_id=np.arange(len(items.xyxy), dtype=np.int32) + 1
                 )
@@ -172,12 +172,16 @@ class ByteTrackExperimentTests(unittest.TestCase):
         class FakeSupervision:
             __version__ = "synthetic-only"
             Detections = FakeDetections
-            ByteTrack = FakeByteTrack
 
-        output = pilot.replay(self.prepare(), FakeSupervision(), np)
+        class FakeTrackers:
+            __version__ = "synthetic-only"
+            ByteTrackTracker = FakeByteTrackTracker
+
+        output = pilot.replay(self.prepare(), FakeSupervision(), np, FakeTrackers())
         self.assertFalse(output["canUseInTacticalAnalysis"])
         self.assertFalse(output["automaticMotionApproval"])
         self.assertFalse(output["canUseInProduction"])
+        self.assertEqual(output["algorithm"]["name"], "ROBOFLOW_TRACKERS_BYTETRACK")
         self.assertFalse(output["canTrainOrSelectModel"])
         self.assertEqual(output["motionStatus"], "UNKNOWN")
         self.assertEqual(output["playerIdentity"], "UNVERIFIED")
