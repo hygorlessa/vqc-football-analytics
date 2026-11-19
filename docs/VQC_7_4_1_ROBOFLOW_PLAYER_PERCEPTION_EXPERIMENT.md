@@ -243,6 +243,90 @@ diferente do vídeo do `SNAP-DEV-001`. Reutilize **somente os pesos do
 detector**, nunca as detecções/IDs daquele vídeo como se fossem GOLD do
 novo clip. O novo resultado segue `UNVERIFIED`, sem promoção de motion.
 
+## 7.4.1-D1 — diagnóstico de confidências (CLIP024, somente DEVELOPMENT)
+
+O piloto RF-DETR Small 1.10.1, em `CLIP024`, gerou 102 candidatos
+em cinco frames. O ByteTrack com `high_conf_det_threshold=0.60`
+teve 8 pontos confirmados e 2 pares consecutivos comparáveis; o associador
+VQC conservador gerou 102 pontos vinculados e 36 pares comparáveis.
+A diferença não é evidência de maior precisão de identidade.
+
+Auditoria de scores: 92 dos 102 candidatos têm `0.35 <= score < 0.60`;
+apenas 10 têm `score >= 0.60` (dois por frame). Pelo algoritmo
+`ByteTrackTracker.update()`, o grupo abaixo de 0.60 pode recuperar
+tracks existentes, **mas não iniciar novos**. Os dois high-score iniciais
+não possuem ID confirmado no frame de criação; são retornados com `-1`.
+Isso explica a concentração de dois pontos por frame nos quatro quadros
+seguintes, sem afirmar que esses objetos sejam atletas.
+
+A análise exploratória já aprovada na branch permite
+`--diagnostic-high-conf-040`, mantendo intacto o braço original
+`0.60`. Os demais parâmetros não mudam: `track_activation_threshold=0.25`,
+`minimum_iou_threshold=0.10`, `minimum_consecutive_frames=1`
+e o matching conservador IoU >= 0.50. O relatório passa a incluir
+`algorithm.experimentArm` e `confidenceGateDiagnostics.perFrame`,
+sem alterar o contrato nem aprovar movimento/identidade. O valor 0.40
+é somente hipótese de diagnóstico definida pela distribuição do detector,
+**não** escolha ótima baseada no GOLD ou candidata automática para produção.
+
+### Comandos PowerShell — executar novo braço e benchmark isolados
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$repo = "$env:USERPROFILE\Downloads\vqc-roboflow-bytetrack"
+$clip = "$env:USERPROFILE\vqc-lab\clip024-gold"
+$py = "$env:USERPROFILE\Downloads\vqc-bytetrack-venv\Scripts\python.exe"
+$manifest = Join-Path $clip 'dense\dense-manifest.json'
+$gold = Join-Path $clip 'coach-gold.json'
+$detections = Join-Path $clip 'rfdetr-native-detections-001.json'
+$dir = Join-Path $clip 'bytetrack-threshold-diagnostic-040'
+Set-Location -LiteralPath $repo
+if (@(git status --porcelain).Count -ne 0) {
+    throw 'Worktree com modificacoes: pare para preservar seu trabalho.'
+}
+git pull --ff-only
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao sincronizar branch.' }
+if (Test-Path -LiteralPath $dir) {
+    throw 'Destino ja existe; resultados anteriores nao serao sobrescritos.'
+}
+$null = New-Item -ItemType Directory -Path $dir
+$challenger = Join-Path $dir 'bytetrack-040-associations.json'
+$paired = Join-Path $dir 'paired-040-coach-gold.json'
+
+& $py 'scripts/experiment-bytetrack-player-perception-offline.py' `
+    --manifest $manifest --detections $detections --out $challenger `
+    --development-confirmed --diagnostic-high-conf-040
+if ($LASTEXITCODE -ne 0) { throw 'Falha no replay de score 0.40.' }
+
+& node 'node_modules/tsx/dist/cli.mjs' `
+    'scripts/benchmark-bytetrack-associations-offline.ts' `
+    $manifest $gold $detections $challenger $paired
+if ($LASTEXITCODE -ne 0) { throw 'Benchmark comparativo bloqueado.' }
+
+$c = Get-Content -LiteralPath $challenger -Raw | ConvertFrom-Json
+$r = Get-Content -LiteralPath $paired -Raw | ConvertFrom-Json
+[pscustomobject]@{
+    Arm = $c.algorithm.experimentArm
+    Gate = $c.algorithm.highConfDetThreshold
+    HighScoreCandidates = $c.confidenceGateDiagnostics.totalHighScoreCandidates
+    LowScoreCandidates = $c.confidenceGateDiagnostics.totalLowScoreCandidates
+    UnconfirmedOutputs = $c.confidenceGateDiagnostics.totalUnconfirmedTrackerOutputs
+    LinkedPoints = $r.challenger.linkedDetectionPoints
+    ComparablePairs = $r.challenger.comparablePairs
+    UnmatchedOpportunities = $r.challenger.unmatchedOpportunities
+    Switches = $r.challenger.switches
+} | Format-List
+$c.confidenceGateDiagnostics.perFrame | Format-Table -AutoSize
+```
+
+Critério de leitura: se a cobertura melhorar, **apenas o gargalo de
+ativação de track foi demonstrado**, não uma melhoria de identidade,
+tática ou detecção. O GOLD de CLIP024 possui 22 caixas MANUAL no frame
+zero e 88 COPIED_VERIFIED nos quatro seguintes; continuam necessárias
+anotações temporais independentes e novos DEVELOPMENT de outras câmeras
+antes de qualquer decisão sobre parâmetros. Não comparar o diagnóstico
+com HOLDOUT e não retroeditar o benchmark original.
+
 ## Critérios de comparação
 
 1. **Detector fixo**: os dois associadores recebem as mesmas caixas, scores,
