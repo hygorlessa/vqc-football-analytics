@@ -22,7 +22,7 @@ export const FilmShortcutHelp: React.FC<Props> = ({ open, onOpenChange }) => (
         <PixelFootballMascot size="sm" mood="idle" />
         <span className="hidden text-left sm:block">
           <span className="block text-[10px] font-black uppercase tracking-wider text-white">Coach Pigskin</span>
-          <span className="block text-[10px] text-cyan-400">Atalhos <kbd className="rounded border border-slate-600 bg-slate-800 px-1">/</kbd></span>
+          <span className="mt-0.5 flex items-center gap-1 text-xs font-bold text-cyan-400">Atalhos <kbd className="rounded border border-slate-500 bg-slate-800 px-1.5 font-mono text-[11px] text-white">/</kbd></span>
         </span>
       </button>
     )}

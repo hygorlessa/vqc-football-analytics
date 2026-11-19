@@ -34,6 +34,7 @@ import {
   Hash,
   Target,
   Zap,
+  Route,
   Lightbulb,
   Scale,
   ShieldCheck
@@ -42,6 +43,7 @@ import type { DefensiveFront, CoverageCall, OffensivePersonnel, DefensivePersonn
 import { findProfileForCoachJersey } from './tacticalRosters';
 import { geometryFromLabels, isBaseDefense, offsetSideFromBackfield } from './filmTaggerFieldModel';
 import { applyDefensiveAlignment, applyShellToSafeties, parseShell, threeTechSideRead } from './alignmentPlacement';
+import { readGapOccupancy } from './gapOccupancy';
 import type { DefensiveAlignment } from '../../../server/football/defensiveAlignment';
 import { useOptionalAuth } from '../../auth/AuthContext';
 import { fill } from '../../../shared/i18n';
@@ -177,6 +179,8 @@ export interface SavedPlayDesign {
   front: string;
   positions: Record<string, { x: number; y: number }>;
   routes: Record<string, { x: number; y: number }>;
+  /** Routes the coach drew point by point in the Play Designer, by player id (the start is the player's marker). */
+  drawnRoutes?: Record<string, { x: number; y: number }[]>;
   notes?: string;
   snapId?: string;
 }
@@ -521,6 +525,10 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
   const [isDesignerMode, setIsDesignerMode] = useState<boolean>(false);
   const [customPositions, setCustomPositions] = useState<Record<string, { x: number; y: number }>>({});
   const [customRoutes, setCustomRoutes] = useState<Record<string, { x: number; y: number }>>({});
+  // Routes drawn point by point: "routeDrawMode" waits for a player, "routeDrawFor" collects that player's points.
+  const [drawnRoutes, setDrawnRoutes] = useState<Record<string, { x: number; y: number }[]>>({});
+  const [routeDrawMode, setRouteDrawMode] = useState<boolean>(false);
+  const [routeDrawFor, setRouteDrawFor] = useState<string | null>(null);
   const [draggedEntity, setDraggedEntity] = useState<{
     type: 'PLAYER' | 'ROUTE';
     id: string;
@@ -569,9 +577,47 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     };
   };
 
+  const finishDrawnRoute = () => {
+    setRouteDrawFor((id) => {
+      if (id) setDrawnRoutes((prev) => (prev[id]?.length ? prev : Object.fromEntries(Object.entries(prev).filter(([k]) => k !== id))));
+      return null;
+    });
+  };
+
+  // A click on the empty field adds the next point of the route being drawn (a click on a player is ignored: it only picks the player).
+  const handleFieldClick = (e: React.MouseEvent) => {
+    if (!isDesignerMode || !routeDrawFor) return;
+    const coords = getSvgCoordinates(e.clientX, e.clientY);
+    if (!coords) return;
+    const owner = players.find((q) => q.id === routeDrawFor);
+    const pts = drawnRoutes[routeDrawFor] ?? [];
+    const last = pts.length > 0 ? pts[pts.length - 1] : owner ? getPlayerRenderPos(owner) : null;
+    if (last && Math.hypot(coords.x - last.x, coords.y - last.y) < 8) return; // the click that picked the player, or a double click
+    setDrawnRoutes((prev) => ({ ...prev, [routeDrawFor]: [...(prev[routeDrawFor] ?? []), coords] }));
+  };
+
+  useEffect(() => {
+    if (!isDesignerMode || !routeDrawMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter') { e.preventDefault(); finishDrawnRoute(); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (routeDrawFor) { setDrawnRoutes((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== routeDrawFor))); setRouteDrawFor(null); } else setRouteDrawMode(false); }
+      else if (e.key === 'Backspace' && routeDrawFor) { e.preventDefault(); setDrawnRoutes((prev) => ({ ...prev, [routeDrawFor]: (prev[routeDrawFor] ?? []).slice(0, -1) })); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isDesignerMode, routeDrawMode, routeDrawFor]);
+
   const handlePointerDownPlayer = (e: React.PointerEvent, p: TacticalPlayer) => {
     if (!isDesignerMode) return;
     e.stopPropagation();
+    if (routeDrawMode) {
+      // Picking the player starts his route; once drawing, a press on any marker is just another point (the click reaches the field).
+      if (!routeDrawFor) {
+        setRouteDrawFor(p.id);
+        setDrawnRoutes((prev) => ({ ...prev, [p.id]: [] }));
+      }
+      return;
+    }
     try {
       (e.currentTarget as Element).setPointerCapture(e.pointerId);
     } catch {}
@@ -618,6 +664,9 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
   const handleResetAlignment = () => {
     setCustomPositions({});
     setCustomRoutes({});
+    setDrawnRoutes({});
+    setRouteDrawMode(false);
+    setRouteDrawFor(null);
     setToastMessage(tr('Alinhamento resetado para os padrões da IA'));
   };
 
@@ -635,6 +684,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       front: activeFront,
       positions: customPositions,
       routes: customRoutes,
+      drawnRoutes: Object.keys(drawnRoutes).length ? drawnRoutes : undefined,
       notes: newPlayNotes.trim() || undefined,
       snapId: snapId
     };
@@ -2375,6 +2425,25 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     };
   }, [effectiveStrength, activeFront, effectiveGeometry, effectiveBackfield, displayBoxCount, selectedPreset, formation, tr]);
 
+  // Which gaps the DRAWN defense occupies (so a Tagger reading shows); the card below still reasons from the front and the strength.
+  const gapOccupancy = useMemo(() => readGapOccupancy(players), [players]);
+
+  // A layer that is on but has nothing to draw says why, instead of leaving the field unchanged.
+  const layerNotes = useMemo(() => {
+    const notes: string[] = [];
+    const c = String(activeCoverage || '').toUpperCase();
+    const zonesDrawn = ['COVER 0', 'COVER 1', 'COVER 2', 'COVER 3', 'COVER 4', 'TAMPA', 'QUARTERS', 'MAN', 'BLITZ'].some((k) => c.includes(k));
+    if (showCoverageZones && !zonesDrawn) {
+      notes.push(c === 'UNKNOWN' ? tr('Zonas: sem cobertura lida neste lance (falta a leitura do Tactical Analyst)') : tr('Zonas: esta cobertura ainda não tem desenho no campinho'));
+    }
+    if (showTrajectories && !autoCounterActive && !isDesignerMode && trajectories.every((t) => t.type === 'PRE_SNAP_MOTION')) {
+      notes.push(tr('Rotas: sem leitura da jogada (falta a leitura pós-snap do Tactical Analyst)'));
+    } else if (showTrajectories && !autoCounterActive && !isDesignerMode && effectiveTemporalPhase === 'PRE_SNAP' && trajectories.length > 0) {
+      notes.push(tr('Rotas: aparecem em "No snap" e "Pós-snap"'));
+    }
+    return notes;
+  }, [activeCoverage, showCoverageZones, showTrajectories, autoCounterActive, isDesignerMode, trajectories, effectiveTemporalPhase, tr]);
+
   return (
     <div
       className={`relative rounded-xl border border-slate-800 bg-slate-950/95 overflow-hidden shadow-2xl transition-all ${
@@ -2732,7 +2801,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                 <button
                   type="button"
                   aria-pressed={isDesignerMode}
-                  onClick={() => setIsDesignerMode(!isDesignerMode)}
+                  onClick={() => { setIsDesignerMode(!isDesignerMode); setRouteDrawMode(false); setRouteDrawFor(null); }}
                   className={`${FIELD_CHIP} ${fieldChipTone(isDesignerMode, 'emerald')}`}
                   title={tr('Ativar prancheta interativa para arrastar jogadores e ajustar rotas')}
                 >
@@ -2742,6 +2811,29 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
 
                 {isDesignerMode && (
                   <>
+                    <button
+                      type="button"
+                      aria-pressed={routeDrawMode}
+                      onClick={() => { setRouteDrawMode(!routeDrawMode); setRouteDrawFor(null); }}
+                      className={`${FIELD_CHIP} ${fieldChipTone(routeDrawMode, 'amber')}`}
+                      title={tr('Clique num jogador e depois nos pontos do campo para traçar uma rota')}
+                    >
+                      <Route className="h-4 w-4" />
+                      <span>{routeDrawMode ? tr('Desenhando rota') : tr('Criar rota')}</span>
+                    </button>
+
+                    {routeDrawFor && (
+                      <button
+                        type="button"
+                        onClick={finishDrawnRoute}
+                        className={`${FIELD_CHIP} ${fieldChipTone(true, 'emerald')}`}
+                        title={tr('Concluir a rota (Enter)')}
+                      >
+                        <Save className="h-4 w-4" />
+                        <span>{tr('Concluir rota')}</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={handleResetAlignment}
@@ -2807,11 +2899,14 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           <div className="flex items-center gap-1.5">
             <Move className="h-3.5 w-3.5 text-emerald-400 animate-pulse" />
             <span>
-              <strong>{tr('MODO PRANCHETA:')}</strong> {tr('Clique e arraste jogadores ou pontas de rotas para desenhar a jogada.')}
+              <strong>{tr('MODO PRANCHETA:')}</strong>{' '}
+              {routeDrawMode
+                ? (routeDrawFor ? tr('Clique nos pontos do campo para traçar a rota. Enter conclui, Backspace desfaz o último ponto, Esc cancela.') : tr('Clique no jogador que vai correr a rota. Esc sai do modo rota.'))
+                : tr('Clique e arraste jogadores ou pontas de rotas para desenhar a jogada.')}
             </span>
           </div>
           <span className="text-xs text-emerald-400">
-            {fill(tr('{moved} atletas movidos • {routes} rotas ajustadas'), { moved: Object.keys(customPositions).length, routes: Object.keys(customRoutes).length })}
+            {fill(tr('{moved} atletas movidos • {routes} rotas ajustadas'), { moved: Object.keys(customPositions).length, routes: Object.keys(customRoutes).length + Object.values(drawnRoutes).filter((r) => r.length > 0).length })}
           </span>
         </div>
       )}
@@ -2853,6 +2948,8 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
+          onClick={handleFieldClick}
+          style={routeDrawFor ? { cursor: 'crosshair' } : undefined}
         >
           <defs>
             {/* Gradientes Radiais para Heatmap de Conflito e Zonas de Vulnerabilidade */}
@@ -3129,7 +3226,8 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           {showTrajectories && (
             <g className="temporal-trajectories-layer pointer-events-none">
               {trajectories.map((traj) => {
-                const isPostSnap = effectiveTemporalPhase === 'POST_SNAP';
+                // The counter-attack and the Play Designer draw their routes in any phase: they are a suggestion / a drawing, not the played snap.
+                const isPostSnap = effectiveTemporalPhase === 'POST_SNAP' || autoCounterActive || isDesignerMode;
                 const isMotion = traj.type === 'PRE_SNAP_MOTION';
                 if (!isPostSnap && !isMotion && effectiveTemporalPhase !== 'AT_SNAP') return null;
 
@@ -3217,6 +3315,51 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           )}
 
           {/* ======================================================== */}
+          {/* MATRIZ DE GAPS NO CAMPO: o que a defesa desenhada ocupa   */}
+          {/* ======================================================== */}
+          {showGapMatrix && (
+            <g className="gap-occupancy-layer pointer-events-none select-none">
+              {gapOccupancy.map((g) => {
+                const color = g.occupant === 'DL' ? '#ef4444' : g.occupant === 'LB' ? '#f59e0b' : '#10b981';
+                return (
+                  <g key={g.id}>
+                    <rect x={g.x - 15} y={150} width={30} height={70} rx="4" fill={color} fillOpacity="0.16" stroke={color} strokeOpacity="0.6" strokeWidth="1" strokeDasharray="3 2" />
+                    <text x={g.x} y={146} fill={color} fontSize="8" fontWeight="bold" textAnchor="middle" fontFamily="monospace">{g.label}</text>
+                    <text x={g.x} y={232} fill={color} fontSize="6.5" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
+                      {g.occupant === 'DL' ? tr('OCUPADO') : g.occupant === 'LB' ? tr('LB ATRÁS') : tr('LIVRE')}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          )}
+
+          {/* ======================================================== */}
+          {/* ROTAS DESENHADAS À MÃO NO PLAY DESIGNER                   */}
+          {/* ======================================================== */}
+          {Object.entries(drawnRoutes).map(([playerId, points]) => {
+            const player = players.find((q) => q.id === playerId);
+            if (!player || points.length === 0) return null;
+            const start = getPlayerRenderPos(player);
+            const d = `M ${start.x} ${start.y} ` + points.map((pt) => `L ${pt.x} ${pt.y}`).join(' ');
+            const active = routeDrawFor === playerId;
+            return (
+              <g key={`drawn-${playerId}`} className="pointer-events-none">
+                <path d={d} fill="none" stroke={active ? '#fbbf24' : '#22d3ee'} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" markerEnd={`url(#${active ? 'runArrowAmber' : 'routeArrowCyan'})`} />
+                {points.map((pt, i) => <circle key={i} cx={pt.x} cy={pt.y} r="3" fill={active ? '#fbbf24' : '#22d3ee'} />)}
+              </g>
+            );
+          })}
+
+          {/* Avisos das camadas ligadas sem dado para desenhar (em vez de não mostrar nada) */}
+          {layerNotes.map((note, i) => (
+            <g key={note} className="pointer-events-none">
+              <rect x={150} y={8 + i * 17} width={420} height={14} rx="4" fill="rgba(2, 6, 23, 0.82)" stroke="rgba(148, 163, 184, 0.5)" strokeWidth="0.6" />
+              <text x={360} y={18 + i * 17} fill="#e2e8f0" fontSize="7.5" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">{note}</text>
+            </g>
+          ))}
+
+          {/* ======================================================== */}
           {/* RENDERIZAÇÃO DOS 22 JOGADORES TÁTICOS (11x11)            */}
           {/* ======================================================== */}
           {players.map((p) => {
@@ -3227,7 +3370,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
             return (
               <g
                 key={p.id}
-                onClick={() => setSelectedPlayer(isSelected ? null : p)}
+                onClick={(e) => { if (routeDrawMode) { if (!routeDrawFor) e.stopPropagation(); return; } setSelectedPlayer(isSelected ? null : p); }}
                 onPointerDown={(e) => handlePointerDownPlayer(e, p)}
                 className={`group focus:outline-none select-none ${isDesignerMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
                 tabIndex={0}

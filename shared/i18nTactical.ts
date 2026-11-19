@@ -4,6 +4,21 @@
  * football terms (Cover 3, Seam, A-Gap, Dig, Mesh...) stay in English inside the sentences; user-authored text is never translated.
  */
 export const tacticalSourcePairs: Array<readonly [string, string, string]> = [
+  // Play Designer: drawing a route point by point, gap occupancy on the field and the notes of layers with nothing to draw
+  ['Clique num jogador e depois nos pontos do campo para traçar uma rota', 'Click a player, then the points on the field to draw a route', 'Haz clic en un jugador y luego en los puntos del campo para trazar una ruta'],
+  ['Desenhando rota', 'Drawing route', 'Dibujando ruta'],
+  ['Criar rota', 'Draw route', 'Crear ruta'],
+  ['Concluir a rota (Enter)', 'Finish the route (Enter)', 'Terminar la ruta (Enter)'],
+  ['Concluir rota', 'Finish route', 'Terminar ruta'],
+  ['Clique nos pontos do campo para traçar a rota. Enter conclui, Backspace desfaz o último ponto, Esc cancela.', 'Click the points on the field to draw the route. Enter finishes, Backspace undoes the last point, Esc cancels.', 'Haz clic en los puntos del campo para trazar la ruta. Enter termina, Retroceso deshace el último punto, Esc cancela.'],
+  ['Clique no jogador que vai correr a rota. Esc sai do modo rota.', 'Click the player who runs the route. Esc leaves route mode.', 'Haz clic en el jugador que corre la ruta. Esc sale del modo ruta.'],
+  ['OCUPADO', 'OCCUPIED', 'OCUPADO'],
+  ['LB ATRÁS', 'LB BEHIND', 'LB ATRÁS'],
+  ['LIVRE', 'OPEN', 'LIBRE'],
+  ['Zonas: sem cobertura lida neste lance (falta a leitura do Tactical Analyst)', 'Zones: no coverage read on this snap (the Tactical Analyst has not read it)', 'Zonas: sin cobertura leída en esta jugada (falta la lectura del Tactical Analyst)'],
+  ['Zonas: esta cobertura ainda não tem desenho no campinho', 'Zones: this coverage has no drawing on the field yet', 'Zonas: esta cobertura aún no tiene dibujo en el campo'],
+  ['Rotas: sem leitura da jogada (falta a leitura pós-snap do Tactical Analyst)', 'Routes: no read of the play (the Tactical Analyst post-snap read is missing)', 'Rutas: sin lectura de la jugada (falta la lectura post-snap del Tactical Analyst)'],
+  ['Rotas: aparecem em "No snap" e "Pós-snap"', 'Routes: shown in "At snap" and "Post-snap"', 'Rutas: aparecen en "En el snap" y "Post-snap"'],
   // Export card, clipboard summary and toasts
   ['2. APRESENTAÇÃO DEFENSIVA', '2. DEFENSIVE LOOK', '2. PRESENTACIÓN DEFENSIVA'],
   ['• Cobertura: {coverage}', '• Coverage: {coverage}', '• Cobertura: {coverage}'],
