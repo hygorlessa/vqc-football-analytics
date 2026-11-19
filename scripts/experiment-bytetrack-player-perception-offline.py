@@ -26,6 +26,9 @@ MATCH_AMBIGUITY_MARGIN = 0.05
 COORDINATE_SCALE = 10000.0
 MAX_MANIFEST_BYTES = 500_000
 MAX_DETECTIONS_BYTES = 2_000_000
+# Fixed diagnostic variant; not calibrated against GOLD or chosen for production.
+ORIGINAL_HIGH_CONF_THRESHOLD = 0.6
+DIAGNOSTIC_HIGH_CONF_THRESHOLD = 0.4
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -183,14 +186,16 @@ def conservative_match(tracked_boxes: list, candidates: list) -> tuple[list[tupl
             matched_candidates.add(ci)
     return accepted, len(blocked_tracks)
 
-def replay(prepared: dict, sv, np, trackers_module) -> dict:
+def replay(prepared: dict, sv, np, trackers_module, *, high_conf_threshold: float = ORIGINAL_HIGH_CONF_THRESHOLD) -> dict:
+    if high_conf_threshold not in (ORIGINAL_HIGH_CONF_THRESHOLD, DIAGNOSTIC_HIGH_CONF_THRESHOLD):
+        raise ValueError("ONLY_PRE_REGISTERED_AND_DIAGNOSTIC_HIGH_SCORE_GATES_ALLOWED")
     manifest, source = prepared["manifest"], prepared["detections"]
     frame_rate = max(1, round(prepared["sampledFps"]))
     # Tracker lives in Roboflow 'trackers' >= 2.1, not supervision >= 0.31.
     # Explicit thresholds are frozen for this development pilot, not calibrated.
     tracker = trackers_module.ByteTrackTracker(
         track_activation_threshold=0.25,
-        high_conf_det_threshold=0.6,
+        high_conf_det_threshold=high_conf_threshold,
         minimum_iou_threshold=0.1,
         lost_track_buffer=30,
         minimum_consecutive_frames=MIN_CONSECUTIVE_FRAMES,
@@ -199,6 +204,7 @@ def replay(prepared: dict, sv, np, trackers_module) -> dict:
     segments, active_segment = [], {}
     unmatched_outputs = ambiguous_outputs = 0
     frames_with_tracks = frames_with_candidates = 0
+    confidence_diagnostics = []
     used_frame_track_ids = set()
     for frame in sorted(source["frames"], key=lambda f: f["frameIndex"]):
         candidates = frame["candidates"]
@@ -207,6 +213,9 @@ def replay(prepared: dict, sv, np, trackers_module) -> dict:
         boxes = [candidate_xyxy(c) for c in candidates]
         xyxy = np.asarray(boxes, dtype=np.float32).reshape(-1, 4) * COORDINATE_SCALE
         confidence = np.asarray([c["modelScore"] for c in candidates], dtype=np.float32)
+        # Count the ORIGINAL decimal scores, not rounded float32, so buckets
+        # can be directly audited against the frozen detector JSON.
+        high_count = sum(c["modelScore"] >= high_conf_threshold for c in candidates)
         inputs = sv.Detections(
             xyxy=xyxy, confidence=confidence,
             class_id=np.zeros(len(candidates), dtype=np.int32)
@@ -225,6 +234,17 @@ def replay(prepared: dict, sv, np, trackers_module) -> dict:
             raise ValueError("DUPLICATE_CONFIRMED_TRACKER_ID")
         valid_boxes = [tracked[i] for i in valid_positions]
         matches, ambiguous = conservative_match(valid_boxes, candidates)
+        confidence_diagnostics.append({
+            "frameIndex": frame["frameIndex"],
+            "inputCandidates": len(candidates),
+            "highScoreCandidates": high_count,
+            "lowScoreCandidates": len(candidates) - high_count,
+            "rawTrackerOutputs": len(ids),
+            "unconfirmedTrackerOutputs": len(ids) - len(valid_ids),
+            "confirmedTrackerOutputs": len(valid_ids),
+            "matchedTrackPoints": len(matches),
+            "ambiguousConfirmedOutputs": ambiguous,
+        })
         ambiguous_outputs += ambiguous
         unmatched_outputs += len(tracked) - len(matches)
         if matches:
@@ -266,7 +286,10 @@ def replay(prepared: dict, sv, np, trackers_module) -> dict:
             "trackerPackageVersion": str(getattr(trackers_module, "__version__", "UNKNOWN")),
             "supervisionVersion": str(getattr(sv, "__version__", "UNKNOWN")),
             "frameRate": frame_rate, "minimumConsecutiveFrames": MIN_CONSECUTIVE_FRAMES,
-            "trackActivationThreshold": 0.25, "highConfDetThreshold": 0.6,
+            "experimentArm": ("ORIGINAL_PRE_REGISTERED"
+                              if high_conf_threshold == ORIGINAL_HIGH_CONF_THRESHOLD
+                              else "EXPLORATORY_DIAGNOSTIC_GATE_0P40_NOT_FOR_SELECTION"),
+            "trackActivationThreshold": 0.25, "highConfDetThreshold": high_conf_threshold,
             "minimumIoUThreshold": 0.1, "lostTrackBuffer": 30,
             "candidateMatchIoU": MATCH_IOU, "ambiguityMargin": MATCH_AMBIGUITY_MARGIN
         },
@@ -279,6 +302,16 @@ def replay(prepared: dict, sv, np, trackers_module) -> dict:
             "ambiguousTrackerOutputs": ambiguous_outputs,
             "framesWithCandidates": frames_with_candidates,
             "framesWithMatchedTracks": frames_with_tracks
+        },
+        "confidenceGateDiagnostics": {
+            "perFrame": confidence_diagnostics,
+            "totalHighScoreCandidates": sum(f["highScoreCandidates"] for f in confidence_diagnostics),
+            "totalLowScoreCandidates": sum(f["lowScoreCandidates"] for f in confidence_diagnostics),
+            "totalUnconfirmedTrackerOutputs": sum(f["unconfirmedTrackerOutputs"] for f in confidence_diagnostics),
+            "totalConfirmedTrackerOutputs": sum(f["confirmedTrackerOutputs"] for f in confidence_diagnostics),
+            "interpretation": ("High-score candidates may spawn tracks; lower-score candidates "
+                               "can match existing tracks but cannot initiate new tracks. "
+                               "These counts are not evidence of football player identities."),
         },
         "trackSegments": segments, "playerIdentity": "UNVERIFIED",
         "cameraStabilization": "NOT_VERIFIED", "motionStatus": "UNKNOWN",
@@ -296,6 +329,8 @@ def main() -> int:
                         help="Operator confirms DEVELOPMENT (never HOLDOUT).")
     parser.add_argument("--preflight-only", action="store_true",
                         help="Validate local evidence without importing ByteTrack or creating a file.")
+    parser.add_argument("--diagnostic-high-conf-040", action="store_true",
+                        help="EXPLORATORY: use score gate 0.40 instead of frozen 0.60; no GOLD tuning.")
     args = parser.parse_args()
     try:
         prepared = preflight(Path(args.manifest), Path(args.detections),
@@ -322,7 +357,9 @@ def main() -> int:
             import trackers
         except ImportError as exc:
             raise RuntimeError("Use an isolated local venv with numpy, supervision and trackers; no auto-install.") from exc
-        result = replay(prepared, sv, np, trackers)
+        threshold = (DIAGNOSTIC_HIGH_CONF_THRESHOLD if args.diagnostic_high_conf_040
+                     else ORIGINAL_HIGH_CONF_THRESHOLD)
+        result = replay(prepared, sv, np, trackers, high_conf_threshold=threshold)
         # Source files and each JPEG are rechecked before the new result is published.
         rechecked = preflight(Path(args.manifest), Path(args.detections),
                               development_confirmed=args.development_confirmed)
@@ -334,7 +371,8 @@ def main() -> int:
             handle.write("\n")
         print(json.dumps({
             "status": result["status"], "frameCount": result["frameCount"],
-            "counts": result["counts"], "output": str(output),
+            "counts": result["counts"], "confidenceGateDiagnostics": result["confidenceGateDiagnostics"],
+            "experimentArm": result["algorithm"]["experimentArm"], "output": str(output),
             "canUseInTacticalAnalysis": False
         }, indent=2))
         return 0
