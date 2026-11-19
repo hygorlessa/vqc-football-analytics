@@ -43,8 +43,14 @@ test('a complete secondary read keeps every back, with the nickel taken from its
 test('a secondary that does not account for every back is dropped whole, never completed', () => {
   assert.deepEqual(normalizeDefensiveAlignment({ ...base, secondary: secondary.slice(0, 4) }, ctx)!.secondary, [], 'four backs cannot be a 4-2-5');
   assert.deepEqual(normalizeDefensiveAlignment({ ...base, secondary: [...secondary.slice(0, 4), { role: 'CB', lane: 'MIDDLE', depth: 'DEEP' }] }, ctx)!.secondary, [], 'an unknown lane invalidates it');
+  // two NICKEL entries is a labelling slip (seen on Clip 002): the five backs are kept, no one is named the nickel, and the side is unknown
   const twoNickels = secondary.map((s, i) => (i === 0 ? { ...s, role: 'NICKEL' } : s));
-  assert.deepEqual(normalizeDefensiveAlignment({ ...base, secondary: twoNickels }, ctx)!.secondary, []);
+  const kept = normalizeDefensiveAlignment({ ...base, secondary: twoNickels, nickelSide: 'SCREEN_LEFT' }, ctx)!;
+  assert.equal(kept.secondary!.length, 5);
+  assert.equal(kept.secondary!.some((s) => s.role === 'NICKEL'), false, 'no back is named the nickel when two claimed it');
+  assert.equal(kept.nickelSide, 'UNKNOWN', 'and the nickel side is then unknown, even if the model also gave one');
+  assert.deepEqual(kept.secondary!.map((s) => s.lane), [2, 1, 0, -1, -2], 'every lane read is kept');
+  assert.equal(normalizeDefensiveAlignment({ ...base, secondary: secondary.map((s) => ({ ...s, role: 'NICKEL' })) }, ctx)!.secondary!.length, 5, 'even five claims keep the five positions');
   assert.equal(normalizeDefensiveAlignment({ ...base, secondary: undefined }, ctx)!.secondary!.length, 0, 'absent stays empty');
 });
 

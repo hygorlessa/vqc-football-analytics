@@ -142,8 +142,16 @@ export function normalizeDefensiveAlignment(raw: unknown, ctx: AlignmentContext)
     const allValid = entries.every((e) => e !== null);
     // Every back must be accounted for exactly once: a partial list would hide where the others are.
     const countOk = !counts || entries.length === counts.db;
-    const oneNickel = entries.filter((e) => e?.role === 'NICKEL').length <= 1;
-    if (allValid && countOk && oneNickel) secondary = entries as SecondaryRead[];
+    if (allValid && countOk) {
+      secondary = entries as SecondaryRead[];
+      // A defense has one nickel. A second NICKEL in the list is a labelling slip: the lanes and depths are what matter, so the
+      // read is kept (the extra one becomes a plain DB) instead of thrown away, but WHICH one is the nickel is then unknown.
+      const nickels = secondary.filter((s) => s.role === 'NICKEL');
+      if (nickels.length > 1) {
+        secondary = secondary.map((s) => (s.role === 'NICKEL' ? { ...s, role: 'DB' as SecondaryRole } : s));
+        nickelSide = 'UNKNOWN';
+      }
+    }
   }
   const readNickel = secondary.find((s) => s.role === 'NICKEL' && s.lane !== 0);
   // The nickel's own position in a complete secondary read beats a separate, vaguer nickelSide.
