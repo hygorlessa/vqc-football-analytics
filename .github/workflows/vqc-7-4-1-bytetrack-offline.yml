@@ -1,0 +1,43 @@
+name: VQC 7.4.1 ByteTrack Integration (Synthetic Only)
+
+on:
+  push:
+    branches:
+      - experiment/roboflow-player-perception
+  pull_request:
+    paths:
+      - 'scripts/experiment-bytetrack-player-perception-offline.py'
+      - 'scripts/benchmark-bytetrack-associations-offline.ts'
+      - 'tests/test_offline_bytetrack_perception_pilot.py'
+      - 'tests/vqc-bytetrack-paired-association.test.ts'
+      - '.github/workflows/vqc-7-4-1-bytetrack-offline.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  bytetrack-real-library-synthetic-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install reviewed public packages (no model weights, no private media)
+        run: |
+          python -m pip install --disable-pip-version-check \
+            'trackers==2.7.0' 'supervision==0.31.3' 'numpy==2.2.6'
+          python -m pip check
+      - name: Run real ByteTrack API against synthetic fixtures
+        run: |
+          python -m unittest discover -s tests -p 'test_offline_bytetrack_perception_pilot.py' -v
+      - name: Validate TypeScript benchmark contracts
+        run: |
+          npm ci
+          npm run lint
+          ./node_modules/.bin/tsx --test tests/vqc-bytetrack-paired-association.test.ts
