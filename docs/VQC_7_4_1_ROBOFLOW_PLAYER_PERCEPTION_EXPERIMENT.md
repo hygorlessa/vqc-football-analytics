@@ -68,8 +68,10 @@ com versões revisadas, antes de usar.
 ```powershell
 Set-Location 'C:\Users\hygor\Downloads\vqc'
 git fetch origin
-git switch experiment/roboflow-player-perception
-# npm ci somente se as dependências Node ainda não estiverem instaladas.
+# Worktree independente: não toca na branch de trabalho do Codex.
+git worktree add --detach '..\vqc-roboflow-bytetrack' 'origin/experiment/roboflow-player-perception'
+Set-Location '..\vqc-roboflow-bytetrack'
+npm ci
 
 $case = 'D:\VQC-PRIVATE\development\snap-001'
 $params = @{
@@ -87,6 +89,9 @@ $params = @{
 ```
 
 `D:\VQC-PRIVATE\development\snap-001` é **apenas um exemplo**;
+Se o worktree `..\vqc-roboflow-bytetrack` já existir, não execute
+`git worktree add` novamente; apenas sincronize-o de forma controlada.
+Não execute `git switch` nem `git reset` sobre o VQC principal;
 substitua pelo local privado de DEVELOPMENT previamente verificado. A
 primeira passagem não cria o diretório indicado em `OutputDir`. A
 segunda exige um nome de diretório inexistente e gera os arquivos
@@ -104,10 +109,9 @@ não ocorre no CI.
 Após sincronizar a branch experimental e instalar dependências do repositório:
 
 ```powershell
-$root = 'C:\Users\hygor\Downloads\vqc'
+$root = 'C:\Users\hygor\Downloads\vqc-roboflow-bytetrack'
 Set-Location $root
-git fetch origin
-git switch experiment/roboflow-player-perception
+# Worktree já criada no exemplo acima, sem alterar o VQC principal.
 npm ci
 
 # Use o Python do venv local isolado previamente revisado.
