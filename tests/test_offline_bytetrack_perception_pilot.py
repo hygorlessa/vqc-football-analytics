@@ -188,6 +188,55 @@ class ByteTrackExperimentTests(unittest.TestCase):
         self.assertEqual(output["counts"]["matchedTrackPoints"], 3)
         self.assertTrue(all(s["playerIdentity"] == "UNKNOWN" for s in output["trackSegments"]))
 
+    def test_diagnostic_score_gate_is_explicit_and_accountable(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("numpy is required for this synthetic score test")
+        for i, score in enumerate((0.39, 0.55, 0.90)):
+            self.detections["frames"][i]["candidates"][0]["modelScore"] = score
+        self.persist()
+
+        calls = []
+
+        class FakeDetections:
+            def __init__(self, xyxy, confidence=None, class_id=None, tracker_id=None):
+                self.xyxy, self.confidence = xyxy, confidence
+                self.class_id, self.tracker_id = class_id, tracker_id
+
+        class FakeByteTrack:
+            def __init__(self, **kwargs):
+                calls.append(kwargs)
+            def update(self, item):
+                return FakeDetections(
+                    item.xyxy, tracker_id=np.arange(len(item.xyxy), dtype=np.int32) + 1)
+
+        class FakeSupervision:
+            Detections = FakeDetections
+
+        class FakeTrackers:
+            ByteTrackTracker = FakeByteTrack
+
+        prepared = self.prepare()
+        original = pilot.replay(prepared, FakeSupervision(), np, FakeTrackers())
+        diagnostic = pilot.replay(
+            prepared, FakeSupervision(), np, FakeTrackers(), high_conf_threshold=0.4)
+        self.assertEqual(calls[0]["high_conf_det_threshold"], 0.6)
+        self.assertEqual(calls[1]["high_conf_det_threshold"], 0.4)
+        self.assertEqual(original["algorithm"]["experimentArm"], "ORIGINAL_PRE_REGISTERED")
+        self.assertIn("EXPLORATORY", diagnostic["algorithm"]["experimentArm"])
+        self.assertEqual(original["confidenceGateDiagnostics"]["totalHighScoreCandidates"], 1)
+        self.assertEqual(diagnostic["confidenceGateDiagnostics"]["totalHighScoreCandidates"], 2)
+        self.assertEqual(diagnostic["confidenceGateDiagnostics"]["totalLowScoreCandidates"], 1)
+        self.assertEqual(len(diagnostic["confidenceGateDiagnostics"]["perFrame"]), 3)
+        self.assertEqual(diagnostic["counts"]["matchedTrackPoints"], 3)
+        self.assertFalse(diagnostic["canUseInProduction"])
+        self.assertFalse(diagnostic["canTrainOrSelectModel"])
+
+    def test_arbitrary_score_gate_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "ONLY_PRE_REGISTERED"):
+            pilot.replay({}, None, None, None, high_conf_threshold=0.5)
+
     def test_real_roboflow_trackers_api_if_installed(self):
         try:
             import trackers
