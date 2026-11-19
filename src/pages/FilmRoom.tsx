@@ -210,6 +210,18 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
     setAgentError(err?.body?.error||err?.message||fallback);
   };
 
+  const handleOffenseDirection = async (direction: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'UNKNOWN') => {
+    if (!selectedSnap) return;
+    try {
+      setAgentError(null);
+      const res = await api.setOffenseDirection(selectedSnap.snapId, direction);
+      setSnaps((prev) => prev.map((s) => (s.snapId === res.snap.snapId ? res.snap : s)));
+    } catch (err: any) {
+      console.error('Offense direction error:', err);
+      setAgentError(err?.message || 'Could not save the offense direction');
+    }
+  };
+
   const handleRetryMedia = async () => {
     if (!selectedSnap) return;
     try {
@@ -488,6 +500,24 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                 <RotateCcw className="h-3 w-3" />
                 Refazer Film Tagger
               </button>
+              {selectedSnap && (
+                <label className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-white/15 px-2.5 text-xs font-medium text-slate-300" title="Para onde o ataque anda na tela. Vale para a próxima análise e evita que a IA adivinhe a orientação.">
+                  <span>Ataque vai para</span>
+                  <select
+                    aria-label="Direção do ataque na tela"
+                    value={selectedSnap.filmIngestContext?.offenseDirection ?? 'UNKNOWN'}
+                    onChange={(e) => void handleOffenseDirection(e.target.value as 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'UNKNOWN')}
+                    disabled={!!runningAgent}
+                    className="rounded bg-transparent text-xs font-semibold text-slate-100 focus:outline-none"
+                  >
+                    <option value="UNKNOWN">Não informado</option>
+                    <option value="UP">↑ Cima</option>
+                    <option value="DOWN">↓ Baixo</option>
+                    <option value="LEFT">← Esquerda</option>
+                    <option value="RIGHT">→ Direita</option>
+                  </select>
+                </label>
+              )}
               {selectedSnap && selectedSnap.mediaProcessingStatus === 'MEDIA_READY' && (selectedSnap.extractedFrames?.length ?? 0) < 24 && (
                 <button
                   type="button"

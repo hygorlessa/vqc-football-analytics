@@ -52,6 +52,7 @@ import { GCPConfig } from '../config/gcpConfig';
 import { buildAdvanceScoutBrief, buildSpecialTeamsBrief } from '../curriculum/evidenceAgents';
 import { buildMultimodalReview } from '../analytics/multimodalReview';
 import { assessRecordedSnapMomentConfirmation } from '../analytics/snapMomentConfirmation';
+import { OffenseDirectionSchema, withOffenseDirection } from '../analytics/filmIngestContext';
 import { FilmIngestContextSchema, CAMERA_ANGLE_FILM_MAP, filmIngestHint } from '../analytics/filmIngestContext';
 import { assessCoachFormationReference, type CoachFormationReference } from '../analytics/coachFormationReference';
 import {assessFormationOntologySubmission,type StoredFormationOntologyAnnotation} from '../football/formationOntologySubmissionP7G104';
@@ -1535,6 +1536,30 @@ router.post('/snaps/:id/confirm-snap-moment', async (req: Request, res: Response
     return res.json({ snap: updated, alreadyConfirmed: decision.alreadyConfirmed, framesNeedRefresh: decision.framesNeedRefresh });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || 'Snap moment confirmation failed', errorCode: 'SNAP_CONFIRMATION_FAILED' });
+  }
+});
+
+/**
+ * The coach tells which way the offense moves on the screen (UP/DOWN/LEFT/RIGHT, or UNKNOWN to clear it). It is a fact the coach
+ * can see in one glance, and with it the agents and the server never have to guess the orientation. No AI call, no spend;
+ * it applies to the NEXT analysis (what was read before keeps the orientation it was read with).
+ */
+router.post('/snaps/:id/offense-direction', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const parsed = OffenseDirectionSchema.safeParse(req.body?.direction);
+    if (!parsed.success) return res.status(400).json({ error: 'direction must be UP, DOWN, LEFT, RIGHT or UNKNOWN', errorCode: 'OFFENSE_DIRECTION_INVALID' });
+    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) return res.status(404).json({ error: 'Snap not found', errorCode: 'SNAP_NOT_FOUND' });
+    const updated = await FirestoreRepository.updateSnap(uid, snap.snapId,
+      { filmIngestContext: withOffenseDirection(snap.filmIngestContext, parsed.data) },
+      `Coach declared the offense direction on screen: ${parsed.data}.`,
+      req.user!.email || uid);
+    if (!updated) return res.status(404).json({ error: 'Snap not found', errorCode: 'SNAP_NOT_FOUND' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ snap: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Could not save the offense direction', errorCode: 'OFFENSE_DIRECTION_FAILED' });
   }
 });
 

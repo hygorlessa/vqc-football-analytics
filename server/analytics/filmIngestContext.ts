@@ -13,11 +13,15 @@ export const JerseyColorSchema=z.enum([
   'WHITE','BLACK','RED','BLUE','NAVY','GREEN','YELLOW','ORANGE',
   'PURPLE','GRAY','MAROON','OTHER','UNKNOWN'
 ]);
+/** Where the offense moves on the screen, as the coach sees it: UP/DOWN (yard lines run left-right) or LEFT/RIGHT (they run up-down). */
+export const OffenseDirectionSchema=z.enum(['UP','DOWN','LEFT','RIGHT','UNKNOWN']);
 export const FilmIngestContextSchema=z.object({
   cameraAngle:CameraAngleSchema,
   offenseJerseyColor:JerseyColorSchema,
   defenseJerseyColor:JerseyColorSchema,
-  source:z.literal('COACH_PREUPLOAD')
+  /** Coach fact, optional: with it the server never has to guess which way the offense faces. */
+  offenseDirection:OffenseDirectionSchema.optional(),
+  source:z.enum(['COACH_PREUPLOAD','COACH_EDIT'])
 }).strict().refine(
   ctx=>ctx.offenseJerseyColor==='UNKNOWN'||ctx.defenseJerseyColor==='UNKNOWN'||
     ctx.offenseJerseyColor==='OTHER'||ctx.defenseJerseyColor==='OTHER'||
@@ -46,6 +50,32 @@ export function buildOptionalCoachFilmIngestContext(
     source:'COACH_PREUPLOAD'
   });
 }
+
+/** The coach's direction for the offense, or undefined when none was given (UNKNOWN counts as none). */
+export function coachFacingFromContext(context:FilmIngestContext|undefined):'UP'|'DOWN'|'LEFT'|'RIGHT'|undefined{
+  const d=context?.offenseDirection;
+  return d&&d!=='UNKNOWN'?d:undefined;
+}
+
+/** The context with the coach's offense direction set; a snap without any context gets an empty one (colors and camera UNKNOWN). */
+export function withOffenseDirection(
+  context:FilmIngestContext|undefined,direction:z.infer<typeof OffenseDirectionSchema>
+):FilmIngestContext{
+  return FilmIngestContextSchema.parse({
+    cameraAngle:context?.cameraAngle??'UNKNOWN',
+    offenseJerseyColor:context?.offenseJerseyColor??'UNKNOWN',
+    defenseJerseyColor:context?.defenseJerseyColor??'UNKNOWN',
+    ...(direction==='UNKNOWN'?{}:{offenseDirection:direction}),
+    source:context?.source??'COACH_EDIT'
+  });
+}
+
+const DIRECTION_HINT:Record<'UP'|'DOWN'|'LEFT'|'RIGHT',string>={
+  UP:'The offense moves toward the TOP of the screen, so the DEFENSE stands ABOVE the offensive line and the line runs left-right: use SCREEN_LEFT / SCREEN_RIGHT for positions along the line and defenseOnScreen ABOVE.',
+  DOWN:'The offense moves toward the BOTTOM of the screen, so the DEFENSE stands BELOW the offensive line and the line runs left-right: use SCREEN_LEFT / SCREEN_RIGHT for positions along the line and defenseOnScreen BELOW.',
+  LEFT:'The offense moves toward the LEFT of the screen, so the DEFENSE stands LEFT of the offensive line and the line runs up-down: use SCREEN_TOP / SCREEN_BOTTOM for positions along the line and defenseOnScreen LEFT.',
+  RIGHT:'The offense moves toward the RIGHT of the screen, so the DEFENSE stands RIGHT of the offensive line and the line runs up-down: use SCREEN_TOP / SCREEN_BOTTOM for positions along the line and defenseOnScreen RIGHT.'
+};
 
 /** Existing clip->snap mapping. This is a COACH hint, not a visual verdict. */
 export const CAMERA_ANGLE_FILM_MAP:Record<FilmIngestContext['cameraAngle'],FilmAngle>={
@@ -113,7 +143,11 @@ export function filmIngestHint(context:FilmIngestContext|undefined):string{
   const parsed=FilmIngestContextSchema.safeParse(context);
   if(!parsed.success)return 'PRE-UPLOAD FILM METADATA: INVALID. Ignore untrusted fields; analyze only actual video evidence.';
   const c=parsed.data,guide=CAMERA_VIEW_GUIDANCE[c.cameraAngle];
-  return `COACH-DECLARED PRE-UPLOAD HINT (unverified; do NOT treat as video evidence):
+  const direction=coachFacingFromContext(c);
+  const directionLine=direction
+    ?`COACH-DECLARED OFFENSE DIRECTION (the coach's fact for this clip, take it as given): ${DIRECTION_HINT[direction]} Describe every position on that axis.\n`
+    :'';
+  return `${directionLine}COACH-DECLARED PRE-UPLOAD HINT (unverified; do NOT treat as video evidence):
 Camera angle: ${c.cameraAngle} (${guide.label}). Offense jerseys: ${c.offenseJerseyColor}. Defense jerseys: ${c.defenseJerseyColor}.
 CAMERA-AWARE PLAYER READING PRIORITY: ${guide.priorities}
 CAMERA/IDENTITY LIMITATIONS: ${guide.blindSpots}

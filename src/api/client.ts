@@ -434,6 +434,11 @@ export const api = {
         body: JSON.stringify(window || {})
       }
     ),
+  setOffenseDirection: (snapId: string, direction: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'UNKNOWN') =>
+    fetchJson<{ snap: SnapMaster }>(
+      `/api/snaps/${encodeURIComponent(snapId)}/offense-direction`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ direction }) }
+    ),
   retrySnapMedia: (snapId: string) =>
     fetchJson<{ snap: SnapMaster; clip?: ClipRecord; extractedFrames: ExtractedFrameRecord[] }>(
       `/api/snaps/${snapId}/retry-media`,

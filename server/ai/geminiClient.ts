@@ -71,7 +71,7 @@ const truncationNote = (response: any): string =>
     : '';
 import { resolveFormationTiebreak, type TiebreakThirdRead } from '../football/formationTiebreak';
 import { acrossToOffenseLane, acrossToOffenseSide, applyCensusToGeometry, compareCensuses, normalizeOffenseCensus, resolveFacing } from '../football/playerCensus';
-import { filmIngestHint } from '../analytics/filmIngestContext';
+import { coachFacingFromContext, filmIngestHint } from '../analytics/filmIngestContext';
 import { TACTICAL_ANALYST_SYSTEM_PROMPT, PROMPT_VERSION as TACTICAL_PROMPT_VERSION } from '../prompts/tacticalAnalyst';
 import { QC_VALIDATOR_SYSTEM_PROMPT, PROMPT_VERSION as QC_PROMPT_VERSION } from '../prompts/qcValidator';
 import {
@@ -481,7 +481,7 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
 
 SECOND-CHECK RULE: you are a second, independent look at the snap video and frames. You are intentionally NOT shown the Film Tagger's reading: when a second reader is shown the first one's answer it tends to repeat it, including its mistakes. Describe only what you see. The server compares your player list with the Film Tagger's player list; where they differ, a coach decides, so neither of you is the authority.
 Work in this order:
-1. Use SCREEN TERMS ONLY, as the image shows them; never convert to the offense's own left/right (the server does that), and do not assume the field runs horizontally: the camera may be behind an end zone. In census.defenseOnScreen and census.orientationEvidence, say where the DEFENSE lines up relative to the offensive line on the screen (ABOVE, BELOW, LEFT, RIGHT or UNKNOWN) and why.
+1. Use SCREEN TERMS ONLY, as the image shows them; never convert to the offense's own left/right (the server does that), and do not assume the field runs horizontally: the camera may be behind an end zone. The offensive line lies ALONG a yard line, so look first at which way the yard lines run on the screen: left-right means the line is horizontal and the defense is ABOVE or BELOW it (across = SCREEN_LEFT / SCREEN_RIGHT); up-down means the defense is LEFT or RIGHT of it (across = SCREEN_TOP / SCREEN_BOTTOM). A drone or high camera often shows the yard lines horizontal with the play going up or down the screen. Name the direction of the yard lines in census.orientationEvidence. In census.defenseOnScreen and census.orientationEvidence, say where the DEFENSE lines up relative to the offensive line on the screen (ABOVE, BELOW, LEFT, RIGHT or UNKNOWN) and why.
 2. In census.players, list every offensive player you see: role (QB, RB, TE, WR, OL), across (SCREEN_LEFT or SCREEN_RIGHT of the center when the line runs across the screen, SCREEN_TOP or SCREEN_BOTTOM when it runs up and down, CENTER only for backfield players), placement (ATTACHED in the line next to the OL, DETACHED split out, BACKFIELD behind the line) and the frame index. List exactly five non-QB eligibles. Do this BEFORE comparing with the proposal. The server computes the counts from this list, so do not rely on your own summary of the counts.
 3. If a player cannot be placed with confidence, leave that count UNKNOWN instead of guessing.
 
@@ -545,7 +545,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
     }
     // Same rule as the Tagger: the verifier's counts come from the players it listed, not from its own summary.
     const verifierCensus = normalizeOffenseCensus(d.census, snap.extractedFrames?.length || 0);
-    const verifierCensusApplied = applyCensusToGeometry(d.geometry as FormationGeometry, verifierCensus);
+    const verifierCensusApplied = applyCensusToGeometry(d.geometry as FormationGeometry, verifierCensus, coachFacingFromContext(snap.filmIngestContext));
     if (verifierCensusApplied.applied) d.geometry = verifierCensusApplied.geometry as typeof d.geometry;
     else if (verifierCensusApplied.notes.length) d.geometry.notes = [...d.geometry.notes, ...verifierCensusApplied.notes];
     const deterministic = reconcileFormationClassification({
@@ -740,7 +740,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
       if (!validated.success) return { error: 'the third read failed schema validation' };
       const d = validated.data;
       const census = normalizeOffenseCensus(d.census, snap.extractedFrames?.length || 0);
-      const applied = applyCensusToGeometry(d.geometry as FormationGeometry, census);
+      const applied = applyCensusToGeometry(d.geometry as FormationGeometry, census, coachFacingFromContext(snap.filmIngestContext));
       return { geometry: (applied.applied ? applied.geometry : d.geometry) as FormationGeometry, modelStatus: d.status };
     } catch (err: any) {
       return { error: String(err?.code || err?.message || 'unknown error').slice(0, 160) };
@@ -837,6 +837,7 @@ MANDATORY NFL / NCAA QUALITY CONTROL FILM READING PROTOCOL:
    - The OFFENSE is strictly the team whose 5 interior offensive linemen are set at the line of scrimmage protecting the Quarterback, with eligible receivers split out or attached.
    - The DEFENSE is aligned across the neutral zone attacking or covering.
    - Establish the Line of Scrimmage (yard line where ball is snapped) and the direction of advance.
+   - ORIENTATION FIRST: the offensive line lies ALONG a yard line (a white line across the field). Look at which way the yard lines run on the screen before you place anyone. If they run left-right, the line of scrimmage is horizontal and the defense is ABOVE or BELOW the offensive line (positions along the line are SCREEN_LEFT / SCREEN_RIGHT); if they run up-down, the defense is LEFT or RIGHT of it (positions along the line are SCREEN_TOP / SCREEN_BOTTOM). A drone or high camera often shows the yard lines horizontal with the play going up or down the screen: do not assume the line is vertical. Say which way the yard lines run in census.orientationEvidence.
 2. PRE-SNAP FORMATION & BACKFIELD:
    - Is QB Under Center or in Shotgun (~4-7 yards deep)?
    - Where is the Running Back? (Offset right, offset left, pistol, or empty).
@@ -1024,8 +1025,9 @@ Return strictly JSON matching this schema. Numeric values and specific formation
     const taggerCensus = normalizeOffenseCensus(d.offenseCensus, snap.extractedFrames?.length || 0);
     // Which way the offense moves comes from where the defense lines up on screen; every side the agents give in screen
     // terms (offense census and defensive alignment) is turned into the offense's own left/right with this one rule.
-    const taggerFacing = taggerCensus ? resolveFacing(taggerCensus).facing : 'UNKNOWN';
-    const censusApplied = applyCensusToGeometry(d.formationGeometry as FormationGeometry, taggerCensus);
+    const coachFacing = coachFacingFromContext(snap.filmIngestContext);
+    const taggerFacing = taggerCensus ? resolveFacing(taggerCensus, coachFacing).facing : 'UNKNOWN';
+    const censusApplied = applyCensusToGeometry(d.formationGeometry as FormationGeometry, taggerCensus, coachFacing);
     if (censusApplied.applied) {
       d.formationGeometry = censusApplied.geometry as typeof d.formationGeometry;
       const reconciled = reconcileFormationClassification({

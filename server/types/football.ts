@@ -26,7 +26,9 @@ export interface FilmIngestContext {
   cameraAngle: 'WIDE' | 'SIDELINE' | 'ENDZONE' | 'ALL-22' | 'DRONE' | 'TV' | 'HANDHELD' | 'OTHER' | 'UNKNOWN';
   offenseJerseyColor: 'WHITE' | 'BLACK' | 'RED' | 'BLUE' | 'NAVY' | 'GREEN' | 'YELLOW' | 'ORANGE' | 'PURPLE' | 'GRAY' | 'MAROON' | 'OTHER' | 'UNKNOWN';
   defenseJerseyColor: 'WHITE' | 'BLACK' | 'RED' | 'BLUE' | 'NAVY' | 'GREEN' | 'YELLOW' | 'ORANGE' | 'PURPLE' | 'GRAY' | 'MAROON' | 'OTHER' | 'UNKNOWN';
-  source: 'COACH_PREUPLOAD';
+  /** Coach-declared direction of the offense on the screen; absent when the coach did not say. */
+  offenseDirection?: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'UNKNOWN';
+  source: 'COACH_PREUPLOAD' | 'COACH_EDIT';
 }
 export type FilmQuality =
   | 'A — EXCELLENT'
