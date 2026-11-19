@@ -56,7 +56,7 @@ export const VertexMoneyRequestSchemaP7G1014=z.object({
  evidenceVersion:z.number().int().min(1),
  modelName:z.literal(VQC_FLAGSHIP_MODEL),
  agent:z.enum([
-   'FILM_TAGGER','FORMATION_VERIFIER','TACTICAL_ANALYST','QC_VALIDATOR',
+   'FILM_TAGGER','FORMATION_VERIFIER','FORMATION_TIEBREAK','TACTICAL_ANALYST','QC_VALIDATOR',
    'SCOUT','SPECIAL_TEAMS','MODEL_SMOKE_TEST','SINGLE_FRAME_BENCHMARK'
  ]),
  // Charged media/input upper bounds from a different trusted media preflight.

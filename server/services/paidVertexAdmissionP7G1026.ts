@@ -76,10 +76,10 @@ export function preparePaidVertexAdmissionP7G1026(input:{
      !Number.isSafeInteger(c.evidenceVersion)||!c.evidenceVersion||
      c.evidenceVersion<1)
     return deny('VQC_PAID_VERTEX_STABLE_REQUEST_EVIDENCE_REQUIRED');
-  if(!['FILM_TAGGER','FORMATION_VERIFIER','TACTICAL_ANALYST','QC_VALIDATOR',
+  if(!['FILM_TAGGER','FORMATION_VERIFIER','FORMATION_TIEBREAK','TACTICAL_ANALYST','QC_VALIDATOR',
     'SCOUT','SPECIAL_TEAMS','MODEL_SMOKE_TEST','SINGLE_FRAME_BENCHMARK'].includes(c.agent))
     return deny('VQC_PAID_VERTEX_AGENT_UNAPPROVED');
-  if(['FILM_TAGGER','FORMATION_VERIFIER','TACTICAL_ANALYST','QC_VALIDATOR',
+  if(['FILM_TAGGER','FORMATION_VERIFIER','FORMATION_TIEBREAK','TACTICAL_ANALYST','QC_VALIDATOR',
        'SINGLE_FRAME_BENCHMARK'].includes(c.agent) &&
      (!c.snapId||!c.gameId||!c.analysisRunId))
     return deny('VQC_PAID_VERTEX_SNAP_RUN_LINEAGE_REQUIRED');

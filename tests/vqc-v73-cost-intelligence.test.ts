@@ -73,7 +73,8 @@ describe('VQC 7.3 Cost & Token Intelligence — no external billing assumptions'
  });
  it('instruments each visual-agent call once, including verifier, without retrying Vertex',()=>{
   const ai=readFileSync(new URL('../server/ai/geminiClient.ts',import.meta.url),'utf8');
-  assert.equal((ai.match(/response = await meteredVertexCall/g)||[]).length,5); // four film agents + one shared specialist path
+  assert.equal((ai.match(/response = await meteredVertexCall/g)||[]).length,6); // four film agents + the formation tie-break read + one shared specialist path
+  assert.equal((ai.match(/const response = await meteredVertexCall\(\(\) => retryOnVertexQuota\(\(\) => this\.callModel\(client, 'FORMATION_TIEBREAK'/g)||[]).length,1);
   const meter=readFileSync(new URL('../server/services/aiUsageMeter.ts',import.meta.url),'utf8');
   assert.doesNotMatch(meter,/setTimeout|retryLoop|while\(/);
  });
@@ -93,7 +94,7 @@ describe('VQC 7.3 Cost & Token Intelligence — no external billing assumptions'
   const gemini=readFileSync(new URL('../server/ai/geminiClient.ts',import.meta.url),'utf8');
   assert.match(gemini,/VQC_VERTEX_INFERENCE_LOCATION \|\| 'global'/);
   // every paid call takes its sampling settings from the per-family helper
-  assert.equal((gemini.match(/\.\.\.samplingFor\(/g)||[]).length,7);
+  assert.equal((gemini.match(/\.\.\.samplingFor\(/g)||[]).length,8);
   assert.deepEqual(samplingFor('gemini-3.1-pro-preview'),{temperature:1},'Gemini 3 runs at temperature 1');
   assert.deepEqual(samplingFor('gemini-4-hydrogen'),{},'no temperature is forced on Gemini 4');
   assert.deepEqual(samplingFor('gemini-2.5-pro'),{temperature:0});

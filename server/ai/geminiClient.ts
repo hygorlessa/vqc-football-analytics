@@ -69,6 +69,7 @@ const truncationNote = (response: any): string =>
   response?.candidates?.[0]?.finishReason === 'MAX_TOKENS'
     ? ' The model stopped at its output limit (MAX_TOKENS; thinking and the answer share one budget), so the answer was cut off.'
     : '';
+import { resolveFormationTiebreak, type TiebreakThirdRead } from '../football/formationTiebreak';
 import { acrossToOffenseLane, acrossToOffenseSide, applyCensusToGeometry, compareCensuses, normalizeOffenseCensus, resolveFacing } from '../football/playerCensus';
 import { filmIngestHint } from '../analytics/filmIngestContext';
 import { TACTICAL_ANALYST_SYSTEM_PROMPT, PROMPT_VERSION as TACTICAL_PROMPT_VERSION } from '../prompts/tacticalAnalyst';
@@ -558,7 +559,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
       taggerGeometry: claimedGeometry,
       modelStatus: d.status
     });
-    const status = decision.status;
+    let status = decision.status;
     const issues = [...d.issues, ...deterministic.warnings, ...decision.issues];
     if (decision.comparison.status !== 'AGREE') {
       issues.push(
@@ -568,24 +569,49 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
 
     // Both censuses were usable and differ: keep what the Film Tagger read on the snap, record the verifier's reading
     // only in the verification record, and leave the decision to the coach.
-    const keepTaggerReading = status === 'CONTESTED' && decision.comparison.status === 'DISAGREE';
+    let keepTaggerReading = status === 'CONTESTED' && decision.comparison.status === 'DISAGREE';
     if (decision.comparison.status === 'DISAGREE' && snap.offenseCensus && verifierCensus) {
       const where = compareCensuses(snap.offenseCensus, verifierCensus, 'Tagger', 'Verifier');
       if (where.length) issues.push(`CENSUS_DIFFERENCES (eligibles by side/placement): ${where.join('; ')}.`);
     }
+    let agreesWithTagger = decision.agreesWithTagger;
+    let finalFamily: string = status === 'CONTESTED' ? 'UNKNOWN' : decision.canonicalFamily;
+    let finalFormation: string = status === 'CONTESTED' ? 'UNKNOWN' : decision.canonicalFormation;
+    // Two reads differ: a third independent, blind read breaks the tie. Two of three agree -> that reading stands (an AI
+    // majority, still overridable by the coach); all three differ, or the third read fails -> still the coach's decision.
     if (keepTaggerReading) {
+      const third = await this.runFormationTiebreakRead({ client, snap, modelName, mediaParts, prompt, analysisRunId, evidenceVersion });
+      const outcome = resolveFormationTiebreak({
+        tagger: claimedGeometry, verifier: d.geometry, third: 'error' in third ? null : third,
+        taggerLabel: `"${snap.formation || 'UNKNOWN'}" (${snap.formationFamily || 'UNKNOWN'})`,
+        verifierLabel: `"${decision.canonicalFormation}" (${decision.canonicalFamily})`,
+        error: 'error' in third ? third.error : undefined
+      });
+      issues.push(...outcome.issues);
+      if (outcome.winner === 'VERIFIER') {
+        status = 'CORRECTED';
+        keepTaggerReading = false;
+        agreesWithTagger = false;
+        finalFamily = decision.canonicalFamily;
+        finalFormation = decision.canonicalFormation;
+      } else if (outcome.winner === 'TAGGER') {
+        status = 'VERIFIED';
+        agreesWithTagger = true;
+        finalFamily = snap.formationFamily || 'UNKNOWN';
+        finalFormation = snap.formation || 'UNKNOWN';
+      }
+    }
+    if (keepTaggerReading && status === 'CONTESTED') {
       issues.push(
         `FORMATION_AI_DISAGREEMENT: Film Tagger read "${snap.formation || 'UNKNOWN'}" (${snap.formationFamily || 'UNKNOWN'}); ` +
         `independent verifier counted "${decision.canonicalFormation}" (${decision.canonicalFamily}). Coach decision required.`
       );
     }
-    const finalFamily = status === 'CONTESTED' ? 'UNKNOWN' : decision.canonicalFamily;
-    const finalFormation = status === 'CONTESTED' ? 'UNKNOWN' : decision.canonicalFormation;
     const nowIso = new Date().toISOString();
 
     const verification: FormationVerificationRecord = {
       status,
-      agreesWithFilmTagger: decision.agreesWithTagger,
+      agreesWithFilmTagger: agreesWithTagger,
       correctedFormationFamily: finalFamily,
       correctedFormation: finalFormation,
       geometry: d.geometry,
@@ -684,6 +710,41 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
       rawOutput,
       modelUsed: modelName
     };
+  }
+
+  /**
+   * Third, blind read of the snap formation, run only when the Film Tagger and the verifier disagree. Same media and the
+   * same instructions as the verifier, its own paid agent (so its request id is its own and the verifier's replay guard
+   * does not block it). Any failure is returned as an error: the tie-break never breaks the verifier stage.
+   */
+  private static async runFormationTiebreakRead(input: {
+    client: GoogleGenAI; snap: SnapMaster; modelName: string; mediaParts: Part[]; prompt: string;
+    analysisRunId: string; evidenceVersion: number;
+  }): Promise<TiebreakThirdRead | { error: string }> {
+    const { client, snap, modelName, mediaParts, prompt, analysisRunId, evidenceVersion } = input;
+    try {
+      const response = await meteredVertexCall(() => retryOnVertexQuota(() => this.callModel(client, 'FORMATION_TIEBREAK', {
+        model: modelName,
+        contents: [{ role: 'user', parts: [...mediaParts, { text: `${FORMATION_VERIFIER_SYSTEM_PROMPT}\n\n${runtimeCurriculumContext('FORMATION')}\n\n${prompt}` }] }],
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: FormationVerifierVertexResponseSchema,
+          ...samplingFor(modelName),
+          ...buildVertexExecutionProfileP7G1013(modelName, 'FORMATION_TIEBREAK')
+        }
+      }), 'FORMATION_TIEBREAK'), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+        analysisRunId:analysisRunId??null,agent:'FORMATION_TIEBREAK',modelName,
+        evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
+          snap,analysisRunId,evidenceVersion,'FORMATION_TIEBREAK'),media:{snap,parts:mediaParts}});
+      const validated = FormationVerifierResponseSchema.safeParse(JSON.parse(response.text || ''));
+      if (!validated.success) return { error: 'the third read failed schema validation' };
+      const d = validated.data;
+      const census = normalizeOffenseCensus(d.census, snap.extractedFrames?.length || 0);
+      const applied = applyCensusToGeometry(d.geometry as FormationGeometry, census);
+      return { geometry: (applied.applied ? applied.geometry : d.geometry) as FormationGeometry, modelStatus: d.status };
+    } catch (err: any) {
+      return { error: String(err?.code || err?.message || 'unknown error').slice(0, 160) };
+    }
   }
 
   private static assertSnapTimingReadyForAnalysis(snap: SnapMaster): void {

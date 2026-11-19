@@ -78,15 +78,15 @@ describe('P7-G10.32 exact outgoing paid media gate — offline synthetic only',(
     assert.equal(ok.videoIncluded,true);
     assert.throws(()=>run(parts(25),snapWith(25)),/TYPE_OR_COUNT_INVALID|FRAME_COUNT|PARTS_INVALID/);
   });
-  it('checks four visual agent callsites and central gate before money reservation',()=>{
+  it('checks five visual agent callsites and central gate before money reservation',()=>{
     const ai=readFileSync(new URL('../server/ai/geminiClient.ts',import.meta.url),'utf8');
     const meter=readFileSync(new URL('../server/services/aiUsageMeter.ts',import.meta.url),'utf8');
-    assert.equal((ai.match(/media:\{snap,parts:mediaParts\}/g)||[]).length,4);
+    assert.equal((ai.match(/media:\{snap,parts:mediaParts\}/g)||[]).length,5);
     assert.match(meter,/verifyExactPaidMediaSelectionP7G1032/);
     assert.match(meter,/VQC_EXACT_MEDIA_REVIEW_REQUIRED/);
     assert.ok(meter.indexOf('verifyExactPaidMediaSelectionP7G1032({')<
       meter.indexOf('reserve:()=>reserveVertexBudgetAtomicP7G1025'));
-    assert.equal((ai.match(/models\.generateContent\(/g)||[]).length+(ai.match(/this\.callModel\(client,/g)||[]).length-1,7);
-    assert.equal((ai.match(/meteredVertexCall\(/g)||[]).length,7);
+    assert.equal((ai.match(/models\.generateContent\(/g)||[]).length+(ai.match(/this\.callModel\(client,/g)||[]).length-1,8);
+    assert.equal((ai.match(/meteredVertexCall\(/g)||[]).length,8);
   });
 });

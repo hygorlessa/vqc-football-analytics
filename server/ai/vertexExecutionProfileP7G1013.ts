@@ -17,6 +17,7 @@ const OUTPUT_CAPS:Record<AiCostAgent,number>={
   // answer was cut mid-string at 4096. These are ceilings (billing follows tokens actually generated); the paid
   // admission gate reserves against its own fixed worst case, not against these values.
   FORMATION_VERIFIER:8192,
+  FORMATION_TIEBREAK:8192,
   FILM_TAGGER:16384,
   TACTICAL_ANALYST:8192,
   QC_VALIDATOR:8192
@@ -29,6 +30,7 @@ const OUTPUT_CAPS:Record<AiCostAgent,number>={
  */
 const GEMINI_4_OUTPUT_CAPS:Partial<Record<AiCostAgent,number>>={
   FORMATION_VERIFIER:16384,
+  FORMATION_TIEBREAK:16384,
   FILM_TAGGER:32768,
   TACTICAL_ANALYST:16384,
   QC_VALIDATOR:16384

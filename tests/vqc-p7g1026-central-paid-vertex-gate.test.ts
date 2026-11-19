@@ -92,11 +92,11 @@ describe('P7-G10.26 central paid Vertex fail-closed admission',()=>{
     assert.notEqual(a,build('RUN-1',2));
     assert.equal(derivePaidVertexStageRequestIdP7G1026(snap,null,1,'FILM_TAGGER'),undefined);
   });
-  it('routes all seven generateContent sites through the protected meter',()=>{
+  it('routes all eight generateContent sites through the protected meter',()=>{
     const ai=readFileSync(new URL('../server/ai/geminiClient.ts',import.meta.url),'utf8');
     const meter=readFileSync(new URL('../server/services/aiUsageMeter.ts',import.meta.url),'utf8');
-    assert.equal((ai.match(/models\.generateContent\(/g)||[]).length+(ai.match(/this\.callModel\(client,/g)||[]).length-1,7);
-    assert.equal((ai.match(/meteredVertexCall\(/g)||[]).length,7);
+    assert.equal((ai.match(/models\.generateContent\(/g)||[]).length+(ai.match(/this\.callModel\(client,/g)||[]).length-1,8);
+    assert.equal((ai.match(/meteredVertexCall\(/g)||[]).length,8);
     assert.match(meter,/preparePaidVertexAdmissionP7G1026/);
     const executor=readFileSync(new URL('../server/services/vertexReservedExecutorP7G1027.ts',import.meta.url),'utf8');
     assert.match(meter,/reserve:\(\)=>reserveVertexBudgetAtomicP7G1025/);

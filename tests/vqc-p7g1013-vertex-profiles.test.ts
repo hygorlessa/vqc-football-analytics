@@ -9,7 +9,7 @@ import {
 import type {AiCostAgent} from '../server/analytics/costIntelligence';
 
 const ALL_AGENTS:AiCostAgent[]=[
- 'FILM_TAGGER','FORMATION_VERIFIER','TACTICAL_ANALYST','QC_VALIDATOR',
+ 'FILM_TAGGER','FORMATION_VERIFIER','FORMATION_TIEBREAK','TACTICAL_ANALYST','QC_VALIDATOR',
  'SCOUT','SPECIAL_TEAMS','MODEL_SMOKE_TEST','SINGLE_FRAME_BENCHMARK'
 ];
 
@@ -73,7 +73,7 @@ describe('P7-G10.13 Vertex multimodal model execution profiles',()=>{
    const profiles=source.match(/buildVertexExecutionProfileP7G1013\(/g)||[];
    // the four agents reach the provider through one dispatcher (this.callModel), which holds a single generateContent
    const sites=generators.length+(source.match(/this\.callModel\(client,/g)||[]).length-1;
-   assert.equal(sites,7);
+   assert.equal(sites,8); // the four agents, the formation tie-break read and three others
    assert.equal(meters.length,sites);
    assert.equal(profiles.length,sites);
    for(const agent of ALL_AGENTS){
