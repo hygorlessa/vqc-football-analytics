@@ -11,7 +11,8 @@ export const MOOD_MIN_HOLD_MS: Record<MascotMood, number> = {
   thinking: 1400,
   talking: 1500,
   puzzled: 2600,
-  celebrating: 2600
+  celebrating: 2600,
+  timeout: 1800
 };
 
 /** Pure rule: show `desired` now, or keep `shown` until it has been visible long enough. */

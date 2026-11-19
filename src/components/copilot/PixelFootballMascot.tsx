@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type MascotMood = 'idle' | 'thinking' | 'talking' | 'celebrating' | 'puzzled' | 'writing' | 'hiding' | 'peeking' | 'key';
+export type MascotMood = 'idle' | 'thinking' | 'talking' | 'celebrating' | 'puzzled' | 'writing' | 'hiding' | 'peeking' | 'key' | 'timeout';
 
 interface PixelFootballMascotProps {
   mood?: MascotMood;
@@ -84,11 +84,13 @@ export const PixelFootballMascot: React.FC<PixelFootballMascotProps> = ({
         @keyframes vqc-hands-press { 0% { transform: translateY(3px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
         @keyframes vqc-key-swing { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
         @keyframes vqc-peek-finger { 0%, 60%, 100% { transform: translateY(0); } 70%, 90% { transform: translateY(-1px); } }
+        @keyframes vqc-t-raise { 0% { transform: translateY(5px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
+        .vqc-t-sign { animation: vqc-t-raise 0.25s ease-out both; }
         .vqc-hands { animation: vqc-hands-press 0.35s ease-out both; }
         .vqc-key { transform-box: fill-box; transform-origin: 20% 50%; animation: vqc-key-swing 1.4s ease-in-out infinite; }
         .vqc-peek { animation: vqc-peek-finger 2.2s ease-in-out infinite; }
         @media (prefers-reduced-motion: reduce) {
-          .vqc-float, .vqc-celebrate, .vqc-thinking, .vqc-puzzled, .vqc-blink, .vqc-mouth-talk, .vqc-mic-led, .vqc-dot-1, .vqc-dot-2, .vqc-dot-3, .vqc-sparkle, .vqc-writing, .vqc-line, .vqc-pencil, .vqc-look, .vqc-hands, .vqc-key, .vqc-peek { animation: none !important; }
+          .vqc-float, .vqc-celebrate, .vqc-thinking, .vqc-puzzled, .vqc-blink, .vqc-mouth-talk, .vqc-mic-led, .vqc-dot-1, .vqc-dot-2, .vqc-dot-3, .vqc-sparkle, .vqc-writing, .vqc-line, .vqc-pencil, .vqc-look, .vqc-hands, .vqc-key, .vqc-peek, .vqc-t-sign { animation: none !important; }
         }      `}</style>
 
       {/* SVG Retro Pixel Art Football (24x24 pixel grid) */}
@@ -307,6 +309,17 @@ export const PixelFootballMascot: React.FC<PixelFootballMascotProps> = ({
             <rect x="18" y="20" width="1" height="2" fill="#FACC15" />
             <rect x="20" y="20" width="1" height="1" fill="#FACC15" />
             <rect x="17" y="21" width="2" height="1" fill="#A16207" />
+          </g>
+        )}
+        {/* Timeout: a coach's "T" with his hands, one flat glove across the other. */}
+        {mood === 'timeout' && (
+          <g data-testid="mascot-timeout" className="vqc-t-sign">
+            <rect x="18" y="11" width="4" height="8" fill="#271306" />
+            <rect x="19" y="11" width="2" height="7" fill="#F1C9A0" />
+            <rect x="19" y="17" width="2" height="1" fill="#D4A373" />
+            <rect x="15" y="7" width="8" height="5" fill="#271306" />
+            <rect x="16" y="8" width="6" height="3" fill="#F1C9A0" />
+            <rect x="16" y="10" width="6" height="1" fill="#D4A373" />
           </g>
         )}
         {mood === 'puzzled' && (
