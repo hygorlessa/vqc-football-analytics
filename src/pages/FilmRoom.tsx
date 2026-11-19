@@ -1423,7 +1423,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                           <span className="text-slate-500">{tr('Reason:')}</span> {rev.reason}
                         </p>
                         {rev.newEvidence && (
-                          <div className="text-xs text-cyan-300/90">
+                          <div className="text-xs text-cyan-300">
                             {tr('Evidence:')} {rev.newEvidence}
                           </div>
                         )}

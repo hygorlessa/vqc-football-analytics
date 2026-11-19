@@ -2810,7 +2810,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
               <strong>{tr('MODO PRANCHETA:')}</strong> {tr('Clique e arraste jogadores ou pontas de rotas para desenhar a jogada.')}
             </span>
           </div>
-          <span className="text-xs text-emerald-400/80">
+          <span className="text-xs text-emerald-400">
             {fill(tr('{moved} atletas movidos • {routes} rotas ajustadas'), { moved: Object.keys(customPositions).length, routes: Object.keys(customRoutes).length })}
           </span>
         </div>

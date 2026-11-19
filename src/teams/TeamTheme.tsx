@@ -50,7 +50,8 @@ export function getTeamThemeStyle(team: Team | null): CSSProperties {
     '--team-secondary': secondary,
     '--team-accent': accent,
     '--team-primary-contrast': getTeamColorText(primary),
-    '--team-secondary-contrast': getTeamColorText(secondary)
+    '--team-secondary-contrast': getTeamColorText(secondary),
+    '--team-accent-contrast': getTeamColorText(accent)
   } as CSSProperties;
 }
 
