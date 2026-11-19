@@ -183,12 +183,18 @@ def conservative_match(tracked_boxes: list, candidates: list) -> tuple[list[tupl
             matched_candidates.add(ci)
     return accepted, len(blocked_tracks)
 
-def replay(prepared: dict, sv, np) -> dict:
+def replay(prepared: dict, sv, np, trackers_module) -> dict:
     manifest, source = prepared["manifest"], prepared["detections"]
     frame_rate = max(1, round(prepared["sampledFps"]))
-    tracker = sv.ByteTrack(
+    # Tracker lives in Roboflow 'trackers' >= 2.1, not supervision >= 0.31.
+    # Explicit thresholds are frozen for this development pilot, not calibrated.
+    tracker = trackers_module.ByteTrackTracker(
+        track_activation_threshold=0.25,
+        high_conf_det_threshold=0.6,
+        minimum_iou_threshold=0.1,
+        lost_track_buffer=30,
         minimum_consecutive_frames=MIN_CONSECUTIVE_FRAMES,
-        frame_rate=frame_rate
+        frame_rate=frame_rate,
     )
     segments, active_segment = [], {}
     unmatched_outputs = ambiguous_outputs = 0
@@ -205,20 +211,26 @@ def replay(prepared: dict, sv, np) -> dict:
             xyxy=xyxy, confidence=confidence,
             class_id=np.zeros(len(candidates), dtype=np.int32)
         )
-        updated = tracker.update_with_detections(inputs)
+        # Fixed-rate updates: FFmpeg SEEK timestamps are NOT verified video PTS.
+        updated = tracker.update(inputs)
         if updated.tracker_id is None:
             raise ValueError("BYTETRACK_DID_NOT_RETURN_TRACK_IDS")
         tracked = (np.asarray(updated.xyxy, dtype=np.float64) / COORDINATE_SCALE).tolist()
         ids = [int(i) for i in updated.tracker_id]
-        if len(ids) != len(tracked) or any(i < 0 for i in ids) or len(ids) != len(set(ids)):
+        if len(ids) != len(tracked) or any(i < -1 for i in ids):
             raise ValueError("INVALID_BYTETRACK_FRAME_IDENTITIES")
-        matches, ambiguous = conservative_match(tracked, candidates)
+        valid_positions = [i for i, value in enumerate(ids) if value >= 0]
+        valid_ids = [ids[i] for i in valid_positions]
+        if len(valid_ids) != len(set(valid_ids)):
+            raise ValueError("DUPLICATE_CONFIRMED_TRACKER_ID")
+        valid_boxes = [tracked[i] for i in valid_positions]
+        matches, ambiguous = conservative_match(valid_boxes, candidates)
         ambiguous_outputs += ambiguous
         unmatched_outputs += len(tracked) - len(matches)
         if matches:
             frames_with_tracks += 1
         for ti, ci in matches:
-            raw_id = ids[ti]
+            raw_id = valid_ids[ti]
             key = (frame["frameIndex"], raw_id)
             if key in used_frame_track_ids:
                 raise ValueError("DUPLICATE_TRACK_ID_IN_FRAME")
@@ -250,8 +262,12 @@ def replay(prepared: dict, sv, np) -> dict:
             "detectionsSha256": prepared["detectionsSha256"]
         },
         "algorithm": {
-            "name": "SUPERVISION_BYTETRACK", "supervisionVersion": str(getattr(sv, "__version__", "UNKNOWN")),
+            "name": "ROBOFLOW_TRACKERS_BYTETRACK",
+            "trackerPackageVersion": str(getattr(trackers_module, "__version__", "UNKNOWN")),
+            "supervisionVersion": str(getattr(sv, "__version__", "UNKNOWN")),
             "frameRate": frame_rate, "minimumConsecutiveFrames": MIN_CONSECUTIVE_FRAMES,
+            "trackActivationThreshold": 0.25, "highConfDetThreshold": 0.6,
+            "minimumIoUThreshold": 0.1, "lostTrackBuffer": 30,
             "candidateMatchIoU": MATCH_IOU, "ambiguityMargin": MATCH_AMBIGUITY_MARGIN
         },
         "detectorId": source["detectorId"], "detectorVersion": source["detectorVersion"],
@@ -303,9 +319,10 @@ def main() -> int:
         try:
             import numpy as np
             import supervision as sv
+            import trackers
         except ImportError as exc:
-            raise RuntimeError("Use a separate, licensed local venv with numpy and supervision; no auto-install.") from exc
-        result = replay(prepared, sv, np)
+            raise RuntimeError("Use an isolated local venv with numpy, supervision and trackers; no auto-install.") from exc
+        result = replay(prepared, sv, np, trackers)
         # Source files and each JPEG are rechecked before the new result is published.
         rechecked = preflight(Path(args.manifest), Path(args.detections),
                               development_confirmed=args.development_confirmed)
