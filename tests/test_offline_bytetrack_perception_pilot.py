@@ -188,5 +188,22 @@ class ByteTrackExperimentTests(unittest.TestCase):
         self.assertEqual(output["counts"]["matchedTrackPoints"], 3)
         self.assertTrue(all(s["playerIdentity"] == "UNKNOWN" for s in output["trackSegments"]))
 
+    def test_real_roboflow_trackers_api_if_installed(self):
+        try:
+            import trackers
+            import supervision as sv
+            import numpy as np
+        except ImportError:
+            self.skipTest("Optional real trackers/supervision packages not installed")
+        report = pilot.replay(self.prepare(), sv, np, trackers)
+        self.assertEqual(report["algorithm"]["name"], "ROBOFLOW_TRACKERS_BYTETRACK")
+        self.assertEqual(report["frameCount"], 3)
+        self.assertLessEqual(report["counts"]["matchedTrackPoints"], 3)
+        self.assertFalse(report["canUseInTacticalAnalysis"])
+        self.assertTrue(all(
+            all(point["associationStatus"] == "UNVERIFIED_TRACKER_MATCH" for point in segment["points"])
+            for segment in report["trackSegments"]
+        ))
+
 if __name__ == "__main__":
     unittest.main()
