@@ -160,6 +160,89 @@ sincroniza dependências Node locais existentes e pode exigir rede.
 Os comandos de detecção de HOG/YOLOX/RF-DETR e a comparação pareada de detecção
 permanecem documentados em `.agents/skills/vqc-visual-benchmark/SKILL.md`.
 
+## 7.4.2 — detector nativo RF-DETR Small (.pth) já presente no Windows
+
+O laboratório anterior utilizou RF-DETR 1.10.1 e um checkpoint local
+`rf-detr-small.pth` (~368 MB), enquanto o backend `rfdetr` existente
+no VQC espera **outro formato** (Hugging Face Transformers, safetensors).
+Não renomeie nem tente converter .pth em .safetensors por extensão.
+
+A integração nova é `scripts/experiment-rfdetr-native-pth-development-offline.py`.
+Ela lê o JPEG original, valida SHA/linhagem, carrega a biblioteca **nativa**
+`rfdetr==1.10.1` com `RFDETRSmall(pretrain_weights=<caminho completo .pth>)`
+e grava o contrato VQC de detecções (NOVO JSON privado). O mapeamento
+`person` é lido da tabela de classes efetivamente instalada, não suposto
+como índice 0 ou 1. Sem ajustes por GOLD, sem NMS oculto, limiar de score
+congelado em 0,35, limite de 80 candidatos com rejeição de overflow.
+
+As importações e a inferência ficam fora do CI: os testes de CI são sintéticos.
+O carregamento de .pth pode executar desserialização PyTorch; **confirme
+proveniência do checkpoint** antes de permitir. O comando real exige a
+flag `--trusted-checkpoint-confirmed`, SHA-256 esperado e confirmação
+explícita DEVELOPMENT. A rotina bloqueia conexões via socket e configura
+modo offline para impedir downloads automáticos. Caso alguma dependência
+precise de rede, a execução deve falhar. HOLDOUT continua inacessível.
+
+### Execução local separada — validar primeiro, sem inferência
+
+```powershell
+$root = "$env:USERPROFILE\Downloads\vqc-roboflow-bytetrack"
+$base = "$env:USERPROFILE\Downloads\Drone Off x Loco"
+$lab  = "$env:USERPROFILE\Downloads\football-ai-lab-20261102"
+$model = Join-Path $lab "caches\rfdetr\rf-detr-small.pth"
+$manifest = Join-Path $base "frames-dev-001\dense-manifest.json"
+
+Set-Location -LiteralPath $root
+if ((git status --porcelain).Count -ne 0) {
+  throw "Worktree com alteracoes locais; nao sincronizar automaticamente"
+}
+git pull --ff-only
+if ($LASTEXITCODE -ne 0) { throw "Falha ao sincronizar branch experimental" }
+
+# Identifique o python do laboratorio, sem instalar em outro venv:
+$candidates = @(
+  "$lab\football-cv\.venv\Scripts\python.exe",
+  "$lab\football-tracking\.venv\Scripts\python.exe",
+  "$lab\gridiron-pre-snap\.venv\Scripts\python.exe",
+  "$lab\.venv\Scripts\python.exe"
+)
+foreach ($candidate in $candidates) {
+  if (Test-Path -LiteralPath $candidate) {
+    & $candidate -c "from importlib.metadata import version; print('rfdetr:', version('rfdetr'))" 2>&1
+    Write-Host "Python: $candidate"
+  }
+}
+# Escolha apenas um ambiente que reporte rfdetr: 1.10.1
+$py = "SUBSTITUA_PELO_PYTHON_R FDETR_1.10.1"
+& $py scripts/experiment-rfdetr-native-pth-development-offline.py `
+  --manifest $manifest --model $model --development-confirmed --preflight-only
+```
+
+A variável `$py` precisa apontar para o interpretador real que tem
+`rfdetr==1.10.1` instalado. O comando de preflight não gera novo arquivo
+nem carrega o checkpoint. Antes de executar o modelo, compare SHA-256
+dos dois `.pth` existentes com `Get-FileHash` e confirme proveniência.
+
+### Execução da inferência (somente após preflight e revisão)
+
+```powershell
+$expectedSha = (Get-FileHash -LiteralPath $model -Algorithm SHA256).Hash.ToLower()
+$out = Join-Path $base "rfdetr-native-development-001.json"
+if (Test-Path -LiteralPath $out) { throw "Saida existente: nao sobrescrever" }
+& $py scripts/experiment-rfdetr-native-pth-development-offline.py `
+  --manifest $manifest --model $model --out $out `
+  --expected-model-sha256 $expectedSha `
+  --development-confirmed --trusted-checkpoint-confirmed
+if ($LASTEXITCODE -ne 0) { throw "Inferencia bloqueada; nenhuma aprovacao presumida" }
+npm run detections:review -- $manifest $out
+# Somente depois: benchmark visual separado contra GOLD e A/B ByteTrack.
+```
+
+Os dados do experimento anterior `Wide - Clip 008.mp4` apresentam SHA
+diferente do vídeo do `SNAP-DEV-001`. Reutilize **somente os pesos do
+detector**, nunca as detecções/IDs daquele vídeo como se fossem GOLD do
+novo clip. O novo resultado segue `UNVERIFIED`, sem promoção de motion.
+
 ## Critérios de comparação
 
 1. **Detector fixo**: os dois associadores recebem as mesmas caixas, scores,
