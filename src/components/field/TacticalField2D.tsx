@@ -281,6 +281,7 @@ export const TacticalField2D: React.FC<TacticalField2DProps> = ({
   // Manual preset selector (starts at AUTO_AI so it directly reflects what the AI and video identify)
   const [selectedPreset, setSelectedPreset] = useState<FormationPreset>('AUTO_AI');
   const [selectedPlayer, setSelectedPlayer] = useState<TacticalPlayer | null>(null);
+  const [conflictReadOpen, setConflictReadOpen] = useState<boolean>(false);
   // Opção 4: Matriz de Gaps e Vantagem de Bloqueio (Run-Fit & Box Advantage Matrix)
   const [showGapMatrix, setShowGapMatrix] = useState<boolean>(showGapMatrixDefault);
   const [selectedGapId, setSelectedGapId] = useState<string | null>(null);
@@ -2827,9 +2828,16 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
               {tr('Estressando')} <strong className="text-amber-300 underline underline-offset-2">{conflictAnalysis.defenderLabel}</strong>
             </span>
           </div>
-          <p className="text-xs text-rose-300/90 hidden md:block max-w-xl truncate">
-            {conflictAnalysis.coachingRead}
-          </p>
+          <button
+            type="button"
+            onClick={() => setConflictReadOpen((open) => !open)}
+            aria-expanded={conflictReadOpen}
+            title={conflictAnalysis.coachingRead}
+            className={`flex items-start gap-1 text-left text-xs text-rose-300/90 hover:text-rose-200 ${conflictReadOpen ? 'w-full' : 'max-w-xl'}`}
+          >
+            <span className={conflictReadOpen ? 'whitespace-normal' : 'truncate'}>{conflictAnalysis.coachingRead}</span>
+            <ChevronDown className={`mt-0.5 h-3.5 w-3.5 shrink-0 transition-transform ${conflictReadOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
         </div>
       )}
 
