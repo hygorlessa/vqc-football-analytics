@@ -7,7 +7,7 @@
 ## Objetivo
 
 Medir, em MATERIAL DE DESENVOLVIMENTO autorizado, se uma associação temporal
-baseada em `supervision.ByteTrack` preserva melhor os tracklets de jogadores
+baseada em `trackers.ByteTrackTracker` preserva melhor os tracklets de jogadores
 do que a associação conservadora do VQC. Ambos recebem **as mesmas detecções**
 e o **mesmo conjunto de frames**; o comparador consulta o GOLD humano somente
 depois que o ByteTrack produziu seu resultado cego.
@@ -30,6 +30,9 @@ dependentes de benchmark e direitos de uso.
   para entradas adulteradas, HOLDOUT, identidade ambígua e isolamento.
 - `tests/vqc-bytetrack-paired-association.test.ts`: comparação sintética sem
   qualquer modelo ou chamada de nuvem.
+- `.github/workflows/vqc-7-4-1-bytetrack-offline.yml`: executa
+  `trackers==2.7.0` com `supervision==0.31.3` em dados sintéticos
+  para verificar a API mantida e os contratos do comparador.
 
 ## Pré-condições (obrigatórias)
 
@@ -42,8 +45,12 @@ dependentes de benchmark e direitos de uso.
 4. Utilize detecções **já existentes** de HOG, YOLOX ou RF-DETR; a qualidade do
    detector limita o tracking. Não baixe pesos nem modelos automaticamente.
 5. Use um Python 3.11 dedicado e dependências revisadas manualmente:
-   `numpy` e `supervision` (ByteTrack). Confirme licença e registre
-   as versões exatas de pacotes e seus hashes no relatório local.
+   `numpy`, `supervision` e `trackers` (ByteTrack). A partir de
+   `supervision==0.31.0`, `sv.ByteTrack` foi removido; use o
+   `ByteTrackTracker` do pacote `trackers`, método `update()`.
+   A matriz de referência sintética do CI utiliza `trackers==2.7.0`
+   e `supervision==0.31.3`. Revise licenças e dependências; registre
+   versões de pacotes e hashes no relatório local.
    Nenhuma dependência Python nova entra no runtime Node/Cloud Run.
 
 ## Comandos no PowerShell (somente ambiente LOCAL)
@@ -93,8 +100,10 @@ node .\node_modules\tsx\dist\cli.mjs `
   $manifest $gold $detections $challenger $paired
 ```
 
-**Não execute o passo 3 antes de confirmar que a biblioteca `supervision`
-está instalada em ambiente isolado e sua licença foi revisada.** Os scripts não
+**Não execute o passo 3 antes de confirmar que `supervision` e `trackers`
+estão instalados em ambiente isolado e suas licenças foram revisadas.**
+O runner usa `ByteTrackTracker.update()`, não `sv.ByteTrack` da versão
+antiga do Roboflow Sports. Os scripts não
 fazem download, instalação ou alteração em nuvem. O `npm ci` acima apenas
 sincroniza dependências Node locais existentes e pode exigir rede.
 
@@ -146,7 +155,9 @@ permanecem documentados em `.agents/skills/vqc-visual-benchmark/SKILL.md`.
 
 ## Referências
 
-- [Roboflow Sports, exemplo ByteTrack](https://github.com/roboflow/sports/blob/main/examples/soccer/main.py)
+- [Roboflow Sports, exemplo histórico ByteTrack](https://github.com/roboflow/sports/blob/main/examples/soccer/main.py)
+- [Roboflow Trackers, ByteTrackTracker atualizado](https://github.com/roboflow/trackers/blob/develop/src/trackers/core/bytetrack/tracker.py)
+- [Supervision, aviso de remoção de sv.ByteTrack](https://supervision.roboflow.com/how_to/track_objects/)
 - [Roboflow Sports, TeamClassifier](https://github.com/roboflow/sports/blob/main/sports/common/team.py)
 - [Roboflow Sports, ViewTransformer](https://github.com/roboflow/sports/blob/main/sports/common/view.py)
 - [VQC — regras de engenharia](../AGENTS.md)
