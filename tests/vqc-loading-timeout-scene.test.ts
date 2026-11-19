@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { BrandLoading, gameClockLabel } from '../src/components/BrandLoading';
@@ -54,6 +55,16 @@ test('even if the data arrives at once, the loading screen is held until the who
     Date.now = realNow;
     resetLoadingSceneForTests();
   }
+});
+
+test('the hold is an overlay on top of the app, so the app keeps loading underneath and the wait is the longer of the two, never the sum', () => {
+  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+  assert.match(app, /const sceneOverlay = holdScene \? \(\s*<div className="fixed inset-0 z-\[100\]">/);
+  assert.match(app, /<\/TeamContextProvider>\s*\{sceneOverlay\}/);
+  assert.match(app, /if \(loading\) \{\s*return <BrandLoading message=\{t\('Verifying Firebase Authentication session\.\.\.'\)\} \/>;/, 'the session check shows the screen itself; only the hold after it is an overlay');
+  assert.doesNotMatch(app, /if \(loading \|\| holdScene\)/, 'a screen that REPLACES the app while held would delay the teams request until the scene ended');
+  const gate = app.slice(app.indexOf('const TeamAccessGate'), app.indexOf('function AuthenticatedWorkspace'));
+  assert.doesNotMatch(gate, /useLoadingSceneHold/, 'the teams gate does not hold on its own');
 });
 
 test('the timeout mood draws the coach T with two gloves', () => {

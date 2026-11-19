@@ -37,8 +37,7 @@ const TeamAccessGate: React.FC<{ children: React.ReactNode }> = ({ children }) =
   const { teams, loading, error, reloadTeams } = useTeamContext();
   const [dismissedInvite, setDismissedInvite] = useState(false);
   const hasInvite = Boolean(extractInviteToken(window.location.search));
-  const holdScene = useLoadingSceneHold(loading);
-  if (loading || holdScene) return <TranslatedBrandLoading messageKey="Loading your teams..." />;
+  if (loading) return <TranslatedBrandLoading messageKey="Loading your teams..." />;
   if (error) return <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#060D1F] text-slate-300"><p>{error}</p><button onClick={() => void reloadTeams()} className="rounded border border-slate-700 px-4 py-2">Tentar novamente</button></div>;
   if (!teams.length || (hasInvite && !dismissedInvite)) {
     return <TeamAccess onContinue={() => setDismissedInvite(true)} />;
@@ -54,8 +53,15 @@ function AuthenticatedWorkspace() {
   const [pendingQCCount, setPendingQCCount] = useState<number>(0);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
 
-  // Keeps the loading screen up until the whole timeout scene has played once, even when the session check is instant.
+  // The loading scene stays on top until it has played once from start to finish, even when everything loaded sooner. It is an
+  // OVERLAY, not a replacement of the app: the app keeps mounting and loading underneath, so the wait is the longer of the two,
+  // never the sum (a replacement would delay the teams request until the scene ended).
   const holdScene = useLoadingSceneHold(loading);
+  const sceneOverlay = holdScene ? (
+    <div className="fixed inset-0 z-[100]">
+      <BrandLoading message={t('Loading your teams...')} />
+    </div>
+  ) : null;
 
   useEffect(() => {
     document.title = 'VQC';
@@ -77,12 +83,12 @@ function AuthenticatedWorkspace() {
     }
   };
 
-  if (loading || holdScene) {
+  if (loading) {
     return <BrandLoading message={t('Verifying Firebase Authentication session...')} />;
   }
 
   if (!user) {
-    return <LoginView />;
+    return <><LoginView />{sceneOverlay}</>;
   }
 
   const handleOpenFilmRoom = (gameId: string) => {
@@ -91,6 +97,7 @@ function AuthenticatedWorkspace() {
   };
 
   return (
+    <>
     <TeamContextProvider>
       <TeamAccessGate>
       <TeamThemeScope>
@@ -167,6 +174,8 @@ function AuthenticatedWorkspace() {
       </TeamThemeScope>
       </TeamAccessGate>
     </TeamContextProvider>
+    {sceneOverlay}
+    </>
   );
 }
 
