@@ -9,9 +9,11 @@ import path from 'node:path';
 
 type Point={clientX:number;clientY:number};
 type State={zoom:number;panX:number;panY:number;current:number;
-  boxes:Array<Array<{box:{x:number;y:number;width:number;height:number}}>>};
+  independentRevision:boolean;reviewed:boolean[];
+  boxes:Array<Array<{annotationMethod:string;athleteId:string|null;
+  box:{x:number;y:number;width:number;height:number}}>>};
 
-function harness(){
+function harness(seedGold?:unknown){
   const filename=path.resolve('scripts/annotate-players-offline.py');
   const source=readFileSync(filename,'utf8');
   const html=source.split('HTML = r"""')[1]?.split('"""')[0];
@@ -24,8 +26,9 @@ function harness(){
   function element(id:string){
     if(elements.has(id))return elements.get(id);
     const node:any={
-      id,value:'',checked:false,disabled:false,style:{},textContent:'',
-      append(){},replaceChildren(){},setAttribute(){},
+      id,value:'',checked:false,disabled:false,style:{},textContent:'',children:[] as any[],
+      append(...items:any[]){this.children.push(...items);},
+      replaceChildren(){this.children=[];},setAttribute(){},
       classList:{toggle(){}},addEventListener(type:string,fn:(event:any)=>void){
         handlers.set(id+':'+type,fn);
       }
@@ -56,12 +59,13 @@ function harness(){
   const fakeWindow:any={confirm:()=>true,addEventListener(){}};
   const sandbox=vm.createContext({
     window:fakeWindow,document,Image:FakeImage,
-    fetch:async(url:string)=>({ok:true,json:async()=>url==='/api/revision-seed'?{mode:'BLANK'}:manifest}),
+    fetch:async(url:string)=>({ok:true,json:async()=>url==='/api/revision-seed'
+      ?(seedGold?{mode:'INDEPENDENT_MANUAL_REVISION',gold:seedGold}:{mode:'BLANK'}):manifest}),
     console
   });
   vm.runInContext(script,sandbox,{timeout:3000});
   function state():State{
-    return JSON.parse(JSON.stringify(vm.runInContext('({zoom,panX,panY,current,boxes})',sandbox))) as State;
+    return JSON.parse(JSON.stringify(vm.runInContext('({zoom,panX,panY,current,boxes,reviewed,independentRevision})',sandbox))) as State;
   }
   function fire(type:string,props:Record<string,unknown>={}){
     const handler=handlers.get('canvas:'+type);
@@ -78,10 +82,10 @@ function harness(){
     const s=state();
     return {clientX:(x*s.zoom+s.panX)/2,clientY:(y*s.zoom+s.panY)/2};
   }
-  return {state,fire,click,clientFromWorld,keys,elements};
+  return {state,fire,click,clientFromWorld,keys,elements,run:(code:string)=>vm.runInContext(code,sandbox)};
 }
-async function ready(){
-  const h=harness();
+async function ready(seedGold?:unknown){
+  const h=harness(seedGold);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(h.elements.get('view').style.aspectRatio,'1000 / 500');
   return h;
@@ -192,4 +196,65 @@ test('cancelled drawing gesture does not persist an annotation',async()=>{
   h.fire('pointermove',{pointerId:11,clientX:150,clientY:110});
   h.fire('pointercancel',{pointerId:11,clientX:150,clientY:110});
   assert.equal(h.state().boxes[0].length,0);
+});
+
+function syntheticSeed(){
+  function box(method:'MANUAL'|'COPIED_VERIFIED',src:number){
+    return {
+      annotationId:'synthetic-'+method+'-'+src,
+      athleteId:'WR1',identityConfidence:'COACH_CONFIRMED',
+      visibility:'CLEAR',annotationMethod:method,
+      ...(method==='COPIED_VERIFIED'?{copiedFromFrameIndex:0}:{}),
+      box:{x:0.1,y:0.1,width:0.1,height:0.2}
+    };
+  }
+  return {version:'VQC-7.3.3-COACH-GOLD-01',frames:[
+    {frameIndex:0,reviewStatus:'COACH_REVIEWED',cameraState:'STATIC',boxes:[box('MANUAL',0)]},
+    {frameIndex:1,reviewStatus:'COACH_REVIEWED',cameraState:'STATIC',boxes:[box('COPIED_VERIFIED',1)]},
+    {frameIndex:2,reviewStatus:'COACH_REVIEWED',cameraState:'STATIC',boxes:[box('COPIED_VERIFIED',2)]}
+  ]};
+}
+
+test('seeded temporal editor preserves original manual frames but blocks copied frame approval',async()=>{
+  const h=await ready(syntheticSeed());
+  assert.equal(h.state().independentRevision,true);
+  assert.equal(h.state().reviewed[0],true);
+  assert.equal(h.state().reviewed[1],false);
+  assert.equal(h.state().boxes[0][0].annotationMethod,'MANUAL');
+  assert.equal(h.elements.get('copy').disabled,true);
+  h.click('next');
+  assert.equal(h.state().boxes[1][0].annotationMethod,'COPIED_PENDING_REVIEW');
+  assert.equal(h.state().boxes[1][0].athleteId,'WR1');
+  assert.equal(h.state().boxes[1][0].annotationMethod,'COPIED_PENDING_REVIEW');
+  h.click('confirm');
+  assert.equal(h.state().reviewed[1],false);
+  assert.match(h.elements.get('msg').textContent,/caixas COPIADAS/);
+});
+
+test('redraw action removes copied box and only a manually drawn rectangle is confirmable',async()=>{
+  const h=await ready(syntheticSeed());
+  h.click('next');
+  const row=h.elements.get('boxes').children[0];
+  const btn=row.children[2];
+  assert.match(btn.textContent,/Redesenhar manualmente/);
+  btn.onclick();
+  assert.equal(h.elements.get('athlete').value,'WR1');
+  assert.equal(h.state().boxes[1].length,0);
+  const a=h.clientFromWorld(230,100),b=h.clientFromWorld(350,260);
+  h.fire('pointerdown',a);h.fire('pointermove',b);h.fire('pointerup',b);
+  assert.equal(h.state().boxes[1][0].annotationMethod,'MANUAL');
+  assert.equal(h.state().boxes[1][0].athleteId,'WR1');
+  assert.deepEqual(h.state().boxes[1][0].box,{x:0.23,y:0.2,width:0.12,height:0.32});
+  h.click('confirm');
+  assert.equal(h.state().reviewed[1],true);
+  // Following frame remains copied and not reviewed; no automatic promotion.
+  assert.equal(h.state().boxes[2][0].annotationMethod,'COPIED_PENDING_REVIEW');
+  assert.equal(h.state().reviewed[2],false);
+});
+
+test('independent mode never enables the copy action',async()=>{
+  const h=await ready(syntheticSeed());
+  h.click('copy');
+  assert.equal(h.state().boxes[1][0].annotationMethod,'COPIED_PENDING_REVIEW');
+  assert.equal(h.state().reviewed[1],false);
 });
