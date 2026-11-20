@@ -327,6 +327,47 @@ anotações temporais independentes e novos DEVELOPMENT de outras câmeras
 antes de qualquer decisão sobre parâmetros. Não comparar o diagnóstico
 com HOLDOUT e não retroeditar o benchmark original.
 
+## Anotação GOLD temporal — zoom de precisão na imagem (CLIP024)
+
+O anotador privado `scripts/annotate-players-offline.py` suporta zoom da
+roda do mouse sob o cursor (100%–1200%), botões +/− e enquadramento 100%.
+O botão **Mover imagem** ativa pan; Espaço+arrastar ou botão do meio são
+alternativas sem trocar ferramenta. Em dispositivos touch, dois dedos
+fazem pinch-zoom; selecione Mover imagem para deslocar com um dedo.
+A navegação entre frames do mesmo tamanho mantém o enquadramento.
+
+As caixas são desenhadas com a ferramenta **Desenhar caixa** e convertidas
+para coordenadas do JPEG original antes de serem armazenadas. O zoom é
+somente visual: **não altera o JPEG, não cria pixels/detalhes novos, não
+altera GOLD, vídeos ou contratos**. O editor novo começa sem anotações;
+para referência temporal independente, desenhe novamente as caixas dos
+cinco frames, sem "Replicar caixas". O GOLD anterior não é sobrescrito.
+
+```powershell
+$ErrorActionPreference='Stop'
+$repo = "$env:USERPROFILE\Downloads\vqc-roboflow-bytetrack"
+$clip = "$env:USERPROFILE\vqc-lab\clip024-gold"
+$py = "$env:USERPROFILE\vqc-detector-env\Scripts\python.exe"
+$manifest = Join-Path $clip 'dense\dense-manifest.json'
+$newGold = Join-Path $clip 'coach-gold-temporal-manual-001.json'
+Set-Location -LiteralPath $repo
+if (@(git status --porcelain).Count -gt 0) {
+  throw 'Mudancas locais presentes; sincronizacao cancelada.'
+}
+git pull --ff-only
+if ($LASTEXITCODE -ne 0) { throw 'Falha de sincronizacao Git' }
+if (Test-Path -LiteralPath $newGold) {
+  throw 'GOLD de destino ja existe; escolha um novo nome sem sobrescrever.'
+}
+& $py scripts/annotate-players-offline.py --manifest $manifest --out $newGold
+if ($LASTEXITCODE -ne 0) { throw 'Annotator failed' }
+```
+
+Os testes sintéticos `tests/vqc-annotator-zoom-pan.test.ts` exercitam
+transformações zoom/pan, desenho em coordenadas normalizadas, pinça,
+mudança de frames, limites de imagem e cancelamento de gestos.
+Eles não substituem um teste manual no navegador com filmagem autorizada.
+
 ## Critérios de comparação
 
 1. **Detector fixo**: os dois associadores recebem as mesmas caixas, scores,
