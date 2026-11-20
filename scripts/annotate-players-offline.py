@@ -41,6 +41,7 @@ button.primary{background:#bae6fd}#counter{font-weight:bold}
 </style></head><body><main>
 <h1>VQC · Gold Label Humano | Desenvolvimento</h1>
 <p>Somente neste computador (127.0.0.1). Não veja as predições do detector antes de anotar. Arraste um retângulo sobre cada pessoa visível no quadro. Confirme também quadros vazios. Não use filmes HOLDOUT.</p>
+<p id="revisionBanner" class="copy-note" style="display:none">REVISÃO TEMPORAL INDEPENDENTE: o frame 0 MANUAL está preservado. Caixas copiadas dos demais frames NÃO aparecem sobre a imagem e NÃO podem ser confirmadas como manuais. Clique em "Redesenhar" na lista, identifique o mesmo atleta e desenhe a nova caixa sobre o JPEG. Nenhuma caixa copiada será aceita no GOLD final.</p>
 <div><button id="prev">◀ Anterior</button> <span id="counter"></span> <button id="next">Próximo ▶</button></div>
 <div class="toolbar" aria-label="Navegação da imagem">
  <button id="drawTool" type="button" aria-pressed="true" title="Arraste para desenhar uma caixa">✏ Desenhar caixa</button>
@@ -76,6 +77,7 @@ button.primary{background:#bae6fd}#counter{font-weight:bold}
 const TOKEN=__TOKEN__;
 let manifest=null,current=0,image=new Image(),drag=null,nextAnnotation=1;
 let reviewed=[],boxes=[],cameras=[],copyVerified=[],copyIdentityVerified=[];
+let independentRevision=false;
 const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
 const $=id=>document.getElementById(id);
 const MIN_ZOOM=1,MAX_ZOOM=12;
@@ -136,6 +138,9 @@ function paint(){
  const cssScale=canvas.width/Math.max(1,canvas.getBoundingClientRect().width);
  ctx.lineWidth=Math.max(.75,2*cssScale/zoom);
  for(const item of boxes[current]){
+   // Avoid geometry anchoring bias: copied boxes are only pending tasks, never
+   // displayed over the unmodified JPEG during independent temporal revision.
+   if(independentRevision&&item.annotationMethod?.startsWith('COPIED_'))continue;
    const b=item.box;
    ctx.strokeStyle=item.annotationMethod==='COPIED_PENDING_REVIEW'?'#fb923c':'#facc15';
    ctx.setLineDash(item.annotationMethod==='COPIED_PENDING_REVIEW'?[8*cssScale/zoom,5*cssScale/zoom]:[]);
@@ -154,14 +159,23 @@ function controls(){
  $('prev').disabled=current===0;$('next').disabled=current===manifest.frames.length-1;
  $('confirm').textContent=reviewed[current]?'Revisado ✓ (reconfirmar)':'Confirmar revisão deste quadro';
  $('camera').value=cameras[current];
- $('copy').disabled=!reviewed[current]||cameras[current]!=='STATIC'||boxes[current].length===0;
+ $('copy').disabled=independentRevision||!reviewed[current]||cameras[current]!=='STATIC'||boxes[current].length===0;
+ $('copy').style.display=independentRevision?'none':'';
+ $('copyCheckRow').style.display=independentRevision?'none':'';
+ $('copyIdentityCheckRow').style.display=independentRevision?'none':'';
+ const pending=boxes[current].filter(b=>b.annotationMethod?.startsWith('COPIED_')).length;
+ $('counter').textContent='Quadro '+(current+1)+' / '+manifest.frames.length+' · '+reviewed.filter(Boolean).length+' revisados'
+   +(independentRevision?' · '+pending+' caixas copiadas para REDESENHAR':'');
+
  const hasCopies=boxes[current].some(b=>b.annotationMethod?.startsWith('COPIED_'));
  $('copyCheckRow').style.display=hasCopies?'block':'none';
  const copiedWithIds=boxes[current].some(b=>b.annotationMethod?.startsWith('COPIED_')&&b.athleteId);
  $('copyIdentityCheckRow').style.display=copiedWithIds?'block':'none';
  $('copyVerified').checked=copyVerified[current]||false;
  $('copyIdentityVerified').checked=copyIdentityVerified[current]||false;
- $('copyStatus').textContent=hasCopies?'CAIXAS E IDs COPIADOS COMO RASCUNHO: confira cada jogador e ID neste quadro antes de confirmar. Corrija ou apague IDs incertos.':'Ao copiar, posições e IDs acompanham como rascunhos; a identidade só é confirmada por você em cada frame.';
+ $('copyStatus').textContent=independentRevision
+   ?'MODO MANUAL: caixas copiadas são apenas uma lista de tarefas. Remova cada cópia pelo botão REDESENHAR e marque a pessoa no próprio frame, com zoom.'
+   :hasCopies?'CAIXAS E IDs COPIADOS COMO RASCUNHO: confira cada jogador e ID neste quadro antes de confirmar. Corrija ou apague IDs incertos.':'Ao copiar, posições e IDs acompanham como rascunhos; a identidade só é confirmada por você em cada frame.';
  const list=$('boxes');list.replaceChildren();
  boxes[current].forEach((a,i)=>{
    const wrap=document.createElement('div');
@@ -183,8 +197,21 @@ function controls(){
      controls();paint();
    };
    const btn=document.createElement('button');
-   btn.textContent='Excluir e redesenhar '+(i+1);
-   btn.onclick=()=>{boxes[current].splice(i,1);reviewed[current]=false;copyVerified[current]=false;copyIdentityVerified[current]=false;controls();paint();};
+   btn.textContent=independentRevision&&a.annotationMethod?.startsWith('COPIED_')
+     ?'Redesenhar manualmente '+(i+1):'Excluir e redesenhar '+(i+1);
+   btn.onclick=()=>{
+     // A copied identity is only a proposed label. Re-enter it only by drawing
+     // a fresh box over the unmodified frame and visually verifying the player.
+     if(independentRevision&&a.annotationMethod?.startsWith('COPIED_')){
+       $('athlete').value=a.athleteId||'';
+       $('visibility').value=a.visibility;
+       tool='draw';updateZoomControls();
+       $('msg').textContent='Cópia removida. Identifique o atleta visualmente e DESENHE uma caixa nova; o ID é apenas sugestão e pode ser apagado.';
+     }
+     boxes[current].splice(i,1);
+     reviewed[current]=false;copyVerified[current]=false;copyIdentityVerified[current]=false;
+     controls();paint();
+   };
    wrap.append(tag,input,btn);list.append(wrap);
  });
 }
@@ -317,6 +344,7 @@ $('copyIdentityVerified').onchange=()=>{copyIdentityVerified[current]=$('copyIde
 $('prev').onclick=()=>go(Math.max(0,current-1));
 $('next').onclick=()=>go(Math.min(manifest.frames.length-1,current+1));
 $('copy').onclick=()=>{
+ if(independentRevision){$('msg').textContent='Modo de revisão temporal: copiar caixas é proibido.';return;}
  if(!reviewed[current]||cameras[current]!=='STATIC'||boxes[current].length===0){
    $('msg').textContent='Confirme primeiro um frame com caixas e câmera STATIC.';return;
  }
@@ -337,6 +365,11 @@ $('copy').onclick=()=>{
 };
 $('confirm').onclick=()=>{
  const copied=boxes[current].some(b=>b.annotationMethod?.startsWith('COPIED_'));
+ if(independentRevision&&copied){
+   $('msg').textContent='Ainda há '+boxes[current].filter(b=>b.annotationMethod?.startsWith('COPIED_')).length
+    +' caixas COPIADAS. Use Redesenhar; somente caixas desenhadas manualmente serão aceitas.';
+   return;
+ }
  if(copied&&(cameras[current]!=='STATIC'||!copyVerified[current])){
    $('msg').textContent='Para confirmar caixas copiadas: confira a geometria de cada uma, selecione câmera STATIC e marque a revisão de caixas.';return;
  }
@@ -353,6 +386,10 @@ $('confirm').onclick=()=>{
  reviewed[current]=true;controls();$('msg').textContent='Quadro '+(current+1)+' confirmado pelo revisor.';
 };
 $('save').onclick=async()=>{
+ if(independentRevision&&boxes.some(frame=>frame.some(b=>b.annotationMethod!=='MANUAL'))){
+   $('msg').textContent='Revisão temporal incompleta: cada caixa deve ser redesenhada manualmente.';
+   return;
+ }
  const reviewerId=$('reviewer').value.trim();
  if(reviewerId.length<2||reviewerId.length>120){$('msg').textContent='Identifique o revisor (2-120 caracteres).';return;}
  if(reviewed.some(v=>!v)){$('msg').textContent='Todos os quadros devem ser marcados como revisados, inclusive vazios.';return;}
@@ -372,8 +409,33 @@ $('save').onclick=async()=>{
    $('msg').textContent=response.ok?'Salvo localmente: '+result.file:'Erro ao salvar: '+result.error;
  }catch(e){$('msg').textContent='Falha local: '+String(e);}
 };
-fetch('/api/manifest').then(r=>{if(!r.ok)throw Error('Manifesto inválido');return r.json();}).then(m=>{
- manifest=m;reviewed=m.frames.map(()=>false);boxes=m.frames.map(()=>[]);cameras=m.frames.map(()=>'UNKNOWN');copyVerified=m.frames.map(()=>false);copyIdentityVerified=m.frames.map(()=>false);go(0);
+Promise.all([
+ fetch('/api/manifest').then(r=>{if(!r.ok)throw Error('Manifesto inválido');return r.json();}),
+ fetch('/api/revision-seed').then(r=>{if(!r.ok)throw Error('Semente de revisão indisponível');return r.json();})
+]).then(([m,seed])=>{
+ manifest=m;reviewed=m.frames.map(()=>false);boxes=m.frames.map(()=>[]);
+ cameras=m.frames.map(()=>'UNKNOWN');
+ copyVerified=m.frames.map(()=>false);copyIdentityVerified=m.frames.map(()=>false);
+ if(seed&&seed.mode==='INDEPENDENT_MANUAL_REVISION'){
+   independentRevision=true;
+   $('revisionBanner').style.display='block';
+   for(let i=0;i<m.frames.length;i++){
+     const f=seed.gold.frames[i];
+     cameras[i]=f.cameraState;
+     boxes[i]=f.boxes.map(b=>{
+       const copy=b.annotationMethod==='COPIED_VERIFIED';
+       return {...b,box:{...b.box},
+         annotationMethod:copy?'COPIED_PENDING_REVIEW':'MANUAL',
+         identityConfidence:copy?'UNKNOWN':b.identityConfidence};
+     });
+     reviewed[i]=f.reviewStatus==='COACH_REVIEWED'&&
+       boxes[i].every(b=>b.annotationMethod==='MANUAL');
+   }
+   $('msg').textContent='Revisão temporal carregada em memória. Somente o frame manual foi preservado; redesenhe as caixas copiadas nos demais.';
+ }else if(seed&&seed.mode!=='BLANK'){
+   throw Error('Modo de anotação desconhecido');
+ }
+ go(0);
 }).catch(e=>{$('msg').textContent=String(e);});
 </script></body></html>"""
 
@@ -445,7 +507,8 @@ def validate_gold(gold: dict, manifest: dict):
                 raise ValueError("Box exceeds frame")
 
 
-def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int):
+def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int,
+        seed_path: pathlib.Path | None = None):
     manifest_path=manifest_path.resolve(strict=True)
     manifest=detector.read_manifest(manifest_path)
     if manifest.get("datasetSplit")=="HOLDOUT":
@@ -454,6 +517,22 @@ def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int):
     output=output.resolve(strict=False)
     if output.exists() or not output.parent.is_dir():
         raise ValueError("Output file must be a NEW JSON path in an existing directory")
+    if "holdout" in [part.lower() for part in output.parts]:
+        raise ValueError("HOLDOUT output forbidden")
+    seed = None
+    if seed_path is not None:
+        seed_path = seed_path.resolve(strict=True)
+        if seed_path == output or seed_path == manifest_path or seed_path.is_dir():
+            raise ValueError("Revision seed must be a distinct private JSON file")
+        if any("holdout" in part.lower() for part in seed_path.parts):
+            raise ValueError("HOLDOUT revision seed forbidden")
+        if seed_path.stat().st_size > 500_000:
+            raise ValueError("Revision seed too large")
+        seed = json.loads(seed_path.read_text(encoding="utf-8"))
+        validate_gold(seed, manifest)
+        if not any(b.get("annotationMethod") == "COPIED_VERIFIED"
+                   for f in seed["frames"] for b in f["boxes"]):
+            raise ValueError("Revision seed has no copied geometry to redraw")
     # Verify all frames BEFORE serving any content.
     for frame in manifest["frames"]:
         detector.verified_jpeg(base,frame)
@@ -482,6 +561,13 @@ def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int):
                 self.reply(200,html,"text/html; charset=utf-8")
             elif self.path=="/api/manifest":
                 self.reply(200,json.dumps(manifest).encode(),"application/json")
+            elif self.path=="/api/revision-seed":
+                # Only the localhost page accesses seed data. Do not expose
+                # any input path in the client response.
+                self.reply(200,json.dumps(
+                    {"mode":"INDEPENDENT_MANUAL_REVISION","gold":seed}
+                    if seed is not None else {"mode":"BLANK"}
+                ).encode(),"application/json")
             elif self.path.startswith("/frame/"):
                 try:
                     index=int(self.path[len("/frame/"):])
@@ -505,6 +591,19 @@ def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int):
                 raw=self.rfile.read(size)
                 gold=json.loads(raw)
                 validate_gold(gold,manifest)
+                if seed is not None:
+                    if any(b.get("annotationMethod","MANUAL")!="MANUAL"
+                           for f in gold["frames"] for b in f["boxes"]):
+                        raise ValueError("Independent temporal GOLD requires every box MANUAL")
+                    # Preserve reviewed original manual frame: never silently
+                    # lose or replace its 22 annotations during revision.
+                    seed_frames={f["frameIndex"]:f for f in seed["frames"]}
+                    for frame in gold["frames"]:
+                        original=seed_frames[frame["frameIndex"]]
+                        if all(b.get("annotationMethod","MANUAL")=="MANUAL"
+                               for b in original["boxes"]):
+                            if frame["boxes"] != original["boxes"]:
+                                raise ValueError("Previously manual seed frame changed")
                 for frame in manifest["frames"]:detector.verified_jpeg(base,frame)
                 with output.open("x",encoding="utf-8") as dest:
                     json.dump(gold,dest,indent=2,allow_nan=False)
@@ -529,11 +628,13 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest",required=True)
     parser.add_argument("--out",required=True,help="New GOLD JSON file: must not exist")
+    parser.add_argument("--seed-gold",help="Existing DEVELOPMENT coach GOLD with copied boxes; open for manual redrawing without changing original")
     parser.add_argument("--port",type=int,default=0,help="localhost only; 0 selects free ephemeral port")
     args=parser.parse_args()
     if not 0<=args.port<=65535:parser.error("Invalid local port")
     try:
-        run(pathlib.Path(args.manifest),pathlib.Path(args.out),args.port)
+        run(pathlib.Path(args.manifest),pathlib.Path(args.out),args.port,
+            pathlib.Path(args.seed_gold) if args.seed_gold else None)
     except KeyboardInterrupt:
         print("Annotation server stopped.")
     except Exception as error:
