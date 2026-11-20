@@ -38,7 +38,7 @@ async function boot():Promise<{state:(expression:string)=>any}>{
     document:{getElementById:element,createElement:newElement,
       addEventListener(){},activeElement:{tagName:'BODY'}},
     Image:FakeImage,window:{confirm:()=>true,addEventListener(){}},
-    fetch:async (_url:string)=>({ok:true,json:async()=>manifest}),console
+    fetch:async (url:string)=>({ok:true,json:async()=>url==='/api/revision-seed'?{mode:'BLANK'}:manifest}),console
   });
   runInContext(script.replace('__TOKEN__','"VQC-TEST-TOKEN"'),context,{timeout:4000});
   await new Promise(resolve=>setImmediate(resolve));
