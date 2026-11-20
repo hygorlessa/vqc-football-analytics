@@ -48,6 +48,22 @@ test('each FP receives one explicit category; unreviewed cannot silently disappe
   assert.equal(result.labels[2].category,'UNREVIEWED');
 });
 
+test('outside-field referees retain their referee role and distinct field position',()=>{
+  const {triage,build}=runReview();
+  triage.set('0::frame-000-det-001','REFEREE_OUTSIDE_FIELD');
+  triage.set('0::frame-000-det-004','REFEREE');
+  triage.set('1::frame-001-det-001','SIDELINE_NON_PARTICIPANT');
+  const result=build();
+  assert.equal(result.counts.REFEREE_OUTSIDE_FIELD,1);
+  assert.equal(result.counts.REFEREE,1);
+  assert.equal(result.labels[0].humanRole,'REFEREE');
+  assert.equal(result.labels[0].humanFieldLocation,'OUTSIDE_FIELD');
+  assert.equal(result.labels[1].humanRole,'REFEREE');
+  assert.equal(result.labels[1].humanFieldLocation,'IN_FIELD');
+  assert.equal(result.labels[2].humanRole,'OTHER_NON_PARTICIPANT');
+  assert.equal(result.labels[2].humanFieldLocation,'OUTSIDE_FIELD');
+});
+
 test('review labels preserve model scores and provenance, without original images',()=>{
   const {triage,build}=runReview();
   triage.set('0::frame-000-det-001','POSSIBLE_PLAYER_BOX_MISMATCH');
