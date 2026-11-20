@@ -422,6 +422,71 @@ Só então repita benchmark RF-DETR e ByteTrack, sempre marcando os
 resultados como DEVELOPMENT descritivo (cinco quadros não são
 certificação de campo).
 
+## 7.4.3 — Auditoria visual de erros de detecção (CLIP024)
+
+Benchmark do GOLD 100% manual (5 frames; 110 caixas): RF-DETR Small 1.10.1
+TP=66, FP=36, FN=44, precisão=64,71%, recall=60%, F1=62,26%.
+Todos os FN têm \`visibility=CLEAR\` no GOLD; isso expressa **o rótulo do
+revisor**, não a comprovação de ausência de oclusão em vídeo. Nenhuma
+inferência nova ou melhoria no detector ocorreu ao trocar o GOLD.
+
+\`scripts/audit-player-detection-errors-offline.py\` cria um **HTML único
+privado e totalmente offline**, com os JPEGs **embutidos**, zoom no cursor,
+pan, filtros de TP/FP/FN, foco por atleta e listagem dos IDs GOLD
+não pareados mais frequentes. Verde=predição TP, azul tracejado=GOLD
+pareado, vermelho=predição FP, amarelo=GOLD FN. **FP significa apenas
+ausência de match geométrico ao IoU 0,50**, não classificação definitiva
+como árbitro, reserva ou não jogador. O HTML é material privado e nunca
+deve ser enviado ao Git ou publicado.
+
+O auditor verifica todos os hashes dos JPEGs, o manifesto e o GOLD,
+exige exclusivamente caixas MANUAL e confronta *SHA-256 de todos os
+inputs* e totais TP/FP/FN com o benchmark visual já existente. A rotina
+replica o pareamento de cardinalidade máxima do \`visualBenchmark.ts\`
+(IoU>=0,5, desempate de adjacências por maior IoU/índice) e falha se
+houver divergência; não recalibra scores, nem executa YOLO/RF-DETR,
+nem modifica GOLD ou detecções. Output exclusivo fora do Git.
+
+### PowerShell — gerar auditoria privada CLIP024
+
+\`\`\`powershell
+$ErrorActionPreference='Stop'
+$repo = "$env:USERPROFILE\Downloads\vqc-roboflow-bytetrack"
+$clip = "$env:USERPROFILE\vqc-lab\clip024-gold"
+$py = "$env:USERPROFILE\vqc-detector-env\Scripts\python.exe"
+$manifest = Join-Path $clip 'dense\dense-manifest.json'
+$gold = Join-Path $clip 'coach-gold-temporal-manual-002.json'
+$detections = Join-Path $clip 'rfdetr-native-detections-001.json'
+$benchmark = Join-Path $clip 'benchmark-temporal-manual-002\rfdetr-visual.json'
+$outHtml = Join-Path $clip 'audit-rfdetr-temporal-manual-001.html'
+$outSummary = Join-Path $clip 'audit-rfdetr-temporal-manual-001.json'
+Set-Location -LiteralPath $repo
+if (@(git status --porcelain).Count -gt 0) { throw 'Alteracoes locais: nao sincronizar.' }
+git pull --ff-only
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao atualizar branch experimental' }
+foreach($file in @($manifest,$gold,$detections,$benchmark)){
+ if(-not(Test-Path -LiteralPath $file -PathType Leaf)){throw "Arquivo ausente: $file"}
+}
+foreach($file in @($outHtml,$outSummary)){
+ if(Test-Path -LiteralPath $file){throw "Resultado existente: $file"}
+}
+& $py scripts/audit-player-detection-errors-offline.py \`
+  --manifest $manifest --gold $gold --detections $detections \`
+  --benchmark $benchmark --out-html $outHtml --out-summary $outSummary \`
+  --development-confirmed
+if($LASTEXITCODE -ne 0){throw 'Auditoria bloqueada. Preservar arquivos originais.'}
+Start-Process -FilePath $outHtml
+\`\`\`
+
+O HTML foi projetado para ser aberto diretamente em navegador desktop,
+sem servidor, conta, API, transferências de rede ou imports de libs.
+Não salvar capturas em local público. Rotule manualmente os padrões
+de erros (pequeno corpo, linha de scrimmage, fora do campo, crowding,
+confiança baixa, localização imprecisa); somente depois defina
+**novo** experimento de detecção com amostras DEVELOPMENT independentes.
+O relatório HTML e seu JSON são resultados descritivos; nunca
+aprovam identidade, motion ou tática automaticamente.
+
 ## Critérios de comparação
 
 1. **Detector fixo**: os dois associadores recebem as mesmas caixas, scores,
