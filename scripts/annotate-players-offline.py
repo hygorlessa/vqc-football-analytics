@@ -168,9 +168,9 @@ function controls(){
    +(independentRevision?' · '+pending+' caixas copiadas para REDESENHAR':'');
 
  const hasCopies=boxes[current].some(b=>b.annotationMethod?.startsWith('COPIED_'));
- $('copyCheckRow').style.display=hasCopies?'block':'none';
+ $('copyCheckRow').style.display=!independentRevision&&hasCopies?'block':'none';
  const copiedWithIds=boxes[current].some(b=>b.annotationMethod?.startsWith('COPIED_')&&b.athleteId);
- $('copyIdentityCheckRow').style.display=copiedWithIds?'block':'none';
+ $('copyIdentityCheckRow').style.display=!independentRevision&&copiedWithIds?'block':'none';
  $('copyVerified').checked=copyVerified[current]||false;
  $('copyIdentityVerified').checked=copyIdentityVerified[current]||false;
  $('copyStatus').textContent=independentRevision
@@ -507,6 +507,20 @@ def validate_gold(gold: dict, manifest: dict):
                 raise ValueError("Box exceeds frame")
 
 
+def validate_independent_revision(gold: dict, seed: dict) -> None:
+    """Never promote copied geometry or change pre-existing manual evidence."""
+    if any(b.get("annotationMethod", "MANUAL") != "MANUAL"
+           for f in gold["frames"] for b in f["boxes"]):
+        raise ValueError("Independent temporal GOLD requires every box MANUAL")
+    baseline = {f["frameIndex"]: f for f in seed["frames"]}
+    for frame in gold["frames"]:
+        original = baseline[frame["frameIndex"]]
+        if all(b.get("annotationMethod", "MANUAL") == "MANUAL"
+               for b in original["boxes"]):
+            if frame["boxes"] != original["boxes"]:
+                raise ValueError("Previously manual seed frame changed")
+
+
 def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int,
         seed_path: pathlib.Path | None = None):
     manifest_path=manifest_path.resolve(strict=True)
@@ -592,18 +606,7 @@ def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int,
                 gold=json.loads(raw)
                 validate_gold(gold,manifest)
                 if seed is not None:
-                    if any(b.get("annotationMethod","MANUAL")!="MANUAL"
-                           for f in gold["frames"] for b in f["boxes"]):
-                        raise ValueError("Independent temporal GOLD requires every box MANUAL")
-                    # Preserve reviewed original manual frame: never silently
-                    # lose or replace its 22 annotations during revision.
-                    seed_frames={f["frameIndex"]:f for f in seed["frames"]}
-                    for frame in gold["frames"]:
-                        original=seed_frames[frame["frameIndex"]]
-                        if all(b.get("annotationMethod","MANUAL")=="MANUAL"
-                               for b in original["boxes"]):
-                            if frame["boxes"] != original["boxes"]:
-                                raise ValueError("Previously manual seed frame changed")
+                    validate_independent_revision(gold, seed)
                 for frame in manifest["frames"]:detector.verified_jpeg(base,frame)
                 with output.open("x",encoding="utf-8") as dest:
                     json.dump(gold,dest,indent=2,allow_nan=False)
