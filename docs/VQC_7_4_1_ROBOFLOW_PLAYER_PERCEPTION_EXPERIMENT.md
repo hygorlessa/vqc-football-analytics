@@ -487,6 +487,69 @@ confiança baixa, localização imprecisa); somente depois defina
 O relatório HTML e seu JSON são resultados descritivos; nunca
 aprovam identidade, motion ou tática automaticamente.
 
+## 7.4.3-FP — triagem manual de árbitros e pessoas na sideline
+
+Captura inspecionada do CLIP024 (frame 0): entre os oito falsos
+positivos geométricos detectados ao IoU >=0,50, existem caixas sobre
+pessoas das sidelines e aparentes árbitros em campo. Isso é esperado
+para RF-DETR Small classe COCO `person`: não existe classe automática
+`ACTIVE_FOOTBALL_PLAYER` nem verificação de pertencimento aos 22.
+Não é correto descartar todas as caixas FP, pois algumas podem ser
+atletas com caixas geometricamente deslocadas.
+
+A auditoria visual offline agora permite classificar cada FP, sem
+alterar GOLD, detecções, scores, benchmark ou flags táticas:
+
+- `REFEREE`: árbitro dentro do campo;
+- `SIDELINE_NON_PARTICIPANT`: pessoa na sideline / fora da jogada;
+- `POSSIBLE_PLAYER_BOX_MISMATCH`: jogador provável com bounding box
+  incorreta; exige revisão, não exclusão automática;
+- `OTHER_NON_PARTICIPANT`: outro não participante;
+- `UNCERTAIN`: revisar;
+- `UNREVIEWED`: nenhum rótulo humano atribuído.
+
+Cada rótulo de FP é aplicado **manualmente** no navegador com a opção
+**Classificação humana do FP**. O botão **Exportar triagem JSON** produz
+um novo arquivo local (download por clique), contendo somente
+`frameIndex`, `detectionId`, `modelScore`, categoria e hashes
+exatos dos inputs/benchmark. **Nenhum JPEG é incluído no JSON de
+triagem**. A edição é apenas em memória: salve/exporte antes de fechar.
+O HTML original de auditoria não muda automaticamente com atualizações
+no código; regenere-o com novos nomes de saída:
+
+```powershell
+$ErrorActionPreference='Stop'
+$repo = "$env:USERPROFILE\Downloads\vqc-roboflow-bytetrack"
+$clip = "$env:USERPROFILE\vqc-lab\clip024-gold"
+$py = "$env:USERPROFILE\vqc-detector-env\Scripts\python.exe"
+Set-Location -LiteralPath $repo
+if (@(git status --porcelain).Count -gt 0){throw 'Worktree tem alteracoes'}
+git pull --ff-only
+if($LASTEXITCODE -ne 0){throw 'Falha Git'}
+
+$manifest = Join-Path $clip 'dense\dense-manifest.json'
+$gold = Join-Path $clip 'coach-gold-temporal-manual-002.json'
+$detections = Join-Path $clip 'rfdetr-native-detections-001.json'
+$benchmark = Join-Path $clip 'benchmark-temporal-manual-002\rfdetr-visual.json'
+$html = Join-Path $clip 'audit-rfdetr-fp-role-review-002.html'
+$summary = Join-Path $clip 'audit-rfdetr-fp-role-review-002.json'
+foreach($path in @($html,$summary)){if(Test-Path -LiteralPath $path){throw "Nao sobrescrever: $path"}}
+
+& $py scripts/audit-player-detection-errors-offline.py `
+ --manifest $manifest --gold $gold --detections $detections `
+ --benchmark $benchmark --out-html $html --out-summary $summary `
+ --development-confirmed
+if($LASTEXITCODE -ne 0){throw 'Auditoria nao gerada'}
+Start-Process -FilePath $html
+```
+
+Depois de classificar manualmente os FP, não use o resultado para
+`auto-filter` nem treinamento neste mesmo CLIP024. Primeiro descreva
+a distribuição por papel e proponha filtro conservador de área de campo
+(com margem, nunca eliminação automática perto dos limites), e
+classificador de papel com outra amostra DEVELOPMENT independente.
+Árbitros em campo não devem ser removidos por geometria pura.
+
 ## Critérios de comparação
 
 1. **Detector fixo**: os dois associadores recebem as mesmas caixas, scores,
