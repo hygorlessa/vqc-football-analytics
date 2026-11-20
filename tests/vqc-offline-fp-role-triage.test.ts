@@ -1,4 +1,4 @@
-/** Synthetic-only checks for the local FP triage export, without real photos. */
+/** Synthetic-only regression for the unified human review of FP, FN and optional TP. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -7,21 +7,27 @@ import path from 'node:path';
 
 const source=readFileSync(path.resolve('scripts/audit-player-detection-errors-offline.py'),'utf8');
 const html=source.split('HTML = r"""')[1]?.split('"""')[0]||'';
-assert.ok(html.includes('function buildTriageExport()'));
+assert.ok(html.includes('function buildReviewExport()'));
 const js=html.split('<script>')[1].split('</script>')[0];
-const schema=js.slice(js.indexOf('const FP_TAGS='),js.indexOf('const opt=document.createDocumentFragment();'));
-const exportFn=js.slice(js.indexOf('function buildTriageExport(){'),js.indexOf("$('exportTriage').onclick="));
+const schema=js.slice(js.indexOf('const REASONS='),js.indexOf('const opt=document.createDocumentFragment();'));
+const exportFn=js.slice(js.indexOf('function buildReviewExport(){'),js.indexOf("$('exportTriage').onclick="));
 
 function runReview(){
   const sandbox=vm.createContext({
     D:{
       frames:[
         {index:0,fp:[
-          {detectionId:'frame-000-det-001',modelScore:.71},
-          {detectionId:'frame-000-det-004',modelScore:.45}
+          {detectionId:'frame-000-det-001',modelScore:.37,box:{x:.1,y:.1,width:.1,height:.2}},
+          {detectionId:'frame-000-det-004',modelScore:.35,box:{x:.3,y:.2,width:.1,height:.2}}
+        ],fn:[
+          {annotationId:'coach-000-10',athleteId:'WR-A',box:{x:.4,y:.2,width:.1,height:.2}}
+        ],tp:[
+          {gold:{annotationId:'coach-000-01',athleteId:'QB'},
+           pred:{detectionId:'frame-000-det-002',modelScore:.9,box:{x:.5,y:.2,width:.1,height:.2}},iou:.72}
         ]},
-        {index:1,fp:[{detectionId:'frame-001-det-001',modelScore:.35}]}
+        {index:1,fp:[],fn:[],tp:[]}
       ],
+      totals:{tp:1,fp:2,fn:1},
       snapId:'DEV-SNAP',detectorId:'LOCAL-DET',
       sourceHashes:{denseManifest:'a'.repeat(64),coachGold:'b'.repeat(64),
         detectorOutput:'c'.repeat(64),visualBenchmark:'d'.repeat(64)},
@@ -29,65 +35,86 @@ function runReview(){
     }
   });
   vm.runInContext(schema+'\n'+exportFn,sandbox);
-  return {sandbox,triage:vm.runInContext('triage',sandbox),build:()=>JSON.parse(JSON.stringify(
-    vm.runInContext('buildTriageExport()',sandbox)
-  ))};
+  const review=vm.runInContext('review',sandbox) as Map<string,{reason:string;action:string;notes:string}>;
+  const key=(n:number,t:string,id:string)=>JSON.stringify([n,t,id]);
+  const build=()=>JSON.parse(JSON.stringify(vm.runInContext('buildReviewExport()',sandbox)));
+  return {sandbox,review,key,build};
 }
 
-test('each FP receives one explicit category; unreviewed cannot silently disappear',()=>{
-  const {triage,build}=runReview();
-  triage.set('0::frame-000-det-001','REFEREE');
-  triage.set('0::frame-000-det-004','SIDELINE_NON_PARTICIPANT');
-  const result=build();
-  assert.equal(result.fpTotal,3);
-  assert.equal(result.counts.REFEREE,1);
-  assert.equal(result.counts.SIDELINE_NON_PARTICIPANT,1);
-  assert.equal(result.counts.UNREVIEWED,1);
-  assert.equal(result.labels.length,3);
-  assert.equal(result.labels[0].category,'REFEREE');
-  assert.equal(result.labels[2].category,'UNREVIEWED');
+test('FP and FN classification and corrections are exported without altering the benchmark',()=>{
+  const {review,key,build}=runReview();
+  review.set(key(0,'FP','frame-000-det-001'),{
+    reason:'REFEREE_OUTSIDE_FIELD',action:'EVALUATE_ROLE_AND_FIELD',notes:'Árbitro no limite lateral'});
+  review.set(key(0,'FN','coach-000-10'),{
+    reason:'SMALL_PLAYER',action:'EVALUATE_HIGH_RES_CROPS',notes:'Atleta distante da câmera'});
+  const r=build();
+  assert.equal(r.contract,'VQC-7.4.4-MANUAL-DETECTION-ERROR-REVIEW-01');
+  assert.equal(r.counts.FP.total,2);
+  assert.equal(r.counts.FP.reviewed,1);
+  assert.equal(r.counts.FN.reviewed,1);
+  assert.equal(r.counts.TP.total,1);
+  assert.equal(r.counts.TP.reviewed,0);
+  assert.equal(r.entries.length,4);
+  assert.deepEqual(r.entries.map((x:{type:string})=>x.type),['FP','FP','FN','TP']);
+  assert.equal(r.entries[0].humanRole,'REFEREE');
+  assert.equal(r.entries[0].humanFieldLocation,'OUTSIDE_FIELD');
+  assert.equal(r.entries[0].proposedCorrection,'EVALUATE_ROLE_AND_FIELD');
+  assert.equal(r.entries[2].athleteId,'WR-A');
+  assert.equal(r.entries[2].proposedCorrection,'EVALUATE_HIGH_RES_CROPS');
+  assert.equal(r.entries[2].notes,'Atleta distante da câmera');
+  assert.equal(r.entries[1].reason,'UNREVIEWED');
 });
 
-test('outside-field referees retain their referee role and distinct field position',()=>{
-  const {triage,build}=runReview();
-  triage.set('0::frame-000-det-001','REFEREE_OUTSIDE_FIELD');
-  triage.set('0::frame-000-det-004','REFEREE');
-  triage.set('1::frame-001-det-001','SIDELINE_NON_PARTICIPANT');
-  const result=build();
-  assert.equal(result.counts.REFEREE_OUTSIDE_FIELD,1);
-  assert.equal(result.counts.REFEREE,1);
-  assert.equal(result.labels[0].humanRole,'REFEREE');
-  assert.equal(result.labels[0].humanFieldLocation,'OUTSIDE_FIELD');
-  assert.equal(result.labels[1].humanRole,'REFEREE');
-  assert.equal(result.labels[1].humanFieldLocation,'IN_FIELD');
-  assert.equal(result.labels[2].humanRole,'OTHER_NON_PARTICIPANT');
-  assert.equal(result.labels[2].humanFieldLocation,'OUTSIDE_FIELD');
+test('TP may be flagged for bounding-box improvement despite geometric IoU match',()=>{
+  const {review,key,build}=runReview();
+  review.set(key(0,'TP','frame-000-det-002|coach-000-01'),{
+    reason:'BBOX_NEEDS_REFINEMENT',action:'EVALUATE_BOX_LOCALIZATION',notes:''});
+  const r=build();
+  assert.equal(r.counts.TP.reviewed,1);
+  assert.equal(r.entries[3].matchedIoU,.72);
+  assert.equal(r.entries[3].detectionId,'frame-000-det-002');
+  assert.equal(r.entries[3].annotationId,'coach-000-01');
+  assert.equal(r.entries[3].reason,'BBOX_NEEDS_REFINEMENT');
+  assert.equal(r.entries[3].proposedCorrection,'EVALUATE_BOX_LOCALIZATION');
 });
 
-test('review labels preserve model scores and provenance, without original images',()=>{
-  const {triage,build}=runReview();
-  triage.set('0::frame-000-det-001','POSSIBLE_PLAYER_BOX_MISMATCH');
-  const result=build();
-  assert.equal(result.labels[0].modelScore,.71);
-  assert.equal(result.labels[0].category,'POSSIBLE_PLAYER_BOX_MISMATCH');
-  assert.equal(result.sourceHashes.coachGold,'b'.repeat(64));
-  assert.equal(result.minimumIoU,.5);
-  assert.equal(result.canUseInTacticalAnalysis,false);
-  assert.equal(result.canSelectModelAutomatically,false);
-  assert.ok(!JSON.stringify(result).includes('data:image/jpeg'));
+test('export preserves original SHA-256 and never includes private JPEGs',()=>{
+  const {build}=runReview();
+  const r=build();
+  assert.equal(r.sourceHashes.coachGold,'b'.repeat(64));
+  assert.equal(r.sourceHashes.visualBenchmark,'d'.repeat(64));
+  assert.equal(r.minimumIoU,.5);
+  assert.equal(r.canModifyGoldOrDetector,false);
+  assert.equal(r.canSelectModelAutomatically,false);
+  assert.equal(r.canUseInTacticalAnalysis,false);
+  assert.ok(!JSON.stringify(r).includes('data:image/jpeg'));
 });
 
-test('unknown categories are refused rather than leaking arbitrary strings',()=>{
-  const {triage,build}=runReview();
-  triage.set('1::frame-001-det-001','DELETE_EVERYTHING');
-  assert.throws(()=>build(),/Categoria de triagem desconhecida/);
+test('mismatched reason/correction categories fail closed, not silently accepted',()=>{
+  const {review,key,build}=runReview();
+  review.set(key(0,'FN','coach-000-10'),{reason:'REFEREE',action:'NONE',notes:''});
+  assert.throws(()=>build(),/Categoria de revisão desconhecida/);
+  review.set(key(0,'FN','coach-000-10'),{reason:'SMALL_PLAYER',action:'DELETE_GOLD',notes:''});
+  assert.throws(()=>build(),/Categoria de revisão desconhecida/);
 });
 
-test('visual audit has separate FP dropdowns and no automatic suppression',()=>{
-  assert.ok(js.includes("selector.onchange=()=>"));
-  assert.ok(js.includes("triage.set(key,selector.value)"));
+test('suggested corrective actions are mapped to type-specific causes',()=>{
+  const {sandbox}=runReview();
+  const suggest=JSON.parse(JSON.stringify(vm.runInContext('SUGGEST',sandbox)));
+  assert.equal(suggest.FP.REFEREE_OUTSIDE_FIELD,'EVALUATE_ROLE_AND_FIELD');
+  assert.equal(suggest.FP.PLAYER_BOX_MISMATCH,'EVALUATE_BOX_LOCALIZATION');
+  assert.equal(suggest.FN.CROWDING,'EVALUATE_DENSE_OVERLAP');
+  assert.equal(suggest.FN.GOLD_BOX_SUSPECT,'REVIEW_GOLD_SEPARATELY');
+  assert.equal(suggest.TP.MATCH_SUSPECT,'REVIEW_PAIR_MATCH');
+});
+
+test('HTML includes cause, human-editable correction and notes for all event types',()=>{
+  assert.ok(js.includes("for(const c of casesOf(f))"));
+  assert.ok(js.includes("if(c.type==='TP'&&!$('includeTpReview').checked)continue"));
+  assert.ok(js.includes("fillSelect(reasonSelect,REASONS[c.type])"));
+  assert.ok(js.includes("fillSelect(actionSelect,ACTIONS)"));
+  assert.ok(js.includes("notes.oninput=change"));
+  assert.ok(js.includes("reasonSelect.onchange=()=>"));
   assert.ok(js.includes("const blob=new Blob("));
-  assert.ok(js.includes("a.download='vqc-clip024-fp-human-triage-'"));
-  assert.ok(js.includes("D.frames[frame]"));
-  assert.ok(js.includes("if(enabled.fp)f.fp.forEach"));
+  assert.ok(js.includes("a.download='vqc-clip024-manual-error-review-'"));
 });
