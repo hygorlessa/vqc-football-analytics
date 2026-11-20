@@ -491,7 +491,9 @@ aprovam identidade, motion ou tática automaticamente.
 
 Captura inspecionada do CLIP024 (frame 0): entre os oito falsos
 positivos geométricos detectados ao IoU >=0,50, existem caixas sobre
-pessoas das sidelines e aparentes árbitros em campo. Isso é esperado
+pessoas das sidelines e árbitros fora do campo. O usuário confirmou que
+as detecções FP com scores 0,37 e 0,35 no recorte são árbitros
+fora das linhas laterais. Os scores não identificam sua função. Isso é esperado
 para RF-DETR Small classe COCO `person`: não existe classe automática
 `ACTIVE_FOOTBALL_PLAYER` nem verificação de pertencimento aos 22.
 Não é correto descartar todas as caixas FP, pois algumas podem ser
@@ -501,6 +503,7 @@ A auditoria visual offline agora permite classificar cada FP, sem
 alterar GOLD, detecções, scores, benchmark ou flags táticas:
 
 - `REFEREE`: árbitro dentro do campo;
+- `REFEREE_OUTSIDE_FIELD`: árbitro fora da linha lateral;
 - `SIDELINE_NON_PARTICIPANT`: pessoa na sideline / fora da jogada;
 - `POSSIBLE_PLAYER_BOX_MISMATCH`: jogador provável com bounding box
   incorreta; exige revisão, não exclusão automática;
@@ -511,7 +514,8 @@ alterar GOLD, detecções, scores, benchmark ou flags táticas:
 Cada rótulo de FP é aplicado **manualmente** no navegador com a opção
 **Classificação humana do FP**. O botão **Exportar triagem JSON** produz
 um novo arquivo local (download por clique), contendo somente
-`frameIndex`, `detectionId`, `modelScore`, categoria e hashes
+`frameIndex`, `detectionId`, `modelScore`, categoria, papel humano
+(`humanRole`), posição humana (`humanFieldLocation`) e hashes
 exatos dos inputs/benchmark. **Nenhum JPEG é incluído no JSON de
 triagem**. A edição é apenas em memória: salve/exporte antes de fechar.
 O HTML original de auditoria não muda automaticamente com atualizações
@@ -531,8 +535,8 @@ $manifest = Join-Path $clip 'dense\dense-manifest.json'
 $gold = Join-Path $clip 'coach-gold-temporal-manual-002.json'
 $detections = Join-Path $clip 'rfdetr-native-detections-001.json'
 $benchmark = Join-Path $clip 'benchmark-temporal-manual-002\rfdetr-visual.json'
-$html = Join-Path $clip 'audit-rfdetr-fp-role-review-002.html'
-$summary = Join-Path $clip 'audit-rfdetr-fp-role-review-002.json'
+$html = Join-Path $clip 'audit-rfdetr-fp-role-review-003.html'
+$summary = Join-Path $clip 'audit-rfdetr-fp-role-review-003.json'
 foreach($path in @($html,$summary)){if(Test-Path -LiteralPath $path){throw "Nao sobrescrever: $path"}}
 
 & $py scripts/audit-player-detection-errors-offline.py `
@@ -542,6 +546,13 @@ foreach($path in @($html,$summary)){if(Test-Path -LiteralPath $path){throw "Nao 
 if($LASTEXITCODE -ne 0){throw 'Auditoria nao gerada'}
 Start-Process -FilePath $html
 ```
+
+Para os dois árbitros fora de campo do recorte no frame 0,
+selecione **Árbitro fora do campo (sideline)**. Identifique as caixas
+pela posição na imagem ou `detectionId`, pois scores arredondados
+podem se repetir entre detecções. O arquivo HTML antigo não
+carrega a nova categoria: gere outro com os nomes `003`. O JSON
+exportado não altera o GOLD nem as detecções originais.
 
 Depois de classificar manualmente os FP, não use o resultado para
 `auto-filter` nem treinamento neste mesmo CLIP024. Primeiro descreva
