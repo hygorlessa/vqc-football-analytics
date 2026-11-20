@@ -175,3 +175,21 @@ test('zoom and panning never change existing manual annotations',async()=>{
   h.click('zoomReset');
   assert.deepEqual(h.state().boxes[0][0].box,original);
 });
+
+test('serialized boxes always stay inside the image after rounding',async()=>{
+  const h=await ready();
+  h.fire('pointerdown',{clientX:418.2875,clientY:173.9815});
+  h.fire('pointerup',{clientX:500,clientY:250});
+  const box=h.state().boxes[0][0].box;
+  assert.ok(box.x+box.width<=1);
+  assert.ok(box.y+box.height<=1);
+  assert.ok(box.width>0&&box.height>0);
+});
+
+test('cancelled drawing gesture does not persist an annotation',async()=>{
+  const h=await ready();
+  h.fire('pointerdown',{pointerId:11,clientX:120,clientY:80});
+  h.fire('pointermove',{pointerId:11,clientX:150,clientY:110});
+  h.fire('pointercancel',{pointerId:11,clientX:150,clientY:110});
+  assert.equal(h.state().boxes[0].length,0);
+});
