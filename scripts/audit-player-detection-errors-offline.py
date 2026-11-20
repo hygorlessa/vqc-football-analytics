@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""VQC 7.4.3 | Private DEVELOPMENT frame-error audit, standalone offline HTML.
+
+Builds an inspectable, zoomable TP/FP/FN overlay without moving any source
+JPEG, GOLD, model weight, annotation or detector output into Git/cloud.
+Matching copies the VQC 7.3.3 maximum-cardinality augmenting-path rule.
+The resulting HTML EMBEDS PRIVATE FRAMES and must remain strictly local.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import importlib.util
+import json
+import math
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+MAX_JSON = 2_000_000
+MIN_IOU = .5
+
+def load_python_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("MISSING_LOCAL_VALIDATOR: " + str(path))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+def secure_file(value: str, must_exist=True) -> Path:
+    p = Path(value).resolve(strict=must_exist)
+    if p == ROOT or ROOT in p.parents:
+        raise ValueError("PRIVATE_EVIDENCE_MUST_STAY_OUTSIDE_GIT")
+    if any("holdout" in part.lower() for part in p.parts):
+        raise ValueError("HOLDOUT_REFUSED")
+    return p
+
+def bounded_json(path: Path) -> tuple[dict, str]:
+    if not path.is_file() or not 20 <= path.stat().st_size <= MAX_JSON:
+        raise ValueError("JSON_INPUT_INVALID_OR_TOO_LARGE")
+    raw = path.read_bytes()
+    data = json.loads(raw.decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("JSON_OBJECT_EXPECTED")
+    return data, hashlib.sha256(raw).hexdigest()
+
+def iou(a: dict, b: dict) -> float:
+    w = max(0., min(a["x"] + a["width"], b["x"] + b["width"]) - max(a["x"], b["x"]))
+    h = max(0., min(a["y"] + a["height"], b["y"] + b["height"]) - max(a["y"], b["y"]))
+    intersection = w * h
+    area_a, area_b = a["width"] * a["height"], b["width"] * b["height"]
+    return intersection / (area_a + area_b - intersection)
+
+def match_boxes(gold: list[dict], predicted: list[dict], threshold: float = MIN_IOU):
+    """Exact VQC matchBoxes cardinality/adjacency ordering, not greedy IoU."""
+    if not 0 < threshold <= 1:
+        raise ValueError("INVALID_IOU_GATE")
+    adjacency = [
+        sorted(
+            ((j, iou(g, p)) for j, p in enumerate(predicted)
+             if iou(g, p) >= threshold),
+            key=lambda pair: (-pair[1], pair[0])
+        ) for g in gold
+    ]
+    owner = [-1] * len(predicted)
+    def augment(i: int, visited: set[int]) -> bool:
+        for j, _ in adjacency[i]:
+            if j in visited:
+                continue
+            visited.add(j)
+            if owner[j] == -1 or augment(owner[j], visited):
+                owner[j] = i
+                return True
+        return False
+    for i in range(len(gold)):
+        augment(i, set())
+    return sorted(
+        ((i, j, iou(gold[i], predicted[j]))
+         for j, i in enumerate(owner) if i != -1),
+        key=lambda item: item[0]
+    )
+
+def validate_detection_document(d: dict, manifest: dict) -> None:
+    if set(d) != {"version", "source", "snapId", "analysisRunId", "evidenceVersion",
+                  "detectorId", "detectorVersion", "frames"}:
+        raise ValueError("DETECTION_CONTRACT_KEYS_INVALID")
+    if d["version"] != "VQC-7.3.2-PLAYER-DETECTIONS-01" or d["source"] != "EXTERNAL_OFFLINE_DETECTOR":
+        raise ValueError("DETECTION_CONTRACT_INVALID")
+    for key in ("snapId", "analysisRunId", "evidenceVersion"):
+        if d[key] != manifest[key]:
+            raise ValueError("DETECTION_RUN_LINEAGE_MISMATCH: " + key)
+    frames = d["frames"]
+    if not isinstance(frames, list) or len(frames) != manifest["frameCount"]:
+        raise ValueError("DETECTION_FRAME_COUNT_MISMATCH")
+    by_index = {f["frameIndex"]: f for f in frames}
+    if len(by_index) != len(frames):
+        raise ValueError("DUPLICATE_DETECTION_FRAME")
+    for reference in manifest["frames"]:
+        f = by_index.get(reference["index"])
+        if (not isinstance(f, dict) or
+                set(f) != {"frameIndex", "frameSha256", "timestampSeconds", "candidates"} or
+                f["frameSha256"].lower() != reference["sha256"].lower() or
+                abs(f["timestampSeconds"] - reference["timestampSeconds"]) > .0005):
+            raise ValueError("DETECTION_FRAME_LINEAGE_MISMATCH")
+        candidates = f["candidates"]
+        if not isinstance(candidates, list) or len(candidates) > 80:
+            raise ValueError("INVALID_CANDIDATE_COUNT")
+        ids = set()
+        for c in candidates:
+            if not isinstance(c, dict) or set(c) != {"detectionId", "className", "box", "modelScore"}:
+                raise ValueError("DETECTION_SCHEMA_MISMATCH")
+            if c["className"] != "PERSON_CANDIDATE" or not isinstance(c["detectionId"], str) or not 1 <= len(c["detectionId"]) <= 120:
+                raise ValueError("DETECTION_ID_OR_CLASS_INVALID")
+            if c["detectionId"] in ids:
+                raise ValueError("DUPLICATE_DETECTION_ID")
+            ids.add(c["detectionId"])
+            score = c["modelScore"]
+            if isinstance(score, bool) or not isinstance(score, (float, int)) or not math.isfinite(score) or not 0 <= score <= 1:
+                raise ValueError("INVALID_MODEL_SCORE")
+            check_box(c["box"])
+
+def check_box(box: dict):
+    if not isinstance(box, dict) or set(box) != {"x", "y", "width", "height"}:
+        raise ValueError("INVALID_BOX_KEYS")
+    if (any(not isinstance(box[key], (int, float)) or isinstance(box[key], bool)
+            or not math.isfinite(box[key]) or not 0 <= box[key] <= 1 for key in box)
+            or box["width"] <= 0 or box["height"] <= 0 or
+            box["x"] + box["width"] > 1.0000001 or
+            box["y"] + box["height"] > 1.0000001):
+        raise ValueError("INVALID_NORMALIZED_BOX")
+
+def analyze(manifest_path: Path, gold_path: Path, detections_path: Path,
+            benchmark_path: Path) -> tuple[dict, dict]:
+    detector = load_python_module("vqc_audit_local_detector", ROOT / "scripts" / "detect-players-offline.py")
+    annotator = load_python_module("vqc_audit_local_annotator", ROOT / "scripts" / "annotate-players-offline.py")
+    manifest, mh = bounded_json(manifest_path)
+    detector.validate_manifest_document(manifest)
+    if manifest.get("datasetSplit", "DEVELOPMENT") != "DEVELOPMENT":
+        raise ValueError("DEVELOPMENT_ONLY")
+    gold, gh = bounded_json(gold_path)
+    annotator.validate_gold(gold, manifest)
+    detections, dh = bounded_json(detections_path)
+    validate_detection_document(detections, manifest)
+    benchmark, bh = bounded_json(benchmark_path)
+    if (benchmark.get("status") != "MEASURED_WITH_HUMAN_REFERENCE" or
+            benchmark.get("sourceHashes") != {
+                "denseManifest": mh, "coachGold": gh, "detectorOutput": dh
+            }):
+        raise ValueError("BENCHMARK_INPUT_HASHES_DO_NOT_MATCH")
+    if any(b.get("annotationMethod", "MANUAL") != "MANUAL"
+           for f in gold["frames"] for b in f["boxes"]):
+        raise ValueError("INDEPENDENT_MANUAL_GOLD_REQUIRED")
+    gold_by = {f["frameIndex"]: f for f in gold["frames"]}
+    det_by = {f["frameIndex"]: f for f in detections["frames"]}
+    frames, misses = [], {}
+    counts = {"tp": 0, "fp": 0, "fn": 0}
+    for reference in manifest["frames"]:
+        index = reference["index"]
+        raw = detector.verified_jpeg(manifest_path.parent, reference)
+        if len(raw) > 6_000_000:
+            raise ValueError("FRAME_TOO_LARGE_FOR_PRIVATE_HTML")
+        gf, df = gold_by[index], det_by[index]
+        matches = match_boxes([b["box"] for b in gf["boxes"]],
+                              [c["box"] for c in df["candidates"]])
+        matched_gold = {g for g, _, _ in matches}
+        matched_det = {d for _, d, _ in matches}
+        tps = [{"gold": gf["boxes"][gi], "pred": df["candidates"][di], "iou": round(score, 6)}
+               for gi, di, score in matches]
+        fns = [item for gi, item in enumerate(gf["boxes"]) if gi not in matched_gold]
+        fps = [item for di, item in enumerate(df["candidates"]) if di not in matched_det]
+        for item in fns:
+            athlete = item["athleteId"] or "(sem ID)"
+            misses[athlete] = misses.get(athlete, 0) + 1
+        counts["tp"] += len(tps)
+        counts["fp"] += len(fps)
+        counts["fn"] += len(fns)
+        frames.append({
+            "index": index, "jpeg": "data:image/jpeg;base64," + base64.b64encode(raw).decode(),
+            "tp": tps, "fp": fps, "fn": fns,
+            "goldTotal": len(gf["boxes"]), "predictionTotal": len(df["candidates"])
+        })
+    expected = (benchmark.get("truePositive"), benchmark.get("falsePositive"),
+                benchmark.get("falseNegative"))
+    actual = counts["tp"], counts["fp"], counts["fn"]
+    if actual != expected:
+        raise ValueError("MATCHING_PARITY_FAILED: local=" + str(actual) + " benchmark=" + str(expected))
+    payload = {
+        "contract": "VQC-7.4.3-PRIVATE-DETECTION-ERROR-AUDIT-01",
+        "status": "OFFLINE_DEVELOPMENT_DESCRIPTIVE_ONLY",
+        "snapId": manifest["snapId"], "detectorId": detections["detectorId"],
+        "minimumIoU": MIN_IOU, "totals": counts,
+        "frames": frames,
+        "missesByAthlete": sorted(misses.items(), key=lambda pair: (-pair[1], pair[0])),
+        "caveats": [
+            "Unmatched detection is a geometric FP at IoU 0.5, not a certified non-player.",
+            "Unmatched GOLD is a geometric FN; camera visibility labels require visual review.",
+            "This report does not certify identity, motion or tactics."
+        ]
+    }
+    summary = {key: value for key, value in payload.items() if key != "frames"}
+    summary["frames"] = [{
+        "frameIndex": f["index"], "gold": f["goldTotal"],
+        "predictions": f["predictionTotal"],
+        "tp": len(f["tp"]), "fp": len(f["fp"]), "fn": len(f["fn"])
+    } for f in frames]
+    summary["sourceHashes"] = {
+        "denseManifest": mh, "coachGold": gh, "detectorOutput": dh, "visualBenchmark": bh
+    }
+    summary["canUseInTacticalAnalysis"] = False
+    return payload, summary
+
+HTML = r"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; frame-src 'none'; object-src 'none'">
+<title>VQC · Auditoria visual offline</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101827;color:#e5edf7;font-family:system-ui,Arial,sans-serif}
+main{max-width:1500px;margin:auto;padding:16px}.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}
+h1{font-size:21px;margin:4px 0}h2{font-size:16px}p,small{color:#cbd5e1}
+button,select{font-size:14px;border-radius:6px;border:1px solid #6b7280;padding:7px 10px;cursor:pointer;background:#e5eef7;color:#111827}
+button:focus-visible,select:focus-visible{outline:3px solid #93c5fd}.tag{background:#1e293b;border:1px solid #475569;padding:6px 9px;border-radius:6px}
+#viewport{position:relative;width:100%;height:62vh;min-height:320px;overflow:hidden;background:#0a101d;border:1px solid #475569;touch-action:none;cursor:grab}
+#viewport.dragging{cursor:grabbing}#stage{position:absolute;left:0;top:0;transform-origin:0 0}#photo{display:block;width:100%;height:100%;pointer-events:none}
+#overlay{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+#overlay rect{vector-effect:non-scaling-stroke;fill:none;stroke-width:2}
+#overlay text{font:13px system-ui,sans-serif;font-weight:700;paint-order:stroke;stroke:#091120;stroke-width:3;stroke-linejoin:round}
+#overlay .tp{stroke:#34d399}.fp{stroke:#fb7185}.fn{stroke:#fbbf24}.goldtp{stroke:#60a5fa;stroke-dasharray:6 4}
+.layout{display:grid;grid-template-columns:2fr 1fr;gap:14px}
+aside{max-height:70vh;overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:7px;border-bottom:1px solid #334155;text-align:left}tr:hover{background:#1e293b}
+.focus{background:none;color:#bfdbfe;border:0;text-decoration:underline;padding:1px}
+.note{padding:10px;border-left:3px solid #fbbf24;background:#1e293b;margin:12px 0}
+label{display:inline-flex;gap:5px;align-items:center}input{accent-color:#93c5fd}
+@media(max-width:920px){.layout{display:block}aside{max-height:none}#viewport{height:53vh}}
+</style></head><body><main>
+<h1>VQC · Auditoria visual de detecções | DEVELOPMENT</h1>
+<div class="note">Arquivo privado e offline. Nunca compartilhe: contém os JPEGs originais embutidos. Verde = predição TP; azul tracejado = GOLD pareado; vermelho = predição FP; amarelo = GOLD FN. IoU ≥ 0,50. Sem decisão tática automática.</div>
+<div class="bar"><button id="prev">◀</button><select id="frame" aria-label="Frame"></select><button id="next">▶</button>
+<span class="tag" id="counts"></span><button id="minus">−</button><output id="zoom">100%</output><button id="plus">+</button><button id="reset">Enquadrar</button></div>
+<div class="bar">
+<label><input type="checkbox" data-show="tp" checked>TP (verde)</label>
+<label><input type="checkbox" data-show="goldtp" checked>GOLD pareado (azul)</label>
+<label><input type="checkbox" data-show="fp" checked>FP (vermelho)</label>
+<label><input type="checkbox" data-show="fn" checked>FN (amarelo)</label>
+<small>Roda do mouse: zoom no cursor. Arraste para deslocar. Clique no ID abaixo para focar um erro.</small>
+</div>
+<div class="layout"><div><div id="viewport"><div id="stage"><img id="photo" alt="Frame original"><svg id="overlay" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg></div></div>
+<p id="lineage"></p></div>
+<aside><h2>Erros deste frame</h2><table><thead><tr><th>Tipo</th><th>ID / score</th><th>Ver</th></tr></thead><tbody id="errors"></tbody></table>
+<h2>GOLD não detectado — recorrência</h2><table><thead><tr><th>Atleta</th><th>Frames perdidos</th></tr></thead><tbody id="misses"></tbody></table>
+<p><small>Uma previsão não pareada pode representar um jogador fora do GOLD, árbitro ou caixa imprecisa. A auditoria não altera rótulos ou pontuações.</small></p></aside>
+</div></main>
+<script>
+'use strict';
+const D=__PRIVATE_PAYLOAD__;
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+let frame=0,zoom=1,tx=0,ty=0,baseW=0,baseH=0,dragging=false,last=null;
+const viewport=$('viewport'),stage=$('stage'),photo=$('photo'),overlay=$('overlay');
+const enabled={tp:true,goldtp:true,fp:true,fn:true};
+const opt=document.createDocumentFragment();
+D.frames.forEach((f,i)=>{const x=document.createElement('option');x.value=String(i);x.textContent='Frame '+f.index;opt.append(x);});$('frame').append(opt);
+D.missesByAthlete.forEach(item=>{
+ const tr=document.createElement('tr');
+ [item[0],String(item[1])].forEach(value=>{const td=document.createElement('td');td.textContent=value;tr.append(td);});
+ $('misses').append(tr);
+});
+function boxSVG(b,kind,title){
+ const r=document.createElementNS(NS,'rect');
+ r.setAttribute('x',String(b.x*1000));r.setAttribute('y',String(b.y*1000));
+ r.setAttribute('width',String(b.width*1000));r.setAttribute('height',String(b.height*1000));
+ r.setAttribute('class',kind);
+ const tooltip=document.createElementNS(NS,'title');tooltip.textContent=title;r.append(tooltip);
+ overlay.append(r);
+ const t=document.createElementNS(NS,'text');t.textContent=title;
+ t.setAttribute('x',String(b.x*1000+2));
+ t.setAttribute('y',String(Math.max(14,b.y*1000-3)));
+ t.setAttribute('fill',kind==='fp'?'#fb7185':kind==='fn'?'#fbbf24':kind==='goldtp'?'#60a5fa':'#34d399');
+ overlay.append(t);
+}
+function draw(){
+ overlay.replaceChildren();
+ const f=D.frames[frame];
+ if(enabled.goldtp)f.tp.forEach(t=>boxSVG(t.gold.box,'goldtp',(t.gold.athleteId||'?')+' G'));
+ if(enabled.tp)f.tp.forEach(t=>boxSVG(t.pred.box,'tp',String(t.pred.modelScore.toFixed(2))+' P'));
+ if(enabled.fp)f.fp.forEach(t=>boxSVG(t.box,'fp','FP '+t.modelScore.toFixed(2)));
+ if(enabled.fn)f.fn.forEach(t=>boxSVG(t.box,'fn','FN '+(t.athleteId||'?')));
+ $('counts').textContent='TP '+f.tp.length+' · FP '+f.fp.length+' · FN '+f.fn.length;
+ const body=$('errors');body.replaceChildren();
+ function row(type,label,b){
+  const tr=document.createElement('tr');
+  for(const val of [type,label]){const td=document.createElement('td');td.textContent=val;tr.append(td);}
+  const td=document.createElement('td'),btn=document.createElement('button');btn.className='focus';btn.textContent='Ampliar';
+  btn.onclick=()=>focus(b);td.append(btn);tr.append(td);body.append(tr);
+ }
+ f.fn.forEach(v=>row('FN',v.athleteId||'(sem ID)',v.box));
+ f.fp.forEach(v=>row('FP',v.detectionId+' · '+v.modelScore.toFixed(2),v.box));
+}
+function apply(){
+ stage.style.transform='translate('+tx+'px,'+ty+'px) scale('+zoom+')';
+ $('zoom').textContent=Math.round(zoom*100)+'%';
+}
+function fit(){
+ const w=viewport.clientWidth,h=viewport.clientHeight;
+ if(!photo.naturalWidth||!photo.naturalHeight)return;
+ const factor=Math.min(w/photo.naturalWidth,h/photo.naturalHeight);
+ baseW=photo.naturalWidth*factor;baseH=photo.naturalHeight*factor;
+ stage.style.width=baseW+'px';stage.style.height=baseH+'px';
+ zoom=1;tx=(w-baseW)/2;ty=(h-baseH)/2;apply();
+}
+function zoomAt(v,cx,cy){
+ const next=Math.max(1,Math.min(12,v));
+ const worldX=(cx-tx)/zoom,worldY=(cy-ty)/zoom;
+ zoom=next;tx=cx-worldX*zoom;ty=cy-worldY*zoom;apply();
+}
+function focus(b){
+ const cx=(b.x+b.width/2)*baseW,cy=(b.y+b.height/2)*baseH;
+ zoom=Math.max(4,zoom);
+ tx=viewport.clientWidth/2-cx*zoom;ty=viewport.clientHeight/2-cy*zoom;apply();
+}
+function choose(i){
+ frame=Math.max(0,Math.min(D.frames.length-1,i));$('frame').value=String(frame);
+ photo.onload=()=>{fit();draw();};
+ photo.src=D.frames[frame].jpeg;
+ $('lineage').textContent=D.snapId+' · '+D.detectorId+' · frame '+D.frames[frame].index;
+}
+$('frame').onchange=()=>choose(Number($('frame').value));
+$('prev').onclick=()=>choose(frame-1);$('next').onclick=()=>choose(frame+1);
+$('plus').onclick=()=>zoomAt(zoom*1.25,viewport.clientWidth/2,viewport.clientHeight/2);
+$('minus').onclick=()=>zoomAt(zoom/1.25,viewport.clientWidth/2,viewport.clientHeight/2);
+$('reset').onclick=fit;
+document.querySelectorAll('input[data-show]').forEach(el=>el.onchange=()=>{enabled[el.dataset.show]=el.checked;draw();});
+viewport.addEventListener('wheel',e=>{
+ e.preventDefault();const r=viewport.getBoundingClientRect();
+ zoomAt(zoom*Math.exp(-Math.max(-240,Math.min(240,e.deltaY))*.0018),e.clientX-r.left,e.clientY-r.top);
+},{passive:false});
+viewport.addEventListener('pointerdown',e=>{
+ if(e.button!==0&&e.button!==1)return;
+ dragging=true;last={x:e.clientX,y:e.clientY};viewport.setPointerCapture(e.pointerId);viewport.classList.add('dragging');
+});
+viewport.addEventListener('pointermove',e=>{
+ if(!dragging)return;
+ tx+=e.clientX-last.x;ty+=e.clientY-last.y;last={x:e.clientX,y:e.clientY};apply();
+});
+function endDrag(){dragging=false;last=null;viewport.classList.remove('dragging');}
+viewport.addEventListener('pointerup',endDrag);viewport.addEventListener('pointercancel',endDrag);
+window.addEventListener('resize',fit);
+choose(0);
+</script></body></html>"""
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--manifest", required=True)
+    p.add_argument("--gold", required=True)
+    p.add_argument("--detections", required=True)
+    p.add_argument("--benchmark", required=True)
+    p.add_argument("--out-html", required=True)
+    p.add_argument("--out-summary", required=True)
+    p.add_argument("--development-confirmed", action="store_true")
+    args = p.parse_args()
+    try:
+        if not args.development_confirmed:
+            raise ValueError("EXPLICIT_DEVELOPMENT_CONFIRMATION_REQUIRED")
+        inp = [secure_file(x) for x in (args.manifest, args.gold, args.detections, args.benchmark)]
+        html_path, summary_path = (secure_file(args.out_html, False),
+                                   secure_file(args.out_summary, False))
+        if (html_path == summary_path or html_path.suffix.lower() != ".html" or
+                summary_path.suffix.lower() != ".json" or
+                html_path.exists() or summary_path.exists() or
+                not html_path.parent.is_dir() or not summary_path.parent.is_dir()):
+            raise ValueError("OUTPUT_MUST_BE_NEW_PRIVATE_HTML_AND_JSON")
+        payload, summary = analyze(*inp)
+        encoded = json.dumps(payload, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
+        # Prevent any annotation text from escaping the inline script.
+        encoded = encoded.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
+        rendered = HTML.replace("__PRIVATE_PAYLOAD__", encoded)
+        with html_path.open("x", encoding="utf-8") as out:
+            out.write(rendered)
+        with summary_path.open("x", encoding="utf-8") as out:
+            json.dump(summary, out, indent=2, ensure_ascii=False, allow_nan=False)
+            out.write("\n")
+        print(json.dumps({
+            "status": summary["status"], "html": str(html_path),
+            "summary": str(summary_path), "totals": summary["totals"],
+            "offlineOnly": True, "tacticalApproval": False
+        }, indent=2))
+        return 0
+    except Exception as error:
+        print("VQC_VISUAL_ERROR_AUDIT_BLOCKED: "+str(error),file=sys.stderr)
+        return 1
+
+if __name__ == "__main__":
+    raise SystemExit(main())
