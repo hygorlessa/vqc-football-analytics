@@ -191,6 +191,10 @@ def analyze(manifest_path: Path, gold_path: Path, detections_path: Path,
         "status": "OFFLINE_DEVELOPMENT_DESCRIPTIVE_ONLY",
         "snapId": manifest["snapId"], "detectorId": detections["detectorId"],
         "minimumIoU": MIN_IOU, "totals": counts,
+        "sourceHashes": {
+            "denseManifest": mh, "coachGold": gh,
+            "detectorOutput": dh, "visualBenchmark": bh
+        },
         "frames": frames,
         "missesByAthlete": sorted(misses.items(), key=lambda pair: (-pair[1], pair[0])),
         "caveats": [
@@ -205,9 +209,6 @@ def analyze(manifest_path: Path, gold_path: Path, detections_path: Path,
         "predictions": f["predictionTotal"],
         "tp": len(f["tp"]), "fp": len(f["fp"]), "fn": len(f["fn"])
     } for f in frames]
-    summary["sourceHashes"] = {
-        "denseManifest": mh, "coachGold": gh, "detectorOutput": dh, "visualBenchmark": bh
-    }
     summary["canUseInTacticalAnalysis"] = False
     return payload, summary
 
@@ -232,6 +233,10 @@ aside{max-height:70vh;overflow:auto}table{width:100%;border-collapse:collapse;fo
 td,th{padding:7px;border-bottom:1px solid #334155;text-align:left}tr:hover{background:#1e293b}
 .focus{background:none;color:#bfdbfe;border:0;text-decoration:underline;padding:1px}
 .note{padding:10px;border-left:3px solid #fbbf24;background:#1e293b;margin:12px 0}
+#errors select{max-width:170px;font-size:12px;padding:5px}
+#triageStatus{font-variant-numeric:tabular-nums}
+#exportTriage{background:#a7f3d0;color:#042f2e}
+
 label{display:inline-flex;gap:5px;align-items:center}input{accent-color:#93c5fd}
 @media(max-width:920px){.layout{display:block}aside{max-height:none}#viewport{height:53vh}}
 </style></head><body><main>
@@ -246,9 +251,15 @@ label{display:inline-flex;gap:5px;align-items:center}input{accent-color:#93c5fd}
 <label><input type="checkbox" data-show="fn" checked>FN (amarelo)</label>
 <small>Roda do mouse: zoom no cursor. Arraste para deslocar. Clique no ID abaixo para focar um erro.</small>
 </div>
+<div class="bar" aria-label="Triagem manual dos falsos positivos">
+<strong>Triagem humana de FP</strong>
+<span id="triageStatus" class="tag">0 classificados</span>
+<button id="exportTriage" type="button" title="Exportar marcações manuais em JSON, sem os JPEGs">Exportar triagem JSON</button>
+<small>Classifique cada FP no painel. Nada é salvo automaticamente: exporte antes de fechar a página. O GOLD e o detector permanecem inalterados.</small>
+</div>
 <div class="layout"><div><div id="viewport"><div id="stage"><img id="photo" alt="Frame original"><svg id="overlay" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg></div></div>
 <p id="lineage"></p></div>
-<aside><h2>Erros deste frame</h2><table><thead><tr><th>Tipo</th><th>ID / score</th><th>Ver</th></tr></thead><tbody id="errors"></tbody></table>
+<aside><h2>Erros deste frame</h2><table><thead><tr><th>Tipo</th><th>ID / score</th><th>Ver</th><th>Classificação humana do FP</th></tr></thead><tbody id="errors"></tbody></table>
 <h2>GOLD não detectado — recorrência</h2><table><thead><tr><th>Atleta</th><th>Frames perdidos</th></tr></thead><tbody id="misses"></tbody></table>
 <p><small>Uma previsão não pareada pode representar um jogador fora do GOLD, árbitro ou caixa imprecisa. A auditoria não altera rótulos ou pontuações.</small></p></aside>
 </div></main>
@@ -260,6 +271,23 @@ const NS='http://www.w3.org/2000/svg';
 let frame=0,zoom=1,tx=0,ty=0,baseW=0,baseH=0,dragging=false,last=null;
 const viewport=$('viewport'),stage=$('stage'),photo=$('photo'),overlay=$('overlay');
 const enabled={tp:true,goldtp:true,fp:true,fn:true};
+const FP_TAGS=Object.freeze({
+ UNREVIEWED:'Não revisado',
+ REFEREE:'Árbitro dentro do campo',
+ SIDELINE_NON_PARTICIPANT:'Pessoa na sideline / fora da jogada',
+ POSSIBLE_PLAYER_BOX_MISMATCH:'Possível jogador: caixa imprecisa',
+ OTHER_NON_PARTICIPANT:'Outra pessoa fora da jogada',
+ UNCERTAIN:'Indeterminado / precisa revisão'
+});
+const triage=new Map();
+const triageKey=(frameIndex,detectionId)=>String(frameIndex)+'::'+detectionId;
+const fpCount=D.frames.reduce((n,f)=>n+f.fp.length,0);
+function updateTriageStatus(){
+ const reviewed=[...triage.values()].filter(v=>v!=='UNREVIEWED').length;
+ $('triageStatus').textContent=reviewed+' / '+fpCount+' falsos positivos classificados';
+ $('exportTriage').disabled=reviewed===0;
+}
+
 const opt=document.createDocumentFragment();
 D.frames.forEach((f,i)=>{const x=document.createElement('option');x.value=String(i);x.textContent='Frame '+f.index;opt.append(x);});$('frame').append(opt);
 D.missesByAthlete.forEach(item=>{
@@ -289,14 +317,32 @@ function draw(){
  if(enabled.fn)f.fn.forEach(t=>boxSVG(t.box,'fn','FN '+(t.athleteId||'?')));
  $('counts').textContent='TP '+f.tp.length+' · FP '+f.fp.length+' · FN '+f.fn.length;
  const body=$('errors');body.replaceChildren();
- function row(type,label,b){
+ function row(type,label,b,fp){
   const tr=document.createElement('tr');
   for(const val of [type,label]){const td=document.createElement('td');td.textContent=val;tr.append(td);}
   const td=document.createElement('td'),btn=document.createElement('button');btn.className='focus';btn.textContent='Ampliar';
-  btn.onclick=()=>focus(b);td.append(btn);tr.append(td);body.append(tr);
+  btn.onclick=()=>focus(b);td.append(btn);tr.append(td);
+  const classification=document.createElement('td');
+  if(fp){
+   const selector=document.createElement('select');
+   selector.setAttribute('aria-label','Classificar FP '+fp.detectionId+' do frame '+f.index);
+   for(const [code,title] of Object.entries(FP_TAGS)){
+    const option=document.createElement('option');option.value=code;option.textContent=title;selector.append(option);
+   }
+   const key=triageKey(f.index,fp.detectionId);
+   selector.value=triage.get(key)||'UNREVIEWED';
+   selector.onchange=()=>{
+     if(selector.value==='UNREVIEWED')triage.delete(key);
+     else triage.set(key,selector.value);
+     updateTriageStatus();
+   };
+   classification.append(selector);
+  }
+  tr.append(classification);body.append(tr);
  }
- f.fn.forEach(v=>row('FN',v.athleteId||'(sem ID)',v.box));
- f.fp.forEach(v=>row('FP',v.detectionId+' · '+v.modelScore.toFixed(2),v.box));
+ f.fn.forEach(v=>row('FN',v.athleteId||'(sem ID)',v.box,null));
+ f.fp.forEach(v=>row('FP',v.detectionId+' · '+v.modelScore.toFixed(2),v.box,v));
+ updateTriageStatus();
 }
 function apply(){
  stage.style.transform='translate('+tx+'px,'+ty+'px) scale('+zoom+')';
@@ -331,6 +377,49 @@ $('prev').onclick=()=>choose(frame-1);$('next').onclick=()=>choose(frame+1);
 $('plus').onclick=()=>zoomAt(zoom*1.25,viewport.clientWidth/2,viewport.clientHeight/2);
 $('minus').onclick=()=>zoomAt(zoom/1.25,viewport.clientWidth/2,viewport.clientHeight/2);
 $('reset').onclick=fit;
+function buildTriageExport(){
+ const labels=[];
+ const counts={};
+ for(const category of Object.keys(FP_TAGS))counts[category]=0;
+ for(const f of D.frames){
+  for(const fp of f.fp){
+   const category=triage.get(triageKey(f.index,fp.detectionId))||'UNREVIEWED';
+   if(!Object.hasOwn(FP_TAGS,category))throw Error('Categoria de triagem desconhecida');
+   counts[category]++;
+   labels.push({
+    frameIndex:f.index,detectionId:fp.detectionId,
+    modelScore:fp.modelScore,category
+   });
+  }
+ }
+ return {
+  contract:'VQC-7.4.3-FP-MANUAL-TRIAGE-01',
+  split:'DEVELOPMENT',status:'HUMAN_REVIEW_DESCRIPTIVE_ONLY',
+  snapId:D.snapId,detectorId:D.detectorId,sourceHashes:D.sourceHashes,
+  minimumIoU:D.minimumIoU,fpTotal:fpCount,counts,labels,
+  canUseInTacticalAnalysis:false,canSelectModelAutomatically:false,
+  notes:[
+    'Labels only unmatched PERSON detections at IoU 0.50; this does not change the detector, GOLD, or existing benchmark.',
+    'REFEREE and SIDELINE_NON_PARTICIPANT are human assessments, not certified automatic classes.',
+    'POSSIBLE_PLAYER_BOX_MISMATCH means investigate spatial localization rather than suppress this prediction.'
+  ]
+ };
+}
+$('exportTriage').onclick=()=>{
+ const reviewed=fpCount-(buildTriageExport().counts.UNREVIEWED||0);
+ if(!reviewed){$('triageStatus').textContent='Marque ao menos um FP antes de exportar';return;}
+ const body=JSON.stringify(buildTriageExport(),null,2)+'\n';
+ const blob=new Blob([body],{type:'application/json'});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement('a');
+ a.href=url;
+ a.download='vqc-clip024-fp-human-triage-'+String(reviewed)+'-reviewed.json';
+ document.body.append(a);
+ a.click();
+ a.remove();
+ // Delay revocation to allow browsers to finish the explicit user download.
+ setTimeout(()=>URL.revokeObjectURL(url),60000);
+};
 document.querySelectorAll('input[data-show]').forEach(el=>el.onchange=()=>{enabled[el.dataset.show]=el.checked;draw();});
 viewport.addEventListener('wheel',e=>{
  e.preventDefault();const r=viewport.getBoundingClientRect();
