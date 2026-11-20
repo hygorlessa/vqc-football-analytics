@@ -368,6 +368,60 @@ transformações zoom/pan, desenho em coordenadas normalizadas, pinça,
 mudança de frames, limites de imagem e cancelamento de gestos.
 Eles não substituem um teste manual no navegador com filmagem autorizada.
 
+## 7.4.2-R — revisar GOLD temporal copiado sem perder 22 caixas manuais
+
+No CLIP024 foi identificada a seguinte situação: GOLD
+`coach-gold-temporal-manual-001.json` com 5 frames revisados e 110 caixas,
+mas **22 MANUAL** somente no frame 0 e **88 COPIED_VERIFIED** nos demais.
+O comando do PowerShell exibiu erro de independência seguido de uma
+mensagem PASS digitada à parte: o GOLD **não** passou o gate temporal.
+Não use o arquivo 001 para certificar movimento, taxa de troca de IDs ou
+selecionar limiares do ByteTrack.
+
+Para preservar o trabalho humano já feito, o anotador local agora aceita
+`--seed-gold`. Ele preserva as caixas MANUAL do frame 0, abre todas
+as caixas copiadas como **pendências para redesenho** e oculta suas
+geometrias no canvas para não ancorar o revisor. Um botão
+**Redesenhar manualmente** remove cada cópia e preenche o ID apenas como
+**sugestão**, sem confirmação automática da identidade. O revisor deve
+verificar o atleta e desenhar uma NOVA caixa manual com zoom sobre a
+imagem real do frame. Não é possível clicar em `Confirmar` com
+cópias pendentes; a opção `Replicar caixas` fica desativada.
+O backend bloqueia qualquer GOLD final contendo `COPIED_VERIFIED` e
+rejeita alterações às caixas manuais originais. Todas as saídas são
+novas e fora do Git; HOLDOUT e troca de manifesto são recusados.
+
+### Comando PowerShell — revisão guiada, sem sobrescrever dados
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$repo = "$env:USERPROFILE\Downloads\vqc-roboflow-bytetrack"
+$clip = "$env:USERPROFILE\vqc-lab\clip024-gold"
+$py = "$env:USERPROFILE\vqc-detector-env\Scripts\python.exe"
+$manifest = Join-Path $clip 'dense\dense-manifest.json'
+$seedGold = Join-Path $clip 'coach-gold-temporal-manual-001.json'
+$outGold = Join-Path $clip 'coach-gold-temporal-manual-002.json'
+Set-Location -LiteralPath $repo
+if (@(git status --porcelain).Count -ne 0) { throw 'Alteracoes locais: pare antes de sincronizar.' }
+git pull --ff-only
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao atualizar a branch experimental' }
+if (-not (Test-Path -LiteralPath $seedGold)) { throw 'GOLD origem ausente' }
+if (Test-Path -LiteralPath $outGold) { throw 'Destino existe. Nao sobrescrever' }
+& $py scripts/annotate-players-offline.py `
+   --manifest $manifest --seed-gold $seedGold --out $outGold
+```
+
+Abra a interface local, mantenha o frame 0 manual, vá aos frames 1–4,
+clique `Redesenhar manualmente` para cada cópia e desenhe a caixa
+de novo com zoom. Ajuste/remova o ID sugerido caso a identidade não
+seja visualmente certa. Confirme cada frame e salve com novo revisor.
+A interface mantém o trabalho em memória até o salvamento final;
+não feche a aba/navegador antes de salvar. Após salvar, inspecione
+`Manual==Boxes`, `Copied==0` e a integridade de todos os JPEGs.
+Só então repita benchmark RF-DETR e ByteTrack, sempre marcando os
+resultados como DEVELOPMENT descritivo (cinco quadros não são
+certificação de campo).
+
 ## Critérios de comparação
 
 1. **Detector fixo**: os dois associadores recebem as mesmas caixas, scores,
