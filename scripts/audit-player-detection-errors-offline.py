@@ -274,10 +274,21 @@ const enabled={tp:true,goldtp:true,fp:true,fn:true};
 const FP_TAGS=Object.freeze({
  UNREVIEWED:'Não revisado',
  REFEREE:'Árbitro dentro do campo',
+ REFEREE_OUTSIDE_FIELD:'Árbitro fora do campo (sideline)',
  SIDELINE_NON_PARTICIPANT:'Pessoa na sideline / fora da jogada',
  POSSIBLE_PLAYER_BOX_MISMATCH:'Possível jogador: caixa imprecisa',
  OTHER_NON_PARTICIPANT:'Outra pessoa fora da jogada',
  UNCERTAIN:'Indeterminado / precisa revisão'
+});
+// Human-only role/location mapping, never inferred from model score.
+const HUMAN_FP_CONTEXT=Object.freeze({
+ UNREVIEWED:['UNKNOWN','UNKNOWN'],
+ REFEREE:['REFEREE','IN_FIELD'],
+ REFEREE_OUTSIDE_FIELD:['REFEREE','OUTSIDE_FIELD'],
+ SIDELINE_NON_PARTICIPANT:['OTHER_NON_PARTICIPANT','OUTSIDE_FIELD'],
+ POSSIBLE_PLAYER_BOX_MISMATCH:['POSSIBLE_PLAYER','UNKNOWN'],
+ OTHER_NON_PARTICIPANT:['OTHER_NON_PARTICIPANT','UNKNOWN'],
+ UNCERTAIN:['UNKNOWN','UNKNOWN']
 });
 const triage=new Map();
 const triageKey=(frameIndex,detectionId)=>String(frameIndex)+'::'+detectionId;
@@ -388,7 +399,9 @@ function buildTriageExport(){
    counts[category]++;
    labels.push({
     frameIndex:f.index,detectionId:fp.detectionId,
-    modelScore:fp.modelScore,category
+    modelScore:fp.modelScore,category,
+    humanRole:HUMAN_FP_CONTEXT[category][0],
+    humanFieldLocation:HUMAN_FP_CONTEXT[category][1]
    });
   }
  }
@@ -400,7 +413,8 @@ function buildTriageExport(){
   canUseInTacticalAnalysis:false,canSelectModelAutomatically:false,
   notes:[
     'Labels only unmatched PERSON detections at IoU 0.50; this does not change the detector, GOLD, or existing benchmark.',
-    'REFEREE and SIDELINE_NON_PARTICIPANT are human assessments, not certified automatic classes.',
+    'Role and field location come only from the reviewer selection; scores do not classify role.',
+    'REFEREE_OUTSIDE_FIELD and REFEREE must remain distinct; neither is an active player.',
     'POSSIBLE_PLAYER_BOX_MISMATCH means investigate spatial localization rather than suppress this prediction.'
   ]
  };
