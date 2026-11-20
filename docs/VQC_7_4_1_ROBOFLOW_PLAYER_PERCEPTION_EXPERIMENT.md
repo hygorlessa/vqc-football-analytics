@@ -561,6 +561,86 @@ a distribuição por papel e proponha filtro conservador de área de campo
 classificador de papel com outra amostra DEVELOPMENT independente.
 Árbitros em campo não devem ser removidos por geometria pura.
 
+## 7.4.4 — painel único de revisão TP / FP / FN com correções propostas
+
+A partir do feedback do treinador no CLIP024, a auditoria agora apresenta
+**causas observadas e ações de engenharia a investigar** para cada FP e
+FN; a opção **Incluir TP (verificar pareamento correto)** também oferece
+revisão de TPs geométricos suspeitos. A listagem de ocorrências é exibida
+em cartões expansíveis, cada qual com **Ampliar ocorrência**, **O que
+observa neste frame?**, **Correção a investigar** e **Observação opcional**.
+A classificação proposta pode preencher uma sugestão de engenharia, mas
+**não executa** a ação, não altera GOLD, boxes, scores nem benchmark.
+
+Catálogo principal de diagnósticos e hipóteses de melhoria:
+
+| Tipo | Causa a verificar | Melhoria a investigar |
+| --- | --- | --- |
+| FP | Árbitro em campo | Classificador de papel atleta × árbitro |
+| FP | Árbitro fora do campo | Classificação de papel + localização relativa às linhas |
+| FP | Pessoa na sideline | Máscara/ROI com margem, sem descartar jogadores no limite |
+| FP | Atleta real com caixa deslocada | Refinamento de bounding box / teste de IoU |
+| FP | Caixa duplicada | Auditoria de NMS/deduplicação |
+| FP | Objeto/sombra | Auditoria de falsos alarmes do detector |
+| FP | Pessoa omitida no GOLD | Nova revisão humana do GOLD, em outro arquivo |
+| FN | Atleta pequeno | Tiling/crops em alta resolução |
+| FN | Atletas agrupados | Detecção em região densa/overlap |
+| FN | Oclusão parcial | Combinação temporal de frames independentes |
+| FN | Sombra/contraste | Experimento controlado de imagem/iluminação |
+| FN | Predição deslocada | Revisão de regressão de caixas/pareamento IoU |
+| FN | Atleta visível completamente perdido | Avaliar detector especializado em futebol americano |
+| FN | Caixa GOLD possivelmente inadequada | Revisão humana do GOLD em versão nova |
+| TP | Match correto | Manter como exemplo positivo, sem mudanças |
+| TP | Caixa imprecisa mas IoU ≥0,50 | Estudar ajuste de localização |
+| TP | Par geométrico suspeito | Auditoria de associação e identidade |
+| TP | ID GOLD questionável | Revisão humana de identidade, sem promoção automática |
+
+Todo tipo também tem opção **Indeterminado**, para não forçar uma
+classificação que as imagens não permitem. Uma seleção gera uma
+`proposedCorrection` sugerida, editável e separada de `reason`.
+O arquivo **Exportar revisão JSON** cobre todas as ocorrências
+(incluindo `UNREVIEWED`) e guarda tipo, frame, detectionId,
+annotationId, athleteId, score, IoU, motivo, ação proposta, observação
+e SHA-256 dos inputs. Contrato:
+`VQC-7.4.4-MANUAL-DETECTION-ERROR-REVIEW-01`. As classificações
+FP também incluem `humanRole` e `humanFieldLocation`.
+O JSON não incorpora os JPEGs; o HTML **incorpora** e é privado.
+
+**Atenção:** abrir o HTML `003` anterior não mostrará esta revisão
+unificada. A nova versão é `004`; não reutilize nem sobrescreva
+resultados anteriores. Se revisou FPs no HTML anterior, exporte a
+triagem anterior antes de fechar; ela não é importada automaticamente
+para a revisão 004.
+
+```powershell
+$ErrorActionPreference = "Stop"
+$repo = "$env:USERPROFILE\Downloads\vqc-roboflow-bytetrack"
+$clip = "$env:USERPROFILE\vqc-lab\clip024-gold"
+$py = "$env:USERPROFILE\vqc-detector-env\Scripts\python.exe"
+Set-Location -LiteralPath $repo
+if (@(git status --porcelain).Count -gt 0) { throw "Alteracoes locais presentes" }
+if ((git branch --show-current) -ne "experiment/roboflow-player-perception") { throw "Branch incorreta" }
+git pull --ff-only
+if ($LASTEXITCODE -ne 0) { throw "Falha no Git" }
+
+$html = Join-Path $clip "audit-rfdetr-full-review-004.html"
+$summary = Join-Path $clip "audit-rfdetr-full-review-004.json"
+foreach($file in @($html,$summary)){ if(Test-Path -LiteralPath $file) { throw "Resultado ja existe: $file" } }
+& $py "scripts/audit-player-detection-errors-offline.py" `
+    --manifest (Join-Path $clip "dense\dense-manifest.json") `
+    --gold (Join-Path $clip "coach-gold-temporal-manual-002.json") `
+    --detections (Join-Path $clip "rfdetr-native-detections-001.json") `
+    --benchmark (Join-Path $clip "benchmark-temporal-manual-002\rfdetr-visual.json") `
+    --out-html $html --out-summary $summary --development-confirmed
+if ($LASTEXITCODE -ne 0) { throw "Auditoria bloqueada" }
+Start-Process -FilePath $html
+```
+
+Se a revisão resultar em hipóteses de mudança no detector ou política
+de campo, qualquer novo algoritmo deverá ser testado com outros clips
+DEVELOPMENT independentes e jamais ajustado ao HOLDOUT ou promovido
+a produção a partir destes cinco frames.
+
 ## Critérios de comparação
 
 1. **Detector fixo**: os dois associadores recebem as mesmas caixas, scores,
