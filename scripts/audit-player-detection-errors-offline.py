@@ -233,7 +233,15 @@ aside{max-height:70vh;overflow:auto}table{width:100%;border-collapse:collapse;fo
 td,th{padding:7px;border-bottom:1px solid #334155;text-align:left}tr:hover{background:#1e293b}
 .focus{background:none;color:#bfdbfe;border:0;text-decoration:underline;padding:1px}
 .note{padding:10px;border-left:3px solid #fbbf24;background:#1e293b;margin:12px 0}
-#errors select{max-width:170px;font-size:12px;padding:5px}
+.case{border:1px solid #475569;background:#18263a;border-radius:8px;padding:10px;margin:9px 0}
+.case summary{cursor:pointer;font-size:13px;font-weight:600;line-height:1.5}
+.case summary::marker{color:#93c5fd}
+.case .case-fields{display:grid;gap:9px;padding-top:9px}
+.case select,.case textarea{display:block;width:100%;max-width:100%;font-size:13px;padding:7px;margin-top:5px}
+.case textarea{min-height:54px;resize:vertical}
+.case .case-meta{color:#cbd5e1;font-size:12px}
+.case label{display:block;font-size:12px}
+.case .focus{display:inline-flex;margin-top:7px}
 #triageStatus{font-variant-numeric:tabular-nums}
 #exportTriage{background:#a7f3d0;color:#042f2e}
 
@@ -251,15 +259,17 @@ label{display:inline-flex;gap:5px;align-items:center}input{accent-color:#93c5fd}
 <label><input type="checkbox" data-show="fn" checked>FN (amarelo)</label>
 <small>Roda do mouse: zoom no cursor. Arraste para deslocar. Clique no ID abaixo para focar um erro.</small>
 </div>
-<div class="bar" aria-label="Triagem manual dos falsos positivos">
-<strong>Triagem humana de FP</strong>
-<span id="triageStatus" class="tag">0 classificados</span>
-<button id="exportTriage" type="button" title="Exportar marcações manuais em JSON, sem os JPEGs">Exportar triagem JSON</button>
-<small>Classifique cada FP no painel. Nada é salvo automaticamente: exporte antes de fechar a página. O GOLD e o detector permanecem inalterados.</small>
+<div class="bar" aria-label="Revisão humana de TP FP e FN">
+<strong>Revisão humana de detecções</strong>
+<span id="triageStatus" class="tag">0 revisados</span>
+<button id="exportTriage" type="button" title="Exportar causas, correções propostas e observações em JSON, sem JPEGs">Exportar revisão JSON</button>
+<label><input type="checkbox" id="includeTpReview">Incluir TP (verificar pareamento correto)</label>
+<small>Para cada FP, FN ou TP, escolha a causa observada, confira a correção sugerida e registre dúvidas. As ações são propostas de engenharia, não comandos. Nada é salvo até exportar. GOLD e detecções permanecem intactos.</small>
 </div>
 <div class="layout"><div><div id="viewport"><div id="stage"><img id="photo" alt="Frame original"><svg id="overlay" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg></div></div>
 <p id="lineage"></p></div>
-<aside><h2>Erros deste frame</h2><table><thead><tr><th>Tipo</th><th>ID / score</th><th>Ver</th><th>Classificação humana do FP</th></tr></thead><tbody id="errors"></tbody></table>
+<aside><h2>Auditoria humana deste frame</h2><p class="case-meta">FP = predição sem GOLD pareado; FN = atleta GOLD sem predição; TP = par com IoU ≥ 0,50. Categorias e correções são hipóteses para revisão, nunca resultados automáticos.</p>
+<div id="errors" aria-label="Ocorrências para classificação humana"></div>
 <h2>GOLD não detectado — recorrência</h2><table><thead><tr><th>Atleta</th><th>Frames perdidos</th></tr></thead><tbody id="misses"></tbody></table>
 <p><small>Uma previsão não pareada pode representar um jogador fora do GOLD, árbitro ou caixa imprecisa. A auditoria não altera rótulos ou pontuações.</small></p></aside>
 </div></main>
@@ -271,34 +281,148 @@ const NS='http://www.w3.org/2000/svg';
 let frame=0,zoom=1,tx=0,ty=0,baseW=0,baseH=0,dragging=false,last=null;
 const viewport=$('viewport'),stage=$('stage'),photo=$('photo'),overlay=$('overlay');
 const enabled={tp:true,goldtp:true,fp:true,fn:true};
-const FP_TAGS=Object.freeze({
- UNREVIEWED:'Não revisado',
- REFEREE:'Árbitro dentro do campo',
- REFEREE_OUTSIDE_FIELD:'Árbitro fora do campo (sideline)',
- SIDELINE_NON_PARTICIPANT:'Pessoa na sideline / fora da jogada',
- POSSIBLE_PLAYER_BOX_MISMATCH:'Possível jogador: caixa imprecisa',
- OTHER_NON_PARTICIPANT:'Outra pessoa fora da jogada',
- UNCERTAIN:'Indeterminado / precisa revisão'
+const REASONS=Object.freeze({
+ FP:Object.freeze({
+  UNREVIEWED:'Não revisado',
+  REFEREE:'Árbitro dentro do campo',
+  REFEREE_OUTSIDE_FIELD:'Árbitro fora do campo (sideline)',
+  SIDELINE_NON_PARTICIPANT:'Reserva/comissão/outra pessoa na sideline',
+  PLAYER_BOX_MISMATCH:'Atleta real, mas caixa IoU abaixo de 0,50',
+  DUPLICATE_DETECTION:'Caixa duplicada sobre a mesma pessoa',
+  NON_PERSON_OBJECT:'Objeto ou sombra confundido com pessoa',
+  MISSING_GOLD:'Pessoa relevante ausente da anotação GOLD',
+  OTHER_NON_PARTICIPANT:'Outra pessoa fora da jogada',
+  UNCERTAIN:'Indeterminado — preciso de mais zoom/revisão'
+ }),
+ FN:Object.freeze({
+  UNREVIEWED:'Não revisado',
+  SMALL_PLAYER:'Atleta pequeno na imagem / distante da câmera',
+  CROWDING:'Atleta próximo ou sobreposto a outros',
+  PARTIAL_OCCLUSION:'Atleta parcialmente encoberto',
+  LOW_CONTRAST:'Sombra, uniforme ou contraste insuficiente',
+  MISLOCALIZED_BOX:'Caixa de detecção deslocada (IoU baixo)',
+  CLEAR_PLAYER_MISSED:'Atleta visível sem detecção correspondente',
+  GOLD_BOX_SUSPECT:'Caixa GOLD possivelmente imprecisa',
+  UNCERTAIN:'Indeterminado — rever frame/frames adjacentes'
+ }),
+ TP:Object.freeze({
+  UNREVIEWED:'Não revisado',
+  MATCH_CONFIRMED:'Pareamento e caixa visualmente corretos',
+  BBOX_NEEDS_REFINEMENT:'Atleta correto, caixa poderia melhorar',
+  MATCH_SUSPECT:'Pareamento geométrico parece associar pessoas diferentes',
+  GOLD_ID_SUSPECT:'ID do atleta no GOLD exige conferência',
+  PARTIAL_VISIBILITY:'Detecção parcial, mas aceitável neste limiar',
+  UNCERTAIN:'Indeterminado — conferir'
+ })
 });
-// Human-only role/location mapping, never inferred from model score.
+const ACTIONS=Object.freeze({
+ NONE:'Sem correção selecionada / revisar depois',
+ KEEP_AS_REFERENCE:'Manter como exemplo de acerto; sem alteração',
+ EVALUATE_PLAYER_REFEREE_ROLE:'Investigar classificador atleta × árbitro',
+ EVALUATE_FIELD_MARGIN:'Testar máscara de área de jogo COM margem, sem excluir cegamente',
+ EVALUATE_ROLE_AND_FIELD:'Testar papel (árbitro) + posição relativa ao campo',
+ EVALUATE_BOX_LOCALIZATION:'Auditar IoU e testar refinamento de bounding boxes',
+ REVIEW_DEDUP_NMS:'Auditar duplicação e supressão de caixas (NMS)',
+ REVIEW_GOLD_SEPARATELY:'Conferir anotação GOLD humana em versão independente',
+ EVALUATE_PERSON_FALSE_ALARM:'Investigar confusão com objetos/sombras',
+ EVALUATE_HIGH_RES_CROPS:'Testar recortes de alta resolução / tiling',
+ EVALUATE_DENSE_OVERLAP:'Testar detector em atletas agrupados / proximidade',
+ EVALUATE_TEMPORAL_EVIDENCE:'Comparar frames adjacentes para oclusão e continuidade',
+ EVALUATE_LIGHTING:'Testar contraste e iluminação em DEVELOPMENT separado',
+ EVALUATE_FOOTBALL_DETECTOR:'Avaliar detector especializado em atletas, em outra amostra',
+ REVIEW_PAIR_MATCH:'Auditar pareamento IoU sem assumir identidade correta',
+ MORE_HUMAN_REVIEW:'Revisar manualmente com zoom e contexto do frame'
+});
+const SUGGEST=Object.freeze({
+ FP:Object.freeze({
+  REFEREE:'EVALUATE_PLAYER_REFEREE_ROLE',
+  REFEREE_OUTSIDE_FIELD:'EVALUATE_ROLE_AND_FIELD',
+  SIDELINE_NON_PARTICIPANT:'EVALUATE_FIELD_MARGIN',
+  PLAYER_BOX_MISMATCH:'EVALUATE_BOX_LOCALIZATION',
+  DUPLICATE_DETECTION:'REVIEW_DEDUP_NMS',
+  NON_PERSON_OBJECT:'EVALUATE_PERSON_FALSE_ALARM',
+  MISSING_GOLD:'REVIEW_GOLD_SEPARATELY',
+  OTHER_NON_PARTICIPANT:'EVALUATE_FIELD_MARGIN',
+  UNCERTAIN:'MORE_HUMAN_REVIEW'
+ }),
+ FN:Object.freeze({
+  SMALL_PLAYER:'EVALUATE_HIGH_RES_CROPS',
+  CROWDING:'EVALUATE_DENSE_OVERLAP',
+  PARTIAL_OCCLUSION:'EVALUATE_TEMPORAL_EVIDENCE',
+  LOW_CONTRAST:'EVALUATE_LIGHTING',
+  MISLOCALIZED_BOX:'EVALUATE_BOX_LOCALIZATION',
+  CLEAR_PLAYER_MISSED:'EVALUATE_FOOTBALL_DETECTOR',
+  GOLD_BOX_SUSPECT:'REVIEW_GOLD_SEPARATELY',
+  UNCERTAIN:'MORE_HUMAN_REVIEW'
+ }),
+ TP:Object.freeze({
+  MATCH_CONFIRMED:'KEEP_AS_REFERENCE',
+  BBOX_NEEDS_REFINEMENT:'EVALUATE_BOX_LOCALIZATION',
+  MATCH_SUSPECT:'REVIEW_PAIR_MATCH',
+  GOLD_ID_SUSPECT:'REVIEW_GOLD_SEPARATELY',
+  PARTIAL_VISIBILITY:'EVALUATE_TEMPORAL_EVIDENCE',
+  UNCERTAIN:'MORE_HUMAN_REVIEW'
+ })
+});
 const HUMAN_FP_CONTEXT=Object.freeze({
  UNREVIEWED:['UNKNOWN','UNKNOWN'],
  REFEREE:['REFEREE','IN_FIELD'],
  REFEREE_OUTSIDE_FIELD:['REFEREE','OUTSIDE_FIELD'],
  SIDELINE_NON_PARTICIPANT:['OTHER_NON_PARTICIPANT','OUTSIDE_FIELD'],
- POSSIBLE_PLAYER_BOX_MISMATCH:['POSSIBLE_PLAYER','UNKNOWN'],
+ PLAYER_BOX_MISMATCH:['POSSIBLE_PLAYER','UNKNOWN'],
+ DUPLICATE_DETECTION:['POSSIBLE_PLAYER','UNKNOWN'],
+ NON_PERSON_OBJECT:['NOT_A_PERSON','UNKNOWN'],
+ MISSING_GOLD:['POSSIBLE_PLAYER','UNKNOWN'],
  OTHER_NON_PARTICIPANT:['OTHER_NON_PARTICIPANT','UNKNOWN'],
  UNCERTAIN:['UNKNOWN','UNKNOWN']
 });
-const triage=new Map();
-const triageKey=(frameIndex,detectionId)=>String(frameIndex)+'::'+detectionId;
-const fpCount=D.frames.reduce((n,f)=>n+f.fp.length,0);
+const review=new Map();
+const keyOf=(frameIndex,type,id)=>JSON.stringify([frameIndex,type,id]);
+function casesOf(f){
+ const out=[];
+ for(const p of f.fp)out.push({type:'FP',frameIndex:f.index,id:p.detectionId,
+  detectionId:p.detectionId,annotationId:null,athleteId:null,modelScore:p.modelScore,iou:null,box:p.box});
+ for(const g of f.fn)out.push({type:'FN',frameIndex:f.index,id:g.annotationId,
+  detectionId:null,annotationId:g.annotationId,athleteId:g.athleteId||null,modelScore:null,iou:null,box:g.box});
+ for(const m of f.tp)out.push({type:'TP',frameIndex:f.index,
+  id:m.pred.detectionId+'|'+m.gold.annotationId,
+  detectionId:m.pred.detectionId,annotationId:m.gold.annotationId,
+  athleteId:m.gold.athleteId||null,modelScore:m.pred.modelScore,iou:m.iou,box:m.pred.box});
+ return out;
+}
+const reviewCases=D.frames.flatMap(casesOf);
+const casesByKey=new Map(reviewCases.map(c=>[keyOf(c.frameIndex,c.type,c.id),c]));
+if(casesByKey.size!==reviewCases.length)throw Error('Duplicidade no identificador de revisão');
+function currentReview(caseKey){
+ return review.get(caseKey)||{reason:'UNREVIEWED',action:'NONE',notes:''};
+}
 function updateTriageStatus(){
- const reviewed=[...triage.values()].filter(v=>v!=='UNREVIEWED').length;
- $('triageStatus').textContent=reviewed+' / '+fpCount+' falsos positivos classificados';
+ let reviewed=0,fp=0,fn=0,tp=0;
+ for(const c of reviewCases){
+  const record=currentReview(keyOf(c.frameIndex,c.type,c.id));
+  if(record.reason!=='UNREVIEWED'){reviewed++;if(c.type==='FP')fp++;if(c.type==='FN')fn++;if(c.type==='TP')tp++;}
+ }
+ $('triageStatus').textContent=reviewed+' / '+reviewCases.length+
+  ' revisados · FP '+fp+'/'+D.totals.fp+' · FN '+fn+'/'+D.totals.fn+
+  ' · TP '+tp+'/'+D.totals.tp;
  $('exportTriage').disabled=reviewed===0;
 }
-
+function fillSelect(select,options){
+ for(const [code,title] of Object.entries(options)){
+  const option=document.createElement('option');option.value=code;option.textContent=title;select.append(option);
+ }
+}
+function setReview(caseKey,record){
+ const c=casesByKey.get(caseKey);
+ if(!c||!Object.hasOwn(REASONS[c.type],record.reason)||
+    !Object.hasOwn(ACTIONS,record.action)||
+    typeof record.notes!=='string'||record.notes.length>300){
+   throw Error('Registro de revisão inválido');
+ }
+ if(record.reason==='UNREVIEWED'&&record.action==='NONE'&&!record.notes.trim())review.delete(caseKey);
+ else review.set(caseKey,{reason:record.reason,action:record.action,notes:record.notes});
+ updateTriageStatus();
+}
 const opt=document.createDocumentFragment();
 D.frames.forEach((f,i)=>{const x=document.createElement('option');x.value=String(i);x.textContent='Frame '+f.index;opt.append(x);});$('frame').append(opt);
 D.missesByAthlete.forEach(item=>{
@@ -328,31 +452,47 @@ function draw(){
  if(enabled.fn)f.fn.forEach(t=>boxSVG(t.box,'fn','FN '+(t.athleteId||'?')));
  $('counts').textContent='TP '+f.tp.length+' · FP '+f.fp.length+' · FN '+f.fn.length;
  const body=$('errors');body.replaceChildren();
- function row(type,label,b,fp){
-  const tr=document.createElement('tr');
-  for(const val of [type,label]){const td=document.createElement('td');td.textContent=val;tr.append(td);}
-  const td=document.createElement('td'),btn=document.createElement('button');btn.className='focus';btn.textContent='Ampliar';
-  btn.onclick=()=>focus(b);td.append(btn);tr.append(td);
-  const classification=document.createElement('td');
-  if(fp){
-   const selector=document.createElement('select');
-   selector.setAttribute('aria-label','Classificar FP '+fp.detectionId+' do frame '+f.index);
-   for(const [code,title] of Object.entries(FP_TAGS)){
-    const option=document.createElement('option');option.value=code;option.textContent=title;selector.append(option);
-   }
-   const key=triageKey(f.index,fp.detectionId);
-   selector.value=triage.get(key)||'UNREVIEWED';
-   selector.onchange=()=>{
-     if(selector.value==='UNREVIEWED')triage.delete(key);
-     else triage.set(key,selector.value);
-     updateTriageStatus();
-   };
-   classification.append(selector);
-  }
-  tr.append(classification);body.append(tr);
+ for(const c of casesOf(f)){
+  if(c.type==='TP'&&!$('includeTpReview').checked)continue;
+  const caseKey=keyOf(c.frameIndex,c.type,c.id);
+  const entry=currentReview(caseKey);
+  const details=document.createElement('details');details.className='case';
+  const title=document.createElement('summary');
+  const label=c.type==='FN'?(c.athleteId||c.annotationId):
+   c.type==='FP'?(c.detectionId+' · '+c.modelScore.toFixed(2)):
+   ((c.athleteId||'?')+' · IoU '+c.iou.toFixed(2));
+  title.textContent=c.type+' · '+label+' · '+(entry.reason==='UNREVIEWED'?'Pendente':REASONS[c.type][entry.reason]);
+  details.append(title);
+  const fields=document.createElement('div');fields.className='case-fields';
+  const focusButton=document.createElement('button');focusButton.className='focus';
+  focusButton.textContent='Ampliar ocorrência';focusButton.onclick=()=>focus(c.box);
+  fields.append(focusButton);
+  const cause=document.createElement('label');cause.textContent='O que observa neste frame?';
+  const reasonSelect=document.createElement('select');
+  reasonSelect.setAttribute('aria-label','Causa '+c.type+' '+c.id+' frame '+c.frameIndex);
+  fillSelect(reasonSelect,REASONS[c.type]);reasonSelect.value=entry.reason;
+  cause.append(reasonSelect);fields.append(cause);
+  const proposal=document.createElement('label');proposal.textContent='Correção a investigar (sugestão, não execução)';
+  const actionSelect=document.createElement('select');
+  actionSelect.setAttribute('aria-label','Correção proposta '+c.type+' '+c.id);
+  fillSelect(actionSelect,ACTIONS);actionSelect.value=entry.action;
+  proposal.append(actionSelect);fields.append(proposal);
+  const noteLabel=document.createElement('label');noteLabel.textContent='Observação opcional (ex.: sombra, posição, camisa)';
+  const notes=document.createElement('textarea');notes.maxLength=300;notes.rows=2;
+  notes.placeholder='Descreva o que falta ou o que corrigir...';
+  notes.value=entry.notes;noteLabel.append(notes);fields.append(noteLabel);
+  const change=()=>{
+    const reason=reasonSelect.value,action=actionSelect.value;
+    setReview(caseKey,{reason,action,notes:notes.value});
+    title.textContent=c.type+' · '+label+' · '+(reason==='UNREVIEWED'?'Pendente':REASONS[c.type][reason]);
+  };
+  reasonSelect.onchange=()=>{
+    actionSelect.value=reasonSelect.value==='UNREVIEWED'?'NONE':SUGGEST[c.type][reasonSelect.value];
+    change();
+  };
+  actionSelect.onchange=change;notes.oninput=change;
+  details.append(fields);body.append(details);
  }
- f.fn.forEach(v=>row('FN',v.athleteId||'(sem ID)',v.box,null));
- f.fp.forEach(v=>row('FP',v.detectionId+' · '+v.modelScore.toFixed(2),v.box,v));
  updateTriageStatus();
 }
 function apply(){
@@ -388,50 +528,54 @@ $('prev').onclick=()=>choose(frame-1);$('next').onclick=()=>choose(frame+1);
 $('plus').onclick=()=>zoomAt(zoom*1.25,viewport.clientWidth/2,viewport.clientHeight/2);
 $('minus').onclick=()=>zoomAt(zoom/1.25,viewport.clientWidth/2,viewport.clientHeight/2);
 $('reset').onclick=fit;
-function buildTriageExport(){
- const labels=[];
- const counts={};
- for(const category of Object.keys(FP_TAGS))counts[category]=0;
- for(const f of D.frames){
-  for(const fp of f.fp){
-   const category=triage.get(triageKey(f.index,fp.detectionId))||'UNREVIEWED';
-   if(!Object.hasOwn(FP_TAGS,category))throw Error('Categoria de triagem desconhecida');
-   counts[category]++;
-   labels.push({
-    frameIndex:f.index,detectionId:fp.detectionId,
-    modelScore:fp.modelScore,category,
-    humanRole:HUMAN_FP_CONTEXT[category][0],
-    humanFieldLocation:HUMAN_FP_CONTEXT[category][1]
-   });
-  }
+$('includeTpReview').onchange=draw;
+function buildReviewExport(){
+ const entries=[],counts={};
+ for(const type of ['FP','FN','TP'])counts[type]={total:0,reviewed:0,reasons:{},actions:{}};
+ for(const c of reviewCases){
+  const record=currentReview(keyOf(c.frameIndex,c.type,c.id));
+  if(!Object.hasOwn(REASONS[c.type],record.reason)||!Object.hasOwn(ACTIONS,record.action))
+   throw Error('Categoria de revisão desconhecida');
+  const stats=counts[c.type];stats.total++;
+  stats.reasons[record.reason]=(stats.reasons[record.reason]||0)+1;
+  stats.actions[record.action]=(stats.actions[record.action]||0)+1;
+  if(record.reason!=='UNREVIEWED')stats.reviewed++;
+  const context=c.type==='FP'?(HUMAN_FP_CONTEXT[record.reason]||['UNKNOWN','UNKNOWN']):['UNKNOWN','UNKNOWN'];
+  entries.push({
+   frameIndex:c.frameIndex,type:c.type,detectionId:c.detectionId,
+   annotationId:c.annotationId,athleteId:c.athleteId,
+   modelScore:c.modelScore,matchedIoU:c.iou,
+   reason:record.reason,proposedCorrection:record.action,
+   notes:record.notes,humanRole:context[0],humanFieldLocation:context[1]
+  });
  }
  return {
-  contract:'VQC-7.4.3-FP-MANUAL-TRIAGE-01',
+  contract:'VQC-7.4.4-MANUAL-DETECTION-ERROR-REVIEW-01',
   split:'DEVELOPMENT',status:'HUMAN_REVIEW_DESCRIPTIVE_ONLY',
   snapId:D.snapId,detectorId:D.detectorId,sourceHashes:D.sourceHashes,
-  minimumIoU:D.minimumIoU,fpTotal:fpCount,counts,labels,
+  minimumIoU:D.minimumIoU,counts,entries,
   canUseInTacticalAnalysis:false,canSelectModelAutomatically:false,
+  canModifyGoldOrDetector:false,
   notes:[
-    'Labels only unmatched PERSON detections at IoU 0.50; this does not change the detector, GOLD, or existing benchmark.',
-    'Role and field location come only from the reviewer selection; scores do not classify role.',
-    'REFEREE_OUTSIDE_FIELD and REFEREE must remain distinct; neither is an active player.',
-    'POSSIBLE_PLAYER_BOX_MISMATCH means investigate spatial localization rather than suppress this prediction.'
+   'Classification and proposed correction are human hypotheses, never executed automatically.',
+   'TP may still be a suspicious geometric match; FP/FN follow original IoU >=0.50 matching without mutation.',
+   'Review GOLD only in a separate version and validate on independent DEVELOPMENT clips; HOLDOUT remains sealed.'
   ]
  };
 }
 $('exportTriage').onclick=()=>{
- const reviewed=fpCount-(buildTriageExport().counts.UNREVIEWED||0);
- if(!reviewed){$('triageStatus').textContent='Marque ao menos um FP antes de exportar';return;}
- const body=JSON.stringify(buildTriageExport(),null,2)+'\n';
+ const result=buildReviewExport();
+ const reviewed=Object.values(result.counts).reduce((n,part)=>n+part.reviewed,0);
+ if(!reviewed){$('triageStatus').textContent='Classifique ao menos uma ocorrência';return;}
+ const body=JSON.stringify(result,null,2)+'\n';
  const blob=new Blob([body],{type:'application/json'});
  const url=URL.createObjectURL(blob);
  const a=document.createElement('a');
  a.href=url;
- a.download='vqc-clip024-fp-human-triage-'+String(reviewed)+'-reviewed.json';
+ a.download='vqc-clip024-manual-error-review-'+String(reviewed)+'-reviewed.json';
  document.body.append(a);
  a.click();
  a.remove();
- // Delay revocation to allow browsers to finish the explicit user download.
  setTimeout(()=>URL.revokeObjectURL(url),60000);
 };
 document.querySelectorAll('input[data-show]').forEach(el=>el.onchange=()=>{enabled[el.dataset.show]=el.checked;draw();});
