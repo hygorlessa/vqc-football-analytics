@@ -11,6 +11,7 @@ on:
       - 'scripts/run-bytetrack-development-pilot.ps1'
       - 'scripts/annotate-players-offline.py'
       - 'tests/vqc-annotator-zoom-pan.test.ts'
+      - 'tests/test_offline_annotator_independent_revision.py'
       - 'scripts/experiment-rfdetr-native-pth-development-offline.py'
       - 'tests/test_offline_rfdetr_native_pth_pilot.py'
       - 'tests/test_offline_bytetrack_perception_pilot.py'
@@ -45,6 +46,9 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_offline_rfdetr_native_pth_pilot.py' -v
           python -m py_compile scripts/experiment-rfdetr-native-pth-development-offline.py scripts/annotate-players-offline.py
+      - name: Verify independent temporal coach GOLD safeguards
+        run: |
+          python -m unittest discover -s tests -p 'test_offline_annotator_independent_revision.py' -v
       - name: Parse PowerShell pilot launcher without running it
         shell: pwsh
         run: |
@@ -62,4 +66,4 @@ jobs:
         run: |
           npm ci
           npm run lint
-          ./node_modules/.bin/tsx --test tests/vqc-bytetrack-paired-association.test.ts tests/vqc-annotator-zoom-pan.test.ts
+          ./node_modules/.bin/tsx --test tests/vqc-bytetrack-paired-association.test.ts tests/vqc-annotator-zoom-pan.test.ts tests/vqc-v733-annotation-copy-ui.test.ts
