@@ -82,7 +82,13 @@ const MIN_ZOOM=1,MAX_ZOOM=12;
 let zoom=1,panX=0,panY=0,tool='draw',spacePan=false,loaded=false;
 let action=null,origin=null,pinch=null,requestId=0;
 const pointers=new Map();
-function cbox(x,y,w,h){return {x:+x.toFixed(6),y:+y.toFixed(6),width:+w.toFixed(6),height:+h.toFixed(6)}}
+function cbox(x,y,w,h){
+ // Round corners, not x and width independently: a box at the image edge
+ // must remain inside [0,1] even after six-decimal serialization.
+ const x0=clamp(+x.toFixed(6),0,1),y0=clamp(+y.toFixed(6),0,1);
+ const x1=clamp(+(x+w).toFixed(6),x0,1),y1=clamp(+(y+h).toFixed(6),y0,1);
+ return {x:x0,y:y0,width:+(x1-x0).toFixed(6),height:+(y1-y0).toFixed(6)};
+}
 function clamp(n,min,max){return Math.min(max,Math.max(min,n))}
 function clampPan(){
  panX=clamp(panX,canvas.width*(1-zoom),0);
