@@ -12,6 +12,7 @@ on:
       - 'scripts/annotate-players-offline.py'
       - 'scripts/audit-player-detection-errors-offline.py'
       - 'tests/test_offline_detection_error_audit.py'
+      - 'tests/vqc-offline-fp-role-triage.test.ts'
       - 'tests/vqc-annotator-zoom-pan.test.ts'
       - 'tests/test_offline_annotator_independent_revision.py'
       - 'scripts/experiment-rfdetr-native-pth-development-offline.py'
@@ -72,4 +73,4 @@ jobs:
         run: |
           npm ci
           npm run lint
-          ./node_modules/.bin/tsx --test tests/vqc-bytetrack-paired-association.test.ts tests/vqc-annotator-zoom-pan.test.ts tests/vqc-v733-annotation-copy-ui.test.ts
+          ./node_modules/.bin/tsx --test tests/vqc-bytetrack-paired-association.test.ts tests/vqc-annotator-zoom-pan.test.ts tests/vqc-v733-annotation-copy-ui.test.ts tests/vqc-offline-fp-role-triage.test.ts
