@@ -426,11 +426,11 @@ certificação de campo).
 
 Benchmark do GOLD 100% manual (5 frames; 110 caixas): RF-DETR Small 1.10.1
 TP=66, FP=36, FN=44, precisão=64,71%, recall=60%, F1=62,26%.
-Todos os FN têm \`visibility=CLEAR\` no GOLD; isso expressa **o rótulo do
+Todos os FN têm `visibility=CLEAR` no GOLD; isso expressa **o rótulo do
 revisor**, não a comprovação de ausência de oclusão em vídeo. Nenhuma
 inferência nova ou melhoria no detector ocorreu ao trocar o GOLD.
 
-\`scripts/audit-player-detection-errors-offline.py\` cria um **HTML único
+`scripts/audit-player-detection-errors-offline.py` cria um **HTML único
 privado e totalmente offline**, com os JPEGs **embutidos**, zoom no cursor,
 pan, filtros de TP/FP/FN, foco por atleta e listagem dos IDs GOLD
 não pareados mais frequentes. Verde=predição TP, azul tracejado=GOLD
@@ -442,14 +442,14 @@ deve ser enviado ao Git ou publicado.
 O auditor verifica todos os hashes dos JPEGs, o manifesto e o GOLD,
 exige exclusivamente caixas MANUAL e confronta *SHA-256 de todos os
 inputs* e totais TP/FP/FN com o benchmark visual já existente. A rotina
-replica o pareamento de cardinalidade máxima do \`visualBenchmark.ts\`
+replica o pareamento de cardinalidade máxima do `visualBenchmark.ts`
 (IoU>=0,5, desempate de adjacências por maior IoU/índice) e falha se
 houver divergência; não recalibra scores, nem executa YOLO/RF-DETR,
 nem modifica GOLD ou detecções. Output exclusivo fora do Git.
 
 ### PowerShell — gerar auditoria privada CLIP024
 
-\`\`\`powershell
+```powershell
 $ErrorActionPreference='Stop'
 $repo = "$env:USERPROFILE\Downloads\vqc-roboflow-bytetrack"
 $clip = "$env:USERPROFILE\vqc-lab\clip024-gold"
@@ -470,13 +470,13 @@ foreach($file in @($manifest,$gold,$detections,$benchmark)){
 foreach($file in @($outHtml,$outSummary)){
  if(Test-Path -LiteralPath $file){throw "Resultado existente: $file"}
 }
-& $py scripts/audit-player-detection-errors-offline.py \`
-  --manifest $manifest --gold $gold --detections $detections \`
-  --benchmark $benchmark --out-html $outHtml --out-summary $outSummary \`
+& $py scripts/audit-player-detection-errors-offline.py `
+  --manifest $manifest --gold $gold --detections $detections `
+  --benchmark $benchmark --out-html $outHtml --out-summary $outSummary `
   --development-confirmed
 if($LASTEXITCODE -ne 0){throw 'Auditoria bloqueada. Preservar arquivos originais.'}
 Start-Process -FilePath $outHtml
-\`\`\`
+```
 
 O HTML foi projetado para ser aberto diretamente em navegador desktop,
 sem servidor, conta, API, transferências de rede ou imports de libs.
