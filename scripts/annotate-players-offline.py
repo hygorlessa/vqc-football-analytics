@@ -23,7 +23,13 @@ HTML = r"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <style>
 body{background:#111827;color:#eef2ff;font-family:system-ui,sans-serif;margin:0}
 main{max-width:1100px;margin:0 auto;padding:16px}h1{font-size:21px}
-p,small{color:#cbd5e1}canvas{display:block;width:100%;height:auto;touch-action:none;background:#172034;border:1px solid #475569;cursor:crosshair}
+p,small{color:#cbd5e1}#view{width:100%;aspect-ratio:16/9;max-height:70vh;overflow:hidden;position:relative;background:#172034;border:1px solid #475569;border-radius:6px;touch-action:none}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+canvas.pan-mode{cursor:grab}canvas.panning{cursor:grabbing}
+.toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0}
+.toolbar button[aria-pressed="true"]{background:#bae6fd;font-weight:700}
+#zoomReadout{min-width:5ch;text-align:center;font-variant-numeric:tabular-nums}
+.hint{font-size:13px;color:#cbd5e1;margin:6px 0 10px}
 fieldset{border:1px solid #374151;border-radius:8px;margin:12px 0;padding:12px}
 label{display:inline-block;margin:5px}input,select,button{font-size:15px;padding:8px;border-radius:6px;border:1px solid #475569;background:#f8fafc;color:#111827}
 button{cursor:pointer;margin:4px}button:disabled{opacity:.5}#msg{white-space:pre-wrap;color:#fdba74}
@@ -36,7 +42,16 @@ button.primary{background:#bae6fd}#counter{font-weight:bold}
 <h1>VQC · Gold Label Humano | Desenvolvimento</h1>
 <p>Somente neste computador (127.0.0.1). Não veja as predições do detector antes de anotar. Arraste um retângulo sobre cada pessoa visível no quadro. Confirme também quadros vazios. Não use filmes HOLDOUT.</p>
 <div><button id="prev">◀ Anterior</button> <span id="counter"></span> <button id="next">Próximo ▶</button></div>
-<canvas id="canvas"></canvas>
+<div class="toolbar" aria-label="Navegação da imagem">
+ <button id="drawTool" type="button" aria-pressed="true" title="Arraste para desenhar uma caixa">✏ Desenhar caixa</button>
+ <button id="panTool" type="button" aria-pressed="false" title="Arraste para mover a imagem ampliada">✋ Mover imagem</button>
+ <button id="zoomOut" type="button" title="Diminuir o zoom">−</button>
+ <output id="zoomReadout" aria-live="polite" aria-label="Nível de zoom">100%</output>
+ <button id="zoomIn" type="button" title="Aumentar o zoom">+</button>
+ <button id="zoomReset" type="button" title="Restaurar enquadramento">Ajustar 100%</button>
+</div>
+<p class="hint">Roda do mouse: zoom no ponto indicado (100%–1200%). Para deslocar: selecione Mover imagem, segure Espaço e arraste, ou use o botão do meio. No celular: gesto de pinça para ampliar, Mover imagem para arrastar. Volte a Desenhar caixa para marcar o atleta.</p>
+<div id="view"><canvas id="canvas" aria-label="Frame do vídeo para anotação de atletas"></canvas></div>
 <fieldset><legend>Anotação do próximo retângulo</legend>
 <label>ID do atleta (opcional, apenas se for realmente o mesmo): <input id="athlete" placeholder="ex.: WR_A ou vazio"></label>
 <label>Visibilidade: <select id="visibility"><option>CLEAR</option><option>PARTIAL</option><option>HEAVILY_OCCLUDED</option></select></label>
@@ -63,21 +78,70 @@ let manifest=null,current=0,image=new Image(),drag=null,nextAnnotation=1;
 let reviewed=[],boxes=[],cameras=[],copyVerified=[],copyIdentityVerified=[];
 const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
 const $=id=>document.getElementById(id);
+const MIN_ZOOM=1,MAX_ZOOM=12;
+let zoom=1,panX=0,panY=0,tool='draw',spacePan=false,loaded=false;
+let action=null,origin=null,pinch=null,requestId=0;
+const pointers=new Map();
 function cbox(x,y,w,h){return {x:+x.toFixed(6),y:+y.toFixed(6),width:+w.toFixed(6),height:+h.toFixed(6)}}
+function clamp(n,min,max){return Math.min(max,Math.max(min,n))}
+function clampPan(){
+ panX=clamp(panX,canvas.width*(1-zoom),0);
+ panY=clamp(panY,canvas.height*(1-zoom),0);
+}
+function canvasPoint(e){
+ const rect=canvas.getBoundingClientRect();
+ return {x:(e.clientX-rect.left)*canvas.width/rect.width,
+         y:(e.clientY-rect.top)*canvas.height/rect.height};
+}
+function worldPoint(p){
+ return {x:clamp((p.x-panX)/zoom,0,canvas.width),
+         y:clamp((p.y-panY)/zoom,0,canvas.height)};
+}
+function changeZoom(next,anchor,worldAnchor){
+ if(!loaded)return;
+ const newZoom=clamp(next,MIN_ZOOM,MAX_ZOOM);
+ const world=worldAnchor||worldPoint(anchor);
+ zoom=newZoom;
+ panX=anchor.x-world.x*zoom;
+ panY=anchor.y-world.y*zoom;
+ clampPan();paint();updateZoomControls();
+}
+function zoomCenter(factor){
+ changeZoom(zoom*factor,{x:canvas.width/2,y:canvas.height/2});
+}
+function updateZoomControls(){
+ $('zoomReadout').textContent=Math.round(zoom*100)+'%';
+ $('zoomIn').disabled=zoom>=MAX_ZOOM;
+ $('zoomOut').disabled=zoom<=MIN_ZOOM;
+ $('drawTool').setAttribute('aria-pressed',String(tool==='draw'));
+ $('panTool').setAttribute('aria-pressed',String(tool==='pan'));
+ canvas.classList.toggle('pan-mode',tool==='pan'||spacePan);
+ canvas.classList.toggle('panning',!!action&&action.mode==='pan');
+}
 function paint(){
- if(!image.complete||!image.naturalWidth)return;
- canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
- ctx.drawImage(image,0,0);
- ctx.lineWidth=Math.max(2,canvas.width/300);
+ if(!loaded||!image.complete||!image.naturalWidth)return;
+ ctx.setTransform(1,0,0,1,0,0);
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ ctx.save();
+ ctx.translate(panX,panY);ctx.scale(zoom,zoom);
+ ctx.imageSmoothingEnabled=true;
+ ctx.imageSmoothingQuality='high';
+ ctx.drawImage(image,0,0,canvas.width,canvas.height);
+ const cssScale=canvas.width/Math.max(1,canvas.getBoundingClientRect().width);
+ ctx.lineWidth=Math.max(.75,2*cssScale/zoom);
  for(const item of boxes[current]){
-   const b=item.box;ctx.strokeStyle=item.annotationMethod==='COPIED_PENDING_REVIEW'?'#fb923c':'#facc15';
-   ctx.setLineDash(item.annotationMethod==='COPIED_PENDING_REVIEW'?[8,5]:[]);
+   const b=item.box;
+   ctx.strokeStyle=item.annotationMethod==='COPIED_PENDING_REVIEW'?'#fb923c':'#facc15';
+   ctx.setLineDash(item.annotationMethod==='COPIED_PENDING_REVIEW'?[8*cssScale/zoom,5*cssScale/zoom]:[]);
    ctx.strokeRect(b.x*canvas.width,b.y*canvas.height,b.width*canvas.width,b.height*canvas.height);
    ctx.setLineDash([]);
-   ctx.font=Math.max(14,canvas.width/55)+'px sans-serif';ctx.fillStyle='#facc15';
-   ctx.fillText(item.athleteId||'?',b.x*canvas.width,Math.max(16,b.y*canvas.height-3));
+   ctx.font=Math.max(12,13*cssScale/zoom)+'px sans-serif';
+   ctx.fillStyle='#facc15';
+   ctx.fillText(item.athleteId||'?',b.x*canvas.width,Math.max(13*cssScale/zoom,b.y*canvas.height-3*cssScale/zoom));
  }
- if(drag){ctx.strokeStyle='#4ade80';ctx.strokeRect(drag.x,drag.y,drag.w,drag.h);}
+ if(drag){ctx.strokeStyle='#4ade80';ctx.setLineDash([]);
+   ctx.strokeRect(drag.x,drag.y,drag.w,drag.h);}
+ ctx.restore();
 }
 function controls(){
  $('counter').textContent='Quadro '+(current+1)+' / '+manifest.frames.length+' · '+reviewed.filter(Boolean).length+' revisados';
@@ -119,27 +183,36 @@ function controls(){
  });
 }
 function go(i){
- current=i;controls();image=new Image();
- image.onload=()=>paint();image.onerror=()=>{$('msg').textContent='Falha ao abrir JPEG';};
- image.src='/frame/'+i;
+ current=i;controls();loaded=false;drag=null;origin=null;action=null;pinch=null;pointers.clear();
+ const id=++requestId,next=new Image();
+ next.onload=()=>{
+   if(id!==requestId)return;
+   const sameSize=canvas.width===next.naturalWidth&&canvas.height===next.naturalHeight;
+   image=next;canvas.width=next.naturalWidth;canvas.height=next.naturalHeight;
+   $('view').style.aspectRatio=next.naturalWidth+' / '+next.naturalHeight;
+   if(!sameSize){zoom=1;panX=0;panY=0;}
+   clampPan();loaded=true;paint();updateZoomControls();
+ };
+ next.onerror=()=>{if(id===requestId)$('msg').textContent='Falha ao abrir JPEG';};
+ next.src='/frame/'+i;
 }
-function xy(event){
- const r=canvas.getBoundingClientRect();
- return {x:Math.max(0,Math.min(canvas.width,(event.clientX-r.left)*canvas.width/r.width)),
-         y:Math.max(0,Math.min(canvas.height,(event.clientY-r.top)*canvas.height/r.height))};
+function pointerPair(){
+ const values=[...pointers.values()];
+ const a=values[0],b=values[1];
+ return {center:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},
+         distance:Math.hypot(a.x-b.x,a.y-b.y)};
 }
-let origin=null;
-canvas.addEventListener('pointerdown',e=>{origin=xy(e);canvas.setPointerCapture(e.pointerId);});
-canvas.addEventListener('pointermove',e=>{
- if(!origin)return;const p=xy(e);
- drag={x:Math.min(origin.x,p.x),y:Math.min(origin.y,p.y),w:Math.abs(p.x-origin.x),h:Math.abs(p.y-origin.y)};
- paint();
-});
-canvas.addEventListener('pointerup',e=>{
- if(!origin)return;const p=xy(e);
- const x=Math.min(origin.x,p.x),y=Math.min(origin.y,p.y),w=Math.abs(p.x-origin.x),h=Math.abs(p.y-origin.y);
+function cancelDrawing(){
+ origin=null;drag=null;action=null;paint();updateZoomControls();
+}
+function endDrawing(p){
+ if(!origin)return;
+ const end=worldPoint(p);
+ const x=Math.min(origin.x,end.x),y=Math.min(origin.y,end.y);
+ const w=Math.abs(end.x-origin.x),h=Math.abs(end.y-origin.y);
  origin=null;drag=null;
- if(w<4||h<4){paint();return;}
+ // Two source-image pixels suffice when zoomed; geometry is saved in source coords.
+ if(w<2||h<2){paint();return;}
  const rawId=$('athlete').value.trim();
  if(rawId.length>80){$('msg').textContent='ID muito longo';paint();return;}
  if(rawId&&boxes[current].some(a=>a.athleteId===rawId)){
@@ -150,8 +223,88 @@ canvas.addEventListener('pointerup',e=>{
    identityConfidence:rawId?'COACH_CONFIRMED':'UNKNOWN',
    visibility:$('visibility').value,annotationMethod:'MANUAL',
    box:cbox(x/canvas.width,y/canvas.height,w/canvas.width,h/canvas.height)});
- reviewed[current]=false;copyVerified[current]=false;copyIdentityVerified[current]=false;controls();paint();
+ reviewed[current]=false;copyVerified[current]=false;copyIdentityVerified[current]=false;
+ controls();paint();
+}
+canvas.addEventListener('pointerdown',e=>{
+ if(!loaded||e.button>2)return;
+ e.preventDefault();
+ const p=canvasPoint(e);
+ pointers.set(e.pointerId,p);
+ canvas.setPointerCapture(e.pointerId);
+ if(pointers.size===2){
+   // Two touches cancel a drawing gesture; pinch zoom never creates a box.
+   cancelDrawing();
+   const pair=pointerPair();
+   pinch={distance:Math.max(1,pair.distance),zoom,world:worldPoint(pair.center)};
+   return;
+ }
+ if(pointers.size>2){cancelDrawing();pinch=null;return;}
+ const pan=(tool==='pan'||spacePan||e.button===1||e.button===2);
+ action={pointerId:e.pointerId,mode:pan?'pan':'draw',prev:p};
+ if(!pan)origin=worldPoint(p);
+ updateZoomControls();
 });
+canvas.addEventListener('pointermove',e=>{
+ if(!loaded||!pointers.has(e.pointerId))return;
+ e.preventDefault();
+ const p=canvasPoint(e);
+ pointers.set(e.pointerId,p);
+ if(pointers.size===2&&pinch){
+   const pair=pointerPair();
+   changeZoom(pinch.zoom*pair.distance/pinch.distance,pair.center,pinch.world);
+   return;
+ }
+ if(!action||action.pointerId!==e.pointerId||pointers.size!==1)return;
+ if(action.mode==='pan'){
+   panX+=p.x-action.prev.x;panY+=p.y-action.prev.y;
+   clampPan();action.prev=p;paint();
+ }else if(origin){
+   const w=worldPoint(p);
+   drag={x:Math.min(origin.x,w.x),y:Math.min(origin.y,w.y),
+         w:Math.abs(w.x-origin.x),h:Math.abs(w.y-origin.y)};
+   paint();
+ }
+});
+function stopPointer(e,cancel){
+ if(!pointers.has(e.pointerId))return;
+ e.preventDefault();
+ const p=canvasPoint(e);
+ const wasGesture=pointers.size>1||!!pinch;
+ pointers.delete(e.pointerId);
+ if(!cancel&&!wasGesture&&action?.pointerId===e.pointerId&&action.mode==='draw')endDrawing(p);
+ if(action?.pointerId===e.pointerId)action=null;
+ if(pointers.size<2)pinch=null;
+ if(!pointers.size)cancelDrawing();
+ else updateZoomControls();
+}
+canvas.addEventListener('pointerup',e=>stopPointer(e,false));
+canvas.addEventListener('pointercancel',e=>stopPointer(e,true));
+canvas.addEventListener('lostpointercapture',e=>{
+ if(pointers.has(e.pointerId))stopPointer(e,true);
+});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('wheel',e=>{
+ if(!loaded)return;
+ e.preventDefault();
+ const factor=Math.exp(-Math.max(-240,Math.min(240,e.deltaY))*.0018);
+ changeZoom(zoom*factor,canvasPoint(e));
+},{passive:false});
+$('zoomIn').onclick=()=>zoomCenter(1.25);
+$('zoomOut').onclick=()=>zoomCenter(1/1.25);
+$('zoomReset').onclick=()=>{zoom=1;panX=0;panY=0;paint();updateZoomControls();};
+$('drawTool').onclick=()=>{tool='draw';cancelDrawing();};
+$('panTool').onclick=()=>{tool='pan';cancelDrawing();};
+document.addEventListener('keydown',e=>{
+ const tag=document.activeElement?.tagName;
+ if(['INPUT','TEXTAREA','SELECT'].includes(tag))return;
+ if(e.code==='Space'&&!e.repeat){spacePan=true;updateZoomControls();e.preventDefault();}
+ if(e.key==='Escape'){cancelDrawing();}
+});
+document.addEventListener('keyup',e=>{
+ if(e.code==='Space'){spacePan=false;updateZoomControls();e.preventDefault();}
+});
+window.addEventListener('blur',()=>{spacePan=false;cancelDrawing();});
 $('camera').onchange=()=>{cameras[current]=$('camera').value;reviewed[current]=false;copyVerified[current]=false;copyIdentityVerified[current]=false;controls();};
 $('copyVerified').onchange=()=>{copyVerified[current]=$('copyVerified').checked;reviewed[current]=false;controls();};
 $('copyIdentityVerified').onchange=()=>{copyIdentityVerified[current]=$('copyIdentityVerified').checked;reviewed[current]=false;controls();};
