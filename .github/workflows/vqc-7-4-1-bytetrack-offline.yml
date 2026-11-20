@@ -10,6 +10,8 @@ on:
       - 'scripts/benchmark-bytetrack-associations-offline.ts'
       - 'scripts/run-bytetrack-development-pilot.ps1'
       - 'scripts/annotate-players-offline.py'
+      - 'scripts/audit-player-detection-errors-offline.py'
+      - 'tests/test_offline_detection_error_audit.py'
       - 'tests/vqc-annotator-zoom-pan.test.ts'
       - 'tests/test_offline_annotator_independent_revision.py'
       - 'scripts/experiment-rfdetr-native-pth-development-offline.py'
@@ -49,6 +51,10 @@ jobs:
       - name: Verify independent temporal coach GOLD safeguards
         run: |
           python -m unittest discover -s tests -p 'test_offline_annotator_independent_revision.py' -v
+      - name: Verify offline visual TP FP FN audit against synthetic manual GOLD
+        run: |
+          python -m unittest discover -s tests -p 'test_offline_detection_error_audit.py' -v
+          python -m py_compile scripts/audit-player-detection-errors-offline.py
       - name: Parse PowerShell pilot launcher without running it
         shell: pwsh
         run: |
