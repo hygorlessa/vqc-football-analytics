@@ -9,6 +9,8 @@ on:
       - 'scripts/experiment-bytetrack-player-perception-offline.py'
       - 'scripts/benchmark-bytetrack-associations-offline.ts'
       - 'scripts/run-bytetrack-development-pilot.ps1'
+      - 'scripts/annotate-players-offline.py'
+      - 'tests/vqc-annotator-zoom-pan.test.ts'
       - 'scripts/experiment-rfdetr-native-pth-development-offline.py'
       - 'tests/test_offline_rfdetr_native_pth_pilot.py'
       - 'tests/test_offline_bytetrack_perception_pilot.py'
@@ -42,7 +44,7 @@ jobs:
       - name: Validate native RF-DETR adapter with synthetic-only tests
         run: |
           python -m unittest discover -s tests -p 'test_offline_rfdetr_native_pth_pilot.py' -v
-          python -m py_compile scripts/experiment-rfdetr-native-pth-development-offline.py
+          python -m py_compile scripts/experiment-rfdetr-native-pth-development-offline.py scripts/annotate-players-offline.py
       - name: Parse PowerShell pilot launcher without running it
         shell: pwsh
         run: |
@@ -60,4 +62,4 @@ jobs:
         run: |
           npm ci
           npm run lint
-          ./node_modules/.bin/tsx --test tests/vqc-bytetrack-paired-association.test.ts
+          ./node_modules/.bin/tsx --test tests/vqc-bytetrack-paired-association.test.ts tests/vqc-annotator-zoom-pan.test.ts
