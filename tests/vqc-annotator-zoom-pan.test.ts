@@ -56,7 +56,7 @@ function harness(){
   const fakeWindow:any={confirm:()=>true,addEventListener(){}};
   const sandbox=vm.createContext({
     window:fakeWindow,document,Image:FakeImage,
-    fetch:async()=>({ok:true,json:async()=>manifest}),
+    fetch:async(url:string)=>({ok:true,json:async()=>url==='/api/revision-seed'?{mode:'BLANK'}:manifest}),
     console
   });
   vm.runInContext(script,sandbox,{timeout:3000});
