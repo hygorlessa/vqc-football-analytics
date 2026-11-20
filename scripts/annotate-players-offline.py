@@ -536,6 +536,12 @@ def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int,
     seed = None
     if seed_path is not None:
         seed_path = seed_path.resolve(strict=True)
+        repo_root = HERE.parent.resolve()
+        for private_file in (manifest_path, output, seed_path):
+            if private_file == repo_root or repo_root in private_file.parents:
+                raise ValueError("Independent DEVELOPMENT evidence must stay outside Git")
+            if any("holdout" in part.lower() for part in private_file.parts):
+                raise ValueError("HOLDOUT source, seed or destination forbidden")
         if seed_path == output or seed_path == manifest_path or seed_path.is_dir():
             raise ValueError("Revision seed must be a distinct private JSON file")
         if any("holdout" in part.lower() for part in seed_path.parts):
