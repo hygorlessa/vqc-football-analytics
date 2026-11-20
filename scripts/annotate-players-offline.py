@@ -23,7 +23,7 @@ HTML = r"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <style>
 body{background:#111827;color:#eef2ff;font-family:system-ui,sans-serif;margin:0}
 main{max-width:1100px;margin:0 auto;padding:16px}h1{font-size:21px}
-p,small{color:#cbd5e1}#view{width:100%;aspect-ratio:16/9;max-height:70vh;overflow:hidden;position:relative;background:#172034;border:1px solid #475569;border-radius:6px;touch-action:none}
+p,small{color:#cbd5e1}#view{width:100%;aspect-ratio:16/9;overflow:hidden;position:relative;background:#172034;border:1px solid #475569;border-radius:6px;touch-action:none}
 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 canvas.pan-mode{cursor:grab}canvas.panning{cursor:grabbing}
 .toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0}
