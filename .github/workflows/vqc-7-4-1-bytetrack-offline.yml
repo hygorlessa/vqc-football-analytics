@@ -13,9 +13,11 @@ on:
       - 'scripts/audit-player-detection-errors-offline.py'
       - 'scripts/experiment-rfdetr-dense-tiles-development-offline.py'
       - 'scripts/compare-rfdetr-dense-tiles-development-offline.py'
+      - 'scripts/diagnose-dense-tiles-added-candidates-offline.py'
       - 'tests/test_offline_detection_error_audit.py'
       - 'tests/test_offline_dense_tiles_pilot.py'
       - 'tests/test_offline_dense_tiles_compare.py'
+      - 'tests/test_offline_dense_tiles_added_candidates.py'
       - 'tests/vqc-offline-fp-role-triage.test.ts'
       - 'tests/vqc-annotator-zoom-pan.test.ts'
       - 'tests/test_offline_annotator_independent_revision.py'
@@ -63,7 +65,7 @@ jobs:
       - name: Verify dense-tile detector and paired coach recovery with synthetic fixtures
         run: |
           python -m unittest discover -s tests -p 'test_offline_dense_tiles_*.py' -v
-          python -m py_compile scripts/experiment-rfdetr-dense-tiles-development-offline.py scripts/compare-rfdetr-dense-tiles-development-offline.py
+          python -m py_compile scripts/experiment-rfdetr-dense-tiles-development-offline.py scripts/compare-rfdetr-dense-tiles-development-offline.py scripts/diagnose-dense-tiles-added-candidates-offline.py
       - name: Parse PowerShell pilot launcher without running it
         shell: pwsh
         run: |
