@@ -43,7 +43,7 @@ def compare(manifest_path: Path, gold_path: Path, baseline_path: Path,
     gold, gh = audit.bounded_json(files[1])
     baseline, bh = audit.bounded_json(files[2])
     tiled, th = audit.bounded_json(files[3])
-    base_report, _ = audit.bounded_json(files[4])
+    base_report, base_report_sha = audit.bounded_json(files[4])
     tile_report, _ = audit.bounded_json(files[5])
     review, _ = audit.bounded_json(files[6])
     sidecar, _ = audit.bounded_json(files[7])
@@ -76,7 +76,9 @@ def compare(manifest_path: Path, gold_path: Path, baseline_path: Path,
         review.get("split") != "DEVELOPMENT" or
         review.get("sourceHashes", {}).get("denseManifest") != mh or
         review.get("sourceHashes", {}).get("coachGold") != gh or
-        review.get("sourceHashes", {}).get("detectorOutput") != bh):
+        review.get("sourceHashes", {}).get("detectorOutput") != bh or
+        review.get("sourceHashes", {}).get("visualBenchmark") != base_report_sha or
+        review.get("minimumIoU") != 0.5):
         raise ValueError("HUMAN_REVIEW_LINEAGE_INVALID")
     if (review.get("counts", {}).get("FN", {}).get("reviewed") !=
         base_report.get("falseNegative")):
