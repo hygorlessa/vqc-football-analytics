@@ -100,6 +100,8 @@ class DenseTilesVisualSourceTests(unittest.TestCase):
         self.assertEqual(f["fp"][0]["geometryCategory"], None)
         self.assertEqual(f["fp"][1]["sourceGroup"], "NEW_TILE")
         self.assertEqual(f["fp"][1]["geometryCategory"], "LOW_OVERLAP_WITH_ALL_GOLD_BOXES")
+        self.assertIn("proximityOverlapCount", f["fp"][1])
+        self.assertIsInstance(f["fp"][1]["proximityOverlaps"], list)
         self.assertEqual(f["tp"][0]["pred"]["sourceGroup"], "NEW_TILE")
         self.assertEqual(self.payload["tilingAnalysis"]["newCandidates"], 2)
         self.assertEqual(self.payload["tilingAnalysis"]["newUnmatched"], 1)
@@ -125,6 +127,29 @@ class DenseTilesVisualSourceTests(unittest.TestCase):
         save(self.paths[4], self.diagnostic)
         with self.assertRaisesRegex(ValueError, "BASELINE_CANDIDATES_NOT_PRESERVED"):
             self.apply()
+
+    def test_possible_overlap_diagnostics_are_descriptive_not_box_suppression(self):
+        large = candidate("large", .10)
+        large["box"] = {"x": .10, "y": .15, "width": .10, "height": .25}
+        same = candidate("same-person-possible", .11)
+        same["box"] = {"x": .11, "y": .16, "width": .08, "height": .20}
+        other = candidate("other-person", .70)
+        result = audit.candidate_box_overlap_suspicions(
+            large, [large, same, other])
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["detectionId"], "same-person-possible")
+        self.assertGreaterEqual(result[0]["iou"], .2)
+        self.assertEqual(len([large,same,other]),3)
+
+    def test_small_contained_box_triggers_review_even_if_iou_is_low(self):
+        large = candidate("large", .10)
+        large["box"] = {"x": .10, "y": .1, "width": .2, "height": .3}
+        small = candidate("small", .13)
+        small["box"] = {"x": .13, "y": .15, "width": .02, "height": .04}
+        result = audit.candidate_box_overlap_suspicions(large, [small])
+        self.assertEqual(len(result), 1)
+        self.assertLess(result[0]["iou"], .2)
+        self.assertGreaterEqual(result[0]["smallerBoxCovered"], .65)
 
     def test_report_does_not_infer_role_or_apply_candidate_suppression(self):
         self.assertIn("if(!D.tilingAnalysis)return true;", audit.HTML)
