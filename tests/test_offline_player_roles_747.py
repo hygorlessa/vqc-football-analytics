@@ -71,7 +71,7 @@ class Role747Synthetic(unittest.TestCase):
             "contract":rules.REVIEW_CONTRACT,"datasetSplit":"DEVELOPMENT",
             "provenance":"PER_CANDIDATE_HUMAN_VISUAL_REVIEW",
             "humanConfirmed":True,"roleScope":"FIELD_AWARE_RETAINED_ONLY",
-            "sourceHashes":self.ctx[7],
+            "sourceHashes":dict(self.ctx[7]),
             "entries":[
                 {"frameIndex":i,"detectionId":f"frame-{i:03d}-tile-002",
                  "role":"OFFICIAL","method":"MANUAL_EXPLICIT"} for i in range(3)
@@ -159,7 +159,7 @@ class Role747Synthetic(unittest.TestCase):
         store(self.review_path,self.review)
         with self.assertRaisesRegex(ValueError,"INPUT_HASH_MISMATCH"):
             trial.propose(*self.propose_args)
-        self.review["sourceHashes"]=self.ctx[7]
+        self.review["sourceHashes"]=dict(self.ctx[7])
         self.review["entries"].append(dict(self.review["entries"][0]))
         store(self.review_path,self.review)
         with self.assertRaisesRegex(ValueError,"DUPLICATE_ROLE_ANNOTATION"):
