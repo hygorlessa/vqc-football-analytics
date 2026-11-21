@@ -511,6 +511,12 @@ function setReview(caseKey,record){
 if(D.tilingAnalysis){
  $('tileFilterRow').style.display='inline-flex';
  $('tileBucketRow').style.display='inline-flex';
+ // Focus the initial view on new unmatched tiles, without discarding evidence.
+ for(const type of ['tp','goldtp','fn']){
+  enabled[type]=false;
+  const checkbox=document.querySelector('input[data-show="'+type+'"]');
+  if(checkbox)checkbox.checked=false;
+ }
 }
 function fpVisible(item){
  if(!D.tilingAnalysis)return true;
