@@ -14,11 +14,16 @@ on:
       - 'scripts/experiment-rfdetr-dense-tiles-development-offline.py'
       - 'scripts/compare-rfdetr-dense-tiles-development-offline.py'
       - 'scripts/diagnose-dense-tiles-added-candidates-offline.py'
+      - 'scripts/vqc-field-aware-geometry-offline.py'
+      - 'scripts/annotate-field-polygon-offline.py'
+      - 'scripts/field-aware-selection-development-offline.py'
       - 'tests/test_offline_detection_error_audit.py'
       - 'tests/test_offline_dense_tiles_visual_source.py'
       - 'tests/test_offline_dense_tiles_pilot.py'
       - 'tests/test_offline_dense_tiles_compare.py'
       - 'tests/test_offline_dense_tiles_added_candidates.py'
+      - 'tests/test_offline_field_aware_746.py'
+      - 'tests/vqc-field-polygon-ui.test.ts'
       - 'tests/vqc-offline-fp-role-triage.test.ts'
       - 'tests/vqc-annotator-zoom-pan.test.ts'
       - 'tests/test_offline_annotator_independent_revision.py'
@@ -68,6 +73,10 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_offline_dense_tiles_*.py' -v
           python -m py_compile scripts/experiment-rfdetr-dense-tiles-development-offline.py scripts/compare-rfdetr-dense-tiles-development-offline.py scripts/diagnose-dense-tiles-added-candidates-offline.py
+      - name: Verify VQC 7.4.6 static-camera polygon and field-aware selection on synthetic fixtures
+        run: |
+          python -m unittest discover -s tests -p 'test_offline_field_aware_746.py' -v
+          python -m py_compile scripts/vqc-field-aware-geometry-offline.py scripts/annotate-field-polygon-offline.py scripts/field-aware-selection-development-offline.py
       - name: Parse PowerShell pilot launcher without running it
         shell: pwsh
         run: |
@@ -85,4 +94,4 @@ jobs:
         run: |
           npm ci
           npm run lint
-          ./node_modules/.bin/tsx --test tests/vqc-bytetrack-paired-association.test.ts tests/vqc-annotator-zoom-pan.test.ts tests/vqc-v733-annotation-copy-ui.test.ts tests/vqc-offline-fp-role-triage.test.ts
+          ./node_modules/.bin/tsx --test tests/vqc-bytetrack-paired-association.test.ts tests/vqc-annotator-zoom-pan.test.ts tests/vqc-v733-annotation-copy-ui.test.ts tests/vqc-offline-fp-role-triage.test.ts tests/vqc-field-polygon-ui.test.ts
