@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+from html import escape as html_escape
 import importlib.util
 import json
 from pathlib import Path
@@ -238,7 +239,7 @@ def generate(manifest_path:Path, output:Path):
     embedded=json.dumps(metadata,ensure_ascii=True).replace("<","\\u003c").replace(">","\\u003e")
     html=(HTML.replace("__WIDTH__",str(width)).replace("__HEIGHT__",str(height))
            .replace("__JPEG__",base64.b64encode(raw).decode("ascii"))
-           .replace("__META_LABEL__",manifest["snapId"])
+           .replace("__META_LABEL__",html_escape(manifest["snapId"],quote=True))
            .replace("__META__",embedded))
     with output.open("x",encoding="utf-8") as file:
         file.write(html)
