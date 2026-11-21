@@ -196,7 +196,7 @@ $('export').onclick=()=>{
     Number((p[1]/META.height).toFixed(7))
   ]);
   validatePolygon(polygon);
-  const document={
+  const polygonDocument={
    contract:'VQC-7.4.6-MANUAL-FIELD-POLYGON-01',
    datasetSplit:'DEVELOPMENT',cameraState:'STATIC_HUMAN_CONFIRMED',
    snapId:META.snapId,analysisRunId:META.analysisRunId,
@@ -207,7 +207,7 @@ $('export').onclick=()=>{
    boundaryAnchor:'BOX_BOTTOM_CENTER',reviewerConfirmed:true,
    notes:$('notes').value
   };
-  const blob=new Blob([JSON.stringify(document,null,2)+'\n'],{type:'application/json'});
+  const blob=new Blob([JSON.stringify(polygonDocument,null,2)+'\n'],{type:'application/json'});
   const url=URL.createObjectURL(blob);
   const a=document.createElement('a');a.href=url;
   a.download='vqc-clip024-field-polygon-manual-001.json';
