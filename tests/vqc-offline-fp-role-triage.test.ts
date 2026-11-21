@@ -166,7 +166,7 @@ test('prevents repeated tile FP labels and keeps full per-frame ID in sidebar',(
   assert.ok(js.includes('if(!visibleLabel)return;'));
   assert.ok(js.includes('focusButton.onclick=()=>focusAndMark(c)'));
   assert.ok(js.includes("r.setAttribute('class','focus-rect')"));
-  assert.ok(js.includes("tag.textContent=c.detectionId||c.annotationId||c.id"));
+  assert.ok(js.includes("tag.textContent=c.type==='FP'?"));
 });
 
 test('potential overlap warnings are separate from human duplicate determination',()=>{
