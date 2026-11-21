@@ -15,6 +15,7 @@ on:
       - 'scripts/compare-rfdetr-dense-tiles-development-offline.py'
       - 'scripts/diagnose-dense-tiles-added-candidates-offline.py'
       - 'tests/test_offline_detection_error_audit.py'
+      - 'tests/test_offline_dense_tiles_visual_source.py'
       - 'tests/test_offline_dense_tiles_pilot.py'
       - 'tests/test_offline_dense_tiles_compare.py'
       - 'tests/test_offline_dense_tiles_added_candidates.py'
@@ -61,6 +62,7 @@ jobs:
       - name: Verify offline visual TP FP FN audit against synthetic manual GOLD
         run: |
           python -m unittest discover -s tests -p 'test_offline_detection_error_audit.py' -v
+          python -m unittest discover -s tests -p 'test_offline_dense_tiles_visual_source.py' -v
           python -m py_compile scripts/audit-player-detection-errors-offline.py
       - name: Verify dense-tile detector and paired coach recovery with synthetic fixtures
         run: |
