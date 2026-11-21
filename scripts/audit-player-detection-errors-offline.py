@@ -706,7 +706,9 @@ function focusAndMark(c){
  tag.setAttribute('x',String(c.box.x*1000+3));
  tag.setAttribute('y',String(Math.max(14,c.box.y*1000-4)));
  tag.setAttribute('class','focus-tag');
- tag.textContent=c.detectionId||c.annotationId||c.id;
+ tag.textContent=c.type==='FP'?
+  'FP#'+String(D.frames[frame].fp.findIndex(p=>p.detectionId===c.detectionId)+1).padStart(3,'0'):
+  (c.athleteId||c.annotationId||c.detectionId||c.id);
  overlay.append(tag);
 }
 function choose(i){
