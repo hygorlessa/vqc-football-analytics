@@ -165,8 +165,8 @@ def candidate_zone(box: dict, polygon: list, width:int,height:int, margin_px:flo
     center=(numeric(box["x"])+numeric(box["width"])/2,
             numeric(box["y"])+numeric(box["height"]))
     distance=signed_distance_px(center,polygon,width,height)
-    zone=("INSIDE_FIELD" if distance<-1e-7 else
-          "BOUNDARY_REVIEW" if distance<=margin_px else
+    zone=("BOUNDARY_REVIEW" if abs(distance)<=margin_px else
+          "INSIDE_FIELD" if distance<0 else
           "OUTSIDE_FIELD_CANDIDATE")
     return {"zone":zone,"anchorNormalized":{"x":round(center[0],6),"y":round(center[1],6)},
             "signedDistancePx":round(distance,3),
