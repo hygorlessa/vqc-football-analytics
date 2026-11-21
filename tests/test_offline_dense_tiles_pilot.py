@@ -119,7 +119,7 @@ class DenseTilePilotSynthetic(unittest.TestCase):
             model_path.write_bytes(b"x"*1000)
             manifest={
                 "snapId":"DEV-TEST", "analysisRunId":"R-001",
-                "evidenceVersion":1, "frameCount":3, "frames":[]}
+                "evidenceVersion":1, "frameCount":3, "frames":[{}, {}, {}]}
             data={
                 "version":"VQC-7.3.2-PLAYER-DETECTIONS-01",
                 "source":"EXTERNAL_OFFLINE_DETECTOR",
