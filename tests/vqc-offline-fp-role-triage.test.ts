@@ -154,3 +154,25 @@ test('tiled review can export human cause with the provenance fields',()=>{
   assert.ok(js.includes("f.fp.filter(fpVisible)"));
   assert.ok(js.includes("if(c.type==='FP'&&!fpVisible(c))continue"));
 });
+
+
+test('prevents repeated tile FP labels and keeps full per-frame ID in sidebar',()=>{
+  assert.ok(html.includes('<option value="NONE">Sem rótulos (recomendado)</option>'));
+  assert.ok(html.includes('<option value="SHORT_ID">Código único (#) + score</option>'));
+  assert.ok(html.includes('<option value="SCORE">Somente score</option>'));
+  assert.ok(js.includes("const uid='FP#'+String(f.fp.indexOf(t)+1).padStart(3,'0')"));
+  assert.ok(js.includes("const full=t.detectionId+"));
+  assert.ok(js.includes("const visible=mode==='NONE'?'':"));
+  assert.ok(js.includes('if(!visibleLabel)return;'));
+  assert.ok(js.includes('focusButton.onclick=()=>focusAndMark(c)'));
+  assert.ok(js.includes("r.setAttribute('class','focus-rect')"));
+  assert.ok(js.includes("tag.textContent=c.detectionId||c.annotationId||c.id"));
+});
+
+test('potential overlap warnings are separate from human duplicate determination',()=>{
+  assert.ok(js.includes('c.proximityOverlapCount?'));
+  assert.ok(js.includes("Possível sobreposição de caixas (não confirma duplicação)"));
+  assert.ok(js.includes('proximityOverlapCount:c.proximityOverlapCount||0'));
+  assert.ok(js.includes('DUPLICATE_DETECTION'));
+  assert.ok(js.includes("tileLabelMode"));
+});
