@@ -53,10 +53,12 @@ def digest_file(path: Path) -> str:
 
 def steps(length: int, tile: int = TILE_PX, stride: int = STRIDE_PX) -> list[int]:
     """Inclusive right/bottom coverage: no repeated end tile."""
-    if length <= 0 or tile <= 0 or stride <= 0 or stride > tile:
+    if length <= 0 or tile <= 0 or stride <= 0:
         raise ValueError("INVALID_TILE_GEOMETRY")
     if length <= tile:
         return [0]
+    if stride > tile:
+        raise ValueError("INVALID_TILE_GEOMETRY")
     last = length - tile
     starts = list(range(0, last + 1, stride))
     if starts[-1] != last:
