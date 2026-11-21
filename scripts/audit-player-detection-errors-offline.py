@@ -297,7 +297,7 @@ button:focus-visible,select:focus-visible{outline:3px solid #93c5fd}.tag{backgro
 #overlay{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 #overlay rect{vector-effect:non-scaling-stroke;fill:none;stroke-width:2}
 #overlay text{font:13px system-ui,sans-serif;font-weight:700;paint-order:stroke;stroke:#091120;stroke-width:3;stroke-linejoin:round}
-#overlay .tp{stroke:#34d399}.fp{stroke:#fb7185}.fn{stroke:#fbbf24}.goldtp{stroke:#60a5fa;stroke-dasharray:6 4}
+#overlay .tp{stroke:#34d399}.fp{stroke:#fb7185}.fpbaseline{stroke:#9ca3af}.fn{stroke:#fbbf24}.goldtp{stroke:#60a5fa;stroke-dasharray:6 4}
 .layout{display:grid;grid-template-columns:2fr 1fr;gap:14px}
 aside{max-height:70vh;overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}
 td,th{padding:7px;border-bottom:1px solid #334155;text-align:left}tr:hover{background:#1e293b}
@@ -327,6 +327,20 @@ label{display:inline-flex;gap:5px;align-items:center}input{accent-color:#93c5fd}
 <label><input type="checkbox" data-show="goldtp" checked>GOLD pareado (azul)</label>
 <label><input type="checkbox" data-show="fp" checked>FP (vermelho)</label>
 <label><input type="checkbox" data-show="fn" checked>FN (amarelo)</label>
+<label id="tileFilterRow" style="display:none">Origem do FP:
+<select id="tileOriginFilter">
+<option value="NEW_TILE">Somente novos dos tiles</option>
+<option value="BASELINE">Somente baseline</option>
+<option value="ALL">Todos</option>
+</select></label>
+<label id="tileBucketRow" style="display:none">Grupo geométrico:
+<select id="tileBucketFilter">
+<option value="ALL">Todos</option>
+<option value="LOW_OVERLAP_WITH_ALL_GOLD_BOXES">Baixa sobreposição GOLD</option>
+<option value="NEAR_EXISTING_BASELINE_BOX">Próximos do baseline</option>
+<option value="OVERLAPS_GOLD_BUT_MATCHED_ELSEWHERE">GOLD associado a outra caixa</option>
+<option value="NEAR_GOLD_BELOW_MATCH_THRESHOLD">Próximos do GOLD (IoU baixo)</option>
+</select></label>
 <small>Roda do mouse: zoom no cursor. Arraste para deslocar. Clique no ID abaixo para focar um erro.</small>
 </div>
 <div class="bar" aria-label="Revisão humana de TP FP e FN">
@@ -451,7 +465,8 @@ const keyOf=(frameIndex,type,id)=>JSON.stringify([frameIndex,type,id]);
 function casesOf(f){
  const out=[];
  for(const p of f.fp)out.push({type:'FP',frameIndex:f.index,id:p.detectionId,
-  detectionId:p.detectionId,annotationId:null,athleteId:null,modelScore:p.modelScore,iou:null,box:p.box});
+  detectionId:p.detectionId,annotationId:null,athleteId:null,modelScore:p.modelScore,iou:null,box:p.box,
+  sourceGroup:p.sourceGroup||null,geometryCategory:p.geometryCategory||null});
  for(const g of f.fn)out.push({type:'FN',frameIndex:f.index,id:g.annotationId,
   detectionId:null,annotationId:g.annotationId,athleteId:g.athleteId||null,modelScore:null,iou:null,box:g.box});
  for(const m of f.tp)out.push({type:'TP',frameIndex:f.index,
@@ -493,6 +508,16 @@ function setReview(caseKey,record){
  else review.set(caseKey,{reason:record.reason,action:record.action,notes:record.notes});
  updateTriageStatus();
 }
+if(D.tilingAnalysis){
+ $('tileFilterRow').style.display='inline-flex';
+ $('tileBucketRow').style.display='inline-flex';
+}
+function fpVisible(item){
+ if(!D.tilingAnalysis)return true;
+ const origin=$('tileOriginFilter').value,category=$('tileBucketFilter').value;
+ return (origin==='ALL'||item.sourceGroup===origin)&&
+  (category==='ALL'||item.geometryCategory===category);
+}
 const opt=document.createDocumentFragment();
 D.frames.forEach((f,i)=>{const x=document.createElement('option');x.value=String(i);x.textContent='Frame '+f.index;opt.append(x);});$('frame').append(opt);
 D.missesByAthlete.forEach(item=>{
@@ -518,18 +543,24 @@ function draw(){
  const f=D.frames[frame];
  if(enabled.goldtp)f.tp.forEach(t=>boxSVG(t.gold.box,'goldtp',(t.gold.athleteId||'?')+' G'));
  if(enabled.tp)f.tp.forEach(t=>boxSVG(t.pred.box,'tp',String(t.pred.modelScore.toFixed(2))+' P'));
- if(enabled.fp)f.fp.forEach(t=>boxSVG(t.box,'fp','FP '+t.modelScore.toFixed(2)));
+ if(enabled.fp)f.fp.filter(fpVisible).forEach(t=>{
+  const kind=t.sourceGroup==='BASELINE'?'fpbaseline':'fp';
+  boxSVG(t.box,kind,(t.sourceGroup==='NEW_TILE'?'TILE ':'BASE ')+'FP '+t.modelScore.toFixed(2));
+ });
  if(enabled.fn)f.fn.forEach(t=>boxSVG(t.box,'fn','FN '+(t.athleteId||'?')));
- $('counts').textContent='TP '+f.tp.length+' · FP '+f.fp.length+' · FN '+f.fn.length;
+ $('counts').textContent='TP '+f.tp.length+' · FP '+f.fp.length+
+  (D.tilingAnalysis?' (exibidos '+f.fp.filter(fpVisible).length+')':'')+' · FN '+f.fn.length;
  const body=$('errors');body.replaceChildren();
  for(const c of casesOf(f)){
   if(c.type==='TP'&&!$('includeTpReview').checked)continue;
+  if(c.type==='FP'&&!fpVisible(c))continue;
   const caseKey=keyOf(c.frameIndex,c.type,c.id);
   const entry=currentReview(caseKey);
   const details=document.createElement('details');details.className='case';
   const title=document.createElement('summary');
   const label=c.type==='FN'?(c.athleteId||c.annotationId):
-   c.type==='FP'?(c.detectionId+' · '+c.modelScore.toFixed(2)):
+   c.type==='FP'?((c.sourceGroup||'')+' '+c.detectionId+' · '+c.modelScore.toFixed(2)+
+     (c.geometryCategory?' · '+c.geometryCategory:'')):
    ((c.athleteId||'?')+' · IoU '+c.iou.toFixed(2));
   title.textContent=c.type+' · '+label+' · '+(entry.reason==='UNREVIEWED'?'Pendente':REASONS[c.type][entry.reason]);
   details.append(title);
@@ -599,6 +630,8 @@ $('plus').onclick=()=>zoomAt(zoom*1.25,viewport.clientWidth/2,viewport.clientHei
 $('minus').onclick=()=>zoomAt(zoom/1.25,viewport.clientWidth/2,viewport.clientHeight/2);
 $('reset').onclick=fit;
 $('includeTpReview').onchange=draw;
+$('tileOriginFilter').onchange=draw;
+$('tileBucketFilter').onchange=draw;
 function buildReviewExport(){
  const entries=[],counts={};
  for(const type of ['FP','FN','TP'])counts[type]={total:0,reviewed:0,reasons:{},actions:{}};
@@ -615,6 +648,7 @@ function buildReviewExport(){
    frameIndex:c.frameIndex,type:c.type,detectionId:c.detectionId,
    annotationId:c.annotationId,athleteId:c.athleteId,
    modelScore:c.modelScore,matchedIoU:c.iou,
+   sourceGroup:c.sourceGroup||null,geometryCategory:c.geometryCategory||null,
    reason:record.reason,proposedCorrection:record.action,
    notes:record.notes,humanRole:context[0],humanFieldLocation:context[1]
   });
