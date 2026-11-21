@@ -212,6 +212,43 @@ def analyze(manifest_path: Path, gold_path: Path, detections_path: Path,
     summary["canUseInTacticalAnalysis"] = False
     return payload, summary
 
+def candidate_box_overlap_suspicions(candidate: dict, others: list[dict]) -> list[dict]:
+    """Conservative geometric near-overlap: review flags, NOT duplicate conclusions.
+
+    Uses pre-registered descriptive IoU>=0.20 or containment>=0.65 to surface
+    competing boxes. Adjacent clustered athletes may overlap legitimately.
+    This is never used for suppression, fusion, scores or benchmark metrics.
+    """
+    x = candidate["box"]
+    x_area = x["width"] * x["height"]
+    if x_area <= 0:
+        return []
+    result = []
+    for other in others:
+        if other["detectionId"] == candidate["detectionId"]:
+            continue
+        y = other["box"]
+        y_area = y["width"] * y["height"]
+        if y_area <= 0:
+            continue
+        overlap_x = max(0., min(x["x"] + x["width"], y["x"] + y["width"]) -
+                        max(x["x"], y["x"]))
+        overlap_y = max(0., min(x["y"] + x["height"], y["y"] + y["height"]) -
+                        max(x["y"], y["y"]))
+        intersection = overlap_x * overlap_y
+        union = x_area + y_area - intersection
+        iou = intersection / union if union > 0 else 0.
+        contained = intersection / min(x_area, y_area)
+        if iou >= .20 or contained >= .65:
+            result.append({
+                "detectionId": other["detectionId"],
+                "iou": round(iou, 3),
+                "smallerBoxCovered": round(contained, 3)
+            })
+    return sorted(result, key=lambda item: (-item["iou"],
+                  -item["smallerBoxCovered"], item["detectionId"]))
+
+
 def add_dense_tile_origin(payload: dict, summary: dict,
                           manifest_path: Path, gold_path: Path,
                           tiled_path: Path, baseline_path: Path,
@@ -264,6 +301,9 @@ def add_dense_tile_origin(payload: dict, summary: dict,
             p["sourceGroup"] = "NEW_TILE" if is_tile else "BASELINE"
             p["geometryCategory"] = (unmatched[p["detectionId"]]["geometryCategory"]
                                       if is_tile else None)
+            overlaps = candidate_box_overlap_suspicions(p, fused)
+            p["proximityOverlapCount"] = len(overlaps)
+            p["proximityOverlaps"] = overlaps[:6]
         for pair in frame["tp"]:
             pair["pred"]["sourceGroup"] = ("NEW_TILE"
                 if pair["pred"]["detectionId"] not in original else "BASELINE")
@@ -474,7 +514,9 @@ function casesOf(f){
  const out=[];
  for(const p of f.fp)out.push({type:'FP',frameIndex:f.index,id:p.detectionId,
   detectionId:p.detectionId,annotationId:null,athleteId:null,modelScore:p.modelScore,iou:null,box:p.box,
-  sourceGroup:p.sourceGroup||null,geometryCategory:p.geometryCategory||null});
+  sourceGroup:p.sourceGroup||null,geometryCategory:p.geometryCategory||null,
+  proximityOverlapCount:p.proximityOverlapCount||0,
+  proximityOverlaps:p.proximityOverlaps||[]});
  for(const g of f.fn)out.push({type:'FN',frameIndex:f.index,id:g.annotationId,
   detectionId:null,annotationId:g.annotationId,athleteId:g.athleteId||null,modelScore:null,iou:null,box:g.box});
  for(const m of f.tp)out.push({type:'TP',frameIndex:f.index,
@@ -583,6 +625,7 @@ function draw(){
   const label=c.type==='FN'?(c.athleteId||c.annotationId):
    c.type==='FP'?('FP#'+String(f.fp.findIndex(p=>p.detectionId===c.detectionId)+1).padStart(3,'0')+
      ' · '+(c.sourceGroup||'')+' · '+c.detectionId+' · '+c.modelScore.toFixed(2)+
+     (c.proximityOverlapCount?' · '+c.proximityOverlapCount+' sobreposições a conferir':'')+
      (c.geometryCategory?' · '+c.geometryCategory:'')):
    ((c.athleteId||'?')+' · IoU '+c.iou.toFixed(2));
   title.textContent=c.type+' · '+label+' · '+(entry.reason==='UNREVIEWED'?'Pendente':REASONS[c.type][entry.reason]);
@@ -591,6 +634,13 @@ function draw(){
   const focusButton=document.createElement('button');focusButton.className='focus';
   focusButton.textContent='Ampliar e destacar';focusButton.onclick=()=>focusAndMark(c);
   fields.append(focusButton);
+  if(c.type==='FP' && c.proximityOverlapCount){
+    const hint=document.createElement('p');hint.className='case-meta';
+    hint.textContent='Possível sobreposição de caixas (não confirma duplicação): '+
+      c.proximityOverlapCount+' outra(s) caixa(s). '+c.proximityOverlaps.map(o=>
+      o.detectionId+' (IoU '+o.iou.toFixed(2)+')').join(' · ');
+    fields.append(hint);
+  }
   const cause=document.createElement('label');cause.textContent='O que observa neste frame?';
   const reasonSelect=document.createElement('select');
   reasonSelect.setAttribute('aria-label','Causa '+c.type+' '+c.id+' frame '+c.frameIndex);
@@ -691,6 +741,7 @@ function buildReviewExport(){
    annotationId:c.annotationId,athleteId:c.athleteId,
    modelScore:c.modelScore,matchedIoU:c.iou,
    sourceGroup:c.sourceGroup||null,geometryCategory:c.geometryCategory||null,
+   proximityOverlapCount:c.proximityOverlapCount||0,
    reason:record.reason,proposedCorrection:record.action,
    notes:record.notes,humanRole:context[0],humanFieldLocation:context[1]
   });
