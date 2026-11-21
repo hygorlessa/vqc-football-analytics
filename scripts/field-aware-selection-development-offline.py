@@ -57,7 +57,7 @@ def propose(manifest_path,polygon_path,baseline_path,tiled_path):
               for f in base["frames"]}
     rows=[];counts=Counter()
     for frame in tiled["frames"]:
-        index=frame["frameIndex"];items=[]
+        index=frame["frameIndex"];items=[];zone_counts=Counter()
         for c in frame["candidates"]:
             zone=geom.candidate_zone(c["box"],polygon["polygonNormalized"],
                    polygon["imageWidth"],polygon["imageHeight"],polygon["marginPx"])
@@ -65,7 +65,10 @@ def propose(manifest_path,polygon_path,baseline_path,tiled_path):
             items.append({"detectionId":c["detectionId"],"sourceGroup":source,**zone})
             counts[zone["zone"]]+=1
             counts[source+"_"+zone["zone"]]+=1
-        rows.append({"frameIndex":index,"candidateCount":len(items),"candidates":items})
+            zone_counts[zone["zone"]]+=1
+        rows.append({"frameIndex":index,"candidateCount":len(items),
+                     "zoneCounts":dict(sorted(zone_counts.items())),
+                     "candidates":items})
     return {
         "contract":geom.SELECTION_VERSION,
         "status":"DEVELOPMENT_FIELD_ZONE_PROPOSAL_ONLY",
