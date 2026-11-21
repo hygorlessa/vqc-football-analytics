@@ -298,6 +298,8 @@ button:focus-visible,select:focus-visible{outline:3px solid #93c5fd}.tag{backgro
 #overlay rect{vector-effect:non-scaling-stroke;fill:none;stroke-width:2}
 #overlay text{font:13px system-ui,sans-serif;font-weight:700;paint-order:stroke;stroke:#091120;stroke-width:3;stroke-linejoin:round}
 #overlay .tp{stroke:#34d399}.fp{stroke:#fb7185}.fpbaseline{stroke:#9ca3af}.fn{stroke:#fbbf24}.goldtp{stroke:#60a5fa;stroke-dasharray:6 4}
+#overlay .focus-rect{stroke:#fff;stroke-width:3;stroke-dasharray:7 3;fill:rgba(255,255,255,.04)}
+#overlay .focus-tag{fill:#fff;stroke:#091120}
 .layout{display:grid;grid-template-columns:2fr 1fr;gap:14px}
 aside{max-height:70vh;overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}
 td,th{padding:7px;border-bottom:1px solid #334155;text-align:left}tr:hover{background:#1e293b}
@@ -332,6 +334,12 @@ label{display:inline-flex;gap:5px;align-items:center}input{accent-color:#93c5fd}
 <option value="NEW_TILE">Somente novos dos tiles</option>
 <option value="BASELINE">Somente baseline</option>
 <option value="ALL">Todos</option>
+</select></label>
+<label id="tileLabelRow" style="display:none">Textos sobre as caixas:
+<select id="tileLabelMode" aria-label="Escolher rótulos das caixas">
+<option value="NONE">Sem rótulos (recomendado)</option>
+<option value="SHORT_ID">Código único (#) + score</option>
+<option value="SCORE">Somente score</option>
 </select></label>
 <label id="tileBucketRow" style="display:none">Grupo geométrico:
 <select id="tileBucketFilter">
@@ -511,6 +519,7 @@ function setReview(caseKey,record){
 if(D.tilingAnalysis){
  $('tileFilterRow').style.display='inline-flex';
  $('tileBucketRow').style.display='inline-flex';
+ $('tileLabelRow').style.display='inline-flex';
  // Focus the initial view on new unmatched tiles, without discarding evidence.
  for(const type of ['tp','goldtp','fn']){
   enabled[type]=false;
@@ -531,17 +540,18 @@ D.missesByAthlete.forEach(item=>{
  [item[0],String(item[1])].forEach(value=>{const td=document.createElement('td');td.textContent=value;tr.append(td);});
  $('misses').append(tr);
 });
-function boxSVG(b,kind,title){
+function boxSVG(b,kind,title,visibleLabel=title){
  const r=document.createElementNS(NS,'rect');
  r.setAttribute('x',String(b.x*1000));r.setAttribute('y',String(b.y*1000));
  r.setAttribute('width',String(b.width*1000));r.setAttribute('height',String(b.height*1000));
  r.setAttribute('class',kind);
  const tooltip=document.createElementNS(NS,'title');tooltip.textContent=title;r.append(tooltip);
  overlay.append(r);
- const t=document.createElementNS(NS,'text');t.textContent=title;
+ if(!visibleLabel)return;
+ const t=document.createElementNS(NS,'text');t.textContent=visibleLabel;
  t.setAttribute('x',String(b.x*1000+2));
  t.setAttribute('y',String(Math.max(14,b.y*1000-3)));
- t.setAttribute('fill',kind==='fp'?'#fb7185':kind==='fn'?'#fbbf24':kind==='goldtp'?'#60a5fa':'#34d399');
+ t.setAttribute('fill',kind==='fp'?'#fb7185':kind==='fpbaseline'?'#9ca3af':kind==='fn'?'#fbbf24':kind==='goldtp'?'#60a5fa':'#34d399');
  overlay.append(t);
 }
 function draw(){
@@ -551,7 +561,13 @@ function draw(){
  if(enabled.tp)f.tp.forEach(t=>boxSVG(t.pred.box,'tp',String(t.pred.modelScore.toFixed(2))+' P'));
  if(enabled.fp)f.fp.filter(fpVisible).forEach(t=>{
   const kind=t.sourceGroup==='BASELINE'?'fpbaseline':'fp';
-  boxSVG(t.box,kind,(t.sourceGroup==='NEW_TILE'?'TILE ':'BASE ')+'FP '+t.modelScore.toFixed(2));
+  const uid='FP#'+String(f.fp.indexOf(t)+1).padStart(3,'0');
+  const full=t.detectionId+' · '+(t.sourceGroup||'DETECTION')+
+    ' · score '+t.modelScore.toFixed(3)+(t.geometryCategory?' · '+t.geometryCategory:'');
+  const mode=D.tilingAnalysis?$('tileLabelMode').value:'SCORE';
+  const visible=mode==='NONE'?'':mode==='SHORT_ID'?(uid+' '+t.modelScore.toFixed(2)):
+     ('FP '+t.modelScore.toFixed(2));
+  boxSVG(t.box,kind,full,visible);
  });
  if(enabled.fn)f.fn.forEach(t=>boxSVG(t.box,'fn','FN '+(t.athleteId||'?')));
  $('counts').textContent='TP '+f.tp.length+' · FP '+f.fp.length+
@@ -565,14 +581,15 @@ function draw(){
   const details=document.createElement('details');details.className='case';
   const title=document.createElement('summary');
   const label=c.type==='FN'?(c.athleteId||c.annotationId):
-   c.type==='FP'?((c.sourceGroup||'')+' '+c.detectionId+' · '+c.modelScore.toFixed(2)+
+   c.type==='FP'?('FP#'+String(f.fp.findIndex(p=>p.detectionId===c.detectionId)+1).padStart(3,'0')+
+     ' · '+(c.sourceGroup||'')+' · '+c.detectionId+' · '+c.modelScore.toFixed(2)+
      (c.geometryCategory?' · '+c.geometryCategory:'')):
    ((c.athleteId||'?')+' · IoU '+c.iou.toFixed(2));
   title.textContent=c.type+' · '+label+' · '+(entry.reason==='UNREVIEWED'?'Pendente':REASONS[c.type][entry.reason]);
   details.append(title);
   const fields=document.createElement('div');fields.className='case-fields';
   const focusButton=document.createElement('button');focusButton.className='focus';
-  focusButton.textContent='Ampliar ocorrência';focusButton.onclick=()=>focus(c.box);
+  focusButton.textContent='Ampliar e destacar';focusButton.onclick=()=>focusAndMark(c);
   fields.append(focusButton);
   const cause=document.createElement('label');cause.textContent='O que observa neste frame?';
   const reasonSelect=document.createElement('select');
@@ -624,6 +641,24 @@ function focus(b){
  zoom=Math.max(4,zoom);
  tx=viewport.clientWidth/2-cx*zoom;ty=viewport.clientHeight/2-cy*zoom;apply();
 }
+function focusAndMark(c){
+ focus(c.box);
+ overlay.querySelectorAll('.focus-rect,.focus-tag').forEach(item=>item.remove());
+ const r=document.createElementNS(NS,'rect');
+ r.setAttribute('x',String(c.box.x*1000));
+ r.setAttribute('y',String(c.box.y*1000));
+ r.setAttribute('width',String(c.box.width*1000));
+ r.setAttribute('height',String(c.box.height*1000));
+ r.setAttribute('class','focus-rect');
+ const title=document.createElementNS(NS,'title');title.textContent=c.detectionId||c.annotationId||c.id;
+ r.append(title);overlay.append(r);
+ const tag=document.createElementNS(NS,'text');
+ tag.setAttribute('x',String(c.box.x*1000+3));
+ tag.setAttribute('y',String(Math.max(14,c.box.y*1000-4)));
+ tag.setAttribute('class','focus-tag');
+ tag.textContent=c.detectionId||c.annotationId||c.id;
+ overlay.append(tag);
+}
 function choose(i){
  frame=Math.max(0,Math.min(D.frames.length-1,i));$('frame').value=String(frame);
  photo.onload=()=>{fit();draw();};
@@ -638,6 +673,7 @@ $('reset').onclick=fit;
 $('includeTpReview').onchange=draw;
 $('tileOriginFilter').onchange=draw;
 $('tileBucketFilter').onchange=draw;
+$('tileLabelMode').onchange=draw;
 function buildReviewExport(){
  const entries=[],counts={};
  for(const type of ['FP','FN','TP'])counts[type]={total:0,reviewed:0,reasons:{},actions:{}};
