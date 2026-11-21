@@ -212,6 +212,76 @@ def analyze(manifest_path: Path, gold_path: Path, detections_path: Path,
     summary["canUseInTacticalAnalysis"] = False
     return payload, summary
 
+def add_dense_tile_origin(payload: dict, summary: dict,
+                          manifest_path: Path, gold_path: Path,
+                          tiled_path: Path, baseline_path: Path,
+                          diagnostic_path: Path) -> None:
+    """Validate a paired diagnostic and show candidate origin without mutation."""
+    manifest, mh = bounded_json(manifest_path)
+    baseline, bh = bounded_json(baseline_path)
+    tiled, th = bounded_json(tiled_path)
+    _, gh = bounded_json(gold_path)
+    diagnostic, _ = bounded_json(diagnostic_path)
+    validate_detection_document(baseline, manifest)
+    if (tiled.get("detectorId") != "RFDETR_DENSE_TILES_FUSION_PILOT" or
+            diagnostic.get("contract") != "VQC-7.4.5-ADDED-CANDIDATE-ERROR-ATTRIBUTION-01" or
+            diagnostic.get("status") != "READ_ONLY_DEVELOPMENT_DIAGNOSTIC_NOT_CERTIFIED" or
+            diagnostic.get("sourceHashes") != {
+                "manifest": mh, "coachGold": gh,
+                "baselineDetections": bh, "tiledDetections": th
+            } or diagnostic.get("canFilterCandidatesAutomatically") is not False):
+        raise ValueError("DENSE_DIAGNOSTIC_PROVENANCE_INVALID")
+    baselines = {f["frameIndex"]: f["candidates"] for f in baseline["frames"]}
+    tiled_frames = {f["frameIndex"]: f["candidates"] for f in tiled["frames"]}
+    diagnostics = {f["frameIndex"]: f for f in diagnostic["perFrame"]}
+    if any(len(items) != len(payload["frames"]) for items in (baselines,tiled_frames,diagnostics)):
+        raise ValueError("DENSE_FRAME_DUPLICATE_OR_COUNT_INVALID")
+    added = matched = missed = 0
+    for frame in payload["frames"]:
+        i = frame["index"]
+        base = baselines[i]
+        fused = tiled_frames[i]
+        original = {c["detectionId"]: c for c in base}
+        all_boxes = {c["detectionId"]: c for c in fused}
+        if (len(original) != len(base) or len(all_boxes) != len(fused) or
+                any(all_boxes.get(k) != v for k,v in original.items())):
+            raise ValueError("BASELINE_CANDIDATES_NOT_PRESERVED")
+        new_ids = set(all_boxes) - set(original)
+        d = diagnostics[i]
+        rows = d["addedUnmatchedDetections"]
+        unmatched = {row["detectionId"]:row for row in rows}
+        fp_ids = {p["detectionId"] for p in frame["fp"] if p["detectionId"] not in original}
+        tp_ids = {p["pred"]["detectionId"] for p in frame["tp"]
+                  if p["pred"]["detectionId"] not in original}
+        if (len(unmatched) != len(rows) or set(unmatched) != fp_ids or
+                new_ids != fp_ids|tp_ids or fp_ids&tp_ids or
+                d["addedCount"] != len(new_ids) or
+                d["matchedNewTiles"] != len(tp_ids) or
+                d["unmatchedNewTiles"] != len(fp_ids)):
+            raise ValueError("DENSE_DIAGNOSTIC_MATCHING_PARITY_FAILED")
+        for p in frame["fp"]:
+            is_tile = p["detectionId"] not in original
+            p["sourceGroup"] = "NEW_TILE" if is_tile else "BASELINE"
+            p["geometryCategory"] = (unmatched[p["detectionId"]]["geometryCategory"]
+                                      if is_tile else None)
+        for pair in frame["tp"]:
+            pair["pred"]["sourceGroup"] = ("NEW_TILE"
+                if pair["pred"]["detectionId"] not in original else "BASELINE")
+        added += len(new_ids)
+        matched += len(tp_ids)
+        missed += len(fp_ids)
+    if (added != diagnostic["newCandidates"] or
+            matched != diagnostic["matchedNewCandidates"] or
+            missed != diagnostic["unmatchedNewCandidates"]):
+        raise ValueError("DENSE_DIAGNOSTIC_GLOBAL_TOTALS_MISMATCH")
+    payload["tilingAnalysis"] = {
+        "newCandidates":added, "newMatched":matched, "newUnmatched":missed,
+        "baselineCandidates":sum(len(v) for v in baselines.values()),
+        "geometricOnly":True, "automaticFiltering":False
+    }
+    summary["tilingAnalysis"] = payload["tilingAnalysis"]
+
+
 HTML = r"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; frame-src 'none'; object-src 'none'">
@@ -605,6 +675,8 @@ def main() -> int:
     p.add_argument("--benchmark", required=True)
     p.add_argument("--out-html", required=True)
     p.add_argument("--out-summary", required=True)
+    p.add_argument("--tiled-baseline", help="Original detector output for visual source provenance")
+    p.add_argument("--added-diagnostic", help="Verified geometric attribution JSON")
     p.add_argument("--development-confirmed", action="store_true")
     args = p.parse_args()
     try:
@@ -619,6 +691,15 @@ def main() -> int:
                 not html_path.parent.is_dir() or not summary_path.parent.is_dir()):
             raise ValueError("OUTPUT_MUST_BE_NEW_PRIVATE_HTML_AND_JSON")
         payload, summary = analyze(*inp)
+        if bool(args.tiled_baseline) != bool(args.added_diagnostic):
+            raise ValueError("BOTH_TILE_BASELINE_AND_DIAGNOSTIC_REQUIRED")
+        if args.tiled_baseline:
+            baseline_path = secure_file(args.tiled_baseline)
+            diagnostic_path = secure_file(args.added_diagnostic)
+            if len(set(inp + [baseline_path,diagnostic_path,html_path,summary_path])) != 8:
+                raise ValueError("PRIVATE_INPUT_AND_OUTPUT_PATHS_NOT_DISTINCT")
+            add_dense_tile_origin(payload,summary,inp[0],inp[1],inp[2],
+                                  baseline_path,diagnostic_path)
         encoded = json.dumps(payload, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
         # Prevent any annotation text from escaping the inline script.
         encoded = encoded.replace("<", r"\u003c").replace(">", r"\u003e").replace("&", r"\u0026")
