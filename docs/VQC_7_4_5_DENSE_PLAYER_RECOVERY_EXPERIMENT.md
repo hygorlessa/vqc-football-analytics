@@ -1,0 +1,149 @@
+# VQC 7.4.5 — RF-DETR com recortes sobrepostos em regiões densas
+
+**Status:** IMPLEMENTADO NO PR EXPERIMENTAL. Dados sintéticos em CI; **sem inferência executada sobre o CLIP024 neste commit**. Não aprovado para produção.
+
+## Hipótese, amostra e critérios fixados antes do teste
+
+A revisão humana `VQC-7.4.4-MANUAL-DETECTION-ERROR-REVIEW-01` do CLIP024 apontou 36 falsos negativos classificados como `CROWDING`, seis como `PARTIAL_OCCLUSION` e dois como `SMALL_PLAYER`. Dos 36 FP, 35 são pessoas não participantes segundo a revisão humana (incluindo árbitros). Os 66 TP ainda não foram revisados humanamente.
+
+A hipótese é que o mesmo modelo RF-DETR Small, aplicado a recortes sobrepostos do JPEG original, possa recuperar atletas agrupados. Os recortes são determinados **sem consultar GOLD ou revisão humana**. Os testes neste clipe serão exploratórios: cinco frames de uma mesma sequência não são cinco jogos independentes.
+
+Parâmetros fixados (não ajustar com base no GOLD deste clipe):
+- RF-DETR Small `rfdetr==1.10.1` e o **mesmo checkpoint .pth** do baseline;
+- grid de `640×640` pixels sobre **todo o frame** (ou frame menor), stride `480`, sobreposição nominal de 25%;
+- score mínimo `0.35`, IoU para deduplicação `0.55`, margem de 10 pixels contra caixas truncadas em bordas internas dos recortes;
+- **preservar as detecções originais exatamente** (ID, score, geometria), acrescentando somente caixas não duplicadas;
+- limites: 3–10 frames, 48 tiles/frame, 180 tiles em todo o job, 80 candidatos finais/frame. Se exceder, abortar **sem truncar silenciosamente**;
+- nenhum filtro de árbitro ou sideline neste experimento: será um teste separado de função/posição.
+
+A saída respeita `VQC-7.3.2-PLAYER-DETECTIONS-01` e o SHA-256 de cada frame.
+O arquivo de métricas lateral `VQC-7.4.5-DENSE-TILE-FUSION-01` contém contadores de tiles, adições, supressões, tempos e hashes; nenhum deles certifica acurácia.
+
+## Salvaguardas
+
+Sem downloads de pesos, instalação de pacotes, GCP, Vertex, Firestore, publicação de frames, treino, HOLDOUT ou modificação dos GOLDs. O processo de inferência bloqueia rede e exige:
+- declaração DEVELOPMENT;
+- checkpoint confiável, previamente verificado;
+- hashes esperados tanto do checkpoint como do JSON baseline;
+- verificação dos JPEGs físicos, mesmo snapId/run/evidence/hash de frame;
+- todos os outputs novos e **fora do Git**.
+
+Os scripts:
+- `scripts/experiment-rfdetr-dense-tiles-development-offline.py` — preflight, crop inference, reprojeção e fusão;
+- `scripts/compare-rfdetr-dense-tiles-development-offline.py` — **após** a inferência, compara detecções com o GOLD manual e os 44 FN classificados, identificando quantos foram recuperados por causa;
+- `tests/test_offline_dense_tiles_pilot.py` / `tests/test_offline_dense_tiles_compare.py` — testes apenas com exemplos sintéticos.
+
+## A. Pré-verificação no PowerShell (SEM inferência)
+
+A validação anterior no Windows confirmou o checkpoint
+SHA-256 `d81979a9213a2109345158ce9232668df4c1ae52e9b8db3f2ec0a8cbad959b33`
+e `rfdetr==1.10.1` no venv abaixo. Se o arquivo local for diferente,
+**não executar**.
+
+```powershell
+$ErrorActionPreference = "Stop"
+$repo = "$env:USERPROFILE\Downloads\vqc-roboflow-bytetrack"
+$clip = "$env:USERPROFILE\vqc-lab\clip024-gold"
+$lab = "$env:USERPROFILE\Downloads\football-ai-lab-20261102"
+$py = Join-Path $lab "football-tracking\.venv\Scripts\python.exe"
+$model = Join-Path $lab "caches\rfdetr\rf-detr-small.pth"
+$manifest = Join-Path $clip "dense\dense-manifest.json"
+$baseline = Join-Path $clip "rfdetr-native-detections-001.json"
+$expectedModel = "d81979a9213a2109345158ce9232668df4c1ae52e9b8db3f2ec0a8cbad959b33"
+Set-Location -LiteralPath $repo
+if (@(git status --porcelain).Count -gt 0) { throw "Worktree modificado: nao sincronizar." }
+if ((git branch --show-current) -ne "experiment/roboflow-player-perception") { throw "Branch incorreta." }
+git pull --ff-only
+if ($LASTEXITCODE -ne 0) { throw "Falha git pull." }
+foreach ($f in @($py, $model, $manifest, $baseline)) {
+  if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Ausente: $f" }
+}
+$modelSha = (Get-FileHash -LiteralPath $model -Algorithm SHA256).Hash.ToLowerInvariant()
+$baseSha = (Get-FileHash -LiteralPath $baseline -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($modelSha -ne $expectedModel) { throw "Checkpoint mudou. Pare." }
+& $py scripts/experiment-rfdetr-dense-tiles-development-offline.py `
+  --manifest $manifest --baseline $baseline --model $model `
+  --development-confirmed --preflight-only
+if ($LASTEXITCODE -ne 0) { throw "PREFLIGHT FAILED" }
+```
+
+Status esperado: `DENSE_TILES_PREFLIGHT_READY_NOT_EXECUTED`.
+Deve listar cinco frames, 102 candidatos baseline e os três hashes.
+Não gera arquivos e não executa o RF-DETR.
+
+## B. Inferência com o mesmo modelo em recortes
+
+Execute depois do preflight sem alterar as variáveis acima. O número de
+chamadas locais ao RF-DETR é maior que no baseline; o tempo depende do
+hardware. Não há estimativa de tempo nem promessa de melhora.
+
+```powershell
+$ErrorActionPreference = "Stop"
+$outDir = Join-Path $clip "dense-tiles-pilot-001"
+if (Test-Path -LiteralPath $outDir) { throw "Destino ja existe. Nao sobrescrever." }
+New-Item -ItemType Directory -Path $outDir | Out-Null
+$tiled = Join-Path $outDir "rfdetr-dense-tiled-detections.json"
+$metrics = Join-Path $outDir "rfdetr-dense-tiled-metrics.json"
+& $py scripts/experiment-rfdetr-dense-tiles-development-offline.py `
+  --manifest $manifest --baseline $baseline --model $model `
+  --expected-model-sha256 $modelSha --expected-baseline-sha256 $baseSha `
+  --development-confirmed --trusted-checkpoint-confirmed `
+  --out $tiled --out-metrics $metrics
+if ($LASTEXITCODE -ne 0) { throw "DENSE TILES FAILED. Preservar saidas parciais." }
+```
+
+Status esperado: `DEVELOPMENT_ONLY_NOT_ACCURACY_CERTIFIED`.
+Os outputs foram criados em pasta privada, não no repositório.
+
+## C. Benchmark A/B e recuperação dos 36 FN crowding
+
+Esta etapa **somente agora** consulta o GOLD manual e o JSON de revisão.
+Ajuste a variável `$review` se o arquivo exportado estiver em outra pasta.
+
+```powershell
+$ErrorActionPreference = "Stop"
+$gold = Join-Path $clip "coach-gold-temporal-manual-002.json"
+$baseReport = Join-Path $clip "benchmark-temporal-manual-002\rfdetr-visual.json"
+$review = "$env:USERPROFILE\Downloads\vqc-clip024-manual-error-review-80-reviewed.json"
+$tiledReport = Join-Path $outDir "rfdetr-dense-tiled-benchmark.json"
+$compare = Join-Path $outDir "rfdetr-dense-tiled-coach-recovery.json"
+foreach ($file in @($gold,$baseReport,$review,$tiled,$metrics)) {
+  if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Ausente: $file" }
+}
+if ((Test-Path -LiteralPath $tiledReport) -or (Test-Path -LiteralPath $compare)) {
+  throw "Relatorio ja existente: nao sobrescrever."
+}
+npm run detections:review -- $manifest $tiled
+if ($LASTEXITCODE -ne 0) { throw "Deteccoes falharam na integridade." }
+npm run benchmark:visual:offline -- $manifest $gold $tiled $tiledReport
+if ($LASTEXITCODE -ne 0) { throw "Benchmark falhou." }
+& $py scripts/compare-rfdetr-dense-tiles-development-offline.py `
+  --manifest $manifest --gold $gold --baseline $baseline --tiled $tiled `
+  --baseline-report $baseReport --tiled-report $tiledReport `
+  --review $review --tile-metrics $metrics --out $compare `
+  --development-confirmed
+if ($LASTEXITCODE -ne 0) { throw "Comparador bloqueado." }
+$r = Get-Content -LiteralPath $compare -Raw | ConvertFrom-Json
+[pscustomobject]@{
+  RecoveredFN = $r.recoveredBaselineFN
+  RetainedOldTP = $r.baselineTruePositivesRetained
+  LostOldTP = $r.baselineTruePositivesLost
+  DeltaTP = $r.delta.tp
+  DeltaFP = $r.delta.fp
+  DeltaFN = $r.delta.fn
+  DeltaF1 = $r.delta.f1
+} | Format-List
+$r.humanReviewedCauses | Format-List
+```
+
+O comparador exige hashes de manifesto, GOLD, baseline, benchmark,
+revisão humana e sidecar; se algum não coincidir, para. O alvo primário
+é **recuperar FN crowding** sem perder TP existentes e com menor custo
+possível de FP adicionais. Compare recall/F1 e duração por frame. Mesmo
+um resultado positivo **não seleciona** automaticamente esta variante.
+Validar em outros clips DEVELOPMENT independentes, com outros ângulos
+e configurações, antes de considerar adoção.
+
+Para inspecionar visualmente qualquer novo erro, gere uma auditoria
+em outro HTML offline com o mesmo GOLD, as detecções tiled e o benchmark
+tiled. O JSON de comparação **não** incorpora JPEGs.
