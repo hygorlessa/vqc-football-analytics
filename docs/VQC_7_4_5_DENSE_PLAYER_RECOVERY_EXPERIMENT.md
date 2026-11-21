@@ -254,3 +254,83 @@ para escolher o método. ROI de campo deve ser conservadora e
 permitir jogadores nas sidelines; árbitros no campo não podem ser
 eliminados por localização, e variações de câmera não devem
 reutilizar uma máscara fixa.
+
+
+## Auditoria visual de origem e grupo geométrico dos novos candidatos
+
+Após a execução real no CLIP024, o diagnóstico encontrou:
+- 272 candidatos adicionados: 43 pareados ao GOLD e 229 não pareados;
+- dos 229 não pareados, 224 com baixo overlap a todas as caixas GOLD,
+  3 próximos do baseline e 2 sobrepostos ao GOLD mas pareados em outra caixa;
+- score dos 229: 52 no intervalo [0.35,0.40), 61 [0.40,0.50),
+  87 [0.50,0.65) e 29 >=0.65;
+- os cinco frames têm entre 43 e 49 novos FP geométricos por frame.
+
+O domínio **não** atribui automaticamente papéis como juiz, jogador,
+sideline ou público a esses 224 FPs; baixa sobreposição com o GOLD
+não significa automaticamente que a pessoa está fora de campo. A
+classificação requer o olho do coach. A nova opção
+\`--tiled-baseline\` + \`--added-diagnostic\` do auditor offline
+reproduz exatamente as detecções e as métricas já verificadas,
+com os FP originais identificados como \`BASELINE\` (cinza)
+e as novas caixas dos tiles como \`NEW_TILE\` (vermelho).
+A visualização pode filtrar \`Origem do FP\` e \`Grupo geométrico\`,
+sem alterar score, caixas, IDs, GOLD ou benchmark. O auditor confere
+o SHA-256 de cada input e a paridade exata dos IDs FP/TP e contagens
+por frame com o relatório de diagnóstico 001. A exportação humana
+mantém os campos \`sourceGroup\` e \`geometryCategory\`, e continua
+contendo também itens não revisados, para auditoria.
+
+Execute somente em pasta privada, sem publicar o HTML (ele contém os
+cinco JPEGs físicos embutidos). Use novo nome, não sobrescreva
+qualquer relatório antigo.
+
+\`\`\`powershell
+$ErrorActionPreference = "Stop"
+$repo = "$env:USERPROFILE\Downloads\vqc-roboflow-bytetrack"
+$clip = "$env:USERPROFILE\vqc-lab\clip024-gold"
+$py = "$env:USERPROFILE\vqc-detector-env\Scripts\python.exe"
+$dir = Join-Path $clip "dense-tiles-pilot-001"
+$manifest = Join-Path $clip "dense\dense-manifest.json"
+$gold = Join-Path $clip "coach-gold-temporal-manual-002.json"
+$baseline = Join-Path $clip "rfdetr-native-detections-001.json"
+$tiled = Join-Path $dir "rfdetr-dense-tiled-detections.json"
+$benchmark = Join-Path $dir "rfdetr-dense-tiled-benchmark.json"
+$diagnostic = Join-Path $dir "rfdetr-added-candidates-diagnostic-001.json"
+$html = Join-Path $clip "audit-rfdetr-tiles-source-005.html"
+$summary = Join-Path $clip "audit-rfdetr-tiles-source-005.json"
+Set-Location -LiteralPath $repo
+if (@(git status --porcelain).Count -ne 0) { throw "Alteracoes locais presentes." }
+if ((git branch --show-current) -ne "experiment/roboflow-player-perception") {
+  throw "Branch experimental incorreta."
+}
+git pull --ff-only
+if ($LASTEXITCODE -ne 0) { throw "Falha no Git." }
+foreach($file in @($py,$manifest,$gold,$baseline,$tiled,$benchmark,$diagnostic)){
+  if(-not(Test-Path -LiteralPath $file -PathType Leaf)){throw "Falta arquivo: $file"}
+}
+foreach($file in @($html,$summary)){
+  if(Test-Path -LiteralPath $file){throw "Nao sobrescrever: $file"}
+}
+& $py scripts/audit-player-detection-errors-offline.py \`
+  --manifest $manifest --gold $gold --detections $tiled \`
+  --benchmark $benchmark --tiled-baseline $baseline \`
+  --added-diagnostic $diagnostic --out-html $html \`
+  --out-summary $summary --development-confirmed
+if($LASTEXITCODE -ne 0){throw "Auditoria visual bloqueada"}
+Start-Process -FilePath $html
+\`\`\`
+
+Inicie por **Somente novos dos tiles** + **Baixa sobreposição GOLD**;
+a interface exibirá no máximo os erros desse grupo por frame.
+Faça alguns checks por papel observado (árbitro dentro, árbitro fora,
+não participante, objeto, possível atleta com caixa imprecisa), use
+zoom e exporte um novo JSON da revisão se quiser registrar observações.
+Não é necessário revisar as 229 caixas para iniciar a análise:
+amostragem descritiva distribuída por frame e local é aceitável,
+mas não representa rótulos exaustivos.
+
+**Próximo experimento somente após inspeção visual:** definir uma
+hipótese de filtro/seleção sem acessar o GOLD de teste e validá-la em
+clipes DEVELOPMENT independentes, preservando os 43 matches de tiles
+como alvo; não otimizar parâmetros no CLIP024, não abrir HOLDOUT.
