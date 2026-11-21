@@ -86,10 +86,12 @@ class PairedDenseRecoveryTests(unittest.TestCase):
                 "truePositive":total_tp,"falsePositive":total_fp,"falseNegative":total_fn,
                 "f1":(2/3 if n==0 else 1.0),"recall":(.5 if n==0 else 1.0)
             })
+        base_report_sha=hashlib.sha256(self.paths[4].read_bytes()).hexdigest()
         save(self.paths[6],{
             "contract":"VQC-7.4.4-MANUAL-DETECTION-ERROR-REVIEW-01",
-            "split":"DEVELOPMENT","sourceHashes":{
-                "denseManifest":mh,"coachGold":gh,"detectorOutput":bh
+            "split":"DEVELOPMENT","minimumIoU":.5,"sourceHashes":{
+                "denseManifest":mh,"coachGold":gh,"detectorOutput":bh,
+                "visualBenchmark":base_report_sha
             },
             "counts":{"FN":{"total":3,"reviewed":3}},
             "entries":[
