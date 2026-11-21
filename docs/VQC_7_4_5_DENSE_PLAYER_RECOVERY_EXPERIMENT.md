@@ -147,3 +147,110 @@ e configurações, antes de considerar adoção.
 Para inspecionar visualmente qualquer novo erro, gere uma auditoria
 em outro HTML offline com o mesmo GOLD, as detecções tiled e o benchmark
 tiled. O JSON de comparação **não** incorpora JPEGs.
+
+
+## Resultado real do CLIP024 (20/11/2026) — não promover
+
+O experimento executou **40 tiles em 5 frames** e gerou **374
+candidatos**, mantendo os 102 originais e acrescentando 272. Com
+o mesmo GOLD independente de 110 caixas, o benchmark A/B retornou:
+
+| Indicador | Original | Tiles |
+| --- | ---: | ---: |
+| TP | 66 | 109 |
+| FP | 36 | 265 |
+| FN | 44 | 1 |
+| Precision | 64,71% | 29,14% |
+| Recall | 60,00% | 99,09% |
+| F1 | 62,26% | 45,04% |
+
+Em relação ao baseline, recuperou 43/44 FN sem perder TP de GOLD:
+35/36 CROWDING, 6/6 PARTIAL_OCCLUSION, 2/2 SMALL_PLAYER.
+Entretanto, criou **229 FP geométricos adicionais**. Esta é uma
+**geração de candidatos de alto recall**, não um detector final
+mais preciso. O experimento é descritivo e não demonstra generalização.
+
+Para superar o F1 do baseline mantendo todos os 109 TP e apenas 1 FN,
+seria matematicamente necessário reduzir os FP de 265 para **no máximo
+131**, isto é, remover pelo menos 134 FP *sem perder nenhum TP*.
+Isso não é uma sugestão de threshold; o filtro deve ser testado em
+outras amostras DEVELOPMENT sem reutilizar o GOLD deste clipe.
+
+### Próximo diagnóstico read-only: onde estão os 229 FP adicionais?
+
+O script `scripts/diagnose-dense-tiles-added-candidates-offline.py`
+usa os mesmos arquivos do A/B e valida novamente hashes, JPEGs físicos,
+review humano, sidecar e preservação do baseline. Ele identifica quais
+predições **acrescentadas pelos tiles** foram pareadas ao GOLD e quais
+não foram, mede a proximidade geométrica com GOLD/baseline e apresenta
+a distribuição de scores e posições em uma malha 3×3.
+
+Os grupos `OVERLAPS_GOLD_BUT_MATCHED_ELSEWHERE`,
+`NEAR_EXISTING_BASELINE_BOX`,
+`NEAR_GOLD_BELOW_MATCH_THRESHOLD` e
+`LOW_OVERLAP_WITH_ALL_GOLD_BOXES` são apenas **categorias
+geométricas descritivas**. Não concluem se a pessoa é árbitro,
+treinador, atleta, público ou se está dentro do campo. Não executam
+filtros, nem buscam o melhor limiar com o GOLD do CLIP024.
+
+Execute em PowerShell, depois de atualizar a branch experimental:
+
+```powershell
+$ErrorActionPreference = "Stop"
+$repo = "$env:USERPROFILE\Downloads\vqc-roboflow-bytetrack"
+$clip = "$env:USERPROFILE\vqc-lab\clip024-gold"
+$lab = "$env:USERPROFILE\Downloads\football-ai-lab-20261102"
+$py = Join-Path $lab "football-tracking\.venv\Scripts\python.exe"
+$manifest = Join-Path $clip "dense\dense-manifest.json"
+$gold = Join-Path $clip "coach-gold-temporal-manual-002.json"
+$baseline = Join-Path $clip "rfdetr-native-detections-001.json"
+$dir = Join-Path $clip "dense-tiles-pilot-001"
+$tiled = Join-Path $dir "rfdetr-dense-tiled-detections.json"
+$baseReport = Join-Path $clip "benchmark-temporal-manual-002\rfdetr-visual.json"
+$tileReport = Join-Path $dir "rfdetr-dense-tiled-benchmark.json"
+$review = Join-Path $env:USERPROFILE "Downloads\vqc-clip024-manual-error-review-80-reviewed.json"
+$tileMetrics = Join-Path $dir "rfdetr-dense-tiled-metrics.json"
+$out = Join-Path $dir "rfdetr-added-candidates-diagnostic-001.json"
+
+Set-Location -LiteralPath $repo
+if (@(git status --porcelain).Count -gt 0) { throw "Worktree possui alteracoes; nao sincronizar" }
+if ((git branch --show-current) -ne "experiment/roboflow-player-perception") { throw "Branch incorreta" }
+git pull --ff-only
+if($LASTEXITCODE -ne 0){throw "Falha no Git"}
+foreach($p in @($py,$manifest,$gold,$baseline,$tiled,$baseReport,$tileReport,$review,$tileMetrics)) {
+  if(-not(Test-Path -LiteralPath $p -PathType Leaf)){throw "Ausente: $p"}
+}
+if(Test-Path -LiteralPath $out){throw "Nao sobrescrever: $out"}
+
+& $py scripts/diagnose-dense-tiles-added-candidates-offline.py `
+ --manifest $manifest --gold $gold --baseline $baseline --tiled $tiled `
+ --baseline-report $baseReport --tiled-report $tileReport `
+ --review $review --tile-metrics $tileMetrics --out $out `
+ --development-confirmed
+if($LASTEXITCODE -ne 0){throw "Diagnostico bloqueado; preservar fontes"}
+
+$d = Get-Content -LiteralPath $out -Raw | ConvertFrom-Json
+[pscustomobject]@{
+  NewCandidates=$d.newCandidates
+  MatchedNew=$d.matchedNewCandidates
+  UnmatchedNew=$d.unmatchedNewCandidates
+  UnmatchedBaseline=$d.unmatchedBaselineCandidatesAfterFusion
+} | Format-List
+$d.geometricBucketsNewUnmatched | Format-List
+$d.scoreBandsNewUnmatched | Format-List
+```
+
+Para auditoria visual use também a ferramenta do `7.4.4` com o
+benchmark e detecções tiled, mas seu HTML contém JPEGs e deve
+permanecer privado. Não faça commit de resultados reais.
+
+### Critérios para seguir além do CLIP024
+
+A sequência mais segura é analisar as 229 predições adicionais,
+revisar as classes não participantes e as caixas duplicadas,
+**pré-registrar** um método de seleção de candidatos separado
+do GOLD, e repetir em outros clipes DEVELOPMENT não utilizados
+para escolher o método. ROI de campo deve ser conservadora e
+permitir jogadores nas sidelines; árbitros no campo não podem ser
+eliminados por localização, e variações de câmera não devem
+reutilizar uma máscara fixa.
