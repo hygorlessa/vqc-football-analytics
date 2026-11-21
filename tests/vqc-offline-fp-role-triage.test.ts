@@ -118,3 +118,39 @@ test('HTML includes cause, human-editable correction and notes for all event typ
   assert.ok(js.includes("const blob=new Blob("));
   assert.ok(js.includes("a.download='vqc-clip024-manual-error-review-'"));
 });
+
+
+test('dense tile visual filters distinguish new FP from baseline and geometric groups',()=>{
+  const filterCode=js.slice(js.indexOf('function fpVisible(item){'),
+                            js.indexOf('const opt=document.createDocumentFragment();'));
+  assert.ok(filterCode.includes('function fpVisible(item)'));
+  const controls:Record<string,{value:string}>={
+    tileOriginFilter:{value:'NEW_TILE'},
+    tileBucketFilter:{value:'LOW_OVERLAP_WITH_ALL_GOLD_BOXES'}
+  };
+  const sandbox=vm.createContext({D:{tilingAnalysis:{newCandidates:272}},
+    $:(name:string)=>controls[name]});
+  vm.runInContext(filterCode,sandbox);
+  const isVisible=(x:unknown)=>vm.runInContext('fpVisible('+JSON.stringify(x)+')',sandbox) as boolean;
+  const tile={sourceGroup:'NEW_TILE',geometryCategory:'LOW_OVERLAP_WITH_ALL_GOLD_BOXES'};
+  assert.equal(isVisible(tile),true);
+  assert.equal(isVisible({sourceGroup:'BASELINE',geometryCategory:null}),false);
+  assert.equal(isVisible({sourceGroup:'NEW_TILE',geometryCategory:'NEAR_EXISTING_BASELINE_BOX'}),false);
+  controls.tileOriginFilter.value='ALL';
+  controls.tileBucketFilter.value='ALL';
+  assert.equal(isVisible({sourceGroup:'BASELINE',geometryCategory:null}),true);
+  controls.tileOriginFilter.value='NEW_TILE';
+  assert.equal(isVisible(tile),true);
+});
+
+test('tiled review can export human cause with the provenance fields',()=>{
+  const {review,key,build}=runReview();
+  review.set(key(0,'FP','frame-000-det-001'),{
+    reason:'REFEREE',action:'EVALUATE_PLAYER_REFEREE_ROLE',notes:'Arbitro próximo ao lance'});
+  const result=build();
+  assert.ok('sourceGroup' in result.entries[0]);
+  assert.ok('geometryCategory' in result.entries[0]);
+  assert.equal(result.canModifyGoldOrDetector,false);
+  assert.ok(js.includes("f.fp.filter(fpVisible)"));
+  assert.ok(js.includes("if(c.type==='FP'&&!fpVisible(c))continue"));
+});
