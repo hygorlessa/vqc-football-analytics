@@ -130,9 +130,11 @@ class Field746Synthetic(unittest.TestCase):
         inside=geom.candidate_zone(box(.3,.3),p,640,480,24)
         outside=geom.candidate_zone(box(.91,.25),p,640,480,24)
         boundary=geom.candidate_zone(box(.78,.4),p,640,480,24)
+        near_inside=geom.candidate_zone(box(.20,.4,.02,.08),p,640,480,24)
         self.assertEqual(inside["zone"],"INSIDE_FIELD")
         self.assertEqual(outside["zone"],"OUTSIDE_FIELD_CANDIDATE")
         self.assertEqual(boundary["zone"],"BOUNDARY_REVIEW")
+        self.assertEqual(near_inside["zone"],"BOUNDARY_REVIEW")
         self.assertTrue(boundary["proposedRetainForReview"])
         self.assertFalse(outside["proposedRetainForReview"])
 
@@ -183,6 +185,21 @@ class Field746Synthetic(unittest.TestCase):
         self.assertEqual(r["deltaVsTiled"]["fp"],-3)
         self.assertEqual(len(r["goldMatchesLostVsTiled"]),0)
         self.assertFalse(r["appliesChangesToDetector"])
+
+    def test_geometry_that_loses_true_tiles_is_explicitly_flagged(self):
+        edited=dict(self.polygon)
+        edited["polygonNormalized"]=[[.20,.2],[.49,.2],[.49,.82],[.20,.82]]
+        saved(self.paths["polygon"],edited)
+        frozen=experiment.propose(*self.base_args)
+        saved(self.paths["proposal"],frozen)
+        result=experiment.evaluate(*self.base_args,self.paths["proposal"],
+                                   self.paths["gold"],self.paths["base_bench"],
+                                   self.paths["tile_bench"])
+        self.assertEqual(result["metrics"]["hypothetical"]["tp"],3)
+        self.assertEqual(result["metrics"]["hypothetical"]["fn"],3)
+        self.assertEqual(len(result["goldMatchesLostVsTiled"]),3)
+        self.assertEqual(len(result["goldMatchesLostVsBaseline"]),0)
+        self.assertEqual({x["athleteId"] for x in result["goldMatchesLostVsTiled"]},{"OL"})
 
     def test_polygon_tampering_and_proposal_tampering_block_evaluation(self):
         proposal=experiment.propose(*self.base_args)
