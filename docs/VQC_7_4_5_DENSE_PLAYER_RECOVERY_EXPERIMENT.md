@@ -334,3 +334,85 @@ mas não representa rótulos exaustivos.
 hipótese de filtro/seleção sem acessar o GOLD de teste e validá-la em
 clipes DEVELOPMENT independentes, preservando os 43 matches de tiles
 como alvo; não otimizar parâmetros no CLIP024, não abrir HOLDOUT.
+
+
+## 7.4.5.2 — Leitura visual da sideline: legibilidade e sobreposição
+
+O treinador observou no frame 0 do CLIP024 uma grande concentração de
+caixas sobre pessoas nas duas sidelines. As etiquetas repetidas como
+`TILE FP 0.58` **não eram IDs duplicados**: exibiam somente o tipo FP
+(sem pareamento ao GOLD), a origem tile e o score arredondado.
+Um mesmo texto na imagem pode representar múltiplos `detectionId`
+distintos. Caixas diferentes podem, porém, cobrir a mesma pessoa:
+IoU >= 0.55 na fusão original não remove todos os deslocamentos
+ou variações de tamanho.
+
+**Atualização exclusiva da auditoria offline (sem inferência nova):**
+- texto sobre as caixas desligado por padrão para o diagnóstico de tiles,
+  removendo a sobreposição de etiquetas na sideline;
+- seletor opcional `Código único (#) + score`, com `FP#001`,
+  `FP#002` etc., distintos dentro do frame;
+- identificação completa de `detectionId` e score na coluna lateral;
+- botão `Ampliar e destacar` para encontrar a caixa selecionada no frame;
+- aviso `Possível sobreposição de caixas` com IDs vizinhos quando há
+  IoU >= 0.20 ou a menor caixa fica >= 65% coberta. Esses critérios
+  são **só para diagnosticar**, não para declarar que duas pessoas
+  diferentes são a mesma nem para excluir caixas;
+- revisão humana ainda pode usar `DUPLICATE_DETECTION` quando o
+  treinador confirmar que duas caixas cobrem a mesma pessoa.
+
+**Os 43 novos TP recuperados permanecem intactos.** Não foi alterado
+o detector, a fusão, o GOLD, o score nem o resultado do benchmark.
+
+Como o HTML anterior é estático, regenere o novo `006`, mantendo todos
+os arquivos anteriores. O comando usa os mesmos inputs 005 já validados:
+
+```powershell
+$ErrorActionPreference = "Stop"
+$repo = "$env:USERPROFILE\Downloads\vqc-roboflow-bytetrack"
+$clip = "$env:USERPROFILE\vqc-lab\clip024-gold"
+$py = "$env:USERPROFILE\vqc-detector-env\Scripts\python.exe"
+$dir = Join-Path $clip "dense-tiles-pilot-001"
+Set-Location -LiteralPath $repo
+if (@(git status --porcelain).Count -gt 0) { throw "Alteracoes locais: nao sincronizar" }
+if ((git branch --show-current) -ne "experiment/roboflow-player-perception") {
+    throw "Branch incorreta"
+}
+git pull --ff-only
+if ($LASTEXITCODE -ne 0) { throw "git pull falhou" }
+
+$manifest = Join-Path $clip "dense\dense-manifest.json"
+$gold = Join-Path $clip "coach-gold-temporal-manual-002.json"
+$baseline = Join-Path $clip "rfdetr-native-detections-001.json"
+$tiled = Join-Path $dir "rfdetr-dense-tiled-detections.json"
+$benchmark = Join-Path $dir "rfdetr-dense-tiled-benchmark.json"
+$diagnostic = Join-Path $dir "rfdetr-added-candidates-diagnostic-001.json"
+$html = Join-Path $clip "audit-rfdetr-tiles-source-006.html"
+$summary = Join-Path $clip "audit-rfdetr-tiles-source-006.json"
+foreach ($file in @($py,$manifest,$gold,$baseline,$tiled,$benchmark,$diagnostic)) {
+  if (-not(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Ausente: $file" }
+}
+foreach ($file in @($html,$summary)) {
+  if (Test-Path -LiteralPath $file) { throw "Nao sobrescrever: $file" }
+}
+& $py scripts/audit-player-detection-errors-offline.py `
+  --manifest $manifest --gold $gold --detections $tiled `
+  --benchmark $benchmark --tiled-baseline $baseline `
+  --added-diagnostic $diagnostic --out-html $html `
+  --out-summary $summary --development-confirmed
+if ($LASTEXITCODE -ne 0) { throw "Auditoria bloqueada, nao modificar as fontes" }
+Start-Process -FilePath $html
+```
+
+No novo HTML comece com **Sem rótulos** + **Somente novos dos tiles**.
+Depois clique no item no painel lateral para ampliar/destacar.
+Selecione `Código único (#) + score` somente quando precisar
+comparar caixas. Se houver duas caixas sobre uma mesma pessoa,
+registre como `DUPLICATE_DETECTION` apenas quando confirmado.
+
+Próximo marco separado, ainda não implementado: estudar uma região
+poligonal de campo assistida por treinador, com **margem** e
+amostragem DEVELOPMENT independente. Ao contrário de descartar
+simplesmente tudo nas sidelines, deve manter jogadores legítimos
+além das linhas que ainda participam da imagem e árbitros em campo
+devem ser tratados por papel, não posição.
