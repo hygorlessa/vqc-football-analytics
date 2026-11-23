@@ -615,6 +615,8 @@ export interface SnapMaster {
   filmAngle: FilmAngle;
   filmQuality: FilmQuality;
   filmIngestContext?: FilmIngestContext;
+  /** Coach shell reviews, one record per analysis execution; agent readings are never rewritten (see shellReconciliation.ts). */
+  shellReviews?: import('../analytics/shellReconciliation').ShellReconciliationRecord[];
   isSpecialTeams: boolean;
   stType?: STType;
   // Offensive Structure

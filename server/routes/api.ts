@@ -53,6 +53,7 @@ import { buildAdvanceScoutBrief, buildSpecialTeamsBrief } from '../curriculum/ev
 import { buildMultimodalReview } from '../analytics/multimodalReview';
 import { assessRecordedSnapMomentConfirmation } from '../analytics/snapMomentConfirmation';
 import { OffenseDirectionSchema, withOffenseDirection } from '../analytics/filmIngestContext';
+import { recordShellReview, ShellReviewRequestSchema } from '../analytics/shellReconciliation';
 import { FilmIngestContextSchema, CAMERA_ANGLE_FILM_MAP, filmIngestHint } from '../analytics/filmIngestContext';
 import { assessCoachFormationReference, type CoachFormationReference } from '../analytics/coachFormationReference';
 import {assessFormationOntologySubmission,type StoredFormationOntologyAnnotation} from '../football/formationOntologySubmissionP7G104';
@@ -1560,6 +1561,43 @@ router.post('/snaps/:id/offense-direction', async (req: Request, res: Response) 
     return res.json({ snap: updated });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || 'Could not save the offense direction', errorCode: 'OFFENSE_DIRECTION_FAILED' });
+  }
+});
+
+/**
+ * The coach records the pre-snap shell (1-HIGH / 2-HIGH / UNKNOWN) seen on a frame. The decision is appended to the record of the
+ * CURRENT analysis execution; the Film Tagger and Tactical Analyst readings are never rewritten. No AI call, no spend.
+ */
+router.post('/snaps/:id/shell-review', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const parsed = ShellReviewRequestSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid shell review', errorCode: 'SHELL_REVIEW_INVALID', issues: parsed.error.issues.map(i => i.message) });
+    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) return res.status(404).json({ error: 'Snap not found', errorCode: 'SNAP_NOT_FOUND' });
+    if (!snap.currentAnalysisRunId) return res.status(409).json({ error: 'Run the analysis first: the review is tied to an analysis execution', errorCode: 'SHELL_REVIEW_NO_RUN' });
+    const evidenceVersion = snap.evidenceVersion ?? 1;
+    const tactical = (await FirestoreRepository.getTacticalAnalyses(uid, snap.snapId))
+      .find(t => t.analysisRunId === snap.currentAnalysisRunId && t.evidenceVersion === evidenceVersion);
+    const reviewer = req.user!.email || uid;
+    let shellReviews;
+    try {
+      shellReviews = recordShellReview({
+        existing: snap.shellReviews, clipId: snap.clipId || snap.clipFile, snapId: snap.snapId,
+        analysisRunId: snap.currentAnalysisRunId, evidenceVersion,
+        taggerShell: snap.shellPre, tacticalText: tactical?.observedAction, request: parsed.data,
+        reviewer, decidedAt: new Date().toISOString()
+      });
+    } catch (e: any) {
+      return res.status(400).json({ error: 'Shell review rejected: ' + (e?.issues?.map((i: any) => i.message).join('; ') || e?.message), errorCode: 'SHELL_REVIEW_REJECTED' });
+    }
+    const updated = await FirestoreRepository.updateSnap(uid, snap.snapId, { shellReviews },
+      `Coach recorded the pre-snap shell review: ${parsed.data.label}.`, reviewer);
+    if (!updated) return res.status(404).json({ error: 'Snap not found', errorCode: 'SNAP_NOT_FOUND' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ snap: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Could not save the shell review', errorCode: 'SHELL_REVIEW_FAILED' });
   }
 });
 

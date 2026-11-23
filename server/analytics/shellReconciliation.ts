@@ -88,6 +88,50 @@ export function reconcileShell(input:unknown):ReconciliationResult {
   return {state,label:'UNKNOWN',confidenceCap:'MEDIUM',excludeFromDefinitiveMetrics:true};
 }
 
+/** "1-HIGH", "2 high", "2-High shell" -> label; anything else (including no text) is UNKNOWN. */
+export function shellLabelFromText(text:unknown):ShellLabel {
+  const m=/\b([12])[- ]HIGH\b/i.exec(String(text??''));
+  return m?(`${m[1]}-HIGH` as ShellLabel):'UNKNOWN';
+}
+
+export const ShellReviewRequestSchema=z.strictObject({
+  label:ShellLabelSchema,
+  /** Last frame before the ball moves; only used when this run has no record yet. */
+  lastFrameSeconds:seconds,
+  frameSeconds:seconds,
+  justification:nonEmpty,
+  evidenceSufficient:z.boolean()
+});
+export type ShellReviewRequest=z.infer<typeof ShellReviewRequestSchema>;
+
+/**
+ * Returns the snap's records with the coach's decision appended to the record of this execution (created from the
+ * agents' stored readings when the run has none). Records of other executions are kept as they are and never mixed.
+ */
+export function recordShellReview(args:{
+  existing:ShellReconciliationRecord[]|undefined;clipId:string;snapId:string;analysisRunId:string;evidenceVersion:number;
+  taggerShell:unknown;tacticalText:string|undefined;request:ShellReviewRequest;reviewer:string;decidedAt:string;
+}):ShellReconciliationRecord[] {
+  const list=args.existing??[];
+  const at=list.findIndex(r=>r.analysisRunId===args.analysisRunId&&r.evidenceVersion===args.evidenceVersion);
+  const base:ShellReconciliationRecord=at>=0?list[at]:ShellReconciliationRecordSchema.parse({
+    schema_version:SHELL_RECONCILIATION_VERSION,clipId:args.clipId,snapId:args.snapId,
+    analysisRunId:args.analysisRunId,evidenceVersion:args.evidenceVersion,phase:'PRE_SNAP',
+    observation_window:{lastFrameSeconds:args.request.lastFrameSeconds,lookbackSeconds:MAX_LOOKBACK_SECONDS},
+    definitionsVersion:'VQC-SHELL-DEFS-01: high-safety candidate >=10 yd behind LOS; last pre-snap frame; lookback <=0.5 s',
+    readings:[
+      {source:'FILM_TAGGER',label:shellLabelFromText(args.taggerShell),evidence:`snap.shellPre=${String(args.taggerShell??'UNKNOWN')}`,analysisRunId:args.analysisRunId,evidenceVersion:args.evidenceVersion,phase:'PRE_SNAP'},
+      {source:'TACTICAL_ANALYST',label:shellLabelFromText(args.tacticalText),evidence:args.tacticalText?.trim().slice(0,400)||'no Tactical Analyst output for this execution',analysisRunId:args.analysisRunId,evidenceVersion:args.evidenceVersion,phase:'PRE_SNAP'}
+    ],
+    humanDecisions:[]
+  });
+  const next=appendHumanDecision(base,{
+    label:args.request.label,reviewer:args.reviewer,frameSeconds:args.request.frameSeconds,justification:args.request.justification,
+    decidedAt:args.decidedAt,phase:'PRE_SNAP',evidenceSufficient:args.request.evidenceSufficient
+  });
+  return at>=0?list.map((r,i)=>i===at?next:r):[...list,next];
+}
+
 /** Appends a human decision to a copy of the record; the agent readings and any earlier decision stay untouched. */
 export function appendHumanDecision(record:unknown,decision:unknown):ShellReconciliationRecord {
   const r=ShellReconciliationRecordSchema.parse(record);

@@ -39,6 +39,7 @@ import {
 import { api } from '../api/client';
 import {useLocale} from '../i18n/LocaleContext';
 import { FilmPlayer } from '../components/FilmPlayer';
+import { ShellReviewPanel } from '../components/ShellReviewPanel';
 import {CoachSnapSituationEditor} from '../components/CoachSnapSituationEditor';
 import { CoachFormationReferencePanel } from '../components/CoachFormationReferencePanel';
 import { partitionQCReviews } from '../utils/auditPresentation';
@@ -871,6 +872,11 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               Leituras divergentes do shell: Film Tagger {taggerShell}-HIGH; descrição do Analista Tático {tacticalShell}-HIGH. Confira os quadros antes de classificar a cobertura.
             </div>
           )}
+          <ShellReviewPanel
+            snap={selectedSnap}
+            videoTime={videoCurrentTime}
+            onSaved={(updated) => setSnaps((prev) => prev.map((s) => (s.snapId === updated.snapId ? updated : s)))}
+          />
           {/* Campinho Tático 2D Sincronizado com o Snap Selecionado */}
           {showTacticalField && selectedSnap && (
             <div className="mx-2 mb-3 min-w-0 sm:mx-3">

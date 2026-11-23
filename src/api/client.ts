@@ -439,6 +439,11 @@ export const api = {
       `/api/snaps/${encodeURIComponent(snapId)}/offense-direction`,
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ direction }) }
     ),
+  addShellReview: (snapId: string, review: { label: '1-HIGH' | '2-HIGH' | 'UNKNOWN'; lastFrameSeconds: number; frameSeconds: number; justification: string; evidenceSufficient: boolean }) =>
+    fetchJson<{ snap: SnapMaster }>(
+      `/api/snaps/${encodeURIComponent(snapId)}/shell-review`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(review) }
+    ),
   retrySnapMedia: (snapId: string) =>
     fetchJson<{ snap: SnapMaster; clip?: ClipRecord; extractedFrames: ExtractedFrameRecord[] }>(
       `/api/snaps/${snapId}/retry-media`,

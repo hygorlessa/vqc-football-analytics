@@ -1,6 +1,47 @@
 import assert from 'node:assert/strict';
 import {describe,it} from 'node:test';
-import {appendHumanDecision,reconcileShell,ShellReconciliationRecordSchema,type ShellLabel} from '../server/analytics/shellReconciliation';
+import {readFileSync} from 'node:fs';
+import {appendHumanDecision,reconcileShell,recordShellReview,shellLabelFromText,ShellReconciliationRecordSchema,ShellReviewRequestSchema,type ShellLabel} from '../server/analytics/shellReconciliation';
+
+const src=(p:string)=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
+const req={label:'2-HIGH' as ShellLabel,lastFrameSeconds:5.767,frameSeconds:5.767,justification:'synthetic review',evidenceSufficient:true};
+const review=(existing:any,run='run-1',request=req)=>recordShellReview({existing,clipId:'c',snapId:'s',analysisRunId:run,evidenceVersion:1,taggerShell:'1-HIGH',tacticalText:'a 2-high safety shell',request,reviewer:'coach-test',decidedAt:'2026-11-23T12:00:00Z'});
+
+describe('shell review wiring',()=>{
+  it('reads the label from free text and from the stored shell',()=>{
+    assert.deepEqual(['1-HIGH','a 2 high shell','2-High','none',undefined].map(shellLabelFromText),['1-HIGH','2-HIGH','2-HIGH','UNKNOWN','UNKNOWN']);
+  });
+  it('creates the record of the current run from the stored agent readings and appends the decision',()=>{
+    const [r]=review(undefined);
+    assert.deepEqual(r.readings.map(x=>x.label),['1-HIGH','2-HIGH']);
+    assert.equal(reconcileShell(r).label,'2-HIGH');
+    const again=review([r],'run-1',{...req,label:'UNKNOWN'});
+    assert.equal(again.length,1);
+    assert.equal(again[0].humanDecisions.length,2);
+  });
+  it('keeps one record per execution and never edits the earlier run',()=>{
+    const first=review(undefined,'run-1');
+    const both=review(first,'run-2');
+    assert.equal(both.length,2);
+    assert.deepEqual(both[0],first[0]);
+  });
+  it('rejects a frame outside the window and unknown request fields',()=>{
+    assert.throws(()=>review(undefined,'run-1',{...req,frameSeconds:4}));
+    assert.equal(ShellReviewRequestSchema.safeParse({...req,spatialMarks:[]}).success,false);
+    assert.equal(ShellReviewRequestSchema.safeParse({...req,justification:' '}).success,false);
+  });
+  it('is exposed by a route with no AI call, a client call and a Film Room panel',()=>{
+    const api=src('server/routes/api.ts');
+    const route=api.slice(api.indexOf("'/snaps/:id/shell-review'"),api.indexOf("'/snaps/:id/extract-frames'"));
+    assert.match(route,/ShellReviewRequestSchema\.safeParse\(req\.body\)/);
+    assert.match(route,/recordShellReview\(/);
+    assert.match(route,/SHELL_REVIEW_NO_RUN/);
+    assert.doesNotMatch(route,/meteredVertexCall|GeminiAIService|runFilmTagger|runTacticalAnalyst/);
+    assert.match(src('src/api/client.ts'),/addShellReview: \(snapId: string/);
+    assert.match(src('src/pages/FilmRoom.tsx'),/<ShellReviewPanel/);
+    assert.match(src('src/components/ShellReviewPanel.tsx'),/api\.addShellReview\(snap\.snapId/);
+  });
+});
 
 const reading=(source:'FILM_TAGGER'|'TACTICAL_ANALYST',label:ShellLabel,extra={})=>({source,label,evidence:'synthetic test evidence',analysisRunId:'run-1',evidenceVersion:1,phase:'PRE_SNAP' as const,...extra});
 const record=(tagger:ShellLabel,tactical:ShellLabel,humanDecisions:unknown[]=[])=>({
