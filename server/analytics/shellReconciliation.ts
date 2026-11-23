@@ -88,6 +88,24 @@ export function reconcileShell(input:unknown):ReconciliationResult {
   return {state,label:'UNKNOWN',confidenceCap:'MEDIUM',excludeFromDefinitiveMetrics:true};
 }
 
+/** True only when a shell-dependent metric/training label lacks a definitive reconciliation for this run. */
+export function shellExcludedFromDefinitiveUse(snap:{shellReviews?:ShellReconciliationRecord[];currentAnalysisRunId?:string|null;evidenceVersion?:number}):boolean {
+  const runId=snap.currentAnalysisRunId;
+  if(!runId) return false;
+  const records=snap.shellReviews?.filter(r=>r.analysisRunId===runId&&r.evidenceVersion===(snap.evidenceVersion??1))??[];
+  if (!records.length) return false;
+  const result=reconciledShellForSnap(snap);
+  return !result || result.excludeFromDefinitiveMetrics;
+}
+
+/** Read-only analytical view; never persists the human label into the agent's shellPre. */
+export function reconciledShellForSnap(snap:{shellReviews?:ShellReconciliationRecord[];currentAnalysisRunId?:string|null;evidenceVersion?:number}):ReconciliationResult|null {
+  const records=snap.shellReviews?.filter(r=>r.analysisRunId===snap.currentAnalysisRunId&&r.evidenceVersion===(snap.evidenceVersion??1))??[];
+  if(records.length!==1) return null;
+  const parsed=ShellReconciliationRecordSchema.safeParse(records[0]);
+  return parsed.success ? reconcileShell(parsed.data) : null;
+}
+
 /** "1-HIGH", "2 high", "2-High shell" -> label; anything else (including no text) is UNKNOWN. */
 export function shellLabelFromText(text:unknown):ShellLabel {
   const m=/\b([12])[- ]HIGH\b/i.exec(String(text??''));

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import {describe,it} from 'node:test';
 import {readFileSync} from 'node:fs';
-import {appendHumanDecision,reconcileShell,recordShellReview,shellLabelFromText,ShellReconciliationRecordSchema,ShellReviewRequestSchema,type ShellLabel} from '../server/analytics/shellReconciliation';
+import {TendencyEngine} from '../server/analytics/tendencyEngine';
+import {usableForShellTraining,prepareShellTrainingExamples} from '../server/curriculum/evidenceAgents';
+import {appendHumanDecision,reconcileShell,recordShellReview,shellLabelFromText,ShellReconciliationRecordSchema,ShellReviewRequestSchema,shellExcludedFromDefinitiveUse,type ShellLabel} from '../server/analytics/shellReconciliation';
 
 const src=(p:string)=>readFileSync(new URL(`../${p}`,import.meta.url),'utf8');
 const req={label:'2-HIGH' as ShellLabel,lastFrameSeconds:5.767,frameSeconds:5.767,justification:'synthetic review',evidenceSufficient:true};
@@ -98,3 +100,55 @@ describe('shell reconciliation',()=>{
     assert.throws(()=>ShellReconciliationRecordSchema.parse({...base,extra:1}));
   });
 });
+
+describe('definitive shell eligibility',()=>{
+  const contested=record('1-HIGH','2-HIGH');
+  const snap=(r:any[]= [contested],run:string|null='run-1',version=1)=>({shellReviews:r,currentAnalysisRunId:run,evidenceVersion:version});
+  it('excludes contested, insufficient and human-unknown current-run shell labels',()=>{
+    assert.equal(shellExcludedFromDefinitiveUse(snap()),true);
+    const insufficient=record('1-HIGH','UNKNOWN');
+    assert.equal(shellExcludedFromDefinitiveUse(snap([insufficient])),true);
+    const unknown=appendHumanDecision(contested,decision('UNKNOWN'));
+    assert.equal(shellExcludedFromDefinitiveUse(snap([unknown])),true);
+  });
+  it('allows agreed and explicitly human-resolved shell labels',()=>{
+    assert.equal(shellExcludedFromDefinitiveUse(snap([record('2-HIGH','2-HIGH')])),false);
+    assert.equal(shellExcludedFromDefinitiveUse(snap([appendHumanDecision(contested,decision('2-HIGH'))])),false);
+  });
+  it('matches the active run and evidence version only; missing legacy records remain unaffected',()=>{
+    assert.equal(shellExcludedFromDefinitiveUse(snap([contested],'run-other')),false);
+    assert.equal(shellExcludedFromDefinitiveUse(snap([contested],'run-1',2)),false);
+    assert.equal(shellExcludedFromDefinitiveUse(snap([],null)),false);
+  });
+  it('excludes contested shell dimensions from metrics while preserving unrelated dimensions',()=>{
+    const s={...snap(),shellPre:'1-HIGH',playType:'PASS',qcStatus:'VALIDATED',useInAnalytics:'YES',analyticsWeight:1,auditVerified:true,finalConfidence:'HIGH',filmTaggerConfidence:'HIGH',classificationEvidence:{shell:{value:'1-HIGH',confidence:'HIGH',provenance:'FILM_TAGGER',sourceObservationIds:[]},playType:{value:'PASS',confidence:'HIGH',provenance:'FILM_TAGGER',sourceObservationIds:[]}}} as any;
+    assert.equal(TendencyEngine.getFieldEligibilityWeight(s,'shellPre',true),0);
+    assert.equal(TendencyEngine.getPatternEligibilityWeight(s,{patternId:'shell',name:'shell',unit:'DEFENSE',condition1Field:'down',condition1Label:'down',outcomeField:'shellPre',outcomeLabel:'shell'},true),0);
+    assert.ok(TendencyEngine.getFieldEligibilityWeight(s,'playType',true)>0);
+    const resolved=appendHumanDecision(contested,decision('2-HIGH'));
+    assert.ok(TendencyEngine.getFieldEligibilityWeight({...s,shellReviews:[resolved]},'shellPre',true)>0);
+  });
+  it('offers a shell-targeted training gate without changing generic eligible examples',()=>{
+    const shellSnap={...snap(),auditVerified:true,qcStatus:'VALIDATED',useInAnalytics:'YES',analyticsWeight:1} as any;
+    assert.equal(usableForShellTraining(shellSnap),false);
+    assert.equal(usableForShellTraining({...shellSnap,shellReviews:[appendHumanDecision(contested,decision('2-HIGH'))]}),true);
+    assert.equal(usableForShellTraining({...shellSnap,shellReviews:[],currentAnalysisRunId:'run-legacy'}),true);
+  });
+});
+
+ describe('reconciled analytical labels',()=>{
+  it('counts the human label in Pattern Lab and prepares only definitive training targets without mutating source',()=>{
+    const resolved=appendHumanDecision(record('1-HIGH','2-HIGH'),decision('2-HIGH'));
+    const s={snapId:'s',currentAnalysisRunId:'run-1',evidenceVersion:1,shellReviews:[resolved],shellPre:'1-HIGH',down:1,qcStatus:'VALIDATED',auditVerified:true,useInAnalytics:'YES',analyticsWeight:1} as any;
+    const before=JSON.stringify(s);
+    const config={minComparableSample:1,strongTendencySample:3,candidateMinRate:0.5,strongMinRate:0.6,candidateMinLift:1,strongMinLift:1} as any;
+    const result=TendencyEngine.evaluateCustomPattern([s],'down','1','shellPre','2-HIGH',[],config);
+    assert.equal(result.matchingN,1);
+    assert.equal(TendencyEngine.evaluateCustomPattern([s],'shellPre','2-HIGH','down','1',[],config).comparableN,1);
+    assert.equal(TendencyEngine.evaluateCustomPattern([s],'down','1','shellPre','1-HIGH',[],config).matchingN,0);
+    assert.deepEqual(prepareShellTrainingExamples([s]).map(x=>x.label),['2-HIGH']);
+    assert.equal(prepareShellTrainingExamples([{...s,shellReviews:[record('1-HIGH','2-HIGH')]}]).length,0);
+    assert.equal(prepareShellTrainingExamples([{...s,shellReviews:[]}]).length,0);
+    assert.equal(JSON.stringify(s),before);
+  });
+ });

@@ -53,6 +53,7 @@ import { CoachFieldLayoutBoard } from '../components/field/CoachFieldLayoutBoard
 import { isLayoutCurrent } from '../../server/football/coachFieldLayout';
 import { snapFieldIsIllustrative } from '../utils/snapFieldLabels';
 import { describeTaggerRead } from '../components/field/filmTaggerFieldModel';
+import { reconciledShellForSnap } from '../../server/analytics/shellReconciliation';
 import { FilmShortcutHelp } from '../components/FilmShortcutHelp';
 import { neighborSnapId, resolveFilmKeyDown } from '../components/filmShortcuts';
 import { shortcutTargetFlags } from '../components/useFilmPlayerShortcuts';
@@ -179,9 +180,12 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   const activeQc = qcDisplay.current[0];
   const formationContested = Boolean(activeQc && (activeQc.classificationConflict || activeQc.confidenceInflation || activeQc.recommendedAction === 'LOWER_CONFIDENCE'));
   const activeTactical = tacticalAnalyses.find(item => item.analysisRunId === selectedSnap?.currentAnalysisRunId && item.evidenceVersion === (selectedSnap?.evidenceVersion ?? 1));
+  const shellResolution = selectedSnap ? reconciledShellForSnap(selectedSnap) : null;
   const taggerShell = String(selectedSnap?.shellPre || '').match(/\b([12])[- ]HIGH\b/i)?.[1];
   const tacticalShell = activeTactical?.observedAction?.match(/\b([12])[- ]high\b/i)?.[1];
   const shellDisagreement = Boolean(taggerShell && tacticalShell && taggerShell !== tacticalShell);
+  const shellStatus = shellResolution?.state ?? (shellDisagreement ? 'CONTESTED' : null);
+  const shellDisplay = shellResolution ? `${shellResolution.label} · ${shellResolution.state}` : null;
 
   useEffect(() => {
     if (selectedSnap) {
@@ -867,9 +871,9 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               QC da execução ativa: formação contestada; reduza a confiança e revise o vídeo. O rótulo exibido representa a leitura do Film Tagger, não consenso entre agentes.
             </div>
           )}
-          {shellDisagreement && (
+          {shellStatus && (
             <div role="status" data-testid="vqc-shell-disagreement" className="mx-2 mb-3 rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 text-sm text-amber-100 sm:mx-3">
-              Leituras divergentes do shell: Film Tagger {taggerShell}-HIGH; descrição do Analista Tático {tacticalShell}-HIGH. Confira os quadros antes de classificar a cobertura.
+              {shellResolution ? `Reconciliação do shell: ${shellDisplay}. Confiança máxima: ${shellResolution.confidenceCap}.` : `Leituras divergentes do shell: Film Tagger ${taggerShell}-HIGH; descrição do Analista Tático ${tacticalShell}-HIGH. Estado: ${shellStatus}.`}
             </div>
           )}
           <ShellReviewPanel
@@ -1041,7 +1045,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                       <Fact label={tr('Defensive personnel')}>{selectedSnap.defensivePersonnel}</Fact>
                       <Fact label={tr('Front and techniques')}>{selectedSnap.front} ({selectedSnap.dlTechniques || 'UNKNOWN'})</Fact>
                       <Fact label={tr('Box count')}>{selectedSnap.boxCount ?? 'UNKNOWN'} {tr('defenders')}</Fact>
-                      <Fact label={tr('Pre-snap shell')}>{selectedSnap.shellPre}</Fact>
+                      <Fact label={tr('Pre-snap shell')}>{shellDisplay ?? selectedSnap.shellPre}{shellResolution && <ConfidenceBadge level={shellResolution.confidenceCap} size="sm" />}</Fact>
                       <Fact label={tr('Motion reaction')}>{selectedSnap.rotation}</Fact>
                     </dl>
                     {/* How the formation and the 2D field were read: audit trail, folded by default. */}

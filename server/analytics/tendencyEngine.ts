@@ -9,6 +9,11 @@ import {
   getFieldConfidence,
   mapSnapFieldToDimensionKey
 } from '../types/football';
+import { shellExcludedFromDefinitiveUse, reconciledShellForSnap } from './shellReconciliation';
+
+function analyticalValue(snap: SnapMaster, field: keyof SnapMaster): unknown {
+  return field === 'shellPre' ? reconciledShellForSnap(snap)?.label ?? snap.shellPre : snap[field];
+}
 
 export interface PatternDefinition {
   patternId: string;
@@ -243,6 +248,7 @@ export class TendencyEngine {
     field: keyof SnapMaster,
     includeLimited: boolean
   ): number {
+    if (field === 'shellPre' && shellExcludedFromDefinitiveUse(snap)) return 0;
     if (
       snap.qcStatus === 'DISPUTED' ||
       snap.qcStatus === 'EXCLUDED' ||
@@ -257,7 +263,7 @@ export class TendencyEngine {
       return 0;
     }
 
-    const rawVal = snap[field];
+    const rawVal = analyticalValue(snap, field);
     if (
       rawVal === null ||
       rawVal === undefined ||
@@ -274,7 +280,7 @@ export class TendencyEngine {
       return 1.0;
     }
 
-    const fieldConf = getFieldConfidence(snap, field as string);
+    const fieldConf = field === 'shellPre' && reconciledShellForSnap(snap)?.state === 'HUMAN_RESOLVED' ? 'CONFIRMED' : getFieldConfidence(snap, field as string);
     if (fieldConf === 'LOW' || fieldConf === 'UNKNOWN') {
       return 0;
     }
@@ -308,6 +314,7 @@ export class TendencyEngine {
     pat: PatternDefinition,
     includeLimited: boolean
   ): number {
+    if ([pat.outcomeField, pat.condition1Field, pat.condition2Field].some((field) => field === 'shellPre') && shellExcludedFromDefinitiveUse(snap)) return 0;
     const outWeight = TendencyEngine.getFieldEligibilityWeight(snap, pat.outcomeField, includeLimited);
     if (outWeight === 0) return 0;
 
@@ -414,7 +421,7 @@ export class TendencyEngine {
       // Calculate weighted baseline counts for each outcome value
       const outcomeBaselineWeightedCounts = new Map<string, number>();
       for (const { snap: s, weight } of patternEligible) {
-        const val = String(s[pat.outcomeField]);
+        const val = String(analyticalValue(s, pat.outcomeField));
         outcomeBaselineWeightedCounts.set(val, (outcomeBaselineWeightedCounts.get(val) || 0) + weight);
       }
 
@@ -426,12 +433,12 @@ export class TendencyEngine {
 
       for (const item of patternEligible) {
         const s = item.snap;
-        const c1 = String(s[pat.condition1Field]);
+        const c1 = String(analyticalValue(s, pat.condition1Field));
         let key = `${pat.condition1Label}=${c1}`;
         let c2Val: string | undefined = undefined;
 
         if (pat.condition2Field) {
-          const c2 = String(s[pat.condition2Field]);
+          const c2 = String(analyticalValue(s, pat.condition2Field));
           key += ` & ${pat.condition2Label}=${c2}`;
           c2Val = c2;
         }
@@ -457,7 +464,7 @@ export class TendencyEngine {
         // Group by outcome value within this condition
         const localOutcomes = new Map<string, Array<{ snap: SnapMaster; weight: number }>>();
         for (const item of group.items) {
-          const outVal = String(item.snap[pat.outcomeField]);
+          const outVal = String(analyticalValue(item.snap, pat.outcomeField));
           if (!localOutcomes.has(outVal)) {
             localOutcomes.set(outVal, []);
           }
@@ -636,20 +643,20 @@ export class TendencyEngine {
     );
     const baselineMatching = Number(
       patternEligible
-        .filter((item) => String(item.snap[outcomeField]) === outcomeValue)
+        .filter((item) => String(analyticalValue(item.snap, outcomeField)) === outcomeValue)
         .reduce((acc, item) => acc + item.weight, 0)
         .toFixed(2)
     );
     const baselineRate = baselineTotal > 0 ? baselineMatching / baselineTotal : 0;
 
     const conditionMatchingItems = patternEligible.filter(
-      (item) => String(item.snap[conditionField]) === conditionValue
+      (item) => String(analyticalValue(item.snap, conditionField)) === conditionValue
     );
     const comparableN = Number(
       conditionMatchingItems.reduce((acc, item) => acc + item.weight, 0).toFixed(2)
     );
     const matchingItems = conditionMatchingItems.filter(
-      (item) => String(item.snap[outcomeField]) === outcomeValue
+      (item) => String(analyticalValue(item.snap, outcomeField)) === outcomeValue
     );
     const matchingN = Number(
       matchingItems.reduce((acc, item) => acc + item.weight, 0).toFixed(2)

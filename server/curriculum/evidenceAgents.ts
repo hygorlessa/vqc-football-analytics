@@ -2,10 +2,23 @@
 import { SnapMaster, STSnapRecord } from '../types/football';
 import { ADVANCE_SCOUT_SYSTEM_PROMPT, SPECIAL_TEAMS_SYSTEM_PROMPT } from '../prompts/advanceScout';
 import { runtimeCurriculumContext } from './knowledgeRetrieval';
+import { shellExcludedFromDefinitiveUse, reconciledShellForSnap } from '../analytics/shellReconciliation';
 
-function usable(s: SnapMaster): boolean {
+function usable(s: SnapMaster, requiresDefinitiveShell = false): boolean {
   return s.useInAnalytics !== 'NO' && s.analyticsWeight > 0 && (s.qcStatus === 'VALIDATED' || s.qcStatus === 'RECLASSIFIED') &&
-    s.auditVerified === true && !s.isInconsistent;
+    s.auditVerified === true && !s.isInconsistent && (!requiresDefinitiveShell || !shellExcludedFromDefinitiveUse(s));
+}
+
+/** Filter for curriculum/training batches whose target label explicitly includes pre-snap shell. */
+export const usableForShellTraining = (s: SnapMaster): boolean => usable(s, true);
+
+/** Offline batch preparation only; no fitting, upload or persistence. Require a validated reconciliation target. */
+export function prepareShellTrainingExamples(snaps: SnapMaster[]) {
+  return snaps.filter(usableForShellTraining).flatMap(s => {
+    const result = reconciledShellForSnap(s);
+    if (!result || result.excludeFromDefinitiveMetrics) return [];
+    return [{snapId:s.snapId,analysisRunId:s.currentAnalysisRunId!,evidenceVersion:s.evidenceVersion??1,label:result.label,state:result.state}];
+  });
 }
 export function buildAdvanceScoutBrief(snaps: SnapMaster[], opponent?: string) {
   const filtered = snaps.filter((s) => (!opponent || s.opponent === opponent) && usable(s));
