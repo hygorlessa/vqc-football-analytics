@@ -1,17 +1,17 @@
 # Graph Report - VQC-COPILOT  (2026-11-23)
 
 ## Corpus Check
-- 1039 files · ~759,649 words
+- 1040 files · ~761,107 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 27 file(s) not represented in the graph (top: .log 9, (none) 5, .jsonl 5)
 
 ## Summary
-- 8306 nodes · 17198 edges · 552 communities (476 shown, 76 thin omitted)
-- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 538 edges (avg confidence: 0.92)
+- 8316 nodes · 17227 edges · 572 communities (489 shown, 83 thin omitted)
+- Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 540 edges (avg confidence: 0.92)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `2764bb2c`
+- Built from commit: `d6e125d7`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -23,7 +23,7 @@
 - argparse
 - football.ts
 - s2ScopedFirestore.ts
-- SnapMaster
+- formationCounterMatrixEngine.ts
 - vqcErrors.ts
 - vertexAtomicReservationP7G1025.ts
 - geminiClient.ts
@@ -39,7 +39,7 @@
 - 1) NFL Big Data Bowl 2025
 - run-trajectory-trackers-offline.py
 - formationDevelopmentComparisonP7G105.ts
-- .ask
+- demoSeedData.ts
 - singleFrameBenchmark.ts
 - formationRules.ts
 - cv2
@@ -66,7 +66,7 @@
 - env
 - main.tf
 - validate.py
-- detect-players-offline.py
+- Games.tsx
 - vertexOrphanDiscoveryP7G1028.ts
 - VQC P8.4 — Desktop Chromium interaction gate (synthetic only)
 - CloudStorageService
@@ -103,7 +103,7 @@
 - Codebase Design
 - offline_compare_detector_to_coach_layout.py
 - copilotLanguage.ts
-- costIntelligence.ts
+- aiUsageMeter.ts
 - @google-cloud/firestore
 - vertexBillingExportComparisonP7G1033.ts
 - scoutDevelopmentCohortP7G1043.ts
@@ -134,7 +134,7 @@
 - fill
 - developmentVisualCohortP7G1017.ts
 - shellReconciliation.ts
-- vqc-p04-synthetic-film-pipeline-emulator.test.ts
+- vqc-local-storage-mode.test.ts
 - compilerOptions
 - test_offline_multiathlete_supervisor.py
 - TacticalFieldSvg.tsx
@@ -148,7 +148,7 @@
 - steps
 - vqc-v734-trajectory-tracking-benchmark.test.ts
 - Ask Matt
-- FormationTemplate
+- vqc-secondary-reading.test.ts
 - Root Cause Tracing
 - Systematic Debugging
 - Persuasion Principles for Skill Design
@@ -190,7 +190,7 @@
 - Caveman Compress
 - Steps
 - Defense-in-Depth Validation
-- vqc-p7g1038-safe-multimodal-selection.test.ts
+- vqc-v734-multiclip-dataset.test.ts
 - Writing Plans
 - VQC 7.3.3 — Validação Visual Quantitativa (piloto offline)
 - s3TemporalLineage.ts
@@ -258,9 +258,9 @@
 - vqc-verify-ci-media.cjs
 - EvaluateTests
 - tacticalLabelContract.ts
-- liveFormationTendency.ts
+- vqc-v73-video-playback.test.ts
 - S35AuthorizationLedger
-- ref_node_path
+- playerProposal.ts
 - Review Caveman evidence
 - Manage eval-gated experiments
 - caveman-setup/SKILL.md
@@ -270,7 +270,7 @@
 - <Questionnaire title>
 - writing-shape/SKILL.md
 - coachFieldLayout.ts
-- vqc-v721-offline-film.test.ts
+- scoutPresentationProvenanceP7G1041.ts
 - VQC — Ativação auditável do Vertex no staging (P0)
 - VQC P7-G10.20 — A/B da câmera (DEVELOPMENT, offline)
 - 2. Registro de Alterações por Etapa
@@ -295,7 +295,7 @@
 - VQC 7.3.2 — Handoff Fase 2A/2B: extração densa e contratos de detecção
 - VQC Football Agent Capability Audit — 2026-10-24
 - VQC — Arquitetura técnica e fronteiras de evidência
-- temporalMotionEvidence.ts
+- geminiClient.ts
 - ref_node_test
 - VQC P7-G10.35 — Keyless operator-only live ledger audit (DRAFT)
 - VQC P7-G10.47 — Cloud IAM & GitHub deployment-protection audit
@@ -321,8 +321,8 @@
 - Internationalization (i18n)
 - Application Page Views
 - interface
-- formationOntologyV1.ts
-- caveman-discover/SKILL.md
+- firebase
+- resumableUploader.ts
 - interface
 - chief-of-staff/SKILL.md
 - interface
@@ -402,13 +402,13 @@
 - Anti-Patterns
 - Testing All Skill Types
 - RED-GREEN-REFACTOR for Skills
-- P7-G10.4 — Formação detalhada na revisão do treinador
+- filmTaggerFieldModel.ts
 - VQC Football Intelligence — Design & UI System
 - VQC 7.3 — Benchmark Center e preparação multimodal do vídeo
 - render_field
 - VQC P7-G10.14 — Offline conservative Vertex monetary envelope (DRAFT)
 - vqc-light-theme-status-contrast.test.ts
-- @tailwindcss/vite
+- vqc-p7g106-coach-ui-emulator-e2e.test.ts
 - VQC P7-G10.23 — Atomic audit stage publication
 - D05 — revisão humana do treinador (2026-11-23)
 - LOCAL_EMULATOR.md
@@ -419,7 +419,7 @@
 - VQC P8.3 — Zoom de vídeo + Teatro + Foco ampliado
 - gapOccupancy.ts
 - validateDocumentSemantics
-- ref_node_child_process
+- vqc-p04-synthetic-film-pipeline-emulator.test.ts
 - interface
 - interface
 - interface
@@ -447,9 +447,9 @@
 - Common patterns
 - Core principles
 - dynamic_tactical_intelligence.md
-- benchmark.py
-- TeamTheme.tsx
-- package-release.ts
+- vqc-tactical-i18n.test.ts
+- App.tsx
+- .extractRawCookieToken
 - playerProposalLogic.ts
 - VQC P7-G10.11 — Independent checkpoint custody + synthetic CAS
 - PersonDetectorHelpersTests
@@ -492,59 +492,79 @@
 - provision-gcp.sh script
 - README_EVIDENCIAS.md
 - vqc-no-demo-data.test.ts
-- VQC P7-G10.26 — Mandatory pre-Vertex financial admission (DRAFT)
+- vqc-p8-player-zoom-theater.test.ts
 - VQC Football Intelligence — Setup & Evidence Baseline
 - scene
-- VQC 7.4.0 — Visual Grounding: paired detector baseline (phase A)
-- VQC P0.6 — Build-only privado no staging (sem deploy)
+- vqc-tactical-no-fabricated-identity.test.ts
+- vertexAuditIamReviewP7G1037.ts
 - VQC v7.2.0 — External Football Curriculum & Multisource Benchmark Memory
 - react
 - VQC P8.5 — Film Room: rolagem unificada e reprodução próxima do vídeo
 - VQC P7-G10.13 — Vertex multimodal reasoning profiles (DRAFT)
 - vertexSafeFrameLabelP7G1038.ts
-- Proposed Architecture
-- Muse Tool Mapping
-- vqc-hash-mark-reference.test.ts
+- Technical Architecture
+- vqc-p7g1022-snap-atomic-patch.test.ts
+- verify-release.cjs
 - vqc-sideline-to-hash-reference.test.ts
 - VQC P7-G10.45 — Bounded DEVELOPMENT readiness census
 - PureFunctionTests
 - Phase 4: API Endpoints, Frontend Telemetry & Verification Suite
 - Coach Copilot & Pixel Football Mascot Implementation Plan
 - Frontend Upload & Streaming Services
-- VQC P7-G10.25 — Firestore monetary reservation prototype
-- Phase 3: Headless Benchmark Engine & Test Fixtures
+- .createToken
+- Detailed Implementation Plan
 - P7-G10.21 — Transactional Snap processing lease with fencing (DRAFT)
 - Non-Functional Requirements
 - VQC Football Intelligence — Quality Gates & Verification
 - dependencies
-- Jobs de auditoria de jogo (`gameAuditJobs`)
-- requireAuth
-- Critical User Journeys (CUJs)
-- Critical User Journeys (CUJs)
+- useFilmPlayerShortcuts
+- P7-G10.16 — Down e Distance opcionais, por snap (coach)
+- VQC Football Intelligence — Local Preparation & Onboarding
+- Gemini CLI Tool Mapping
 - MemoryGcs
-- VQC P7-G10.17 — Visual DEVELOPMENT cohort readiness
-- VQC v6.2 — Production Hardening & Evidence Integrity Audit
-- modelReadiness.ts
+- buildDevelopmentVisualCohortScorecard
+- vqc-copilot-qa-log.test.ts
+- canonicalJson
 - gameCreationPayload.ts
 - Three formation checks
 - src/README.md
-- Hermes Agent Tool Mapping
+- vqc-placeholder-snap.test.ts
 - Marcação automática só com vídeo — pesquisa de fontes públicas
 - vendor/
 - formationDevelopmentComparisonP7G105.ts
+- vqc-v73-video-startup-recovery.test.ts
+- VERIFY GREEN: Pressure Testing
+- EGM Goldfish Review: Consolidated Audit Report
+- VQC P7-G10.44 — Controlled Firestore DEVELOPMENT Cohort Reader
+- P7-G10.6 — Coach UI E2E with real localhost emulators
 - Tactical Field 2D Component
+- VQC v6.0 Master Specification — Virtual Quality Control & Advance Scout
+- offline_export_coach_layouts.mjs
+- validate-offline-film.cjs
+- caveman-explore/tests/skill-file.test.mjs
+- File Organization
+- Skill Types
+- Example: TDD Skill Bulletproofing
+- Alternatives Considered
+- Problem Statement
+- P7-G10.28 — Bounded read-only discovery of orphaned Vertex funds
+- vqc-audit-jobs-and-health.test.ts
+- vqc-s1-auth-rules-emulator.test.ts
+- VQC v7.2.0 — Antigravity Handoff
+- FirestoreTransactionLike
+- TipStorage
 
 ## God Nodes (most connected - your core abstractions)
-1. `SnapMaster` - 197 edges
+1. `SnapMaster` - 198 edges
 2. `FirestoreRepository` - 123 edges
-3. `react` - 82 edges
+3. `react` - 83 edges
 4. `useLocale()` - 76 edges
 5. `fill()` - 54 edges
 6. `zod` - 44 edges
 7. `ClipRecord` - 42 edges
 8. `MediaSessionManager` - 41 edges
-9. `RawObservation` - 38 edges
-10. `FilmRoom()` - 38 edges
+9. `FilmRoom()` - 39 edges
+10. `RawObservation` - 38 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `Verification` --references--> `compare()`  [INFERRED]
@@ -555,29 +575,29 @@
   docs/VQC_v6_2_HARDENING_REPORT.md → server/ai/geminiClient.ts
 - `What is implemented` --references--> `GeminiAIService`  [INFERRED]
   docs/VQC_P7G1014_VERTEX_MONEY_PREFLIGHT.md → server/ai/geminiClient.ts
-- `Implemented (isolated from inference)` --references--> `freezeUnresolvedVertexChargeP7G1025()`  [INFERRED]
-  docs/VQC_P7G1025_ATOMIC_VERTEX_RESERVATION.md → server/ai/vertexAtomicReservationP7G1025.ts
+- `Recent Session Milestones (2026-10-27 → 2026-10-28)` --references--> `CopilotEngine`  [INFERRED]
+  docs/setup.md → server/analytics/copilotEngine.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (552 total, 76 thin omitted)
+## Communities (572 total, 83 thin omitted)
 
 ### Community 0 - "CalendarView.tsx"
-Cohesion: 0.09
-Nodes (35): applyCalendarPatch(), CalendarGame, CalendarLocation, CalendarOutcome, CalendarSummary, CreateCalendarGameInput, CreateCalendarGameInputSchema, DateSchema (+27 more)
+Cohesion: 0.08
+Nodes (41): applyCalendarPatch(), CalendarGame, CalendarLocation, CalendarOutcome, CalendarSummary, CreateCalendarGameInput, CreateCalendarGameInputSchema, DateSchema (+33 more)
 
 ### Community 1 - "CostIntelligence.tsx"
-Cohesion: 0.52
-Nodes (6): brl(), CostIntelligence(), displayRate(), format(), n(), num()
+Cohesion: 0.43
+Nodes (7): AiCostReport, brl(), CostIntelligence(), displayRate(), format(), n(), num()
 
 ### Community 2 - "visualBenchmark.ts"
 Cohesion: 0.05
-Nodes (68): `BOUNDING_BOX`, `CENTER_POINT`, Semântica espacial, `UNOBSERVED`, Motivation, Run it locally on independently authorized DEVELOPMENT assets, createOfflineAssociationReport(), safeJson() (+60 more)
+Nodes (58): skill, `BOUNDING_BOX`, `CENTER_POINT`, Semântica espacial, `UNOBSERVED`, createOfflineAssociationReport(), safeJson(), boundedJson() (+50 more)
 
 ### Community 3 - "FirestoreRepository"
 Cohesion: 0.04
-Nodes (22): Goals, Overview, Task 1: Team contracts and atomic membership/invitation persistence, 2. Requirement-to-Codebase Audit Checklist (Section 75), runMilestone1SmokeTest(), CostSettingsInput, SingleFrameBenchmarkRecord, FirestoreRepository (+14 more)
+Nodes (16): Implemented in this PR, Remaining release gates, Verification still required, Verified problem, VQC P7-G10.24 — Atomic coach revision history (IN PROGRESS), runMilestone1SmokeTest(), CostSettingsInput, FirestoreRepository (+8 more)
 
 ### Community 4 - "argparse"
 Cohesion: 0.06
@@ -585,31 +605,31 @@ Nodes (56): main(), run(), do_GET(), do_POST(), reply(), trusted_host(), validat
 
 ### Community 5 - "football.ts"
 Cohesion: 0.04
-Nodes (54): buildOptionalCoachFilmIngestContext(), CAMERA_VIEW_GUIDANCE, CoachFilmUploadSelection, DIRECTION_HINT, FilmIngestContext, JerseyColorSchema, OffenseDirectionSchema, withOffenseDirection() (+46 more)
+Nodes (55): 1. [`server/types/football.ts`](../../server/types/football.ts) (Modify), 3. Data Contracts & Domain Model Reuse, 6. Headless Tactical Benchmark Engine, Goals, Provenance & Frame-Delta Evidence Interface, runBenchmarkCLI(), CANONICAL_MILESTONES, assessRecordedSnapMomentConfirmation() (+47 more)
 
 ### Community 6 - "s2ScopedFirestore.ts"
 Cohesion: 0.06
-Nodes (48): assertS2OwnedDocument(), Doc, executeS2ScopedCrud(), noSecrets(), reject(), S2_COLLECTION, S2_CONFIRMATION, S2_EMULATOR_PROJECT (+40 more)
+Nodes (49): @google-cloud/firestore, assertS2OwnedDocument(), Doc, executeS2ScopedCrud(), noSecrets(), reject(), S2_COLLECTION, S2_CONFIRMATION (+41 more)
 
-### Community 7 - "SnapMaster"
-Cohesion: 0.04
-Nodes (78): Adaptive Formation Counter-Matrix & Multi-Team Scouting Platform (v8.1), Deterministic Formation Counter-Matrix Engine, Multi-Tenant Organization & RBAC Model, 1. [`server/types/football.ts`](../../server/types/football.ts) (Modify), 3. Data Contracts & Domain Model Reuse, 6. Headless Tactical Benchmark Engine, Goals, Provenance & Frame-Delta Evidence Interface (+70 more)
+### Community 7 - "formationCounterMatrixEngine.ts"
+Cohesion: 0.11
+Nodes (16): BoxAdvantageAnalysis, computeBoxAdvantage(), ComputeBoxAdvantageParams, GapDefender, GapTelemetry, FormationCluster, FormationCounterMatrixEngine, FormationMatrixEngineOptions (+8 more)
 
 ### Community 8 - "vqcErrors.ts"
-Cohesion: 0.14
-Nodes (13): asVertexInvocationError(), isVertexQuotaExhaustion(), sendAIError(), AuthorizationError, MediaFailedStage, SemanticValidationError, StorageNotConfiguredError, TenantIsolationError (+5 more)
+Cohesion: 0.15
+Nodes (12): asVertexInvocationError(), isVertexQuotaExhaustion(), sendAIError(), AuthorizationError, MediaFailedStage, SemanticValidationError, StorageNotConfiguredError, UploadSessionError (+4 more)
 
 ### Community 9 - "vertexAtomicReservationP7G1025.ts"
 Cohesion: 0.10
-Nodes (32): @google-cloud/firestore, deny(), freezeUnresolvedVertexChargeP7G1025(), hash, pinnedVertexPolicyDigestP7G1025(), positiveSafeInt, reserveVertexBudgetAtomicP7G1025(), stableStringify() (+24 more)
+Nodes (30): deny(), hash, pinnedVertexPolicyDigestP7G1025(), positiveSafeInt, reserveVertexBudgetAtomicP7G1025(), stableStringify(), STATUS, utcPeriod (+22 more)
 
 ### Community 10 - "geminiClient.ts"
-Cohesion: 0.08
-Nodes (39): Current changes (CI-testable without paying), VQC P7-G10.38 — Exact snap-only multimodal inputs and prompt-safe captions, FlagshipInferenceSmokeResult, MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS, verifyFlagshipSmokeOutput(), AIExecutionOptions, GeminiAIService, isTacticalVideoEnabled() (+31 more)
+Cohesion: 0.14
+Nodes (24): 1. High-Level Data Flow, 2. Native Video Ingestion & Frame-Delta Milestone Anchoring, 4. Temporal Evidence Gate Refactoring, 5. Storage Architecture (Firestore Direct), Proposed Architecture, Current changes (CI-testable without paying), VQC P7-G10.38 — Exact snap-only multimodal inputs and prompt-safe captions, GeminiAIService (+16 more)
 
 ### Community 11 - "api.ts"
 Cohesion: 0.05
-Nodes (38): version, isSafeOpponentId(), OPPONENT_ID_PATTERN, sendRouteError(), DUPLICATE_SNAP_TOLERANCE_SECONDS, findDuplicateSnap(), DerivedSnapSituation, deriveOptionalSnapSituation() (+30 more)
+Nodes (37): express@^4.21.2, express, isSafeOpponentId(), OPPONENT_ID_PATTERN, sendRouteError(), TenantIsolationError, DUPLICATE_SNAP_TOLERANCE_SECONDS, findDuplicateSnap() (+29 more)
 
 ### Community 12 - "pathlib"
 Cohesion: 0.05
@@ -617,31 +637,31 @@ Nodes (20): execute_pilot(), load_detector(), main(), preflight(), read_bounded_
 
 ### Community 13 - "mutationDtoSchemas.ts"
 Cohesion: 0.07
-Nodes (28): ConfidenceLevelSchema, DefensiveFrontSchema, FilmAngleSchema, FilmQualitySchema, FormationCounterRuleSchema, PassProtectionSchema, PlaybookCallSchema, RunFamilySchema (+20 more)
+Nodes (29): ConfidenceLevelSchema, CoverageCallSchema, DefensivePersonnelSchema, FilmAngleSchema, PassProtectionSchema, PlaybookCallSchema, RunFamilySchema, TeamStaffRoleSchema (+21 more)
 
 ### Community 14 - "multiclip_tracking_dataset.py"
-Cohesion: 0.12
-Nodes (43): absolute_local_path(), append_ledger_event(), _assert_no_reparse_components(), _assert_within_root(), atomic_write_json(), authorize_clip_operation(), canonical_json(), _exact() (+35 more)
+Cohesion: 0.08
+Nodes (58): clamp_box(), decode_yolox_head(), detect_hog(), detect_rfdetr(), detect_yolox(), infer(), load_rfdetr(), main() (+50 more)
 
 ### Community 15 - "vertexRemoteAuditAdmissionP7G1036.ts"
-Cohesion: 0.09
-Nodes (28): Porta CI antes de todo build remoto (OBRIGATÓRIA, não automatizada no Cloud Build), deny(), expectedCondition, inspectProposedVertexAuditorIamP7G1037(), policy, principal, provider, VertexAuditIamReviewP7G1037 (+20 more)
+Cohesion: 0.18
+Nodes (15): VQC_VERTEX_AUDIT_PRINCIPAL_P7G1035, deny(), Env, validateRemoteLedgerAuditAdmissionP7G1036(), verifyRemoteAuditExternalAccountP7G1036(), VertexRemoteAuditDeniedP7G1036, VQC_VERTEX_AUDIT_REMOTE_REPO_P7G1036, VQC_VERTEX_AUDIT_REMOTE_WORKFLOW_P7G1036 (+7 more)
 
 ### Community 16 - "auditVerificationService.ts"
-Cohesion: 0.06
-Nodes (35): Change, Limits and acceptance, P7-G10.22 — Field-granular SnapMaster transaction safety, Implemented in this PR, Remaining release gates, Verification still required, Verified problem, VQC P7-G10.24 — Atomic coach revision history (IN PROGRESS) (+27 more)
+Cohesion: 0.09
+Nodes (24): Como ler o status, Decisão em aberto (não implementada), Jobs de auditoria de jogo (`gameAuditJobs`), O que o Verify Audit grava, Os três modos, epoch(), LeaseSnapshot, planLeaseAcquisition() (+16 more)
 
 ### Community 17 - "trajectoryTrackingBenchmarkSchema.ts"
 Cohesion: 0.04
 Nodes (53): AggregateMetricsSchema, AthletePredictionSchema, CameraEstimateSchema, CommonOpportunityComparisonSchema, FrozenTrackingConfig, FrozenTrackingConfigSchema, InitialAnchorDiagnosticSchema, InitializationAthleteSchema (+45 more)
 
 ### Community 18 - "formationCompositorP7G10.ts"
-Cohesion: 0.19
-Nodes (15): BackfieldShape, composeOffensiveFormation(), findTermSenses(), FormationCompositionResult, Grouping, inspectSurface(), Spacing, SurfaceCertainty (+7 more)
+Cohesion: 0.13
+Nodes (24): BackfieldShape, composeOffensiveFormation(), findTermSenses(), FormationCompositionResult, Grouping, inspectSurface(), Spacing, SurfaceCertainty (+16 more)
 
 ### Community 19 - "fieldCalibration.ts"
-Cohesion: 0.20
-Nodes (15): applyHomography(), AttackToward, buildFieldMapper(), computeHomography(), FieldMapper, FieldMapperResult, inUnit(), isConvex() (+7 more)
+Cohesion: 0.15
+Nodes (18): applyHomography(), AttackToward, buildFieldMapper(), computeHomography(), estimateSpacingFromNeighbourLine(), FieldMapper, FieldMapperResult, inUnit() (+10 more)
 
 ### Community 20 - "1) NFL Big Data Bowl 2025"
 Cohesion: 0.04
@@ -655,17 +675,17 @@ Nodes (35): absent_point(), affine3(), anchor_for_athlete(), anchor_ratios(), bo
 Cohesion: 0.09
 Nodes (27): Exact-SHA hosted CI verification, Immutable Git ancestry, Integration protections and amendments in this audit branch, Release blockers and decisions outside this audit, VQC P7-G10.7 — Audit of ordered integration: PR #1 → #5, 3. Benchmark evidence sample uniqueness, allowedVerdicts, buildDevelopmentFormationScorecard() (+19 more)
 
-### Community 23 - ".ask"
-Cohesion: 0.21
-Nodes (14): computeTopMode(), CopilotAskOptions, CopilotEngine, CopilotScope, formatCoverageDisplayName(), KeyMetricSummary, TOPIC_NAME, TOPIC_QUESTION (+6 more)
+### Community 23 - "demoSeedData.ts"
+Cohesion: 0.09
+Nodes (21): SEED_CLIPS, SEED_COUNTER_RULES, SEED_GAMES, SEED_OPPONENTS, SEED_PLAYBOOKS, SEED_PLAYERS, SEED_QC_REVIEWS, SEED_RAW_OBSERVATIONS (+13 more)
 
 ### Community 24 - "singleFrameBenchmark.ts"
 Cohesion: 0.05
-Nodes (46): assessCoachFormationReference(), CoachFormationInput, CoachFormationInputSchema, CoachFormationReference, add(), AGENTS, BenchmarkCase, BenchmarkMetric (+38 more)
+Nodes (39): assessCoachFormationReference(), CoachFormationInput, CoachFormationInputSchema, CoachFormationReference, add(), AGENTS, BenchmarkCase, BenchmarkMetric (+31 more)
 
 ### Community 25 - "formationRules.ts"
-Cohesion: 0.08
-Nodes (42): DEEP_SECONDARY_COVERAGES, SemanticValidationResult, SemanticValidator, SPLIT_SAFETY_COVERAGES, assessFormationGeometry(), assessQcFormationRecount(), canonicalFormationFamilyFromGeometry(), canonicalFormationNameFromGeometry() (+34 more)
+Cohesion: 0.07
+Nodes (45): DEEP_SECONDARY_COVERAGES, SemanticValidationResult, SPLIT_SAFETY_COVERAGES, buildAdvanceScoutBrief(), buildSpecialTeamsBrief(), usable(), assessFormationGeometry(), assessQcFormationRecount() (+37 more)
 
 ### Community 26 - "cv2"
 Cohesion: 0.07
@@ -673,19 +693,19 @@ Nodes (33): decode_outputs(), detect(), _infer(), letterbox(), main(), person_bo
 
 ### Community 27 - "vqc-p7g1045-staging-readiness-census.test.ts"
 Cohesion: 0.11
-Nodes (22): ScoutCohortReportP7G1043, deny(), loadAndEvaluateDevelopmentCohortP7G1044(), ReadDB, Row, ScoutCohortReadDeniedP7G1044, ScoutCohortReadRequestSchemaP7G1044, snapId (+14 more)
+Nodes (26): ScoutCohortReportP7G1043, deny(), loadAndEvaluateDevelopmentCohortP7G1044(), ReadDB, Row, ScoutCohortReadDeniedP7G1044, ScoutCohortReadRequestSchemaP7G1044, snapId (+18 more)
 
 ### Community 28 - "gcpConfig.ts"
-Cohesion: 0.06
-Nodes (31): Cloud Run & Storage Configuration (`scripts/verify-cors-and-infra.ts`), dotenv, firebase, firebase-admin, main(), config, fetchActiveBucketCors(), main() (+23 more)
+Cohesion: 0.07
+Nodes (24): 3. Infrastructure & Live Firestore Migration Report, Cloud Run & Storage Configuration (`scripts/verify-cors-and-infra.ts`), Live Firestore Backfill (`scripts/run-migration.ts`), firebase-admin@^14.5.0, firebase-admin, main(), config, BucketCorsEntry (+16 more)
 
 ### Community 29 - "annotate-trajectories-offline.py"
 Cohesion: 0.12
 Nodes (33): atomic_write_json(), build_parser(), build_recovery_draft(), is_number(), main(), parse_args(), prepare_legacy_recovery(), read_legacy_recovery() (+25 more)
 
 ### Community 30 - "TacticalField2D.tsx"
-Cohesion: 0.05
-Nodes (64): DefensiveAlignment, DefensiveFront, DefensivePersonnel, OffensivePersonnel, useOptionalAuth(), applyDefensiveAlignment(), applyShellToSafeties(), byX() (+56 more)
+Cohesion: 0.11
+Nodes (24): DefensiveAlignment, DefensivePersonnel, OffensivePersonnel, useOptionalAuth(), BoxAdvantageAnalysis, FIELD_CHIP_ON, fieldChipTone(), FormationPreset (+16 more)
 
 ### Community 31 - "env"
 Cohesion: 0.05
@@ -693,23 +713,23 @@ Nodes (41): CI, FIREBASE_CLI_DISABLE_UPDATE_CHECK, FIREBASE_TOKEN, GCP_PROJECT_I
 
 ### Community 32 - "footballSchemas.ts"
 Cohesion: 0.06
-Nodes (29): BreakdownPointSchema, CENSUS_VERTEX_SCHEMA, CONFIDENCE_ENUM, CoverageCallSchema, DefensivePersonnelSchema, FieldConfidenceMapSchema, FilmTaggerObservationSchema, FilmTaggerResponseSchema (+21 more)
+Nodes (30): BreakdownPointSchema, CENSUS_VERTEX_SCHEMA, CONFIDENCE_ENUM, DefensiveFrontSchema, FieldConfidenceMapSchema, FilmQualitySchema, FilmTaggerObservationSchema, FilmTaggerResponseSchema (+22 more)
 
 ### Community 33 - "app.ts"
 Cohesion: 0.08
 Nodes (39): web, anonBtn, apiKey, checkGet(), checkToken(), coach, connectStatus, controls() (+31 more)
 
 ### Community 34 - "normalizedCurriculum.ts"
-Cohesion: 0.12
-Nodes (35): RFC-4180, csv(), jsonl(), main(), option(), CurriculumAgent, formatCurriculumContext(), KnowledgePolicy (+27 more)
+Cohesion: 0.10
+Nodes (38): RFC-4180, Core record, Intended pipeline, VQC v7.2 — Normalized External Curriculum Schema, csv(), jsonl(), main(), option() (+30 more)
 
 ### Community 35 - "pairedVisualGroundingP740.ts"
-Cohesion: 0.11
-Nodes (28): boundedJson(), runPairedOfflineVisualBenchmark(), AREA, areaBand(), CAMERA, comparePairedDevelopmentDetectors(), Counter, counts() (+20 more)
+Cohesion: 0.05
+Nodes (51): Diagnostic interpretation, Explicit non-goals and next phase, Motivation, Run it locally on independently authorized DEVELOPMENT assets, Verification gates, VQC 7.4.0 — Visual Grounding: paired detector baseline (phase A), Measurement, Next objective work (+43 more)
 
 ### Community 36 - "filmTagger.ts"
-Cohesion: 0.09
-Nodes (45): buildAdvanceScoutBrief(), buildSpecialTeamsBrief(), usable(), FORMATION_TERM_SENSES, ADVANCE_SCOUT_SYSTEM_PROMPT, SPECIAL_TEAMS_SYSTEM_PROMPT, EXTERNAL_CURRICULUM_VERSION, EXTERNAL_SOURCE_REGISTRY (+37 more)
+Cohesion: 0.11
+Nodes (40): FORMATION_TERM_SENSES, SPECIAL_TEAMS_SYSTEM_PROMPT, EXTERNAL_CURRICULUM_VERSION, EXTERNAL_SOURCE_REGISTRY, ExternalCurriculumSource, VQC_BIG_DATA_BOWL_MEMORY, VQC_EXTERNAL_CURRICULUM_CORE, VQC_EXTERNAL_FORMATION_MEMORY (+32 more)
 
 ### Community 37 - "evaluate-trajectory-tracking-offline.py"
 Cohesion: 0.12
@@ -721,11 +741,11 @@ Nodes (34): Learning Record Format, Numbering, Optional sections, Supersession, 
 
 ### Community 39 - "vqc-v62-hardening.test.ts"
 Cohesion: 0.05
-Nodes (63): 12. VQC v6.2.2 — Post-Update Deep Audit Remediation & 6-Gate Final Certification, 13. VQC v6.2.3 — Reliability & Evidence Integrity Certification (Gates 1–6), 14. VQC v7.0.0 — Reliability, Evidence Integrity & 27-Clip Acceptance Certification, 1.1 The Evidence Hierarchy, 1. Mission & Core Philosophy, 2. Zero-Fabrication & Camera-Awareness Mandate, 3. Production Cloud Architecture, VQC v6.0 Master Specification — Virtual Quality Control & Advance Scout (+55 more)
+Nodes (69): Actionable Findings by Priority, 🔴 Blockers (Must Resolve Before Implementation), 🟡 Major Findings (Architectural, Algorithmic & Structural), 🟢 Nit Findings (Clarity, Conventions & Polish), Analytical Execution Pipeline, 2. Requirement-to-Codebase Audit Checklist (Section 75), 11.1 Root Cause Resolved (`GAME-1791247036794`), 11. VQC v6.2.1 — Evidence-Verified Audit Completion & Post-Update Validation Fixes (+61 more)
 
 ### Community 40 - "FormationOntologyReviewPanel.tsx"
-Cohesion: 0.09
-Nodes (28): zod, assessFormationOntologyAnnotation(), count, FORMATION_ANNOTATION_CONTRACT, FormationOntologyAnnotation, FormationOntologyAnnotationSchema, FormationOntologyAssessment, side (+20 more)
+Cohesion: 0.07
+Nodes (34): GitHub-hosted validation / security checkpoint (2026-10-25), Interface, P7-G10.4 — Formação detalhada na revisão do treinador, Persistência segregada, Portões de validação antes de ativação, zod, assessFormationOntologyAnnotation(), count (+26 more)
 
 ### Community 41 - "diagnose-multiclip-supervisor-risk-offline.py"
 Cohesion: 0.08
@@ -736,16 +756,16 @@ Cohesion: 0.05
 Nodes (37): scripts, audit:dev:readiness:wif, audit:vertex:readonly, audit:vertex:wif, benchmark:detectors:paired, benchmark:film, benchmark:visual:offline, build (+29 more)
 
 ### Community 43 - "i18n.ts"
-Cohesion: 0.05
-Nodes (49): Task 3: Shared team access, creation, and management screens, react-dom, allPortugueseSourcePairs, localeLabels, nativeSourceTranslations, pairs, portugueseSourcePairs, preferredLocale() (+41 more)
+Cohesion: 0.10
+Nodes (24): allPortugueseSourcePairs, localeLabels, nativeSourceTranslations, pairs, portugueseSourcePairs, preferredLocale(), resolveLocale(), supportedLocales (+16 more)
 
 ### Community 44 - "vertexReconciliationCaseP7G1029.ts"
 Cohesion: 0.16
 Nodes (13): deny(), hex, maxCents, prepareVertexReconciliationCaseP7G1029(), VertexExternalBillingClaimP7G1029, VertexExternalBillingClaimSchemaP7G1029, VertexReconciliationCaseErrorP7G1029, VertexReconciliationCaseP7G1029 (+5 more)
 
 ### Community 45 - "authMiddleware.ts"
-Cohesion: 0.05
-Nodes (32): AuthenticatedCoach, createMediaSessionToken(), defaultMediaSessionManager, Express, FirestoreDbLike, FirestoreTransactionLike, FORBIDDEN_QUERY_CREDENTIAL_KEYS, FORBIDDEN_QUERY_CREDENTIAL_NORMALIZED (+24 more)
+Cohesion: 0.08
+Nodes (21): AuthenticatedCoach, clearMediaSessionCookie(), defaultMediaSessionManager, Express, FORBIDDEN_QUERY_CREDENTIAL_KEYS, FORBIDDEN_QUERY_CREDENTIAL_NORMALIZED, getMediaSessionSecurityDiagnostics(), hasForbiddenQueryCredential() (+13 more)
 
 ### Community 46 - "Issue tracker: GitHub"
 Cohesion: 0.04
@@ -760,36 +780,36 @@ Cohesion: 0.14
 Nodes (33): data.google_project.current, Terraform module: infra, google_artifact_registry_repository.vqc_repo, google_cloud_run_v2_service_iam_member.public_invoker, google_cloud_run_v2_service.vqc_app, google_firestore_database.default, google_project_iam_member.runtime_firestore, google_project_iam_member.runtime_vertex_ai (+25 more)
 
 ### Community 49 - "validate.py"
-Cohesion: 0.12
-Nodes (17): count_bullets(), extract_code_blocks(), extract_fenced_spans(), extract_headings(), extract_indented_code_blocks(), extract_inline_codes(), extract_paths(), extract_urls() (+9 more)
+Cohesion: 0.06
+Nodes (32): benchmark_pair(), count_tokens(), main(), print_table(), count_bullets(), extract_code_blocks(), extract_fenced_spans(), extract_headings() (+24 more)
 
-### Community 50 - "detect-players-offline.py"
-Cohesion: 0.20
-Nodes (15): clamp_box(), decode_yolox_head(), detect_hog(), detect_rfdetr(), detect_yolox(), infer(), load_rfdetr(), main() (+7 more)
+### Community 50 - "Games.tsx"
+Cohesion: 0.14
+Nodes (19): buildOptionalCoachFilmIngestContext(), StorageConfigStatus, OpponentRecord, ActionMenuItem, applyPreUploadToAll(), BulkTask, CAMERA_ANGLE_OPTIONS, VideoUploadZone() (+11 more)
 
 ### Community 51 - "vertexOrphanDiscoveryP7G1028.ts"
-Cohesion: 0.11
-Nodes (21): P7-G10.28 — Bounded read-only discovery of orphaned Vertex funds, Scope, Still blocking release — issue #11, Verification, VertexBudgetReservationRecordSchemaP7G1025, deny(), OrphanQuarantineResultP7G1027, quarantineStaleVertexReservationP7G1027() (+13 more)
+Cohesion: 0.10
+Nodes (24): Scope, VertexBudgetReservationRecordSchemaP7G1025, deny(), OrphanQuarantineResultP7G1027, quarantineStaleVertexReservationP7G1027(), VertexOrphanQuarantineErrorP7G1027, VQC_VERTEX_MIN_ORPHAN_AGE_MS_P7G1027, deny() (+16 more)
 
 ### Community 52 - "VQC P8.4 — Desktop Chromium interaction gate (synthetic only)"
 Cohesion: 0.33
 Nodes (5): Explicit limitations, Implementation, Local opt-in, Rationale, VQC P8.4 — Desktop Chromium interaction gate (synthetic only)
 
 ### Community 53 - "CloudStorageService"
-Cohesion: 0.07
-Nodes (18): 11.1 Root Cause Resolved (`GAME-1791247036794`), 11. VQC v6.2.1 — Evidence-Verified Audit Completion & Post-Update Validation Fixes, 15. VQC v7.1.1 — Foundational Football Memory Expansion & Dynamic Site Version, 16. VQC v7.2.0 — External Football Curriculum & Multisource Benchmark Memory, 1. Defect Matrix (Audit Findings → Fixes → Verification), 2. Milestone 1 Real Browser E2E Verification Report, 3. Infrastructure & Live Firestore Migration Report, 4. Final 25-Item Verification Table (+10 more)
+Cohesion: 0.10
+Nodes (11): 1. Defect Matrix (Audit Findings → Fixes → Verification), readOwnedFrame(), CloudStorageService, StorageCleanupService, ClipRecord, FieldClassificationEvidence, isInconsistentSnapRecord(), MediaErrorMetadata (+3 more)
 
 ### Community 54 - "syntheticGcsPilotP05.ts"
-Cohesion: 0.10
-Nodes (23): allowedBuckets, assertPilotBucketPolicy(), assertPilotConfiguration(), assertPilotImpersonatedAdc(), assertPilotLocalAdc(), assertPilotMedia(), PILOT_ADC_ACCOUNT_SUFFIX, PILOT_EXPECTED_LOCATION (+15 more)
+Cohesion: 0.11
+Nodes (23): CoachTacticalReferenceInputSchema, allowedBuckets, assertPilotBucketPolicy(), assertPilotConfiguration(), assertPilotImpersonatedAdc(), assertPilotLocalAdc(), assertPilotMedia(), PILOT_ADC_ACCOUNT_SUFFIX (+15 more)
 
 ### Community 55 - "PlayDiagramEditor.tsx"
 Cohesion: 0.14
 Nodes (28): PlayRoute, PlayRouteEnd, PlayRoutePattern, DISTRIBUTIONS, FIELD_HASH_PROFILE_LABELS, FIELD_ZONE_LABELS, PlayDiagramEditor(), buildPassingConceptRoutes() (+20 more)
 
 ### Community 56 - "vqc-p7g1032-exact-media-selection.test.ts"
-Cohesion: 0.10
-Nodes (23): P7-G10.31 — Offline bounded multimodal media envelope, Purpose, What is still required, VQC P7-G10.32 — Outgoing multimodal payload bound to money gate, deny(), ExactMediaCheckErrorP7G1032, ExactMediaCheckP7G1032, verifyExactPaidMediaSelectionP7G1032() (+15 more)
+Cohesion: 0.17
+Nodes (14): P7-G10.31 — Offline bounded multimodal media envelope, Purpose, What is still required, deny(), finite(), integer(), safeGcsObject(), validateVertexMediaEnvelopeP7G1031() (+6 more)
 
 ### Community 57 - "Test-Driven Development (TDD)"
 Cohesion: 0.06
@@ -824,8 +844,8 @@ Cohesion: 0.09
 Nodes (27): CalibrationAthleteComparisonSchema, CalibrationFrameComparisonSchema, CalibrationRecordBaseSchema, ComparisonStatsSchema, DatasetContextSchema, documentFields, FrameBaseSchema, parseTrajectoryCalibration() (+19 more)
 
 ### Community 65 - "cameraHintPairedDevelopmentP7G1020.ts"
-Cohesion: 0.09
-Nodes (28): CameraAngleSchema, SingleFramePredictionSchema, ArmSchema, CAMERA_HINT_EXPERIMENT_CONTRACT, CAMERA_HINT_PAIR_POLICY, CameraHintGateCode, CameraHintPairedCounts, CameraHintPairedObservation (+20 more)
+Cohesion: 0.10
+Nodes (27): SingleFramePredictionSchema, ArmSchema, CAMERA_HINT_EXPERIMENT_CONTRACT, CAMERA_HINT_PAIR_POLICY, CameraHintGateCode, CameraHintPairedCounts, CameraHintPairedObservation, CameraHintPairedObservationSchema (+19 more)
 
 ### Community 66 - "trajectoryGoldSchema.ts"
 Cohesion: 0.07
@@ -836,8 +856,8 @@ Cohesion: 0.12
 Nodes (23): action, digest, id, OFFLINE_GOVERNANCE_CONTRACT, OFFLINE_LEDGER_GENESIS_SHA256, OfflineGovernanceEvent, OfflineGovernanceEventBody, OfflineGovernanceEventBodySchema (+15 more)
 
 ### Community 68 - "playDiagramState.ts"
-Cohesion: 0.19
-Nodes (15): assessPlayDiagramReadiness(), PlayClassificationEvidence, PlayDiagramReadinessIssue, PlayFieldHashProfile, PlayFieldPosition, PlayFieldZone, PlayStatus, createEmptyPlay() (+7 more)
+Cohesion: 0.20
+Nodes (14): assessPlayDiagramReadiness(), PlayClassificationEvidence, PlayDiagramReadinessIssue, PlayFieldHashProfile, PlayFieldPosition, PlayFieldZone, PlayStatus, createEmptyPlay() (+6 more)
 
 ### Community 69 - "test_offline_trajectory_annotator.py"
 Cohesion: 0.14
@@ -852,12 +872,12 @@ Cohesion: 0.07
 Nodes (25): Bad agent brief, Behavioral, not procedural, Complete acceptance criteria, Durability over precision, Examples, Explicit scope boundaries, Good agent brief (bug), Good agent brief (enhancement) (+17 more)
 
 ### Community 72 - "client.ts"
-Cohesion: 0.09
-Nodes (29): Task 3: Studio navigation, library, search, and template selection, Task 5: Install creation, ordering, presentation, and export, FormationTemplateInput, PlayDiagramInput, PlayInstallInput, PlayInstall, fetchJson(), getAuthHeaders() (+21 more)
+Cohesion: 0.08
+Nodes (38): Review Focus, Task 2: Zod boundary, team-scoped persistence, and revision-safe API, Task 3: Studio navigation, library, search, and template selection, Task 4: Two-side SVG play editor and 11-vs-11 guarantees, Task 5: Install creation, ordering, presentation, and export, Task 6: Safe legacy import, integrated verification, and visual review, FormationTemplateInput, PlayDiagramInput (+30 more)
 
 ### Community 73 - "playDiagram.ts"
-Cohesion: 0.13
-Nodes (19): Task 1: Domain models, readiness rules, and formation compatibility, assessAuthoredFormationCompatibility(), BACKFIELD_ROLES, distributionFromDiagram(), ELIGIBLE_ROLES, FormationCompatibility, FormationCompatibilityInput, FormationCompatibilityStatus (+11 more)
+Cohesion: 0.10
+Nodes (21): Task 1: Domain models, readiness rules, and formation compatibility, BACKFIELD_ROLES, distributionFromDiagram(), ELIGIBLE_ROLES, FormationCompatibility, FormationCompatibilityInput, FormationCompatibilityStatus, KNOWN_DISTRIBUTIONS (+13 more)
 
 ### Community 74 - "supervise-multiathlete-tracking-offline.py"
 Cohesion: 0.16
@@ -868,12 +888,12 @@ Cohesion: 0.17
 Nodes (4): OfflineSupervisorRiskDiagnosticTests, read_json(), SyntheticRiskFixture, write_json()
 
 ### Community 76 - "playerCensus.ts"
-Cohesion: 0.09
-Nodes (27): ACROSS, acrossToOffenseLane(), acrossToOffenseSide(), CENSUS_ROLES, CensusApplication, CensusDerivation, CensusPlacement, CensusPlayer (+19 more)
+Cohesion: 0.06
+Nodes (40): CAMERA_ANGLE_FILM_MAP, CAMERA_VIEW_GUIDANCE, CameraAngleSchema, CoachFilmUploadSelection, DIRECTION_HINT, FilmIngestContext, FilmIngestContextSchema, JerseyColorSchema (+32 more)
 
 ### Community 77 - "multiClipTrackingDatasetSchema.ts"
-Cohesion: 0.06
-Nodes (45): ArtifactLineageSchema, AssignmentEntrySchema, CanonicalIntegerStringSchema, canonicalJson(), canonicalSplitAssignment(), computeIntakePayloadSha256(), computeSplitAssignmentSha256(), IntakeIdSchema (+37 more)
+Cohesion: 0.08
+Nodes (25): ArtifactLineageSchema, AssignmentEntrySchema, CanonicalIntegerStringSchema, IntakeIdSchema, MULTICLIP_DATASET_VERSION, MULTICLIP_INTAKE_LEDGER_VERSION, MULTICLIP_INTAKE_VERSION, MultiClipClipSchema (+17 more)
 
 ### Community 79 - "compress.py"
 Cohesion: 0.05
@@ -888,8 +908,8 @@ Cohesion: 0.14
 Nodes (21): CameraStep, clamp(), estimateCamera(), findMatch(), GrayTrackingFrame, INDEPENDENT_TRACKER_VERSION, IndependentTrackingResult, Match (+13 more)
 
 ### Community 82 - "costIntelligence.ts"
-Cohesion: 0.11
-Nodes (21): AiCostReport, AiUsageEvent, AuditCostSummary, buildAiCostReport(), CostRow, CostSettingsSchema, DEFAULT_COST_SETTINGS, GameCostSummary (+13 more)
+Cohesion: 0.07
+Nodes (36): isTacticalVideoEnabled(), AiUsageEvent, AuditCostSummary, buildAiCostReport(), CostRow, CostSettingsSchema, DEFAULT_COST_SETTINGS, GameCostSummary (+28 more)
 
 ### Community 83 - "caveman-compress/README.md"
 Cohesion: 0.08
@@ -904,12 +924,12 @@ Cohesion: 0.16
 Nodes (13): _apply(), build_mapper(), to_diagram(), compare(), _convex(), _homography(), main(), _signed_area() (+5 more)
 
 ### Community 86 - "copilotLanguage.ts"
-Cohesion: 0.09
-Nodes (27): COMPARE_WORDS, CopilotTopic, DATA_TOPICS, DownDistance, downLabel(), editDistance(), GameScope, gameTime() (+19 more)
+Cohesion: 0.11
+Nodes (31): computeTopMode(), CopilotEngine, CopilotScope, formatCoverageDisplayName(), KeyMetricSummary, TOPIC_NAME, TOPIC_QUESTION, COMPARE_WORDS (+23 more)
 
-### Community 87 - "costIntelligence.ts"
-Cohesion: 0.13
-Nodes (18): Design, Remaining blockers, Synthetic tests, VQC P7-G10.27 — Synthetic provider failure and crash quarantine, ProposedPaidMediaP7G1032, AiCostAgent, gateCeilingsFor(), MeterContext (+10 more)
+### Community 87 - "aiUsageMeter.ts"
+Cohesion: 0.05
+Nodes (42): Implemented (isolated from inference), VQC P7-G10.25 — Firestore monetary reservation prototype, What this does NOT solve, Why the current cost meter is insufficient, Implemented, Operational boundary, Outstanding blockers before an actual paid inference, Synthetic verification scope (+34 more)
 
 ### Community 88 - "@google-cloud/firestore"
 Cohesion: 0.16
@@ -932,8 +952,8 @@ Cohesion: 0.09
 Nodes (19): ADR Format, Numbering, Optional sections, Template, What qualifies, When to offer an ADR, GLOSSARY.md Format, Rules (+11 more)
 
 ### Community 93 - "filmShortcuts.ts"
-Cohesion: 0.16
-Nodes (17): ARROW_OF, ArrowGestureEvent, ArrowHold, arrowOfCommand(), FAST_SEEK_SECONDS, FAST_SPEED, FAST_TICK_MS, FILM_SHORTCUT_HELP (+9 more)
+Cohesion: 0.23
+Nodes (15): ARROW_OF, ArrowGestureEvent, arrowOfCommand(), FAST_SEEK_SECONDS, FAST_SPEED, FAST_TICK_MS, FILM_SHORTCUT_HELP, FilmArrow (+7 more)
 
 ### Community 94 - "steps"
 Cohesion: 0.09
@@ -952,12 +972,12 @@ Cohesion: 0.11
 Nodes (20): CoordinateSchema, DraftCoordinateSchema, FormationTemplateBaseSchema, FormationTemplateMutationSchema, FormationTemplateSchema, InstallItemSchema, PlayDiagramBaseSchema, PlayDiagramMutationSchema (+12 more)
 
 ### Community 98 - "FilmPlayer.tsx"
-Cohesion: 0.11
-Nodes (28): MediaPlaybackStatus, SnapMediaUrlsResponse, findPristinePlaceholder(), isPristinePlaceholder(), PlaceholderCandidate, buildAuthenticatedMediaUrl(), canCoachConfirmSnapMoment(), describeMediaPlaybackState() (+20 more)
+Cohesion: 0.22
+Nodes (14): MediaPlaybackStatus, SnapMediaUrlsResponse, buildAuthenticatedMediaUrl(), canCoachConfirmSnapMoment(), describeMediaPlaybackState(), FilmPlayer(), MediaStateDescriptor, Props (+6 more)
 
 ### Community 99 - "FilmRoom.tsx"
-Cohesion: 0.11
-Nodes (31): isAlignmentCurrent(), CoachSnapSituationEditor(), browserStorage(), CoachTip(), describeDefenseReading(), AgentHeader(), Panel(), QcFlag() (+23 more)
+Cohesion: 0.08
+Nodes (33): CoachFieldLayoutInput, isAlignmentCurrent(), api, CoachFormationReferencePanel(), CoachSnapSituationEditor(), describeDefenseReading(), CoachFieldLayoutBoard(), Player (+25 more)
 
 ### Community 100 - "substitutions"
 Cohesion: 0.10
@@ -1000,12 +1020,12 @@ Cohesion: 0.12
 Nodes (15): AdmissionScreening, OfflineDevelopmentAdmissionPacket, OfflineDevelopmentAdmissionPacketSchema, screenDevelopmentAdmissionPacket(), AdmissionReviewResultP7G109, canonicalJson(), id, ReviewApprovalP7G109Schema (+7 more)
 
 ### Community 110 - "cloudStorageService.ts"
-Cohesion: 0.06
-Nodes (42): combineGraphs(), extractDotBlocks(), extractGraphBody(), main(), renderToSvg(), BrowserPutChunkLog, cleanupE2ECoachWorkspaceViaApi(), createEphemeralE2ECoachAccount() (+34 more)
+Cohesion: 0.04
+Nodes (56): combineGraphs(), extractDotBlocks(), extractGraphBody(), main(), renderToSvg(), dotenv, xlsx, BrowserPutChunkLog (+48 more)
 
 ### Community 111 - "vqc-p06-staging-build-only.test.ts"
-Cohesion: 0.11
-Nodes (11): cp, fs, Module, path, require, {validateCiMediaLock,specs}, workflow, picomatch (+3 more)
+Cohesion: 0.08
+Nodes (14): cp, fs, Module, path, assertStagingBuildOnly(), cfg, require, require (+6 more)
 
 ### Community 112 - "Session diagnosis: <session-id>"
 Cohesion: 0.11
@@ -1016,24 +1036,24 @@ Cohesion: 0.23
 Nodes (10): assertOwnedGcsPath(), deleteGcsGenerationSafely(), gcsObjectLockKey(), GcsVerifiedObject, PinnedGcsProvider, S3GcsSafetyError, SafeDeleteOptions, validPart() (+2 more)
 
 ### Community 114 - "package.json"
-Cohesion: 0.12
-Nodes (23): devDependencies, autoprefixer@^10.4.21, esbuild@^0.28.0, playwright-core@^1.63.0, tailwindcss@^4.3.3, tsx@^4.21.0, @types/express@^4.17.21, @types/node@^22.14.0 (+15 more)
+Cohesion: 0.10
+Nodes (26): devDependencies, autoprefixer@^10.4.21, esbuild@^0.28.0, playwright-core@^1.63.0, tailwindcss@^4.3.3, tsx@^4.21.0, @types/express@^4.17.21, @types/node@^22.14.0 (+18 more)
 
 ### Community 115 - "fill"
-Cohesion: 0.09
-Nodes (77): Changes, Observed risk, lucide-react, STType, fill(), api, AuthenticatedWorkspace(), ConfidenceBadge() (+69 more)
+Cohesion: 0.08
+Nodes (74): Changes, Observed risk, LiveTendencyRow, FormationCounterCard, fill(), AuthenticatedWorkspace(), ConfidenceBadge(), CoachCopilotLauncher() (+66 more)
 
 ### Community 116 - "developmentVisualCohortP7G1017.ts"
-Cohesion: 0.19
-Nodes (17): VisualFrameMetrics, approx(), buildDevelopmentVisualCohortScorecard(), checkedMetrics(), Counts, DevelopmentVisualCohortScorecard, finish(), Internal (+9 more)
+Cohesion: 0.18
+Nodes (15): approx(), checkedMetrics(), Counts, DevelopmentVisualCohortScorecard, finish(), Internal, requireOriginalEvaluatedReport(), rounded() (+7 more)
 
 ### Community 117 - "shellReconciliation.ts"
-Cohesion: 0.12
-Nodes (18): AgentShellReadingSchema, appendHumanDecision(), HIGH_SAFETY_MIN_DEPTH_YARDS, HumanShellDecision, HumanShellDecisionSchema, MAX_LOOKBACK_SECONDS, nonEmpty, reconcileShell() (+10 more)
-
-### Community 118 - "vqc-p04-synthetic-film-pipeline-emulator.test.ts"
 Cohesion: 0.08
-Nodes (18): express@^4.21.2, express, vite, createApp(), forwardAsyncErrors(), PORT, handleLocalUploadChunk(), LOCAL_UPLOAD_CHUNK_MAX_BYTES (+10 more)
+Nodes (29): Step 1 — Inventory the workflows, Step 2 — Name them, Step 3 — Propose, then apply, Step 4 — Verify, Step 5 — Report, AgentShellReadingSchema, appendHumanDecision(), HIGH_SAFETY_MIN_DEPTH_YARDS (+21 more)
+
+### Community 118 - "vqc-local-storage-mode.test.ts"
+Cohesion: 0.17
+Nodes (7): handleLocalUploadChunk(), KEYS, serve(), mime, policy, root, server
 
 ### Community 119 - "compilerOptions"
 Cohesion: 0.11
@@ -1049,7 +1069,7 @@ Nodes (18): Task 4: Team-colored end zones and exact-position viewport, buildZig
 
 ### Community 122 - "vqc-p7g1045-staging-readiness-census.test.ts"
 Cohesion: 0.12
-Nodes (21): Db, deny(), inspectScoutDevelopmentReadinessP7G1045(), invalidReviewCodes, ScoutReadinessDeniedP7G1045, ScoutReadinessReportP7G1045, verifyScoutReadinessAdmissionP7G1045(), VQC_COHORT_READINESS_SCAN_LIMIT_P7G1045 (+13 more)
+Nodes (23): Db, deny(), inspectScoutDevelopmentReadinessP7G1045(), invalidReviewCodes, ScoutReadinessDeniedP7G1045, ScoutReadinessReportP7G1045, verifyScoutReadinessAdmissionP7G1045(), VQC_COHORT_READINESS_SCAN_LIMIT_P7G1045 (+15 more)
 
 ### Community 123 - "trackingClipAnchorSchema.ts"
 Cohesion: 0.13
@@ -1087,9 +1107,9 @@ Nodes (16): parseTrackingBenchmarkReport(), parseTrackingInitialization(), parse
 Cohesion: 0.12
 Nodes (14): Phase boundaries, Primary and secondary sources, The five options, The tree, These are judgement calls, Ask Matt, Codebase health, Context hygiene (+6 more)
 
-### Community 132 - "FormationTemplate"
-Cohesion: 0.15
-Nodes (10): Global Constraints, Review Focus, Task 2: Zod boundary, team-scoped persistence, and revision-safe API, Task 4: Two-side SVG play editor and 11-vs-11 guarantees, Task 6: Safe legacy import, integrated verification, and visual review, VQC Playbook and Installs Implementation Plan, FormationTemplate, Props (+2 more)
+### Community 132 - "vqc-secondary-reading.test.ts"
+Cohesion: 0.11
+Nodes (18): applyDefensiveAlignment(), applyShellToSafeties(), byX(), DB_Y, LB_SIDE_X, LB_Y, NICKEL_X, parseShell() (+10 more)
 
 ### Community 133 - "Root Cause Tracing"
 Cohesion: 0.12
@@ -1107,13 +1127,9 @@ Nodes (15): 1. Authority, 2. Commitment, 3. Scarcity, 4. Social Proof, 5. Unity,
 Cohesion: 0.17
 Nodes (8): evaluateEvidenceForCurrentAnalysis(), EvidenceGateReason, EvidenceGateResult, filterCurrentVerifiedEvidence(), VersionedEvidence, TemporalSnap, outcomeOf(), stamp()
 
-### Community 137 - "DirectResumableUploader"
-Cohesion: 0.17
-Nodes (8): InitiateUploadP03, MAX_RESUMABLE_UPLOAD_BYTES_P03, schema, typeByExt, validateInitiateUploadP03(), DirectResumableUploader, resolveUploadMimeP03(), base
-
 ### Community 138 - "VQC — Instruções compartilhadas para agentes de engenharia"
-Cohesion: 0.13
-Nodes (13): Convenções de implementação, Entrega de cada tarefa, Fluxo de colaboração (evitar conflitos Codex × ChatGPT), Leitura inicial por tarefa, Missão, Restrições inegociáveis, Verificação padrão, VQC — Instruções compartilhadas para agentes de engenharia (+5 more)
+Cohesion: 0.25
+Nodes (8): Convenções de implementação, Entrega de cada tarefa, Fluxo de colaboração (evitar conflitos Codex × ChatGPT), Leitura inicial por tarefa, Missão, Restrições inegociáveis, Verificação padrão, VQC — Instruções compartilhadas para agentes de engenharia
 
 ### Community 139 - "Diagnosing Bugs"
 Cohesion: 0.13
@@ -1132,12 +1148,12 @@ Cohesion: 0.13
 Nodes (14): 1a. Native Worktree Tools (preferred), 1b. Git Worktree Fallback, Common Rationalizations, Create the Worktree, Directory Selection, Overview, Quick Reference, Report (+6 more)
 
 ### Community 143 - "Writing Skills"
-Cohesion: 0.09
-Nodes (23): Code Examples, Common Rationalizations for Skipping Testing, Directory Structure, Discovery Workflow, File Organization, Flowchart Usage, Match the Form to the Failure, Overview (+15 more)
+Cohesion: 0.13
+Nodes (15): Code Examples, Common Rationalizations for Skipping Testing, Directory Structure, Discovery Workflow, Flowchart Usage, Match the Form to the Failure, Overview, Skill Creation Checklist (TDD Adapted) (+7 more)
 
 ### Community 144 - "yardNumberReading.ts"
 Cohesion: 0.21
-Nodes (12): CoachFieldCalibrationSchema, runOfflineScriptJson(), parseYardNumberReading(), reading, runYardNumberReading(), YardNumberReading, yardNumberReadingConfig(), YardNumberReadingSchema (+4 more)
+Nodes (12): CoachFieldCalibrationSchema, parseYardNumberReading(), reading, runYardNumberReading(), YardNumberReading, yardNumberReadingConfig(), YardNumberReadingSchema, YardNumberRequestCalibrationSchema (+4 more)
 
 ### Community 145 - "prepare-trajectory-tracking-initialization.py"
 Cohesion: 0.40
@@ -1208,36 +1224,36 @@ Cohesion: 0.15
 Nodes (12): 1. Fragments, 2. One word when one word is enough, 3. Each fact once, 4. Cut conjunctions only when order survives, 5. Tool runs, 6. Never perform, Floor, Persistence (+4 more)
 
 ### Community 162 - "defensiveAlignment.ts"
-Cohesion: 0.14
-Nodes (16): AlignmentContext, AlignmentSide, DL_TECHNIQUES, DlTechnique, LB_DEPTHS, LbDepth, NickelSide, normalizeDefensiveAlignment() (+8 more)
+Cohesion: 0.13
+Nodes (15): AlignmentContext, AlignmentSide, DL_TECHNIQUES, DlTechnique, LB_DEPTHS, LbDepth, NickelSide, parseDefensivePersonnelCounts() (+7 more)
 
 ### Community 163 - "writing-for-agents/SKILL.md"
 Cohesion: 0.15
 Nodes (11): Context pointers, Information hierarchy, Leading words, Invocation, Router skills, Skill mechanics, Splitting by invocation, Pruning (+3 more)
 
 ### Community 164 - "Testing Skills With Subagents"
-Cohesion: 0.09
-Nodes (22): Common Mistakes (Same as TDD), Example: TDD Skill Bulletproofing, GREEN Phase: Write Minimal Skill (Make It Pass), Initial Test (Failed), Iteration 1 - Add Counter, Iteration 2 - Add Foundational Principle, Key Elements of Good Scenarios, Meta-Testing (When GREEN Isn't Working) (+14 more)
+Cohesion: 0.15
+Nodes (13): Common Mistakes (Same as TDD), GREEN Phase: Write Minimal Skill (Make It Pass), Meta-Testing (When GREEN Isn't Working), Overview, Quick Reference (TDD Cycle), Real-World Impact, RED Phase: Baseline Testing (Watch It Fail), TDD Mapping for Skill Testing (+5 more)
 
 ### Community 165 - "Team Identity, Invitations, and Playbook End Zones"
 Cohesion: 0.11
-Nodes (16): Global Constraints, Review Focus, Task 2: Secure team, onboarding, and invitation APIs, Task 5: Integrated regression verification, Team Identity and Playbook End Zones Implementation Plan, Acceptance criteria, Current state, Decisions made for this draft (+8 more)
+Nodes (17): Global Constraints, Review Focus, Task 1: Team contracts and atomic membership/invitation persistence, Task 2: Secure team, onboarding, and invitation APIs, Task 5: Integrated regression verification, Team Identity and Playbook End Zones Implementation Plan, Acceptance criteria, Current state (+9 more)
 
 ### Community 166 - "VQC P7-G10.15 — DEVELOPMENT Visual/Tactical Readiness Scorecard"
 Cohesion: 0.33
 Nodes (5): Never claim production-readiness from a pilot, Next objective checks, Scope and trust boundary, VQC P7-G10.15 — DEVELOPMENT Visual/Tactical Readiness Scorecard, Why a 100% score can still be poor
 
 ### Community 167 - "VQC — Estado verificável do projeto"
-Cohesion: 0.11
-Nodes (18): Benchmark VLM v1 — Gemini lendo formação e tipo de jogada (2026-11-10/11, medido), Censo de formação role-agnostic (2026-10-24, local), Citações temporais do Tactical Analyst (2026-10-31, implementação local), Compatibilidade Firestore / gRPC — atualização de infraestrutura (2026-10-20), Complementos do mesmo dia (2026-11-17 UTC), Consolidação da raiz no checkout Git (2026-10-31, local), Estado atual: VQC 7.3.3 + infraestrutura experimental 7.3.4, Evidência DEVELOPMENT local (+10 more)
+Cohesion: 0.14
+Nodes (14): Benchmark VLM v1 — Gemini lendo formação e tipo de jogada (2026-11-10/11, medido), Censo de formação role-agnostic (2026-10-24, local), Citações temporais do Tactical Analyst (2026-10-31, implementação local), Compatibilidade Firestore / gRPC — atualização de infraestrutura (2026-10-20), Consolidação da raiz no checkout Git (2026-10-31, local), Estado atual: VQC 7.3.3 + infraestrutura experimental 7.3.4, Evidência DEVELOPMENT local, Faltam evidências para as próximas alegações (+6 more)
 
 ### Community 168 - "vqc-copilot-text-i18n.test.ts"
-Cohesion: 0.13
-Nodes (14): COPILOT_MESSAGES, en, es, makeTranslate(), MsgKey, Params, pt, all (+6 more)
+Cohesion: 0.12
+Nodes (16): CopilotAskOptions, COPILOT_MESSAGES, en, es, makeTranslate(), MsgKey, Params, pt (+8 more)
 
 ### Community 169 - "vertexLedgerAuditP7G1030.ts"
-Cohesion: 0.13
-Nodes (15): Implementation, P7-G10.30 — Paged ledger consistency diagnostic (READ ONLY), Release blockers, auditVertexLedgerPagesP7G1030(), deny(), page, positiveCent, sha (+7 more)
+Cohesion: 0.20
+Nodes (9): Implementation, P7-G10.30 — Paged ledger consistency diagnostic (READ ONLY), Release blockers, auditVertexLedgerPagesP7G1030(), a, audit(), b, ledger (+1 more)
 
 ### Community 170 - "multimodalReview.ts"
 Cohesion: 0.18
@@ -1255,9 +1271,9 @@ Nodes (11): 1. Detect the environment, 2. Install dependency-cruiser, 3. Write t
 Cohesion: 0.17
 Nodes (11): Applying the Pattern, Defense-in-Depth Validation, Example from Session, Key Insight, Layer 1: Entry Point Validation, Layer 2: Business Logic Validation, Layer 3: Environment Guards, Layer 4: Debug Instrumentation (+3 more)
 
-### Community 174 - "vqc-p7g1038-safe-multimodal-selection.test.ts"
-Cohesion: 0.17
-Nodes (10): @google/genai, GEMINI_4_OUTPUT_CAPS, OUTPUT_CAPS, VertexExecutionProfileP7G1013, VQC_VERTEX_PROFILE_VERSION, ALL_AGENTS, client, clip (+2 more)
+### Community 174 - "vqc-v734-multiclip-dataset.test.ts"
+Cohesion: 0.15
+Nodes (14): computeIntakePayloadSha256(), MultiClipIntakeSchema, parseMultiClipDataset(), parseMultiClipIntake(), parseMultiClipIntakeLedger(), parseMultiClipIntakeWithLedger(), parseSealedAccessLedger(), parseSealedUnsealAuthorization() (+6 more)
 
 ### Community 175 - "Writing Plans"
 Cohesion: 0.17
@@ -1285,7 +1301,7 @@ Nodes (9): caveman-review, Example output, How to invoke, See also, What it does
 
 ### Community 183 - "Dynamic Tactical Intelligence & Grounded Scheme Benchmarking"
 Cohesion: 0.18
-Nodes (11): Alternative A: Custom 22-Player Optical Tracker (YOLO / ByteTrack in Screen Coordinates), Alternative B: Prompt-Only Expansion on Static 12 Frames, Alternative C: Autonomous Self-Supervised AI Benchmarking, Alternatives Considered, Dynamic Tactical Intelligence & Grounded Scheme Benchmarking, Goals & Non-Goals, Non-Goals, Overview (+3 more)
+Nodes (11): Critical User Journeys (CUJs), CUJ 1: Coach Audits Complex Split-Field Coverage, CUJ 2: Automated Blitz Vulnerability Attribution via Pass Protection Breakdown, CUJ 3: Engineering Team Executes Headless Tactical Benchmark Regression Run, Dynamic Tactical Intelligence & Grounded Scheme Benchmarking, Goals & Non-Goals, Non-Goals, Overview (+3 more)
 
 ### Community 184 - "README.md"
 Cohesion: 0.18
@@ -1312,20 +1328,20 @@ Cohesion: 0.13
 Nodes (27): classifySnapAuditBucket(), isFailedSnapRecord(), isPendingAuditSnapRecord(), isTerminalAuditedSnapRecord(), Skeleton(), browserStorage(), Dashboard(), pct() (+19 more)
 
 ### Community 190 - "PlayDiagram"
-Cohesion: 0.27
-Nodes (10): PlayDiagram, PlayPlayer, convertLegacyDesign(), fingerprintLegacySource(), isRecord(), LegacyParseResult, LegacyPlayDesign, parseLegacyDesigns() (+2 more)
+Cohesion: 0.36
+Nodes (7): PlayPlayer, convertLegacyDesign(), fingerprintLegacySource(), isRecord(), LegacyParseResult, LegacyPlayDesign, parseLegacyDesigns()
 
 ### Community 191 - "formationReferenceTemplates.ts"
 Cohesion: 0.32
 Nodes (11): Tracking supervision, Tracking supervision, defense(), FormationPlayer, getFormationReferenceTemplates(), makeSide(), offense(), x() (+3 more)
 
 ### Community 192 - "MediaSessionManager"
-Cohesion: 0.13
+Cohesion: 0.20
 Nodes (3): MediaSessionManager, mergeRevocationStatesMonotonically(), resolveDefaultStorageDirs()
 
 ### Community 193 - "developmentVisualReviewP7G1018.ts"
-Cohesion: 0.14
-Nodes (16): VISUAL_COHORT_DEFAULT_POLICY, VisualCohortPolicy, buildDevelopmentVisualGameReview(), CoachReviewReason, CoachVisualReviewFinding, compareFindings(), DEFAULT_VISUAL_REVIEW_POLICY, DevelopmentVisualGameReviewReport (+8 more)
+Cohesion: 0.15
+Nodes (15): VisualCohortPolicy, buildDevelopmentVisualGameReview(), CoachReviewReason, CoachVisualReviewFinding, compareFindings(), DEFAULT_VISUAL_REVIEW_POLICY, DevelopmentVisualGameReviewReport, f1() (+7 more)
 
 ### Community 194 - "Brainstorming"
 Cohesion: 0.20
@@ -1432,8 +1448,8 @@ Cohesion: 0.22
 Nodes (8): Further Notes, Implementation Decisions, Out of Scope, Problem Statement, Process, Solution, Testing Decisions, User Stories
 
 ### Community 221 - "codex-tools.md"
-Cohesion: 0.12
-Nodes (12): Codex App Finishing, Environment Detection, Model routing on spawns, Subagent dispatch requires multi-agent support, Waiting on children, Additional Gemini CLI tools, Gemini CLI Tool Mapping, Instructions file (+4 more)
+Cohesion: 0.22
+Nodes (5): Codex App Finishing, Environment Detection, Model routing on spawns, Subagent dispatch requires multi-agent support, Waiting on children
 
 ### Community 222 - "Skill authoring best practices"
 Cohesion: 0.22
@@ -1468,8 +1484,8 @@ Cohesion: 0.22
 Nodes (8): Checklist de aprovação técnico + esportivo, Ciclo padrão, Convenções para decisões, Handoff que o agente deve devolver, Papéis, PowerShell: operação segura para um escritor local, Regra de exclusividade (evita conflitos), VQC — Protocolo ChatGPT + Codex + Antigravity + GitHub
 
 ### Community 230 - "CoachFieldLayoutPanel.tsx"
-Cohesion: 0.19
-Nodes (19): estimateSpacingFromNeighbourLine(), CoachFieldLayoutBoard(), clamp01(), CoachFieldLayoutPanel(), Drag, lineNames(), Mode, modeHelp() (+11 more)
+Cohesion: 0.22
+Nodes (16): clamp01(), CoachFieldLayoutPanel(), Drag, lineNames(), Mode, modeHelp(), Player, isSidelineToHash() (+8 more)
 
 ### Community 231 - "VQC P7-G10 — Formation Ontology v0.1"
 Cohesion: 0.22
@@ -1508,16 +1524,16 @@ Cohesion: 0.31
 Nodes (8): {execFileSync}, fail(), fs, mediaDir, path, specs, validateCiMediaLock(), verifyCiMediaBinaries()
 
 ### Community 241 - "tacticalLabelContract.ts"
-Cohesion: 0.25
+Cohesion: 0.24
 Nodes (8): isSpecific(), SPECIFIC_PASS_CONCEPTS, SPECIFIC_RUN_CONCEPTS, TacticalLabelIssue, TacticalLabelIssueCode, TacticalLabelSet, TacticalPlayTypeLabel, validateTacticalLabelContract()
 
-### Community 242 - "liveFormationTendency.ts"
-Cohesion: 0.25
-Nodes (10): distanceBucket, isAuditedRunPass(), liveFormationTendency(), LiveTendency, LiveTendencyQuery, LiveTendencyRow, toLiveTendencyRows(), chip() (+2 more)
+### Community 242 - "vqc-v73-video-playback.test.ts"
+Cohesion: 0.12
+Nodes (8): FirestoreDbLike, revokeMediaSessionForUser(), revokeMediaSessionToken(), simulateServerRestartForMediaAuth(), verifyMediaSessionCookieFromHeader(), verifyMediaSessionToken(), makeSnap(), RFC-9110
 
-### Community 244 - "ref_node_path"
-Cohesion: 0.05
-Nodes (26): mediaRoot, out, owner, fs, path, crypto, fs, path (+18 more)
+### Community 244 - "playerProposal.ts"
+Cohesion: 0.24
+Nodes (8): runOfflineScriptJson(), box, parsePlayerProposal(), PlayerProposal, playerProposalConfig(), PlayerProposalSchema, runPlayerProposal(), unit
 
 ### Community 245 - "Review Caveman evidence"
 Cohesion: 0.25
@@ -1552,12 +1568,12 @@ Cohesion: 0.25
 Nodes (7): Conversational feel, Format arguments to actually have, Grounding, Out of scope, Pulling from the pile, The loop, Writing rhythm
 
 ### Community 253 - "coachFieldLayout.ts"
-Cohesion: 0.21
-Nodes (9): CoachFieldLayout, CoachFieldLayoutInputSchema, CoachFieldPlayerSchema, isLayoutCurrent(), PointSchema, Unit, FieldCalibrationInput, Player (+1 more)
+Cohesion: 0.16
+Nodes (13): CoachFieldLayout, CoachFieldLayoutInputSchema, CoachFieldPlayerSchema, isLayoutCurrent(), PointSchema, Unit, FieldCalibrationInput, HASH_MARK_SPAN_YARDS (+5 more)
 
-### Community 254 - "vqc-v721-offline-film.test.ts"
-Cohesion: 0.24
-Nodes (7): evaluate(), main(), opt(), read(), prepareFilm(), SAMPLES, ffmpegPresent
+### Community 254 - "scoutPresentationProvenanceP7G1041.ts"
+Cohesion: 0.20
+Nodes (15): EvidenceKey, keys, projectScoutPresentationP7G1041(), provisional(), safeCount(), safeGeometry(), ScoutEvidenceFieldP7G1041, ScoutPresentationP7G1041 (+7 more)
 
 ### Community 255 - "VQC — Ativação auditável do Vertex no staging (P0)"
 Cohesion: 0.25
@@ -1584,8 +1600,8 @@ Cohesion: 0.25
 Nodes (5): Coach Copilot Component, Invariants, Overview, Side Effects, Verification
 
 ### Community 262 - "Adaptive Formation Counter-Matrix & Multi-Team Scouting Platform"
-Cohesion: 0.18
-Nodes (11): 1. The Formation-to-Answer Disconnect, 2. Lack of Playbook Grounding, 3. Multi-Team Tenancy & Scouting Privacy Risks, Adaptive Formation Counter-Matrix & Multi-Team Scouting Platform, Alternative 1: Unconstrained LLM-Generated Counters (Pure Prompting), Alternative 2: Flat Global Database with Client-Side Team Filtering, Alternative 3: Static 1:1 Formation-to-Coverage Lookup Table, Alternatives Considered (+3 more)
+Cohesion: 0.17
+Nodes (12): Adaptive Formation Counter-Matrix & Multi-Team Scouting Platform, Alternative 1: Unconstrained LLM-Generated Counters (Pure Prompting), Alternative 2: Flat Global Database with Client-Side Team Filtering, Alternative 3: Static 1:1 Formation-to-Coverage Lookup Table, Alternatives Considered, Critical User Journeys (CUJs), CUJ 1: Coordinator Builds Formation Counter Rules, CUJ 2: Scout Ingests Film with Multi-Tenant Isolation (+4 more)
 
 ### Community 263 - "stop-server.sh"
 Cohesion: 0.52
@@ -1651,13 +1667,13 @@ Nodes (6): Agent assessment, Highest-value next validation, Residual risks, Resu
 Cohesion: 0.29
 Nodes (6): 1. Aplicação integrada (online, quando configurada), 2. Laboratório isolado para visão computacional (offline, 7.3.2–7.3.4), 3. Contratos e camadas de confiança, 4. Política de segurança e custos, 5. Mapa para manutenção, VQC — Arquitetura técnica e fronteiras de evidência
 
-### Community 279 - "temporalMotionEvidence.ts"
-Cohesion: 0.24
-Nodes (10): MOTION_CLAIM_LANGUAGE, MotionEvidence, MotionEvidenceSchema, MotionEvidenceStatus, suppressUnsupportedQcMotionNarrative(), TemporalMotionAssessment, unknown(), validateMotionEvidence() (+2 more)
+### Community 279 - "geminiClient.ts"
+Cohesion: 0.08
+Nodes (31): FlagshipInferenceSmokeResult, MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS, verifyFlagshipSmokeOutput(), AIExecutionOptions, isVertexQuotaError(), VERTEX_QUOTA_RETRY_DELAYS_MS, classifyModelMetadataError(), detail (+23 more)
 
 ### Community 280 - "ref_node_test"
 Cohesion: 0.03
-Nodes (68): CAMERA_ANGLE_FILM_MAP, FilmIngestContextSchema, createCachedProbe(), translate(), COACH_TIPS, CoachTipItem, pickTip(), readDismissed() (+60 more)
+Nodes (56): translate(), COACH_TIPS, CoachTipItem, pickTip(), readDismissed(), TipPage, writeDismissed(), assertEmulatorOnly() (+48 more)
 
 ### Community 281 - "VQC P7-G10.35 — Keyless operator-only live ledger audit (DRAFT)"
 Cohesion: 0.29
@@ -1755,13 +1771,13 @@ Nodes (6): Application Page Views, Interface, Invariants, Overview, Side Effects
 Cohesion: 0.33
 Nodes (5): interface, display_name, short_description, policy, allow_implicit_invocation
 
-### Community 305 - "formationOntologyV1.ts"
-Cohesion: 0.24
-Nodes (9): analyzeFormationObservation(), FeatureTag, OffenseDirection, OffenseSide, offenseSideOnScreen(), SourceGrade, SpatialFamily, TermDomain (+1 more)
+### Community 305 - "firebase"
+Cohesion: 0.17
+Nodes (13): 4. Production-shaped editor smoke without real credentials, firebase@^11.4.0, firebase, assertVqcWebIsolation(), FirebaseWebConfig, getCurrentIdToken(), initFirebaseAuth(), missingConfigVars (+5 more)
 
-### Community 306 - "caveman-discover/SKILL.md"
-Cohesion: 0.33
-Nodes (5): Step 1 — Inventory the workflows, Step 2 — Name them, Step 3 — Propose, then apply, Step 4 — Verify, Step 5 — Report
+### Community 306 - "resumableUploader.ts"
+Cohesion: 0.19
+Nodes (10): InitiateUploadP03, MAX_RESUMABLE_UPLOAD_BYTES_P03, schema, typeByExt, validateInitiateUploadP03(), DEFAULT_RESUMABLE_CHUNK_BYTES, PersistedUploadSession, resolveUploadMimeP03() (+2 more)
 
 ### Community 307 - "interface"
 Cohesion: 0.33
@@ -1928,8 +1944,8 @@ Cohesion: 0.22
 Nodes (8): `digestCvCandidates(records, eligibleSnapIds)`, Entrada na tela (gaveta do Copilot), Evidência que sustenta cada tipo (laboratório, DEVELOPMENT D03–D05, um revisor; tudo PROVISÓRIO), Invariantes, Ligação ao Copilot (`server/analytics/copilotRequest.ts`), Por quê, Próximos passos (fora deste PR), VQC CV candidate contract (read-only input for the Coach Copilot)
 
 ### Community 348 - "vqc-version-reconciliation.test.ts"
-Cohesion: 0.28
-Nodes (8): PROMPT_VERSION, SCHEMA_VERSION, cmp(), json(), pkg, PRODUCT, read(), semver()
+Cohesion: 0.22
+Nodes (10): version, PROMPT_VERSION, SCHEMA_VERSION, APP_VERSION, cmp(), json(), pkg, PRODUCT (+2 more)
 
 ### Community 349 - "VQC P8 — Smartphone Preview / RESPONSIVE REVIEW"
 Cohesion: 0.33
@@ -1960,8 +1976,8 @@ Cohesion: 0.33
 Nodes (5): Audience and Roles, Core Workflows, Problem and Objective, Technical Constraints & Standards, VQC Football Intelligence — Product Specification
 
 ### Community 356 - "vqc-p7g1018-game-review.test.ts"
-Cohesion: 0.19
-Nodes (9): VisualBenchmarkReport, VisualCohortInput, VQC_P7G1017_CONTRACT, VQC_P7G1018_CONTRACT, gate(), group(), synthetic(), cohort() (+1 more)
+Cohesion: 0.29
+Nodes (5): VisualBenchmarkReport, VisualCohortInput, VQC_P7G1018_CONTRACT, cohort(), synthetic()
 
 ### Community 357 - "calibration"
 Cohesion: 0.38
@@ -2079,9 +2095,9 @@ Nodes (5): Discipline-Enforcing Skills (rules/requirements), Pattern Skills (men
 Cohesion: 0.40
 Nodes (5): GREEN: Write Minimal Skill, Micro-Test Wording Before Full Scenarios, RED-GREEN-REFACTOR for Skills, RED: Write Failing Test (Baseline), REFACTOR: Close Loopholes
 
-### Community 386 - "P7-G10.4 — Formação detalhada na revisão do treinador"
-Cohesion: 0.33
-Nodes (5): GitHub-hosted validation / security checkpoint (2026-10-25), Interface, P7-G10.4 — Formação detalhada na revisão do treinador, Persistência segregada, Portões de validação antes de ativação
+### Community 386 - "filmTaggerFieldModel.ts"
+Cohesion: 0.35
+Nodes (11): DefensivePersonnel, describeTaggerRead(), geometryFromLabels(), isBaseDefense(), isRead(), OffenseGeometry, offsetSideFromBackfield(), parseDefensivePersonnel() (+3 more)
 
 ### Community 387 - "VQC Football Intelligence — Design & UI System"
 Cohesion: 0.40
@@ -2103,9 +2119,9 @@ Nodes (4): Blocked next: durable atomic reservation, Integration state, VQC P7-G
 Cohesion: 0.25
 Nodes (7): css, FAMILIES, light, lum(), ratio(), sourceFiles(), THEMED
 
-### Community 392 - "@tailwindcss/vite"
-Cohesion: 0.21
-Nodes (7): @tailwindcss/vite@^4.3.3, @vitejs/plugin-react@^6.1.1, overrides, @grpc/grpc-js, picomatch, @tailwindcss/vite, @vitejs/plugin-react
+### Community 392 - "vqc-p7g106-coach-ui-emulator-e2e.test.ts"
+Cohesion: 0.13
+Nodes (11): @tailwindcss/vite@^4.3.3, @vitejs/plugin-react@^6.1.1, playwright-core, @tailwindcss/vite, vite, @vitejs/plugin-react, createApp(), assertEmulatorOnly() (+3 more)
 
 ### Community 393 - "VQC P7-G10.23 — Atomic audit stage publication"
 Cohesion: 0.40
@@ -2128,8 +2144,8 @@ Cohesion: 0.40
 Nodes (4): CI / operational constraints, P7-G10.6 AUDIT-FIX — Partition, provenance, temporal evidence, Provenance and time-safe comparison, Server-administered dataset and reviewer admission
 
 ### Community 398 - "VQC P7-G10.8 — Integration Readiness (DRAFT)"
-Cohesion: 0.29
-Nodes (6): 1. Original 151-commit base (#1): focused release audit, not blanket approval, 2. Dataset admission — offline triage, NO provisioning, 4. Production-shaped editor smoke without real credentials, 5. Release decision record, 6. Hosted GitHub media prerequisite remediation — PINNED CI ONLY, VQC P7-G10.8 — Integration Readiness (DRAFT)
+Cohesion: 0.33
+Nodes (5): 1. Original 151-commit base (#1): focused release audit, not blanket approval, 2. Dataset admission — offline triage, NO provisioning, 5. Release decision record, 6. Hosted GitHub media prerequisite remediation — PINNED CI ONLY, VQC P7-G10.8 — Integration Readiness (DRAFT)
 
 ### Community 399 - "VQC P8.1 — Film Room + QC Queue mobile layout and landscape scroll repair"
 Cohesion: 0.40
@@ -2140,16 +2156,16 @@ Cohesion: 0.40
 Nodes (4): Detalhes de segurança e interação, Inspiração e semântica, Testes / aceitação, VQC P8.3 — Zoom de vídeo + Teatro + Foco ampliado
 
 ### Community 401 - "gapOccupancy.ts"
-Cohesion: 0.33
-Nodes (4): FIELD_GAPS, GapMarker, GapOccupant, GapRead
+Cohesion: 0.32
+Nodes (5): FIELD_GAPS, GapMarker, GapOccupant, GapRead, readGapOccupancy()
 
 ### Community 402 - "validateDocumentSemantics"
 Cohesion: 0.40
 Nodes (5): MultiClipTrajectoryDraftSchema, MultiClipTrajectoryGoldSchema, TrajectoryDraftSchema, TrajectoryGoldSchema, validateDocumentSemantics()
 
-### Community 403 - "ref_node_child_process"
-Cohesion: 0.06
-Nodes (18): md, skillFile, skill, playwright-core, assertStagingBuildOnly(), decodeLocalJpeg(), evaluateLocalTrackingManifest(), main() (+10 more)
+### Community 403 - "vqc-p04-synthetic-film-pipeline-emulator.test.ts"
+Cohesion: 0.09
+Nodes (16): evaluate(), main(), opt(), read(), prepareFilm(), SAMPLES, decodeLocalJpeg(), evaluateLocalTrackingManifest() (+8 more)
 
 ### Community 404 - "interface"
 Cohesion: 0.50
@@ -2255,17 +2271,17 @@ Nodes (4): Common patterns, Conditional workflow pattern, Examples pattern, Temp
 Cohesion: 0.50
 Nodes (4): Concise is key, Core principles, Set appropriate degrees of freedom, Test with all models you plan to use
 
-### Community 431 - "benchmark.py"
-Cohesion: 0.43
-Nodes (4): benchmark_pair(), count_tokens(), main(), print_table()
+### Community 431 - "vqc-tactical-i18n.test.ts"
+Cohesion: 0.21
+Nodes (6): playbookSourcePairs, tacticalSourcePairs, FILES, TRANSLATED_BY_VARIABLE, CATALOG, SOURCE
 
-### Community 432 - "TeamTheme.tsx"
-Cohesion: 0.40
-Nodes (7): getTeamThemeAttrs(), getTeamThemeStyle(), hexToHsl(), isRedTeamColor(), TeamThemeScope(), validColor(), css
+### Community 432 - "App.tsx"
+Cohesion: 0.06
+Nodes (59): Adaptive Formation Counter-Matrix & Multi-Team Scouting Platform (v8.1), Deterministic Formation Counter-Matrix Engine, Multi-Tenant Organization & RBAC Model, 1. File Modification & Creation Inventory, 2. Detailed Technical Execution Steps, Detailed Implementation Plan, Goals, Phase 1: Domain Entities, Schemas & Multi-Tenant Infrastructure (+51 more)
 
-### Community 433 - "package-release.ts"
-Cohesion: 0.27
-Nodes (9): ALLOWLIST_DIRS, ALLOWLIST_ROOT_FILES, collectFilesRecursively(), main(), PROHIBITED_CONTENT_PATTERNS, PROHIBITED_PATH_SEGMENTS, resolveGitCommitSha(), resolveGitDirty() (+1 more)
+### Community 433 - ".extractRawCookieToken"
+Cohesion: 0.18
+Nodes (5): hasVerifiableMediaSessionCookie(), revokeMediaSessionFromCookieHeader(), revokeMediaSessionFromCookieHeaderAsync(), verifyMediaSessionCookieFromHeaderAsync(), verifyMediaSessionTokenAsync()
 
 ### Community 434 - "playerProposalLogic.ts"
 Cohesion: 0.31
@@ -2300,8 +2316,8 @@ Cohesion: 0.33
 Nodes (6): ACCEPTED, fitWithin(), LOGO_MAX_INPUT_BYTES, LOGO_MAX_SIDE, LogoPrepareError, prepareLogoDataUrl()
 
 ### Community 443 - "scoutCoachReviewedComparisonP7G1042.ts"
-Cohesion: 0.07
-Nodes (41): VQC P7-G10.39 — Compositional scouting vocabulary (offline), VQC P7-G10.42 — Trusted DEVELOPMENT coach-vs-model scout review, FormationCompositionInput, OffensiveSurface, ObservedFormation, count(), describeScoutFormationP7G1039(), observed() (+33 more)
+Cohesion: 0.09
+Nodes (28): VQC P7-G10.39 — Compositional scouting vocabulary (offline), VQC P7-G10.42 — Trusted DEVELOPMENT coach-vs-model scout review, FormationCompositionInput, OffensiveSurface, FieldwiseAxisResult, ObservedFormation, count(), describeScoutFormationP7G1039() (+20 more)
 
 ### Community 444 - "check-cloud-iam-readonly.sh"
 Cohesion: 0.67
@@ -2317,59 +2333,59 @@ Nodes (3): Technical notes, Token budgets, YAML frontmatter requirements
 
 ### Community 452 - "copilotGlossary.ts"
 Cohesion: 0.12
-Nodes (21): buildGlossary(), countTermInSnaps(), FIELDS, GLOSSARY, GlossaryEntry, isExplainerQuestion(), localizedDefinition(), NOT_FOOTBALL_TERMS (+13 more)
+Nodes (21): buildGlossary(), countTermInSnaps(), FIELDS, findGlossaryEntries(), GLOSSARY, GlossaryEntry, isExplainerQuestion(), localizedDefinition() (+13 more)
 
 ### Community 510 - "vqc-no-demo-data.test.ts"
 Cohesion: 0.40
 Nodes (4): files(), ROOT, scan(), TERMINOLOGY_SOURCES
 
-### Community 511 - "VQC P7-G10.26 — Mandatory pre-Vertex financial admission (DRAFT)"
-Cohesion: 0.33
-Nodes (5): Implemented, Operational boundary, Outstanding blockers before an actual paid inference, Synthetic verification scope, VQC P7-G10.26 — Mandatory pre-Vertex financial admission (DRAFT)
+### Community 511 - "vqc-p8-player-zoom-theater.test.ts"
+Cohesion: 0.45
+Nodes (8): clampVideoPan(), clampVideoZoom(), DEFAULT_VIDEO_VIEW, finite(), MAX_VIDEO_ZOOM, MIN_VIDEO_ZOOM, moveVideoPan(), setVideoZoom()
 
 ### Community 512 - "VQC Football Intelligence — Setup & Evidence Baseline"
 Cohesion: 0.33
 Nodes (5): Harness Documents Established, Recent Session Milestones (2026-10-27 → 2026-10-28), Verification Context, Verified Baseline Checks, VQC Football Intelligence — Setup & Evidence Baseline
 
-### Community 514 - "VQC 7.4.0 — Visual Grounding: paired detector baseline (phase A)"
-Cohesion: 0.40
-Nodes (4): Diagnostic interpretation, Explicit non-goals and next phase, Verification gates, VQC 7.4.0 — Visual Grounding: paired detector baseline (phase A)
+### Community 514 - "vqc-tactical-no-fabricated-identity.test.ts"
+Cohesion: 0.24
+Nodes (6): findProfileForCoachJersey(), normalizeTeam(), FIELD, FILM_ROOM, REMOVED_NAMES, ROSTER
 
-### Community 515 - "VQC P0.6 — Build-only privado no staging (sem deploy)"
-Cohesion: 0.22
-Nodes (8): Contrato desta etapa, Evidência de build somente local, sem cloud, Origem segura para um build futuro — NÃO executar ainda, P0.6 — Correção de timeout em 2026-10-30 (prova operacional), Provas operacionais recebidas do operador, Pré-build: verificações de leitura (ainda SEM build), Pós-build e Cloud Run, VQC P0.6 — Build-only privado no staging (sem deploy)
+### Community 515 - "vertexAuditIamReviewP7G1037.ts"
+Cohesion: 0.08
+Nodes (25): Contrato desta etapa, Evidência de build somente local, sem cloud, Origem segura para um build futuro — NÃO executar ainda, P0.6 — Correção de timeout em 2026-10-30 (prova operacional), Porta CI antes de todo build remoto (OBRIGATÓRIA, não automatizada no Cloud Build), Provas operacionais recebidas do operador, Pré-build: verificações de leitura (ainda SEM build), Pós-build e Cloud Run (+17 more)
 
 ### Community 516 - "VQC v7.2.0 — External Football Curriculum & Multisource Benchmark Memory"
 Cohesion: 0.29
 Nodes (6): Addendum — VQC 7.2.1 hardening, Critical integrity rule, Major changes, Purpose, Sources integrated, VQC v7.2.0 — External Football Curriculum & Multisource Benchmark Memory
 
 ### Community 517 - "react"
-Cohesion: 0.10
-Nodes (33): react, CopilotAnswer, clearMediaBlobCache(), MediaSessionLogoutResult, AuthContext, AuthContextValue, AuthProvider(), executeSignOutWithMediaCleanup() (+25 more)
+Cohesion: 0.12
+Nodes (26): lucide-react, react, react-dom, CopilotAnswer, ChatMessage, CoachCopilotDrawer(), browserStorage(), CoachTip() (+18 more)
 
 ### Community 518 - "VQC P8.5 — Film Room: rolagem unificada e reprodução próxima do vídeo"
-Cohesion: 0.40
-Nodes (4): Contratos e verificação, Decisão de interface, Problema observado, VQC P8.5 — Film Room: rolagem unificada e reprodução próxima do vídeo
+Cohesion: 0.19
+Nodes (7): 1. Executive Summary of v6.2 Audit Findings, 3. Contradictions / Compatibility Resolutions Identified, VQC v6.2 — Production Hardening & Evidence Integrity Audit, Contratos e verificação, Decisão de interface, Problema observado, VQC P8.5 — Film Room: rolagem unificada e reprodução próxima do vídeo
 
 ### Community 519 - "VQC P7-G10.13 — Vertex multimodal reasoning profiles (DRAFT)"
 Cohesion: 0.29
 Nodes (6): Future (not yet implemented or billed), Release boundary, Scope and budget, Source documentation, Tactical quality and formal evaluation, VQC P7-G10.13 — Vertex multimodal reasoning profiles (DRAFT)
 
 ### Community 520 - "vertexSafeFrameLabelP7G1038.ts"
-Cohesion: 0.47
-Nodes (4): deny(), describeEvidenceFrameP7G1038(), phases, VertexFrameLabelRejectedP7G1038
+Cohesion: 0.25
+Nodes (8): deny(), describeEvidenceFrameP7G1038(), phases, VertexFrameLabelRejectedP7G1038, client, clip, f(), snap()
 
-### Community 521 - "Proposed Architecture"
-Cohesion: 0.40
-Nodes (5): 1. High-Level Data Flow, 2. Native Video Ingestion & Frame-Delta Milestone Anchoring, 4. Temporal Evidence Gate Refactoring, 5. Storage Architecture (Firestore Direct), Proposed Architecture
-
-### Community 522 - "Muse Tool Mapping"
-Cohesion: 0.33
-Nodes (5): Instructions file, Muse Tool Mapping, Skill invocation, Subagent dispatch, Task tracking
-
-### Community 523 - "vqc-hash-mark-reference.test.ts"
+### Community 521 - "Technical Architecture"
 Cohesion: 0.22
-Nodes (7): HASH_MARK_SPAN_YARDS, Pt, ball, calib(), H, img(), maps
+Nodes (9): 1. Multi-Tenant Organization & Access Control Model, 2. Team Playbook & 8-Gap Counter-Rule Domain Model, 3. The Formation Counter-Matrix Engine (`FormationCounterMatrixEngine`), 4. API Endpoints & State Boundaries, 5. Frontend Presentation, Core Data Interfaces, Role-Based Access Control (RBAC) Matrix Table, Technical Architecture (+1 more)
+
+### Community 522 - "vqc-p7g1022-snap-atomic-patch.test.ts"
+Cohesion: 0.31
+Nodes (5): Change, Limits and acceptance, P7-G10.22 — Field-granular SnapMaster transaction safety, findConflictingSnapFields(), pickSnapAtomicPatch()
+
+### Community 523 - "verify-release.cjs"
+Cohesion: 0.22
+Nodes (8): all, crypto, fs, m, names, path, root, treeSha256
 
 ### Community 524 - "vqc-sideline-to-hash-reference.test.ts"
 Cohesion: 0.33
@@ -2380,8 +2396,8 @@ Cohesion: 0.33
 Nodes (5): Cautions and remaining operational controls, Existing authentication and exact fixed budget, Output: only coarse aggregate readiness, Purpose, VQC P7-G10.45 — Bounded DEVELOPMENT readiness census
 
 ### Community 527 - "Phase 4: API Endpoints, Frontend Telemetry & Verification Suite"
-Cohesion: 0.15
-Nodes (13): 10. [`server/routes/api.ts`](../../server/routes/api.ts) (Modify), 11. [`src/api/client.ts`](../../src/api/client.ts) (Modify), 12. [`src/pages/BenchmarkCenter.tsx`](../../src/pages/BenchmarkCenter.tsx) (Modify), 13. `tests/tacticalSchemeBenchmark.test.ts` (Create), 14. [`docs/architecture.md`](../../docs/architecture.md) (Modify), 2. [`server/schemas/footballSchemas.ts`](../../server/schemas/footballSchemas.ts) (Modify), 3. [`server/prompts/tacticalAnalyst.ts`](../../server/prompts/tacticalAnalyst.ts) (Modify), 4. [`server/ai/geminiClient.ts`](../../server/ai/geminiClient.ts) (Modify) (+5 more)
+Cohesion: 0.29
+Nodes (7): 10. [`server/routes/api.ts`](../../server/routes/api.ts) (Modify), 11. [`src/api/client.ts`](../../src/api/client.ts) (Modify), 12. [`src/pages/BenchmarkCenter.tsx`](../../src/pages/BenchmarkCenter.tsx) (Modify), 13. `tests/tacticalSchemeBenchmark.test.ts` (Create), 14. [`docs/architecture.md`](../../docs/architecture.md) (Modify), 9. [`server/db/firestoreRepository.ts`](../../server/db/firestoreRepository.ts) (Modify), Phase 4: API Endpoints, Frontend Telemetry & Verification Suite
 
 ### Community 528 - "Coach Copilot & Pixel Football Mascot Implementation Plan"
 Cohesion: 0.22
@@ -2391,13 +2407,13 @@ Nodes (8): Coach Copilot & Pixel Football Mascot Implementation Plan, Task 1: Ta
 Cohesion: 0.33
 Nodes (6): Frontend Upload & Streaming Services, Interface, Invariants, Overview, Side Effects, Verification
 
-### Community 530 - "VQC P7-G10.25 — Firestore monetary reservation prototype"
-Cohesion: 0.40
-Nodes (4): Implemented (isolated from inference), VQC P7-G10.25 — Firestore monetary reservation prototype, What this does NOT solve, Why the current cost meter is insufficient
+### Community 530 - ".createToken"
+Cohesion: 0.25
+Nodes (3): createMediaSessionToken(), issueMediaSessionCookie(), issueMediaSessionCookieAsync()
 
-### Community 531 - "Phase 3: Headless Benchmark Engine & Test Fixtures"
-Cohesion: 0.40
-Nodes (5): 5. `tests/fixtures/tactical_gold_benchmark.json` (Create), 6. [`server/analytics/tacticalSchemeBenchmark.ts`](../../server/analytics/tacticalSchemeBenchmark.ts) (Create), 7. `scripts/benchmark-tactical-schemes.ts` (Create), 8. [`package.json`](../../package.json) (Modify), Phase 3: Headless Benchmark Engine & Test Fixtures
+### Community 531 - "Detailed Implementation Plan"
+Cohesion: 0.18
+Nodes (11): 2. [`server/schemas/footballSchemas.ts`](../../server/schemas/footballSchemas.ts) (Modify), 3. [`server/prompts/tacticalAnalyst.ts`](../../server/prompts/tacticalAnalyst.ts) (Modify), 4. [`server/ai/geminiClient.ts`](../../server/ai/geminiClient.ts) (Modify), 5. `tests/fixtures/tactical_gold_benchmark.json` (Create), 6. [`server/analytics/tacticalSchemeBenchmark.ts`](../../server/analytics/tacticalSchemeBenchmark.ts) (Create), 7. `scripts/benchmark-tactical-schemes.ts` (Create), 8. [`package.json`](../../package.json) (Modify), Detailed Implementation Plan (+3 more)
 
 ### Community 532 - "P7-G10.21 — Transactional Snap processing lease with fencing (DRAFT)"
 Cohesion: 0.40
@@ -2412,36 +2428,32 @@ Cohesion: 0.50
 Nodes (3): Automated Quality Commands, Baseline Architectural Invariants, VQC Football Intelligence — Quality Gates & Verification
 
 ### Community 535 - "dependencies"
-Cohesion: 0.11
-Nodes (18): dependencies, dotenv@^17.2.3, firebase@^11.4.0, firebase-admin@^14.5.0, @google-cloud/firestore@^9.3.1, @google-cloud/storage@^8.2.0, @google/genai@^2.4.0, lucide-react@^0.546.0 (+10 more)
+Cohesion: 0.12
+Nodes (16): dependencies, dotenv@^17.2.3, @google-cloud/firestore@^9.3.1, @google-cloud/storage@^8.2.0, @google/genai@^2.4.0, lucide-react@^0.546.0, motion@^12.23.24, picomatch@file:vendor/picomatch-4.0.8-vqc.1.tgz (+8 more)
 
-### Community 536 - "Jobs de auditoria de jogo (`gameAuditJobs`)"
+### Community 537 - "P7-G10.16 — Down e Distance opcionais, por snap (coach)"
 Cohesion: 0.33
-Nodes (5): Como ler o status, Decisão em aberto (não implementada), Jobs de auditoria de jogo (`gameAuditJobs`), O que o Verify Audit grava, Os três modos
+Nodes (5): Funcionalidade, Limites e testes, P7-G10.16 — Down e Distance opcionais, por snap (coach), Persistência e segurança, Tendências e estatísticas
 
-### Community 537 - "requireAuth"
-Cohesion: 0.07
-Nodes (23): 1. Multi-Tenant Organization & Access Control Model, Core Data Interfaces, Role-Based Access Control (RBAC) Matrix Table, Tenancy Middleware & Security Architecture, Funcionalidade, Limites e testes, P7-G10.16 — Down e Distance opcionais, por snap (coach), Persistência e segurança (+15 more)
+### Community 538 - "VQC Football Intelligence — Local Preparation & Onboarding"
+Cohesion: 0.29
+Nodes (5): Environment Setup, First Run, Prerequisites, VQC Football Intelligence — Local Preparation & Onboarding, Working with AI Agents
 
-### Community 538 - "Critical User Journeys (CUJs)"
-Cohesion: 0.50
-Nodes (4): Critical User Journeys (CUJs), CUJ 1: Coach Audits Complex Split-Field Coverage, CUJ 2: Automated Blitz Vulnerability Attribution via Pass Protection Breakdown, CUJ 3: Engineering Team Executes Headless Tactical Benchmark Regression Run
+### Community 539 - "Gemini CLI Tool Mapping"
+Cohesion: 0.29
+Nodes (7): Additional Gemini CLI tools, Gemini CLI Tool Mapping, Instructions file, Parallel dispatch, Personal skills directory, Prompt filling, Subagent support
 
-### Community 539 - "Critical User Journeys (CUJs)"
-Cohesion: 0.50
-Nodes (4): Critical User Journeys (CUJs), CUJ 1: Coordinator Builds Formation Counter Rules, CUJ 2: Scout Ingests Film with Multi-Tenant Isolation, CUJ 3: Player Reviews Weekly Matchup Scout Packet
+### Community 541 - "buildDevelopmentVisualCohortScorecard"
+Cohesion: 0.38
+Nodes (6): buildDevelopmentVisualCohortScorecard(), validPolicy(), VQC_P7G1017_CONTRACT, gate(), group(), synthetic()
 
-### Community 541 - "VQC P7-G10.17 — Visual DEVELOPMENT cohort readiness"
-Cohesion: 0.40
-Nodes (4): Measurement, Next objective work, Prospective pilot policy (not production acceptance), VQC P7-G10.17 — Visual DEVELOPMENT cohort readiness
+### Community 542 - "vqc-copilot-qa-log.test.ts"
+Cohesion: 0.43
+Nodes (3): appendCopilotQaLog(), COPILOT_LOG_MAX_FILE_BYTES, CopilotQaEntry
 
-### Community 542 - "VQC v6.2 — Production Hardening & Evidence Integrity Audit"
-Cohesion: 0.50
-Nodes (3): 1. Executive Summary of v6.2 Audit Findings, 3. Contradictions / Compatibility Resolutions Identified, VQC v6.2 — Production Hardening & Evidence Integrity Audit
-
-### Community 543 - "modelReadiness.ts"
-Cohesion: 0.53
-Nodes (4): classifyModelMetadataError(), detail, ModelMetadataState, probeVertexModelMetadata()
+### Community 543 - "canonicalJson"
+Cohesion: 0.33
+Nodes (6): canonicalJson(), canonicalSplitAssignment(), computeSplitAssignmentSha256(), MultiClipDatasetSchema, MultiClipIntakeLedgerSchema, SealedAccessLedgerSchema
 
 ### Community 545 - "Three formation checks"
 Cohesion: 0.50
@@ -2451,41 +2463,101 @@ Nodes (4): Check 1 — Film Tagger, Check 2 — Formation Verifier, Check 3 — 
 Cohesion: 0.25
 Nodes (5): Frontend Subsystem Blueprint, Global Side Effects, Overview, Subdirectories & Boundaries, Verification
 
-### Community 547 - "Hermes Agent Tool Mapping"
-Cohesion: 0.29
-Nodes (6): Hermes Agent Tool Mapping, Instructions file, Invoking a skill, Subagent dispatch, Task tracking, Tools
+### Community 547 - "vqc-placeholder-snap.test.ts"
+Cohesion: 0.53
+Nodes (3): findPristinePlaceholder(), isPristinePlaceholder(), PlaceholderCandidate
 
 ### Community 548 - "Marcação automática só com vídeo — pesquisa de fontes públicas"
 Cohesion: 0.29
 Nodes (6): 1. O que cada fonte realmente diz, 2. Métodos públicos para cada etapa, 3. Limites que o próprio campo reconhece, 4. Plano proposto (cada passo = PR pequeno, só proposta, nada persistido sozinho), 5. Fora de escopo / não faremos, Marcação automática só com vídeo — pesquisa de fontes públicas
 
 ### Community 550 - "formationDevelopmentComparisonP7G105.ts"
-Cohesion: 0.08
-Nodes (36): assessDevelopmentPartitionAttestation(), FORMATION_DATASET_GATE_CONTRACT, FormationDatasetAttestation, FormationDatasetAttestationSchema, AXES, AxisAggregate, compareFormationDevelopment(), count() (+28 more)
+Cohesion: 0.10
+Nodes (29): assessDevelopmentPartitionAttestation(), FORMATION_DATASET_GATE_CONTRACT, FormationDatasetAttestation, FormationDatasetAttestationSchema, AXES, AxisAggregate, compareFormationDevelopment(), count() (+21 more)
+
+### Community 551 - "vqc-v73-video-startup-recovery.test.ts"
+Cohesion: 0.47
+Nodes (4): decideVideoStartupRecovery(), StartupRecovery, VIDEO_STARTUP_TIMEOUT_MS, sample
+
+### Community 552 - "VERIFY GREEN: Pressure Testing"
+Cohesion: 0.40
+Nodes (5): Key Elements of Good Scenarios, Pressure Types, Testing Setup, VERIFY GREEN: Pressure Testing, Writing Pressure Scenarios
+
+### Community 553 - "EGM Goldfish Review: Consolidated Audit Report"
+Cohesion: 0.40
+Nodes (4): EGM Goldfish Review: Consolidated Audit Report, Executive Summary, Recommended Next Steps, Traceability Matrix
+
+### Community 554 - "VQC P7-G10.44 — Controlled Firestore DEVELOPMENT Cohort Reader"
+Cohesion: 0.40
+Nodes (4): Authenticated staging route, disabled by default, Fixed read order, per explicit snap ID, Tests and release boundary, VQC P7-G10.44 — Controlled Firestore DEVELOPMENT Cohort Reader
+
+### Community 555 - "P7-G10.6 — Coach UI E2E with real localhost emulators"
+Cohesion: 0.40
+Nodes (4): Isolation, Limits and next technical steps, P7-G10.6 — Coach UI E2E with real localhost emulators, Tested flow
 
 ### Community 556 - "Tactical Field 2D Component"
 Cohesion: 0.33
 Nodes (6): Interface, Invariants, Overview, Side Effects, Tactical Field 2D Component, Verification
 
+### Community 557 - "VQC v6.0 Master Specification — Virtual Quality Control & Advance Scout"
+Cohesion: 0.40
+Nodes (4): 1. Mission & Core Philosophy, 2. Zero-Fabrication & Camera-Awareness Mandate, 3. Production Cloud Architecture, VQC v6.0 Master Specification — Virtual Quality Control & Advance Scout
+
+### Community 558 - "offline_export_coach_layouts.mjs"
+Cohesion: 0.40
+Nodes (3): mediaRoot, out, owner
+
+### Community 559 - "validate-offline-film.cjs"
+Cohesion: 0.40
+Nodes (3): crypto, fs, path
+
+### Community 561 - "File Organization"
+Cohesion: 0.50
+Nodes (4): File Organization, Self-Contained Skill, Skill with Heavy Reference, Skill with Reusable Tool
+
+### Community 562 - "Skill Types"
+Cohesion: 0.50
+Nodes (4): Pattern, Reference, Skill Types, Technique
+
+### Community 563 - "Example: TDD Skill Bulletproofing"
+Cohesion: 0.50
+Nodes (4): Example: TDD Skill Bulletproofing, Initial Test (Failed), Iteration 1 - Add Counter, Iteration 2 - Add Foundational Principle
+
+### Community 564 - "Alternatives Considered"
+Cohesion: 0.50
+Nodes (4): Alternative A: Custom 22-Player Optical Tracker (YOLO / ByteTrack in Screen Coordinates), Alternative B: Prompt-Only Expansion on Static 12 Frames, Alternative C: Autonomous Self-Supervised AI Benchmarking, Alternatives Considered
+
+### Community 565 - "Problem Statement"
+Cohesion: 0.50
+Nodes (4): 1. The Formation-to-Answer Disconnect, 2. Lack of Playbook Grounding, 3. Multi-Team Tenancy & Scouting Privacy Risks, Problem Statement
+
+### Community 566 - "P7-G10.28 — Bounded read-only discovery of orphaned Vertex funds"
+Cohesion: 0.50
+Nodes (3): P7-G10.28 — Bounded read-only discovery of orphaned Vertex funds, Still blocking release — issue #11, Verification
+
+### Community 569 - "VQC v7.2.0 — Antigravity Handoff"
+Cohesion: 0.50
+Nodes (3): External data import policy, Hard gates, VQC v7.2.0 — Antigravity Handoff
+
 ## Knowledge Gaps
 - **6 isolated node(s):** `RFC-6455`, `RFC-4180`, `RFC-9110`, `RFC-9110`, `RFC-9110` (+1 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 3915 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **76 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 3918 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **83 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Coach Copilot Component` connect `Coach Copilot Component` to `Coach Copilot & Pixel Football Mascot Implementation Plan`?**
-  _High betweenness centrality (0.159) - this node is a cross-community bridge._
+  _High betweenness centrality (0.170) - this node is a cross-community bridge._
 - **Are the 27 inferred relationships involving `SnapMaster` (e.g. with `1. [`server/types/football.ts`](../../server/types/football.ts) (Modify)` and `3. Data Contracts & Domain Model Reuse`) actually correct?**
   _`SnapMaster` has 27 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `RFC-6455`, `RFC-4180`, `RFC-9110` to the rest of the system?**
   _6 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `CalendarView.tsx` be split into smaller, more focused modules?**
-  _Cohesion score 0.08503401360544217 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.07627118644067797 - nodes in this community are weakly interconnected._
 - **Why does `Verification` connect `Coach Copilot Component` to `offline_compare_detector_to_coach_layout.py`?**
-  _High betweenness centrality (0.159) - this node is a cross-community bridge._
+  _High betweenness centrality (0.170) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `FirestoreRepository` (e.g. with `🔴 Blockers (Must Resolve Before Implementation)` and `3. Transparência sobre Datasets, Credenciais e Limitações de Produção (ETAPA 7)`) actually correct?**
   _`FirestoreRepository` has 2 INFERRED edges - model-reasoned connections that need verification._
 - **Should `visualBenchmark.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.0515406162464986 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.05299608551641072 - nodes in this community are weakly interconnected._

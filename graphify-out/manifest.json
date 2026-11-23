@@ -1518,9 +1518,9 @@
     "semantic_hash": ""
   },
   "server/routes/api.ts": {
-    "mtime": 1795092048.6444058,
-    "seen": 1795451386.8420963,
-    "ast_hash": "2cd3dc33ec27d6579c2a604d9f24b972",
+    "mtime": 1795456732.5153825,
+    "seen": 1795456821.1507764,
+    "ast_hash": "8d99b6e23c58cd05e968f98dbc584f69",
     "semantic_hash": ""
   },
   "server/schemas/footballSchemas.ts": {
@@ -1644,9 +1644,9 @@
     "semantic_hash": ""
   },
   "server/types/football.ts": {
-    "mtime": 1795092027.7059186,
-    "seen": 1795451386.842126,
-    "ast_hash": "65383537e16e7f09d0434edf9e3f47f5",
+    "mtime": 1795456721.7687206,
+    "seen": 1795456821.1508062,
+    "ast_hash": "bc3af4d9ecfc8a945c65bedc5dc7c183",
     "semantic_hash": ""
   },
   "shared/i18n.ts": {
@@ -1662,9 +1662,9 @@
     "semantic_hash": ""
   },
   "shared/i18nTactical.ts": {
-    "mtime": 1795084622.7228854,
-    "seen": 1795451386.842131,
-    "ast_hash": "292f981f3d9f82b2700397eacb93c038",
+    "mtime": 1795451601.5925353,
+    "seen": 1795456821.150812,
+    "ast_hash": "f108e4b80f2729c55df2b1ca9c3a0dba",
     "semantic_hash": ""
   },
   "skills-lock.json": {
@@ -1680,9 +1680,9 @@
     "semantic_hash": ""
   },
   "src/api/client.ts": {
-    "mtime": 1795092048.8167439,
-    "seen": 1795451386.8421352,
-    "ast_hash": "8a9bcf64d2a253d16e4c7c7f60469a57",
+    "mtime": 1795456732.6017704,
+    "seen": 1795456821.1508164,
+    "ast_hash": "c8e4a3c2455f54369cd9dc2cde9b97f5",
     "semantic_hash": ""
   },
   "src/auth/AuthContext.tsx": {
@@ -1716,9 +1716,9 @@
     "semantic_hash": ""
   },
   "src/components/FilmPlayer.tsx": {
-    "mtime": 1794279585.318124,
-    "seen": 1794427326.177431,
-    "ast_hash": "28fef0ea09e341310dc8b57c5b414556",
+    "mtime": 1795451601.5960846,
+    "seen": 1795456821.1508245,
+    "ast_hash": "188a5edee7e03cdc8486e28f44d49f7c",
     "semantic_hash": ""
   },
   "src/components/FormationCounterCardView.tsx": {
@@ -1770,9 +1770,9 @@
     "semantic_hash": ""
   },
   "src/components/field/TacticalField2D.tsx": {
-    "mtime": 1795084736.9203093,
-    "seen": 1795451386.8421717,
-    "ast_hash": "e6bfcc40be55cdd03feecfb249483972",
+    "mtime": 1795451601.598314,
+    "seen": 1795456821.1508572,
+    "ast_hash": "bb7656a6e61e53740371b063ae2ccffb",
     "semantic_hash": ""
   },
   "src/components/field/tacticalRosters.ts": {
@@ -1908,9 +1908,9 @@
     "semantic_hash": ""
   },
   "src/pages/FilmRoom.tsx": {
-    "mtime": 1795092062.7436986,
-    "seen": 1795451386.8422134,
-    "ast_hash": "3007f7b73ba056d5ce6cdf03f3f5b608",
+    "mtime": 1795456750.1370678,
+    "seen": 1795456821.1509008,
+    "ast_hash": "daaf133fe755f5524e55b99524f2ee6f",
     "semantic_hash": ""
   },
   "src/pages/GamePlanBoard.tsx": {
@@ -2724,9 +2724,9 @@
     "semantic_hash": ""
   },
   "tests/vqc-s2-oneshot-authorization.test.ts": {
-    "mtime": 1793748577.774582,
-    "seen": 1793755256.0747895,
-    "ast_hash": "72105be2f0c35dd91cc2a0a3e11bb570",
+    "mtime": 1795451601.6003208,
+    "seen": 1795456821.151174,
+    "ast_hash": "c9825cc9c72d78510546f10d5e05c817",
     "semantic_hash": ""
   },
   "tests/vqc-s2-readonly.test.ts": {
@@ -3048,9 +3048,9 @@
     "semantic_hash": ""
   },
   "tools/p8-desktop-test/main.tsx": {
-    "mtime": 1793748577.80604,
-    "seen": 1793755256.074909,
-    "ast_hash": "3683758d90e4d4e5e2b5cf9b00871cd8",
+    "mtime": 1795451601.6023264,
+    "seen": 1795456821.151293,
+    "ast_hash": "200e1c3f492d56da75c0bb157d2846de",
     "semantic_hash": ""
   },
   "tools/staging-development-readiness/check-cloud-iam-readonly.sh": {
@@ -4704,9 +4704,9 @@
     "semantic_hash": ""
   },
   "docs/VQC_STATUS.md": {
-    "mtime": 1795094157.309283,
-    "seen": 1795451386.8429055,
-    "ast_hash": "0ca943b5447e64b6f077110af3ec2594",
+    "mtime": 1795452872.0783517,
+    "seen": 1795456821.151642,
+    "ast_hash": "2569dd3e0bedb19c066d9336c6a440bf",
     "semantic_hash": ""
   },
   "docs/VQC_V6_MASTER_SPEC.md": {
@@ -6210,9 +6210,9 @@
     "semantic_hash": ""
   },
   "server/analytics/shellReconciliation.ts": {
-    "mtime": 1795451339.4171925,
-    "seen": 1795451386.8419962,
-    "ast_hash": "f92b00310b94c88035fd5b360c7008b2",
+    "mtime": 1795456721.6709619,
+    "seen": 1795456821.1506689,
+    "ast_hash": "948c4bdd7800045607bfe7f31cb3f324",
     "semantic_hash": ""
   },
   "server/football/defensiveAlignment.ts": {
@@ -6288,9 +6288,9 @@
     "semantic_hash": ""
   },
   "tests/vqc-field-layers-and-designer.test.ts": {
-    "mtime": 1795084775.798309,
-    "seen": 1795451386.8423388,
-    "ast_hash": "ea9184d683df1ddbb4ca870fe70ec6e6",
+    "mtime": 1795451601.6003208,
+    "seen": 1795456821.1510313,
+    "ast_hash": "0a23956559f0268bcea72b9bef4b33d0",
     "semantic_hash": ""
   },
   "tests/vqc-formation-disagreement-handling.test.ts": {
@@ -6372,9 +6372,9 @@
     "semantic_hash": ""
   },
   "tests/vqc-shell-reconciliation.test.ts": {
-    "mtime": 1795451339.5362382,
-    "seen": 1795451386.8424945,
-    "ast_hash": "660c07b33826e06c45412160dcabaef5",
+    "mtime": 1795456761.4129548,
+    "seen": 1795456821.1511943,
+    "ast_hash": "650afbdebfe066ab6acb5d5c18a65107",
     "semantic_hash": ""
   },
   "tests/vqc-tagger-dl-side-prompt.test.ts": {
@@ -6411,6 +6411,12 @@
     "mtime": 1794937386.6476383,
     "seen": 1795451386.8429842,
     "ast_hash": "dd7e5b96b3ba35f5c43c1946dadb17a6",
+    "semantic_hash": ""
+  },
+  "src/components/ShellReviewPanel.tsx": {
+    "mtime": 1795456746.1078935,
+    "seen": 1795456821.1508348,
+    "ast_hash": "03a89507b6c6f7ec537d5a2f8fadb6f0",
     "semantic_hash": ""
   },
   "package-lock.json": {
