@@ -1,7 +1,7 @@
 # Graph Report - VQC-COPILOT  (2026-11-23)
 
 ## Corpus Check
-- 1040 files · ~761,107 words
+- 1040 files · ~761,195 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 27 file(s) not represented in the graph (top: .log 9, (none) 5, .jsonl 5)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d6e125d7`
+- Built from commit: `9c18ca2c`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -2429,7 +2429,7 @@ Nodes (3): Automated Quality Commands, Baseline Architectural Invariants, VQC Fo
 
 ### Community 535 - "dependencies"
 Cohesion: 0.12
-Nodes (16): dependencies, dotenv@^17.2.3, @google-cloud/firestore@^9.3.1, @google-cloud/storage@^8.2.0, @google/genai@^2.4.0, lucide-react@^0.546.0, motion@^12.23.24, picomatch@file:vendor/picomatch-4.0.8-vqc.1.tgz (+8 more)
+Nodes (16): dependencies, dotenv@^17.2.3, @google-cloud/firestore@^9.3.1, @google-cloud/storage@^8.2.0, @google/genai@^3.6.1, lucide-react@^0.546.0, motion@^12.23.24, picomatch@file:vendor/picomatch-4.0.8-vqc.1.tgz (+8 more)
 
 ### Community 537 - "P7-G10.16 — Down e Distance opcionais, por snap (coach)"
 Cohesion: 0.33
