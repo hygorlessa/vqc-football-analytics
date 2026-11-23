@@ -185,13 +185,16 @@ export function canCoachConfirmSnapMoment(params: {
 
 interface Props {
   snap: SnapMaster;
+  requestedSeek?: { time: number; nonce: number } | null;
+  onTimelineTimeChange?: (time: number) => void;
+  onPlaybackChange?: (playing: boolean) => void;
   onSnapUpdated?: (updated: SnapMaster) => void;
   onSnapCreated?: (created: SnapMaster) => void;
   /** The play already exists (same clip, T=0 within 0.5 s): select it instead of creating another. */
   onDuplicateSnap?: (existingSnapId: string) => void;
 }
 
-export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated, onDuplicateSnap }) => {
+export const FilmPlayer: React.FC<Props> = ({ snap, requestedSeek, onTimelineTimeChange, onPlaybackChange, onSnapUpdated, onSnapCreated, onDuplicateSnap }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const pointersRef = useRef(new Map<number,{x:number;y:number}>());
@@ -248,6 +251,16 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
     enabled: false, togglePlay() {}, pause() {}, restartPaused() {}, step() {}, seekBy() {}, markT0() {}, confirmT0() {}, canConfirmT0: () => false
   });
   useFilmPlayerShortcuts(shortcutActions);
+  const [sourceFps, setSourceFps] = useState<number | null>(null);
+  useEffect(() => {
+    let active = true;
+    setSourceFps(null);
+    if (snap.clipId) void api.getClip(snap.clipId).then(clip => {
+      if (active && clip.fps && Number.isFinite(clip.fps) && clip.fps > 0) setSourceFps(clip.fps);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [snap.clipId]);
+  const frameStepSeconds = sourceFps ? 1 / sourceFps : 1 / 30;
   const [playbackRate, setPlaybackRate] = useState<number>(1.0);
   const [activeFrameIndex, setActiveFrameIndex] = useState<number>(3);
   const [playbackSrc, setPlaybackSrc] = useState<string>('');
@@ -587,6 +600,8 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
     }
   };
 
+  useEffect(() => { onTimelineTimeChange?.(currentTime); }, [currentTime, onTimelineTimeChange]);
+  useEffect(() => { onPlaybackChange?.(isPlaying); }, [isPlaying, onPlaybackChange]);
   const handleTimeUpdate = () => {
     if (!videoRef.current) return;
     markDecodedFrameReady();
@@ -608,9 +623,13 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
 
   const stepFrame = (forward: boolean) => {
     if (!isVideoPlaybackVerified) return;
-    const delta = forward ? 0.04 : -0.04;
-    seekTo(currentTime + delta);
+    seekTo(timeRef.current + (forward ? frameStepSeconds : -frameStepSeconds));
   };
+
+  useEffect(() => {
+    if (requestedSeek && isVideoPlaybackVerified) seekTo(requestedSeek.time);
+  // The nonce identifies a new click even when the requested time is unchanged.
+  }, [requestedSeek?.nonce, isVideoPlaybackVerified, snap.snapId]);
 
   const changeSpeed = (speed: number) => {
     setPlaybackRate(speed);
@@ -810,7 +829,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, onSnapUpdated, onSnapCreated
     togglePlay,
     pause: pauseVideo,
     restartPaused: () => { pauseVideo(); seekTo(0); },
-    step: (forward) => seekTo(timeRef.current + (forward ? 0.04 : -0.04)), // the same 0.04 s as stepFrame
+    step: stepFrame,
     seekBy: (seconds) => seekTo(timeRef.current + seconds),
     markT0: () => { void handleMarkSnapMoment(); },
     confirmT0: () => { void handleConfirmRecordedMoment(); },

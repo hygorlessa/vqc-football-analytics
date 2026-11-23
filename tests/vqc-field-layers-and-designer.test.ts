@@ -9,7 +9,7 @@ test('the counter-attack and the Play Designer draw their routes in any phase, n
 });
 
 test('a layer that is on without data says why instead of leaving the field unchanged', () => {
-  for (const key of ['Zonas: sem cobertura lida neste lance', 'Zonas: esta cobertura ainda não tem desenho no campinho', 'Rotas: sem leitura da jogada', 'Rotas: aparecem em "No snap" e "Pós-snap"']) {
+  for (const key of ['Zonas: cobertura UNKNOWN; nenhuma zona pode ser desenhada', 'Zonas: esta cobertura ainda não tem desenho no campinho', 'Rotas: conceito UNKNOWN; nenhuma rota observada pode ser desenhada', 'Rotas: aparecem em "No snap" e "Pós-snap"']) {
     assert.ok(src.includes(key), key);
   }
   assert.match(src, /layerNotes\.map\(/);

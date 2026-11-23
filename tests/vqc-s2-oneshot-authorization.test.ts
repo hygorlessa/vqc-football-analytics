@@ -13,10 +13,14 @@ const test = process.platform === 'win32'
 function runWrapper(args: string[], envOverrides: Record<string, string> = {}): { code: number; stdout: string; stderr: string } {
   const argString = args.map(a => `"${a}"`).join(' ');
   const command = `powershell -NoProfile -ExecutionPolicy Bypass -File "${SCRIPT_PATH}" ${argString}`;
+  // Windows PowerShell must discover its own built-in modules. A parent Node
+  // process may inherit a PowerShell 7 module path that hides Get-FileHash.
+  const childEnv = { ...process.env, ...envOverrides };
+  delete childEnv.PSModulePath;
   try {
     const stdout = execSync(command, {
       cwd: path.resolve(import.meta.dirname, '..'),
-      env: { ...process.env, ...envOverrides },
+      env: childEnv,
       encoding: 'utf8',
       stdio: ['pipe', 'pipe', 'pipe']
     });
