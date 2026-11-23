@@ -29,11 +29,12 @@ const OUTPUT_CAPS:Record<AiCostAgent,number>={
  * actually generated, and the spend gate reserves against its own fixed worst case.
  */
 const GEMINI_4_OUTPUT_CAPS:Partial<Record<AiCostAgent,number>>={
-  FORMATION_VERIFIER:16384,
-  FORMATION_TIEBREAK:16384,
+  // The Gemini 4 migration guide says to raise any limit below 32768 (input, thinking and output share one window).
+  FORMATION_VERIFIER:32768,
+  FORMATION_TIEBREAK:32768,
   FILM_TAGGER:32768,
-  TACTICAL_ANALYST:16384,
-  QC_VALIDATOR:16384
+  TACTICAL_ANALYST:32768,
+  QC_VALIDATOR:32768
 };
 const MAX_OUTPUT_TOKENS_31_PRO=65536;
 
