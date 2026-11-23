@@ -2434,10 +2434,10 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     const c = String(activeCoverage || '').toUpperCase();
     const zonesDrawn = ['COVER 0', 'COVER 1', 'COVER 2', 'COVER 3', 'COVER 4', 'TAMPA', 'QUARTERS', 'MAN', 'BLITZ'].some((k) => c.includes(k));
     if (showCoverageZones && !zonesDrawn) {
-      notes.push(c === 'UNKNOWN' ? tr('Zonas: sem cobertura lida neste lance (falta a leitura do Tactical Analyst)') : tr('Zonas: esta cobertura ainda não tem desenho no campinho'));
+      notes.push(c === 'UNKNOWN' ? tr('Zonas: cobertura UNKNOWN; nenhuma zona pode ser desenhada') : tr('Zonas: esta cobertura ainda não tem desenho no campinho'));
     }
     if (showTrajectories && !autoCounterActive && !isDesignerMode && trajectories.every((t) => t.type === 'PRE_SNAP_MOTION')) {
-      notes.push(tr('Rotas: sem leitura da jogada (falta a leitura pós-snap do Tactical Analyst)'));
+      notes.push(tr('Rotas: conceito UNKNOWN; nenhuma rota observada pode ser desenhada'));
     } else if (showTrajectories && !autoCounterActive && !isDesignerMode && effectiveTemporalPhase === 'PRE_SNAP' && trajectories.length > 0) {
       notes.push(tr('Rotas: aparecem em "No snap" e "Pós-snap"'));
     }
@@ -3021,12 +3021,12 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           {/* Jardas Incrementais (5 em 5 jardas) */}
           {[60, 110, 160, 210, 260, 310].map((y, idx) => (
             <g key={y}>
-              <line x1="30" y1={y} x2="690" y2={y} stroke="rgba(255, 255, 255, 0.12)" strokeWidth="1" strokeDasharray={y === 210 || y === 160 ? undefined : '4 4'} />
+              <line x1="30" y1={y} x2="690" y2={y} stroke="rgba(255, 255, 255, 0.12)" strokeWidth="1" strokeDasharray={y === 210 || y === 110 ? undefined : '4 4'} />
               <text x="45" y={y + 4} fill="rgba(255, 255, 255, 0.2)" fontSize="10" fontFamily="monospace" fontWeight="bold">
-                {40 - idx * 5}
+                {35 - idx * 5}
               </text>
               <text x="665" y={y + 4} fill="rgba(255, 255, 255, 0.2)" fontSize="10" fontFamily="monospace" fontWeight="bold">
-                {40 - idx * 5}
+                {35 - idx * 5}
               </text>
             </g>
           ))}
@@ -3061,16 +3061,16 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           {/* ======================================================== */}
           <line
             x1="30"
-            y1="160"
+            y1="110"
             x2="690"
-            y2="160"
+            y2="110"
             stroke="#eab308"
             strokeWidth="2.5"
             strokeDasharray="6 3"
             filter="url(#firstDownGlow)"
           />
-          <rect x="42" y="151" width="70" height="18" rx="4" fill="#854d0e" />
-          <text x="77" y="163" fill="#fef08a" fontSize="9" fontWeight="bold" fontFamily="monospace" textAnchor="middle">
+          <rect x="42" y="101" width="70" height="18" rx="4" fill="#854d0e" />
+          <text x="77" y="113" fill="#fef08a" fontSize="9" fontWeight="bold" fontFamily="monospace" textAnchor="middle">
             1ST DOWN (30)
           </text>
 

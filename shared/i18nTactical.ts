@@ -15,9 +15,9 @@ export const tacticalSourcePairs: Array<readonly [string, string, string]> = [
   ['OCUPADO', 'OCCUPIED', 'OCUPADO'],
   ['LB ATRÁS', 'LB BEHIND', 'LB ATRÁS'],
   ['LIVRE', 'OPEN', 'LIBRE'],
-  ['Zonas: sem cobertura lida neste lance (falta a leitura do Tactical Analyst)', 'Zones: no coverage read on this snap (the Tactical Analyst has not read it)', 'Zonas: sin cobertura leída en esta jugada (falta la lectura del Tactical Analyst)'],
+  ['Zonas: cobertura UNKNOWN; nenhuma zona pode ser desenhada', 'Zones: coverage UNKNOWN; no zone can be drawn', 'Zonas: cobertura UNKNOWN; no se puede dibujar ninguna zona'],
   ['Zonas: esta cobertura ainda não tem desenho no campinho', 'Zones: this coverage has no drawing on the field yet', 'Zonas: esta cobertura aún no tiene dibujo en el campo'],
-  ['Rotas: sem leitura da jogada (falta a leitura pós-snap do Tactical Analyst)', 'Routes: no read of the play (the Tactical Analyst post-snap read is missing)', 'Rutas: sin lectura de la jugada (falta la lectura post-snap del Tactical Analyst)'],
+  ['Rotas: conceito UNKNOWN; nenhuma rota observada pode ser desenhada', 'Routes: concept UNKNOWN; no observed route can be drawn', 'Rutas: concepto UNKNOWN; no se puede dibujar ninguna ruta observada'],
   ['Rotas: aparecem em "No snap" e "Pós-snap"', 'Routes: shown in "At snap" and "Post-snap"', 'Rutas: aparecen en "En el snap" y "Post-snap"'],
   // Export card, clipboard summary and toasts
   ['2. APRESENTAÇÃO DEFENSIVA', '2. DEFENSIVE LOOK', '2. PRESENTACIÓN DEFENSIVA'],
