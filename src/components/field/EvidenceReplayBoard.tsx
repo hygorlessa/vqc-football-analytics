@@ -24,7 +24,7 @@ export function EvidenceReplayBoard({snapId,runId,evidenceVersion,seconds}:{snap
     {current&&<><p>{current.source==='HUMAN_REVIEWED'?'Sequência declarada como revisada pelo humano':'Rastros candidatos — identidade não confirmada'} · {seconds.toFixed(3)} s</p>
       <svg viewBox="0 0 600 600" role="img" aria-label="Posições temporais calibradas" className="w-full bg-emerald-950/60">
         <line x1="0" x2="600" y1="420" y2="420" stroke="white"/><text x="5" y="410" fill="white">LOS do snap</text>
-        {points.map(p=><g key={p.id}><circle cx={p.u*10+30} cy={420-p.d*10} r={p.side==='BALL'?4:9} fill={p.side==='BALL'?'white':p.side==='OFFENSE'?'#3b82f6':'#ef4444'}/><text x={p.u*10+30} y={405-p.d*10} fill="white" fontSize="10">{p.id}</text></g>)}
-      </svg>{!points.length&&<p>Sem posições contínuas confiáveis neste instante.</p>}</>}
+        {points.map(p=><g key={p.id}><title>{`${p.id}: ${p.identity??'identidade não informada'}; ${p.basis??'base não informada'}`}</title><circle cx={p.u*10+300} cy={420-p.d*10} r={p.side==='BALL'?4:9} fill={p.side==='BALL'?'white':p.side==='OFFENSE'?'#3b82f6':'#ef4444'} stroke={p.identity==='HUMAN_CONFIRMED_AT_THIS_FRAME'?'#facc15':'none'} strokeWidth="3"/><text x={p.u*10+300} y={405-p.d*10} fill="white" fontSize="10">{p.id}</text></g>)}
+      </svg><p className="text-xs text-slate-400">Anel amarelo: identidade confirmada pelo treinador neste quadro. Sem anel: candidato entre confirmações. Pés estimados, não observados.</p>{!points.length&&<p>Sem posições contínuas confiáveis neste instante.</p>}</>}
   </section>;
 }

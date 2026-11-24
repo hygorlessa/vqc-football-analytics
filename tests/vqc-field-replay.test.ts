@@ -13,6 +13,12 @@ test('does not invent tracks through cuts, long gaps, missing or occluded observ
   r.frames[1].points=[];assert.equal(replayAt(r,1.05).length,0);
   r.frames[1]=frame(3,12);assert.equal(replayAt(r,2).length,0);
 });
+test('keeps per-point basis and identity evidence and rejects unknown values',()=>{
+  const r=data();r.frames[0].points[0]={...r.frames[0].points[0],basis:'ESTIMATED_FEET_FROM_TORSO_CLICK',identity:'HUMAN_CONFIRMED_AT_THIS_FRAME'};
+  assert.equal(FieldReplaySchema.safeParse(r).success,true);assert.equal(replayAt(r,1)[0].identity,'HUMAN_CONFIRMED_AT_THIS_FRAME');
+  assert.equal(replayAt(r,1.05)[0].identity,undefined);  // interpolation never inherits a frame-only human confirmation
+  const bad=data();(bad.frames[0].points[0] as Record<string,unknown>).identity='CERTIFIED';assert.equal(FieldReplaySchema.safeParse(bad).success,false);
+});
 test('rejects unordered time and duplicated tracks',()=>{
   const r=data();r.frames.reverse();assert.equal(FieldReplaySchema.safeParse(r).success,false);
   const s=data();s.frames[0].points.push(s.frames[0].points[0]);assert.equal(FieldReplaySchema.safeParse(s).success,false);
