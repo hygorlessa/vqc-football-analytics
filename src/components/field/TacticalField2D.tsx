@@ -43,6 +43,8 @@ import type { DefensiveFront, CoverageCall, OffensivePersonnel, DefensivePersonn
 import { findProfileForCoachJersey } from './tacticalRosters';
 import { censusSpots, geometryFromLabels, isBaseDefense, isOffenseUnread, offsetSideFromBackfield } from './filmTaggerFieldModel';
 import type { OffenseCensus, OffenseFacing } from '../../../server/football/playerCensus';
+import type { CoachFieldLayout } from '../../../server/football/coachFieldLayout';
+import { CoachMarkedField2D } from './CoachMarkedField2D';
 import { applyDefensiveAlignment, applyShellToSafeties, parseShell, threeTechSideRead } from './alignmentPlacement';
 import { readGapOccupancy } from './gapOccupancy';
 import type { DefensiveAlignment } from '../../../server/football/defensiveAlignment';
@@ -137,6 +139,8 @@ export interface TacticalField2DProps {
   offenseCensus?: OffenseCensus | null;
   /** Direction the coach said the offense moves on screen, used to turn screen sides into offense left/right. */
   coachFacing?: OffenseFacing | null;
+  /** Players the coach marked on the video frame (already checked as current for this snap): drawn instead of the label template. */
+  coachLayout?: CoachFieldLayout | null;
 }
 
 export interface GapTelemetry {
@@ -287,8 +291,11 @@ export const TacticalField2D: React.FC<TacticalField2DProps> = ({
   atSnapDistribution,
   shellPre,
   offenseCensus = null,
-  coachFacing = null
+  coachFacing = null,
+  coachLayout = null
 }) => {
+  // With a current marking from the coach the field shows it; the label template stays one click away.
+  const [fieldView, setFieldView] = useState<'MARKED' | 'MODEL'>('MARKED');
   // Manual preset selector (starts at AUTO_AI so it directly reflects what the AI and video identify)
   const [selectedPreset, setSelectedPreset] = useState<FormationPreset>('AUTO_AI');
   const [selectedPlayer, setSelectedPlayer] = useState<TacticalPlayer | null>(null);
@@ -2466,6 +2473,10 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     return notes;
   }, [activeCoverage, showCoverageZones, showTrajectories, autoCounterActive, isDesignerMode, trajectories, effectiveTemporalPhase, tr]);
 
+  if (coachLayout && !illustrative && fieldView === 'MARKED') {
+    return <CoachMarkedField2D layout={coachLayout} title={title} snapId={snapId} className={className} onShowModel={() => setFieldView('MODEL')} />;
+  }
+
   return (
     <div
       className={`relative rounded-xl border border-slate-800 bg-slate-950/95 overflow-hidden shadow-2xl transition-all ${
@@ -2545,6 +2556,11 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
               : formation && formation !== 'UNKNOWN'
               ? tr('Esquema ilustrativo: as posições no campo são um modelo gerado a partir do rótulo de formação, não posições medidas no vídeo.')
               : tr('Formação não identificada neste lance: o campo mostra apenas um modelo genérico, que não reflete o vídeo.')}
+            {coachLayout && !illustrative && (
+              <button type="button" onClick={() => setFieldView('MARKED')} className="ml-2 rounded border border-amber-500/50 px-2 py-0.5 font-semibold text-amber-100 hover:bg-amber-900/40">
+                {tr('Ver posições marcadas pelo treinador')}
+              </button>
+            )}
           </div>
         )}
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 pt-1">
