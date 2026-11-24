@@ -64,3 +64,16 @@ Medição da calibração candidata propagada (`cal003`), em jardas no sistema d
 A calibração suavizada (cúbica entre 270 e 311) não é melhor: erros ao longo do campo equivalentes (máximo 0,35 jd), distância entre linhas 9,82/9,77 jd e consistência lateral pior (média 0,10 em 285 e 1,02 em 295). Conclusão: não adotar a suavização; a calibração candidata é utilizável nesses dois quadros com erro da ordem de 0,3 jd ao longo do campo e 0,5–0,7 jd lateralmente (inclui o erro de clique). Isso é verificação em dois quadros, não certificação da calibração em todo o trecho.
 
 Consequência para o replay: a calibração não é o fator que limita a continuidade. O ruído dominante nos pontos vindos de caixas é a estimativa de pé (0,5–0,9 jd). A conversão do replay `006` permanece a melhor candidata. Sem build, push, Vertex ou custo externo.
+
+## Ruído de pé: filtro de mediana e contatos humanos como autoridade (`vqc-d05-field-replay-009`)
+
+Duas mudanças no construtor privado do replay (`work/build-d05-field-replay-9.py`; a substituição não altera o contrato).
+
+1. Filtro de mediana centrado de 5 quadros, só nos pés estimados da base de caixas de rastros candidatos, no espaço do campo, por atleta e só entre quadros consecutivos com ponto; com menos de 3 pontos na janela o valor bruto permanece. Não preenche lacunas.
+2. A trava de 12 jd/s passou a tratar contatos com o solo marcados por humano e âncoras humanas como autoridade: em conflito, descarta-se o vizinho baseado em caixa. Antes, os contatos mais precisos eram descartados por destoar dos vizinhos enviesados (por exemplo, no quadro 151 dez contatos humanos foram perdidos).
+
+Resultado (mesmos dados): 006 → 008 (só filtro) → 009 (filtro e autoridade). Descartes por velocidade 318 → 278 → 283; mediana da velocidade entre quadros consecutivos 0,32 → 0,17 → 0,17 jd/s; p95 8,2 → 7,6 → 7,7 jd/s. Atletas por quadro em 151/174/219: 11/19/7 → 11/17/6 → 20/20/13. Contatos humanos mantidos: 27 → 24 → 43. O filtro reduz o ruído quadro a quadro, mas não o viés: a distância mediana dos pés estimados ao pé humano mais próximo continua em ≈0,5–0,9 jd (amostra de 3–5 pontos por quadro), igual antes e depois do filtro.
+
+Viés da base da caixa: nas caixas do rastreador (e não nas do detector, onde se mediram os 0,11 de altura usados na correção) a mediana de dy/h entre o pé humano e a base da caixa é ≈0,01 com MAD 0,13 (n=10), ou seja, a correção de 0,11 pode estar sobrecorrigindo caixas de fluxo em ≈0,1 altura (≈0,2 jd). A amostra é pequena demais para mudar o parâmetro, e a dispersão (MAD ≈0,13 altura ≈0,25 jd, mais viés lateral de ≈−0,13 altura) é a causa provável dos 0,5–0,9 jd. Nada foi alterado nesse parâmetro. Reduzir esse erro exige mais contatos humanos de pé ou detecção de pose, não mais filtragem.
+
+Limites: sem bola; identidade candidata fora das âncoras; calibração verificada só em 285 e 295; trecho pós-contato só para nove atletas. Sem Vertex, build, deploy ou custo externo.
