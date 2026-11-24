@@ -17,7 +17,7 @@ Níveis (definição de `AGENTS.md`):
 
 ## 2. O que existe (artefatos privados, fora do Git)
 
-Raiz: `C:\Users\hygor\Documents\Codex\2026-11-22\https-chatgpt-com-share-6b0366ac-112c`.
+Raiz: `<raiz local dos experimentos, fora do repositório>`.
 
 - `outputs\vqc-d05-field-replay-017\replay.json` — replay mais completo (312 quadros, 0–10,37 s, 5136 pontos). `meta.json` ao lado. Válido pelo `FieldReplaySchema`. Substitui `004`, `006`, `009`, `010`, `011` (C14 no 311 removido, C12 atualizado), `012` (regra mais conservadora, descartada), `013` a `016`.
 - `outputs\vqc-d05-detection-assisted-040` — rastros candidatos (execução usada), com `identity-audit.json` e vídeo comparativo.
