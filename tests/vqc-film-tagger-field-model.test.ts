@@ -2,8 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  describeTaggerRead, geometryFromLabels, isBaseDefense, isRead, offsetSideFromBackfield, parseDefensivePersonnel, parsePersonnel
+  censusSpots, describeTaggerRead, geometryFromLabels, isBaseDefense, isOffenseUnread, isRead, offsetSideFromBackfield, parseDefensivePersonnel, parsePersonnel
 } from '../src/components/field/filmTaggerFieldModel';
+import type { OffenseCensus } from '../server/football/playerCensus';
+import React from 'react';
+import { renderToString } from 'react-dom/server';
+import { TacticalField2D } from '../src/components/field/TacticalField2D';
 
 // The labels the Film Tagger stored for the first real test film (labels only, no frames or video).
 const tagger = {
@@ -77,6 +81,82 @@ test('only what the model really read is listed as the basis of the drawing', ()
   assert.deepEqual(describeTaggerRead({ formation: 'UNKNOWN', front: ' ', coverage: 'NONE' }), { offense: [], defense: [] });
   assert.equal(isRead('UNKNOWN'), false);
   assert.equal(isRead('COVER 3'), true);
+});
+
+// The list the Tagger stored for the D05 development snap when it named no formation (roles and screen sides only).
+const d05Census: OffenseCensus = {
+  source: 'AI_HYPOTHESIS', defenseOnScreen: 'LEFT', orientationEvidence: 'Yard lines run up-down; offense on the right facing left.', evidenceFrameIndices: [9],
+  players: [
+    { role: 'OL', across: 'SCREEN_TOP', placement: 'ATTACHED', frameIndex: 9 }, { role: 'OL', across: 'SCREEN_TOP', placement: 'ATTACHED', frameIndex: 9 },
+    { role: 'OL', across: 'CENTER', placement: 'ATTACHED', frameIndex: 9 },
+    { role: 'OL', across: 'SCREEN_BOTTOM', placement: 'ATTACHED', frameIndex: 9 }, { role: 'OL', across: 'SCREEN_BOTTOM', placement: 'ATTACHED', frameIndex: 9 },
+    { role: 'QB', across: 'CENTER', placement: 'BACKFIELD', frameIndex: 9 }, { role: 'RB', across: 'SCREEN_BOTTOM', placement: 'BACKFIELD', frameIndex: 9 },
+    { role: 'WR', across: 'SCREEN_TOP', placement: 'DETACHED', frameIndex: 9 }, { role: 'TE', across: 'SCREEN_BOTTOM', placement: 'ATTACHED', frameIndex: 9 },
+    { role: 'WR', across: 'SCREEN_BOTTOM', placement: 'DETACHED', frameIndex: 9 }
+  ]
+};
+
+test('an offense with no formation name, family or receiver count is unread; any one of them makes it read', () => {
+  assert.equal(isOffenseUnread({ formation: 'UNKNOWN', formationFamily: 'UNKNOWN', atSnapDistribution: 'UNKNOWN' }), true);
+  assert.equal(isOffenseUnread({}), true);
+  assert.equal(isOffenseUnread({ formation: 'UNKNOWN', atSnapDistribution: '2X2' }), false);
+  assert.equal(isOffenseUnread({ formation: 'TRIPS RIGHT' }), false);
+});
+
+test('the listed players are placed by side and band, never invented: 10 listed, 10 drawn, offense moving left on screen', () => {
+  const { spots, skipped } = censusSpots(d05Census, 'LEFT');
+  assert.equal(skipped, 0);
+  assert.equal(spots.length, 10);
+  assert.deepEqual(spots.filter((s) => s.role === 'OL').map((s) => s.x), [288, 324, 360, 396, 432]);
+  // Offense moves left: SCREEN_BOTTOM is the offense's left, SCREEN_TOP its right (x grows to the offense's right).
+  const wr = spots.filter((s) => s.role === 'WR');
+  assert.deepEqual(wr.map((s) => s.x).sort((a, b) => a - b), [90, 630]);
+  assert.equal(spots.find((s) => s.role === 'TE')!.x, 252);
+  assert.equal(spots.find((s) => s.role === 'RB')!.x, 324);
+  const qb = spots.find((s) => s.role === 'QB')!;
+  assert.deepEqual([qb.x, qb.y], [360, 270]);
+  assert.equal(new Set(spots.map((s) => s.id)).size, 10);
+});
+
+test('mirroring the offense direction mirrors the sides', () => {
+  const left = censusSpots(d05Census, 'LEFT').spots.find((s) => s.role === 'TE')!.x;
+  const right = censusSpots(d05Census, 'RIGHT').spots.find((s) => s.role === 'TE')!.x;
+  assert.equal(left, 252);
+  assert.equal(right, 468);
+});
+
+test('without a usable direction only the center line is placed, and the rest is counted as skipped', () => {
+  const noDirection: OffenseCensus = { ...d05Census, defenseOnScreen: 'UNKNOWN', orientationEvidence: '' };
+  const { spots, skipped } = censusSpots(noDirection, null);
+  assert.equal(spots.length, 2 + 0, 'center OL and QB only');
+  assert.equal(skipped, 8);
+  // A coach direction on the wrong axis for the listed sides is a conflict: nothing off-center is placed either.
+  const conflict = censusSpots(d05Census, 'UP');
+  assert.equal(conflict.spots.length, 2);
+});
+
+test('rendered: an unread offense draws the 10 listed players plus the read defense, not the 11 template ones', () => {
+  const html = (props: Record<string, unknown>) => renderToString(React.createElement(TacticalField2D as React.ComponentType<Record<string, unknown>>, {
+    snapId: 'SNAP-X', formation: 'UNKNOWN', formationFamily: 'UNKNOWN', atSnapDistribution: 'UNKNOWN', baseFront: 'EVEN',
+    baseDefensivePersonnel: '4-2-5 NICKEL', ...props
+  }));
+  const offenseCount = (markup: string) => (markup.match(/aria-label="Ataque:/g) ?? []).length;
+  const unread = html({ offenseCensus: d05Census, coachFacing: 'LEFT' });
+  assert.equal(offenseCount(unread), 10, 'only what the Tagger listed');
+  assert.match(unread, /Sem leitura da formação/);
+  assert.match(unread, /não desenha um modelo/);
+  assert.equal(offenseCount(html({})), 0, 'no list and no formation: the offense is not drawn at all');
+  assert.equal(offenseCount(html({ formation: 'DOUBLES / 2x2' })), 11, 'a read formation keeps the template');
+  assert.equal(offenseCount(html({ illustrative: true, snapId: undefined })), 11, 'the no-data example keeps the template');
+});
+
+test('the field drops the template offense when it is unread and shows only the listed players', () => {
+  const src = fs.readFileSync('src/components/field/TacticalField2D.tsx', 'utf8');
+  assert.match(src, /isOffenseUnread\(\{ formation, formationFamily, atSnapDistribution \}\)/);
+  assert.match(src, /list\.filter\(\(p\) => p\.side === 'DEFENSE'\), \.\.\.listed/);
+  assert.match(src, /effectivePlayType !== 'UNKNOWN' && !offenseUnread/);
+  const room = fs.readFileSync('src/pages/FilmRoom.tsx', 'utf8');
+  assert.match(room, /offenseCensus=\{selectedSnap\.offenseCensus\}/);
 });
 
 test('the field draws from this model, never from personnel first', () => {

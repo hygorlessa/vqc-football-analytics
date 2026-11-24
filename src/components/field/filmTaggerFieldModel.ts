@@ -3,6 +3,8 @@
  * Pure functions, so the reading of those labels is tested on its own. Nothing here looks at video or at the coach's
  * frame marks: the field is a model drawn from labels, and it says so.
  */
+import { acrossToOffenseLane, resolveFacing, type OffenseCensus, type OffenseFacing } from '../../../server/football/playerCensus';
+
 export type OffenseGeometry = 'TRIPS' | 'TREY' | 'TRIO' | 'DOUBLES' | 'ACE' | 'SLOT' | 'EMPTY' | 'BUNCH' | 'STACK' | 'HEAVY';
 
 const text = (value: unknown) => String(value ?? '').toUpperCase();
@@ -73,6 +75,66 @@ export function parseDefensivePersonnel(value: unknown): DefensivePersonnel | nu
 
 /** A base defense (four defensive backs) has no nickel: the fifth back becomes a third linebacker. */
 export const isBaseDefense = (value: unknown): boolean => parseDefensivePersonnel(value)?.db === 4;
+
+/** No formation name, family or receiver count was read: the offense must not be drawn as a generic model that looks like a reading. */
+export const isOffenseUnread = (read: { formation?: unknown; formationFamily?: unknown; atSnapDistribution?: unknown }): boolean =>
+  !isRead(read.formation) && !isRead(read.formationFamily) && !isRead(read.atSnapDistribution);
+
+export interface CensusSpot { id: string; role: 'QB' | 'RB' | 'TE' | 'WR' | 'OL'; placement: 'ATTACHED' | 'DETACHED' | 'BACKFIELD'; x: number; y: number }
+
+/**
+ * Field spots for the players the Tagger listed, and only for those. Lane (offense-relative, from the screen side and the
+ * offense direction) picks left or right; placement picks the line, the slot or the backfield; the exact spot inside that
+ * band is a layout choice, not a measurement. Players whose side cannot be established are left out and counted.
+ * shortcut: schematic spacing (36 per lineman, 70 per split receiver), upgrade when positions are measured from video.
+ */
+export function censusSpots(census: OffenseCensus, coachFacing?: OffenseFacing | null): { spots: CensusSpot[]; skipped: number } {
+  const { facing, conflict } = resolveFacing(census, coachFacing);
+  const spots: CensusSpot[] = [];
+  let skipped = 0;
+  // The center line does not depend on the direction; every other side does.
+  const laneOf = (across: string) => (conflict && across !== 'CENTER' ? null : acrossToOffenseLane(across, facing));
+  const add = (role: CensusSpot['role'], placement: CensusSpot['placement'], x: number, y: number) =>
+    spots.push({ id: `CENSUS-${spots.length}`, role, placement, x, y });
+
+  const ol = census.players.filter((p) => p.role === 'OL').map((p) => ({ p, lane: laneOf(p.across) }));
+  skipped += ol.filter((o) => o.lane === null).length;
+  const placedOl = ol.filter((o) => o.lane !== null).sort((a, b) => (a.lane as number) - (b.lane as number));
+  placedOl.forEach((_, i) => add('OL', 'ATTACHED', 360 + (i - (placedOl.length - 1) / 2) * 36, 226));
+
+  const qb = census.players.find((p) => p.role === 'QB');
+  const qbAtCenter = qb ? qb.placement === 'BACKFIELD' : false;
+  if (qb) add('QB', qb.placement, 360, qb.placement === 'BACKFIELD' ? 270 : 236);
+
+  for (const p of census.players.filter((q) => q.role === 'RB' && q.placement === 'BACKFIELD')) {
+    const lane = laneOf(p.across);
+    if (lane === null) { skipped++; continue; }
+    add('RB', 'BACKFIELD', 360 + lane * 36, lane === 0 && qbAtCenter ? 298 : 270);
+  }
+
+  for (const role of ['TE', 'WR', 'RB'] as const) {
+    for (const placement of ['ATTACHED', 'DETACHED'] as const) {
+      // Recompute per player so each keeps its own lane order inside its side and band.
+      const players = census.players.filter((q) => q.role === role && q.placement === placement);
+      const sides = { left: [] as number[], right: [] as number[] };
+      for (const p of players) {
+        const lane = laneOf(p.across);
+        if (lane === null || lane === 0) { skipped++; continue; }
+        sides[lane < 0 ? 'left' : 'right'].push(Math.abs(lane));
+      }
+      for (const side of ['left', 'right'] as const) {
+        sides[side].sort((a, b) => a - b).forEach((_, i) => {
+          const x = placement === 'ATTACHED'
+            ? (side === 'left' ? 288 - 36 * (i + 1) : 432 + 36 * (i + 1))
+            : (side === 'left' ? 90 + 70 * (sides[side].length - 1 - i) : 630 - 70 * (sides[side].length - 1 - i));
+          // The innermost of several split receivers on a side lines up off the line (slot).
+          add(role, placement, x, placement === 'DETACHED' && i === 0 && sides[side].length > 1 ? 240 : 226);
+        });
+      }
+    }
+  }
+  return { spots, skipped };
+}
 
 /** One line saying which labels the drawing is based on, so the coach can check it against what the Tagger read. */
 export function describeTaggerRead(snap: {

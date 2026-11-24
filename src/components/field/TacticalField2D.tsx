@@ -41,7 +41,8 @@ import {
 } from 'lucide-react';
 import type { DefensiveFront, CoverageCall, OffensivePersonnel, DefensivePersonnel, PlayerProfile } from '../../../server/types/football';
 import { findProfileForCoachJersey } from './tacticalRosters';
-import { geometryFromLabels, isBaseDefense, offsetSideFromBackfield } from './filmTaggerFieldModel';
+import { censusSpots, geometryFromLabels, isBaseDefense, isOffenseUnread, offsetSideFromBackfield } from './filmTaggerFieldModel';
+import type { OffenseCensus, OffenseFacing } from '../../../server/football/playerCensus';
 import { applyDefensiveAlignment, applyShellToSafeties, parseShell, threeTechSideRead } from './alignmentPlacement';
 import { readGapOccupancy } from './gapOccupancy';
 import type { DefensiveAlignment } from '../../../server/football/defensiveAlignment';
@@ -132,6 +133,10 @@ export interface TacticalField2DProps {
   atSnapDistribution?: string;
   /** Pre-snap shell the Tagger read ("1-HIGH", "2-HIGH", "0-HIGH"); sets how many safeties are deep when no coverage was read. */
   shellPre?: string;
+  /** Players the Tagger listed (AI hypothesis); drawn on their own when no formation was read, instead of a generic model. */
+  offenseCensus?: OffenseCensus | null;
+  /** Direction the coach said the offense moves on screen, used to turn screen sides into offense left/right. */
+  coachFacing?: OffenseFacing | null;
 }
 
 export interface GapTelemetry {
@@ -280,7 +285,9 @@ export const TacticalField2D: React.FC<TacticalField2DProps> = ({
   illustrative = false,
   defensiveAlignment = null,
   atSnapDistribution,
-  shellPre
+  shellPre,
+  offenseCensus = null,
+  coachFacing = null
 }) => {
   // Manual preset selector (starts at AUTO_AI so it directly reflects what the AI and video identify)
   const [selectedPreset, setSelectedPreset] = useState<FormationPreset>('AUTO_AI');
@@ -1087,6 +1094,10 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
   // -------------------------------------------------------------
   // GERAÇÃO DINÂMICA DOS 22 JOGADORES (11 ATAQUE x 11 DEFESA)
   // -------------------------------------------------------------
+  // A real snap whose offense the Tagger could not name: no generic model is drawn as if it were a reading.
+  const offenseUnread = selectedPreset === 'AUTO_AI' && !illustrative && Boolean(snapId) && isOffenseUnread({ formation, formationFamily, atSnapDistribution });
+  const listedOffense = useMemo(() => (offenseUnread && offenseCensus ? censusSpots(offenseCensus, coachFacing) : { spots: [], skipped: 0 }), [offenseUnread, offenseCensus, coachFacing]);
+
   const players: TacticalPlayer[] = useMemo(() => {
     const list: TacticalPlayer[] = [];
     const isLeft = effectiveStrength === 'LEFT';
@@ -1445,6 +1456,17 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       list.splice(0, list.length, ...shaded);
     }
 
+    // No offensive formation was read: drop the template offense and show only the players the Tagger listed (AI hypothesis).
+    if (offenseUnread) {
+      const listed: TacticalPlayer[] = listedOffense.spots.map((s) => ({
+        id: s.id, side: 'OFFENSE', position: s.role, label: s.role, x: s.x, y: s.y,
+        unit: s.role === 'OL' ? 'OL' : s.role === 'QB' ? 'QB' : 'SKILL',
+        role: s.role, alignment: 'Posição aproximada: lado e faixa lidos pela IA, não medidos no vídeo',
+        responsibility: 'Sem leitura da formação: só os jogadores que a IA listou'
+      }));
+      list.splice(0, list.length, ...list.filter((p) => p.side === 'DEFENSE'), ...listed);
+    }
+
     // Identity only comes from the coach: a roster athlete is attached to a field spot when the coach typed that
     // jersey for the spot AND the team's real profiles hold exactly one athlete with that number. Positions are
     // never matched to athletes by role or order (a box is not an identity).
@@ -1464,7 +1486,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         profile: matchedProfile
       };
     });
-  }, [effectiveStrength, effectiveGeometry, effectiveBackfield, activeFront, activeCoverage, motion, customJerseys, customRoster, offenseTeam, defenseTeam, backfield, baseDefensivePersonnel, selectedPreset, illustrative, defensiveAlignment, shellPre]);
+  }, [effectiveStrength, effectiveGeometry, effectiveBackfield, activeFront, activeCoverage, motion, customJerseys, customRoster, offenseTeam, defenseTeam, backfield, baseDefensivePersonnel, selectedPreset, illustrative, defensiveAlignment, shellPre, offenseUnread, listedOffense]);
 
   // -------------------------------------------------------------
   // MOTOR DE TRAJETÓRIAS E ROTAS TEMPORAIS (FASE 2)
@@ -1491,7 +1513,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       }
 
       // 2. Ataque (Zero-Fabrication: sem play type verificado, não desenhamos trajetórias ofensivas)
-      if (p.side === 'OFFENSE' && effectivePlayType !== 'UNKNOWN') {
+      if (p.side === 'OFFENSE' && effectivePlayType !== 'UNKNOWN' && !offenseUnread) {
         if (p.unit === 'OL') {
           if (effectivePlayType === 'RUN') {
             const isPuller = (effectiveRunFamily.includes('POWER') || effectiveRunFamily.includes('COUNTER')) &&
@@ -2049,7 +2071,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         pathD
       };
     });
-  }, [players, effectivePlayType, effectiveRunFamily, effectivePassConcept, activeFront, activeCoverage, pressureType, effectiveStrength, customPositions, customRoutes]);
+  }, [players, effectivePlayType, effectiveRunFamily, effectivePassConcept, activeFront, activeCoverage, pressureType, effectiveStrength, customPositions, customRoutes, offenseUnread]);
 
     // Função que resolve a coordenada visual de cada atleta conforme a fase temporal ou modo designer
   const getPlayerRenderPos = (p: TacticalPlayer) => {
@@ -2516,7 +2538,11 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         {/* ----------------------------------------------------------------- */}
         {snapId && selectedPreset === 'AUTO_AI' && (
           <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-2 text-xs text-amber-200">
-            {formation && formation !== 'UNKNOWN'
+            {offenseUnread
+              ? (listedOffense.spots.length > 0
+                ? fill(tr('Formação do ataque não lida neste lance: o campo não desenha um modelo. Mostra só os {n} jogadores que a IA listou, em posição aproximada (hipótese da IA, não medida no vídeo); {m} sem lado definido ficaram de fora.'), { n: listedOffense.spots.length, m: listedOffense.skipped })
+                : tr('Formação do ataque não lida neste lance e sem lista de jogadores: o campo não desenha o ataque.'))
+              : formation && formation !== 'UNKNOWN'
               ? tr('Esquema ilustrativo: as posições no campo são um modelo gerado a partir do rótulo de formação, não posições medidas no vídeo.')
               : tr('Formação não identificada neste lance: o campo mostra apenas um modelo genérico, que não reflete o vídeo.')}
           </div>
@@ -2532,7 +2558,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                 </span>
                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-white">
                   <span>
-                    {formation && formation !== 'UNKNOWN' ? formation : `${baseOffensivePersonnel} ${effectiveGeometry} ${effectiveStrength}`}
+                    {formation && formation !== 'UNKNOWN' ? formation : offenseUnread ? tr('Sem leitura da formação') : `${baseOffensivePersonnel} ${effectiveGeometry} ${effectiveStrength}`}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs text-slate-400">
