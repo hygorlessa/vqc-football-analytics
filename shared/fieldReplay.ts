@@ -26,13 +26,16 @@ export function replayAt(r:FieldReplay,seconds:number,maxGapSeconds=0.2):FieldRe
   while(lo<hi){const mid=(lo+hi)>>>1;if(r.frames[mid].seconds<=seconds)lo=mid+1;else hi=mid;}
   const a=r.frames[lo-1],b=r.frames[lo];
   if(!a)return [];
-  const exact=Math.abs(seconds-a.seconds)<1e-6;
+  // A video shows discrete frames: within half a frame (30 fps) of a replay frame, that frame's own observations are
+  // what is on screen. Requiring a 1 microsecond match made the full formation appear almost never during playback.
+  const near=b&&Math.abs(b.seconds-seconds)<Math.abs(seconds-a.seconds)?b:a;
+  const exact=Math.abs(seconds-near.seconds)<=1/60+1e-6;
   const lerp=(p:typeof a.points[number],q:typeof a.points[number],t:number)=>{
     const {identity:_frameOnly,...rest}=p;  // a human confirmation at one frame is not evidence for the interpolated instant
     return {...rest,u:p.u+(q.u-p.u)*t,d:p.d+(q.d-p.d)*t};
   };
   let players:FieldReplay['frames'][number]['points']=[];
-  if(exact)players=a.points.filter(p=>p.status==='OBSERVED');
+  if(exact)players=near.points.filter(p=>p.status==='OBSERVED');
   else if(b&&b.seconds-a.seconds<=maxGapSeconds&&a.cameraSegment===b.cameraSegment){
     const next=new Map(b.points.map(p=>[p.id,p]));
     const t=(seconds-a.seconds)/(b.seconds-a.seconds);

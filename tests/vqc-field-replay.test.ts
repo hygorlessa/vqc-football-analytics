@@ -7,6 +7,13 @@ test('samples calibrated positions deterministically for playback, pause and bac
   const r=data();assert.ok(Math.abs(replayAt(r,1.05)[0].u-11)<1e-8);
   assert.equal(replayAt(r,1)[0].u,10);assert.equal(replayAt(r,0).length,0);assert.equal(replayAt(r,2).length,0);
 });
+test('shows the nearest frame itself within half a video frame, and interpolates only in between',()=>{
+  const r=data();  // frames at 1 s (u=10) and 1.1 s (u=12)
+  assert.equal(replayAt(r,1.004)[0].u,10);        // 4 ms after the frame: the frame's own point, not an interpolation
+  assert.equal(replayAt(r,1.0975)[0].u,12);       // 2.5 ms before the next frame snaps to it
+  assert.ok(Math.abs(replayAt(r,1.05)[0].u-11)<1e-8);  // mid-way (50 ms away from both) still interpolates
+  assert.equal(replayAt(r,1.2).length,0);         // beyond half a frame of the last frame and without a neighbour
+});
 test('does not invent tracks through cuts, long gaps, missing or occluded observations',()=>{
   const r=data();r.frames[1].cameraSegment='cut';assert.equal(replayAt(r,1.05).length,0);
   r.frames[1].cameraSegment='one';r.frames[1].points[0].status='OCCLUDED';assert.equal(replayAt(r,1.05).length,0);
