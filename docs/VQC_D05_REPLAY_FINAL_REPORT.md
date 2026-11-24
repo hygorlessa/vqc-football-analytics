@@ -1,10 +1,10 @@
-# D05 — relatório final do replay em coordenadas de campo
+﻿# D05 — relatório final do replay em coordenadas de campo
 
 Data: 2026-11-24. Branch `codex/evidence-field-replay`, HEAD `fa41fdb` (15 commits locais desde `303f470`, nenhum publicado). D05 é DEVELOPMENT. Este relatório resume o estado; os detalhes por etapa estão em `VQC_SEEDED_TRACKING_PROGRESS.md` e `VQC_EVIDENCE_REPLAY.md`.
 
 ## 1. Veredito
 
-O campinho agora reproduz, em coordenadas fixas de campo com origem na bola do snap, **21 dos 22 atletas até cerca de 7 s** e **9 atletas confirmados por humano nos quadros 240–311**, mais a **bola em 17 quadros marcados**. Está verificado no Film Room real, sincronizado com o vídeo D05. **Não é uma reconstrução homologada**: a identidade fora das âncoras humanas é candidata, o erro de posição dos pés é de ≈0,5–0,9 jd, e depois de 8 s só restam 9 atletas e a bola.
+O campinho agora reproduz, em coordenadas fixas de campo com origem na bola do snap, **21 dos 22 atletas até cerca de 7 s** e **9 atletas confirmados por humano nos quadros 240–285 e 8 no quadro 311**, mais a **bola em 17 quadros marcados**. Está verificado no Film Room real, sincronizado com o vídeo D05. **Não é uma reconstrução homologada**: a identidade fora das âncoras humanas é candidata, o erro de posição dos pés é de ≈0,5–0,9 jd, e depois de 8 s só restam 9 atletas e a bola.
 
 Níveis (definição de `AGENTS.md`):
 
@@ -76,19 +76,19 @@ Erros meus corrigidos no registro: diagnóstico de "degraus de calibração" nos
 3. Depois de ≈7,5 s só há 9 atletas e a bola; 13 atletas sem continuidade pós-contato.
 4. Calibração verificada em dois quadros; descontinuidades de 0,3–0,8 jd entre quadros no trecho 276–364. `camera_maps` do rastreador mistura, no quadro 311, o sistema do retângulo e o da referência alternativa (não medido).
 5. Bola: sem altura, sem identidade de quem a carrega, 14 quadros sem marca, 17 marcas.
-6. C14 no quadro 311: o clique parece estar sobre um jogador branco no emaranhado (nos quadros 240–285 está em atleta amarelo); pendente de conferência.
+6. C14 no quadro 311: conferido pelo treinador. Só o capacete de C14 aparece, coberto por um jogador de branco; o clique anterior estava no jogador que o cobre. A posição foi marcada como não identificada e **removida** do replay: C14 termina no quadro 285 (9,5 s). C12 foi reconfirmado com novo clique (deslocamento de 0,1 jd).
 7. Lado ofensivo/defensivo inferido pela cor do uniforme, não marcado.
 8. Nenhuma validação em outro vídeo; D05 é um único clipe.
 9. A animação não deve ser promovida a fato tático nem usada para aprovar motion, shift, Jet ou Orbit.
 
 ## 8. Próximos passos recomendados (em ordem)
 
-1. Treinador confere C14 no quadro 311 e, se houver erro, refazem-se as pontes só desse atleta.
-2. Mais contatos humanos de pé (ou detecção de pose, com licença verificada) para reduzir o erro de 0,5–0,9 jd; é o ganho de maior efeito na qualidade.
-3. Nova rodada de confirmação humana, restrita aos atletas e quadros que ainda faltam, para estender a identidade além dos 9 atletas.
-4. Corrigir a mistura de sistemas no quadro 311 do rastreador e repetir as pontes que cruzam esse quadro.
-5. Só então decidir sobre promoção: criar a execução da jogada no produto (com autorização para os custos), importar o replay e submeter a revisão do treinador.
+1. Mais contatos humanos de pé (ou detecção de pose, com licença verificada) para reduzir o erro de 0,5–0,9 jd; é o ganho de maior efeito na qualidade.
+2. Nova rodada de confirmação humana, restrita aos atletas e quadros que ainda faltam, para estender a identidade além dos 9 atletas.
+3. Corrigir a mistura de sistemas no quadro 311 do rastreador e repetir as pontes que cruzam esse quadro.
+4. Só então decidir sobre promoção: criar a execução da jogada no produto (com autorização para os custos), importar o replay e submeter a revisão do treinador.
 
 ## 9. Custos e restrições respeitadas
 
 Custo externo zero. Sem Vertex/Gemini, build, deploy, push, upload do vídeo, treinamento, download de pesos ou uso de Clip 002/HOLDOUT. Leituras do Firebase de staging apenas para visualizar o Film Room, com a sessão do próprio treinador; nada foi gravado. Vídeo, quadros, respostas e rastros ficam fora do Git. A inicialização humana de 22 atletas e todas as saídas originais permanecem intactas.
+
