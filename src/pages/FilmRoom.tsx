@@ -47,6 +47,7 @@ import { ConfidenceBadge } from '../components/ConfidenceBadge';
 import { VideoUploadZone } from '../components/VideoUploadZone';
 import { CoachFieldLayoutPanel } from '../components/field/CoachFieldLayoutPanel';
 import { TacticalField2D } from '../components/field/TacticalField2D';
+import { CensusFieldBoard } from '../components/field/CensusFieldBoard';
 import { isAlignmentCurrent } from '../../server/football/defensiveAlignment';
 import { describeDefenseReading, parseShell } from '../components/field/alignmentPlacement';
 import { CoachFieldLayoutBoard } from '../components/field/CoachFieldLayoutBoard';
@@ -894,11 +895,14 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                   />
                 </section>
               )}
+              <CensusFieldBoard census={selectedSnap.offenseCensus} frameCount={selectedSnap.extractedFrames?.length ?? 0} coachFacing={selectedSnap.filmIngestContext?.offenseDirection} />
+              <details>
+              <summary className="cursor-pointer text-sm text-slate-400">Simulação por rótulos — posições e trajetórias ilustrativas</summary>
               <TacticalField2D
                 illustrative={fieldIllustrative}
                 defensiveAlignment={currentAlignment}
                 atSnapDistribution={selectedSnap.formationGeometry?.atSnapDistribution}
-                shellPre={selectedSnap.shellPre}
+                shellPre={shellResolution?.label ?? selectedSnap.shellPre}
                 key={selectedSnap.snapId}
                 snapId={selectedSnap.snapId}
                 formation={selectedSnap.formation}
@@ -927,6 +931,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                   ? 'Exemplo ilustrativo: esta jogada ainda não tem formação, frente ou cobertura registradas, então o desenho abaixo não vem do vídeo nem da IA'
                   : `Modelo desenhado a partir da leitura da jogada (Film Tagger ou sua revisão). Ataque: ${taggerRead.offense.join(' · ') || 'não lido'}. Defesa: ${taggerRead.defense.join(' · ') || 'não lida'}. Posições lidas pelo Tagger no campo: ${defenseReading.read.join(', ') || 'nenhuma'}. Ainda em desenho padrão (não lido): ${defenseReading.template.join(', ') || 'nada'}.`}
               />
+              </details>
             </div>
           )}
         </div>
