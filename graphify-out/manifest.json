@@ -1662,9 +1662,9 @@
     "semantic_hash": ""
   },
   "shared/i18nTactical.ts": {
-    "mtime": 1795483769.0896225,
-    "seen": 1795483866.0843804,
-    "ast_hash": "d8c9dbf9d1820a1749f24fe4cea9c951",
+    "mtime": 1795486931.861468,
+    "seen": 1795487030.5819924,
+    "ast_hash": "f3d4314498dc28412c8bfc4d7e1a6952",
     "semantic_hash": ""
   },
   "skills-lock.json": {
@@ -1770,9 +1770,9 @@
     "semantic_hash": ""
   },
   "src/components/field/TacticalField2D.tsx": {
-    "mtime": 1795483798.0108135,
-    "seen": 1795483866.0844765,
-    "ast_hash": "d44bd01061a0f7257ab2fe29809a5d73",
+    "mtime": 1795486931.5223434,
+    "seen": 1795487030.5820973,
+    "ast_hash": "3aa0ed276854d8779ac7e85398feabcc",
     "semantic_hash": ""
   },
   "src/components/field/tacticalRosters.ts": {
@@ -1908,9 +1908,9 @@
     "semantic_hash": ""
   },
   "src/pages/FilmRoom.tsx": {
-    "mtime": 1795483666.4907737,
-    "seen": 1795483866.0845697,
-    "ast_hash": "aa5f0cab8aec30cb684037fa588599b2",
+    "mtime": 1795486931.6816485,
+    "seen": 1795487030.5822136,
+    "ast_hash": "bbc25de09d8ff2df14393e5ba83d6b22",
     "semantic_hash": ""
   },
   "src/pages/GamePlanBoard.tsx": {
@@ -6417,6 +6417,24 @@
     "mtime": 1795456746.1078935,
     "seen": 1795456821.1508348,
     "ast_hash": "03a89507b6c6f7ec537d5a2f8fadb6f0",
+    "semantic_hash": ""
+  },
+  "src/components/field/CoachMarkedField2D.tsx": {
+    "mtime": 1795486919.2314513,
+    "seen": 1795487030.5820944,
+    "ast_hash": "241cac8beff5eadb10d9340c650ec72d",
+    "semantic_hash": ""
+  },
+  "src/components/field/coachMarkedFieldModel.ts": {
+    "mtime": 1795486919.0255983,
+    "seen": 1795487030.582103,
+    "ast_hash": "91cf49e08e1f954a394370ef14f12f76",
+    "semantic_hash": ""
+  },
+  "tests/vqc-coach-marked-field.test.ts": {
+    "mtime": 1795486970.0822887,
+    "seen": 1795487030.582445,
+    "ast_hash": "aaf58fc26c31a9672347b331d09e0c77",
     "semantic_hash": ""
   },
   "package-lock.json": {
