@@ -3,6 +3,9 @@ import cv2
 import numpy as np
 
 
+def row_state(row):return row.get('trackingState',row.get('state'))
+
+
 def pixel_box(box, width, height):
     return np.array([box['x']*width, box['y']*height, box['width']*width, box['height']*height], dtype=float)
 
@@ -27,7 +30,7 @@ def project(matrix,point):
     return p[:2]/p[2] if np.isfinite(p).all() and abs(p[2])>1e-9 else None
 
 
-def camera_prediction(box,old_index,index,width,height,camera_maps,field_velocity):
+def camera_prediction(box,old_index,index,width,height,camera_maps,field_velocity,clip=True):
     if not camera_maps or old_index not in camera_maps or index not in camera_maps:return None
     point=project(camera_maps[old_index],center(box)/np.array([width,height]))
     if point is None:return None
@@ -42,7 +45,8 @@ def camera_prediction(box,old_index,index,width,height,camera_maps,field_velocit
     b=project(transform,c+np.array([box[2]/width,0]));d=project(transform,c+np.array([0,box[3]/height]))
     if any(v is None for v in [a,b,d]):return None
     size=np.array([np.linalg.norm((b-a)*[width,height]),np.linalg.norm((d-a)*[width,height])])
-    return clipped(np.r_[predicted*[width,height]-size/2,size],width,height)
+    result=np.r_[predicted*[width,height]-size/2,size]
+    return clipped(result,width,height) if clip else result
 
 
 def iou(a,b):
@@ -139,9 +143,53 @@ def contact_conflicts(predictions,observations,assignments):
     rejected=set()
     for di,tracks in claims.items():
         if len(tracks)<2:continue
-        owners=[ti for ti in tracks if assignments.get(ti)==di]
-        rejected.update(ti for ti in tracks if not owners or ti not in owners)
+        # A coarse detector covering two distinct athletes must not erase either flow track.
+        converged=set()
+        for pos,ti in enumerate(tracks):
+            for tj in tracks[pos+1:]:
+                a=observations[assignments[ti]]['box'] if ti in assignments else predictions[ti]
+                b=observations[assignments[tj]]['box'] if tj in assignments else predictions[tj]
+                if a is None or b is None:continue
+                relative=float(np.linalg.norm(center(a)-center(b))/max(4,min(np.linalg.norm(a[2:]),np.linalg.norm(b[2:]))))
+                if iou(a,b)>.55 and relative<.25:converged.update([ti,tj])
+        owners=[ti for ti in converged if assignments.get(ti)==di]
+        rejected.update(ti for ti in converged if not owners or ti not in owners)
     return rejected
+
+
+def recovery_age(index,state):
+    """Recent continuous image evidence remains useful even when a detector has been missing for longer."""
+    return abs(index-state['last_box_index'])
+
+
+def guard_ambiguous_recoveries(assignments,predictions,costs,unresolved_disputes=None,observations=None):
+    """A point-estimate cost advantage cannot resolve two lost IDs with plausible support for one person."""
+    guarded=assignments.copy();ambiguous={ti:set(peers) for ti,peers in (unresolved_disputes or {}).items()};costs=np.asarray(costs,float)
+    for ti,di in assignments.items():
+        if predictions[ti] is not None:continue
+        if observations is not None:
+            box=observations[di]['box'];x,y,w,h=box
+            owners=[tj for tj,prediction in enumerate(predictions) if tj!=ti and prediction is not None and
+                    (iou(box,prediction)>.3 or (x<center(prediction)[0]<x+w and y<center(prediction)[1]<y+h))]
+            # A newly recovered ID cannot displace an already continuous visual track.
+            if owners:guarded.pop(ti,None);continue
+        rivals=[tj for tj in range(len(predictions)) if tj!=ti and predictions[tj] is None and np.isfinite(costs[tj,di])]
+        if not rivals:continue
+        for owner in [ti]+rivals:
+            ambiguous.setdefault(owner,set()).update(t for t in [ti]+rivals if t!=owner)
+    for ti in ambiguous:guarded.pop(ti,None)
+    return guarded,ambiguous
+
+
+def loss_diagnosis(last_box,expected,observations,width,height):
+    """Candidate causes only. Missing detections never prove physical absence or occlusion."""
+    if expected is None:return 'NO_VALID_CAMERA_OR_MOTION_PREDICTION'
+    x,y,w,h=last_box
+    near_edge=min(x,y,width-x-w,height-y-h)<.02*min(width,height)
+    cx,cy=center(expected)
+    if near_edge and (cx<0 or cx>width or cy<0 or cy>height):return 'POSSIBLE_IMAGE_EXIT_AFTER_BOUNDARY_APPROACH'
+    if observations and any(iou(expected,o['box'])>.3 for o in observations):return 'POSSIBLE_OCCLUSION_OR_AMBIGUOUS_PERSON_SUPPORT'
+    return 'VISUAL_FEATURE_LOSS_WITHOUT_CONFIRMED_ABSENCE'
 
 
 def match_ground_anchors(image,expected_boxes,states,anchors,width,height):
@@ -173,6 +221,7 @@ def track_direction(images,indices,seeds,detection_frames,report=None,camera_map
         states.append(dict(box=box,features=initial_features(images[seed_index],gray[seed_index],box,seed.get('initialPoint')),hist=appearance(images[seed_index],box),last_support=seed_index,last_box_index=seed_index,velocity=np.zeros(2),field_velocity=None,
                            stable_box=box.copy(),stable_index=seed_index,stable_velocity=np.zeros(2),stable_field_velocity=None))
         output[seed['trackId']].append(dict(frameIndex=seed_index,state='HUMAN_SEED',box=seed['box'].copy(),reason='IMMUTABLE_HUMAN_INITIALIZATION',identityApprovedAtThisFrame=True))
+    identity_disputes={}
     for slot,index in enumerate(indices[1:],1):
         previous=indices[slot-1];predictions=[];flow_points=[]
         for state in states:
@@ -194,7 +243,7 @@ def track_direction(images,indices,seeds,detection_frames,report=None,camera_map
             observations=deduplicate_person_observations(observations)
         costs=np.full((len(states),len(observations)),np.inf)
         for ti,state in enumerate(states):
-            gap=abs(index-state['last_support'])
+            gap=recovery_age(index,state)
             # A missing detector hit must not erase a still-continuous feature track.
             # Only a LOST track has a bounded automatic recovery window.
             recovery_window=45 if camera_maps and state['field_velocity'] is not None else 15
@@ -221,6 +270,8 @@ def track_direction(images,indices,seeds,detection_frames,report=None,camera_map
                 if containing>1:continue
                 costs[ti,di]=.35*(1-iou(expected,obs['box']))+.35*dist+.3*color
         assignments=unique_mutual_matches(costs)
+        assignments,identity_disputes=guard_ambiguous_recoveries(assignments,predictions,costs,identity_disputes,observations)
+        ambiguous_recoveries=identity_disputes
         conflicts=contact_conflicts(predictions,observations,assignments) if detections is not None else set()
         ground_matches={}
         if ground_anchors and index in ground_anchors:
@@ -230,6 +281,8 @@ def track_direction(images,indices,seeds,detection_frames,report=None,camera_map
                 if box is None:box=camera_prediction(state['stable_box'],state['stable_index'],index,width,height,camera_maps,state['stable_field_velocity'])
                 expected.append(box)
             ground_matches=match_ground_anchors(images[index],expected,states,ground_anchors[index],width,height)
+            # A human position without an explicit track-ID decision cannot settle this identity dispute.
+            ground_matches={ti:match for ti,match in ground_matches.items() if ti not in ambiguous_recoveries}
         for ti,(seed,state) in enumerate(zip(seeds,states)):
             box=predictions[ti];pts=flow_points[ti];reason='PERSISTENT_FOREGROUND_FLOW';status='FLOW_CANDIDATE'
             ground_contact=None
@@ -267,7 +320,15 @@ def track_direction(images,indices,seeds,detection_frames,report=None,camera_map
                     state['stable_field_velocity']=None if state['field_velocity'] is None else state['field_velocity'].copy()
             state['features']=pts
             if box is None:
-                result=dict(frameIndex=index,state='UNRESOLVED',box=None,reason='FEATURE_LOSS_OR_NO_RECENT_INDEPENDENT_PERSON_SUPPORT',identityApprovedAtThisFrame=False)
+                expected=camera_prediction(state['box'],state['last_box_index'],index,width,height,camera_maps,state['field_velocity'],clip=False)
+                if expected is None:
+                    expected=state['box'].copy();expected[:2]+=state['velocity']*recovery_age(index,state)
+                reason=loss_diagnosis(state['box'],expected,observations,width,height)
+                if ti in ambiguous_recoveries:reason='MULTIPLE_LOST_TRACKS_MATCH_SAME_PERSON_OBSERVATION'
+                result=dict(frameIndex=index,state='UNRESOLVED',box=None,reason=reason,
+                            framesSinceLastVisualObservation=recovery_age(index,state),
+                            framesSinceLastIndependentSupport=abs(index-state['last_support']),identityApprovedAtThisFrame=False)
+                if ti in ambiguous_recoveries:result['competingTrackIds']=[seeds[tj]['trackId'] for tj in sorted(ambiguous_recoveries[ti])]
             else:
                 if gap>15:
                     status='FLOW_CANDIDATE_WITHOUT_RECENT_DETECTOR_SUPPORT'
@@ -277,3 +338,63 @@ def track_direction(images,indices,seeds,detection_frames,report=None,camera_map
             output[seed['trackId']].append(result)
         if report and slot%30==0:report(index,slot)
     return output
+
+
+def backfill_visual_gaps(images,tracks,max_gap_frames=12):
+    """Return separate patches from actual backward image flow; never interpolate or mutate raw tracks."""
+    if not images:return []
+    if len({t['trackId'] for t in tracks})!=len(tracks):raise ValueError('Duplicate track IDs')
+    for track in tracks:
+        if len(track['points'])!=len(images) or any(row.get('frameIndex',i)!=i for i,row in enumerate(track['points'])):
+            raise ValueError('Backward recovery requires complete ordered frame-indexed observations')
+    height,width=images[0].shape[:2];gray={};patches=[]
+    def get_gray(i):
+        if i not in gray:gray[i]=cv2.cvtColor(images[i],cv2.COLOR_BGR2GRAY)
+        return gray[i]
+    supported={'HUMAN_SEED','HUMAN_POSITION_ASSOCIATION_CANDIDATE','DETECTOR_SUPPORTED_CANDIDATE','RECOVERY_CANDIDATE'}
+    for track in tracks:
+        rows=track['points'];i=1
+        while i<len(rows)-1:
+            if rows[i]['box'] is not None:i+=1;continue
+            start=i
+            while i<len(rows) and rows[i]['box'] is None:i+=1
+            end=i
+            if end>=len(rows) or end-start>max_gap_frames:continue
+            before,after=rows[start-1],rows[end]
+            if before['box'] is None or row_state(before)=='CONTACT_CONFLICT_CANDIDATE' or row_state(after) not in supported:continue
+            if any(row_state(r) not in {'UNRESOLVED','LOST','ABSTAINED'} for r in rows[start:end]):continue
+            if any(r.get('reason')=='MULTIPLE_LOST_TRACKS_MATCH_SAME_PERSON_OBSERVATION' for r in rows[start:end]):continue
+            previous_support=max((j for j in range(start) if row_state(rows[j]) in supported),default=-100)
+            if start-1-previous_support>15:continue
+            target=pixel_box(after['box'],width,height);seed_hist=appearance(images[end],target)
+            p=features(images[end],get_gray(end),target);proposed=[];failed=False
+            for idx in range(end-1,start-2,-1):
+                if p is None or len(p)<5:failed=True;break
+                q,ok,_=cv2.calcOpticalFlowPyrLK(get_gray(idx+1),get_gray(idx),p,None,winSize=(21,21),maxLevel=3)
+                if q is None:failed=True;break
+                back,ok2,_=cv2.calcOpticalFlowPyrLK(get_gray(idx),get_gray(idx+1),q,None,winSize=(21,21),maxLevel=3)
+                if back is None:failed=True;break
+                valid=ok.ravel().astype(bool)&ok2.ravel().astype(bool)&(np.linalg.norm(p-back,axis=2).ravel()<1.25)
+                target,p=advance_similarity_box(target,p.reshape(-1,2)[valid],q.reshape(-1,2)[valid],width,height)
+                if target is None:failed=True;break
+                hist=appearance(images[idx],target)
+                if seed_hist is None or hist is None or cv2.compareHist(seed_hist,hist,cv2.HISTCMP_BHATTACHARYYA)>.4:failed=True;break
+                # Matching endpoints cannot justify sharing a visible person during the gap.
+                other_boxes=[t['points'][idx]['box'] for t in tracks if t['trackId']!=track['trackId']]
+                if any(b is not None and iou(target,pixel_box(b,width,height))>.55 for b in other_boxes):failed=True;break
+                proposed.append((idx,target.copy()))
+            if failed:continue
+            original=pixel_box(before['box'],width,height)
+            endpoint_iou=iou(original,target)
+            endpoint_distance=float(np.linalg.norm(center(original)-center(target))/max(8,np.linalg.norm(original[2:])))
+            if endpoint_iou<.5 or endpoint_distance>.2:continue
+            # Reject a bridge whose backward endpoint fits another existing ID just as well.
+            competitors=[t['points'][start-1]['box'] for t in tracks if t['trackId']!=track['trackId']]
+            if any(b is not None and iou(target,pixel_box(b,width,height))>=endpoint_iou-.1 for b in competitors):continue
+            for idx,box in proposed:
+                if idx<start:continue
+                patches.append(dict(trackId=track['trackId'],frameIndex=idx,box=normalized(box,width,height),
+                    state='BACKWARD_IMAGE_FLOW_CANDIDATE',fromObservedFrame=start-1,toObservedFrame=end,
+                    backwardEndpointIoU=endpoint_iou,backwardEndpointDistance=endpoint_distance,
+                    reason='PIXEL_FLOW_BIDIRECTIONAL_ENDPOINT_CHECK_NOT_IDENTITY_PROOF',identityApprovedAtThisFrame=False))
+    return patches

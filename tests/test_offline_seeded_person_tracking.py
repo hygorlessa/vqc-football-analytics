@@ -8,6 +8,126 @@ tracker=importlib.util.module_from_spec(spec);spec.loader.exec_module(tracker)
 
 
 class SeededTrackingTests(unittest.TestCase):
+    def test_recovered_id_cannot_steal_a_person_from_continuous_flow(self):
+        flow=np.array([20.,20.,20.,60.]);observations=[{'box':np.array([18.,18.,24.,65.])}]
+        guarded,disputes=tracker.guard_ambiguous_recoveries({0:0},[None,flow],[[.1],[.5]],observations=observations)
+        self.assertEqual(guarded,{})
+        self.assertEqual(disputes,{})
+        self.assertEqual(tracker.contact_conflicts([None,flow],observations,guarded),set())
+
+    def test_recovery_cost_advantage_cannot_resolve_two_lost_ids(self):
+        original={0:0}
+        guarded,ambiguous=tracker.guard_ambiguous_recoveries(original,[None,None],[[.1],[.6]])
+        self.assertEqual(guarded,{})
+        self.assertEqual(ambiguous,{0:{1},1:{0}})
+        self.assertEqual(original,{0:0})
+        # Expiring the rival's recovery window is not new evidence about identity.
+        guarded,later=tracker.guard_ambiguous_recoveries(original,[None,None],[[.1],[np.inf]],ambiguous)
+        self.assertEqual(guarded,{})
+        self.assertEqual(later,ambiguous)
+        self.assertIsNot(later[0],ambiguous[0])
+
+    def test_recovery_with_no_plausible_competitor_still_works(self):
+        self.assertEqual(tracker.guard_ambiguous_recoveries({0:0},[None,None],[[.1],[np.inf]]),({0:0},{}))
+        box=np.array([20.,20.,20.,60.])
+        self.assertEqual(tracker.guard_ambiguous_recoveries({0:0,1:1},[box,box],[[.1,.6],[.6,.1]]),({0:0,1:1},{}))
+
+    def test_backward_bridge_uses_pixels_and_preserves_original_gap(self):
+        rng=np.random.default_rng(11);patch=rng.integers(0,256,(80,40,1),dtype=np.uint8)
+        patch=np.concatenate([patch,patch,np.full_like(patch,240)],axis=2)
+        images=[];rows=[]
+        for i in range(10):
+            im=np.full((200,320,3),(40,120,40),np.uint8);im[60:140,50+2*i:90+2*i]=patch;images.append(im)
+            rows.append({'frameIndex':i,'state':'HUMAN_SEED' if i==0 else 'DETECTOR_SUPPORTED_CANDIDATE','box':{'x':(50+2*i)/320,'y':.3,'width':.125,'height':.4}})
+        for i in [5,6,7]:rows[i]={'frameIndex':i,'state':'UNRESOLVED','box':None}
+        tracks=[{'trackId':'one','points':rows}]
+        result=tracker.backfill_visual_gaps(images,tracks)
+        self.assertEqual(sorted(p['frameIndex'] for p in result),[5,6,7])
+        self.assertTrue(all(p['identityApprovedAtThisFrame'] is False for p in result))
+        self.assertTrue(all(rows[i]['box'] is None for i in [5,6,7]))
+        for p in result:self.assertAlmostEqual(p['box']['x'],(50+2*p['frameIndex'])/320,delta=.01)
+        rows[6]['reason']='MULTIPLE_LOST_TRACKS_MATCH_SAME_PERSON_OBSERVATION'
+        self.assertEqual(tracker.backfill_visual_gaps(images,tracks),[])
+        rows[6].pop('reason')
+        images[6]=np.full((200,320,3),(40,120,40),np.uint8)
+        self.assertEqual(tracker.backfill_visual_gaps(images,tracks),[])
+
+    def test_backward_bridge_does_not_choose_between_matching_ids(self):
+        rng=np.random.default_rng(13);im=rng.integers(0,256,(160,160,3),dtype=np.uint8);images=[im.copy() for _ in range(5)]
+        box={'x':.2,'y':.2,'width':.3,'height':.5}
+        a=[{'box':box.copy(),'state':'DETECTOR_SUPPORTED_CANDIDATE'} for _ in images];a[2]={'box':None,'state':'UNRESOLVED'}
+        b=[{'box':box.copy(),'state':'DETECTOR_SUPPORTED_CANDIDATE'} for _ in images]
+        self.assertEqual(tracker.backfill_visual_gaps(images,[{'trackId':'a','points':a},{'trackId':'b','points':b}]),[])
+
+    def test_recovery_clock_uses_last_visual_evidence_not_old_detector_support(self):
+        state={'last_box_index':310,'last_support':168}
+        self.assertEqual(tracker.recovery_age(311,state),1)
+        self.assertEqual(tracker.recovery_age(300,state),10)
+
+    def test_backward_bridge_rejects_sparse_or_reordered_evidence(self):
+        im=np.zeros((100,100,3),np.uint8)
+        for rows in [[{'frameIndex':0,'box':None}], [{'frameIndex':1,'box':None},{'frameIndex':0,'box':None}]]:
+            with self.assertRaises(ValueError):
+                tracker.backfill_visual_gaps([im,im],[{'trackId':'a','points':rows}])
+
+    def test_backward_bridge_rejects_another_person_inside_the_gap(self):
+        rng=np.random.default_rng(14);im=rng.integers(0,256,(160,160,3),dtype=np.uint8);images=[im.copy() for _ in range(5)]
+        box={'x':.2,'y':.2,'width':.3,'height':.5}
+        a=[{'box':box.copy(),'state':'DETECTOR_SUPPORTED_CANDIDATE'} for _ in images];a[2]={'box':None,'state':'UNRESOLVED'}
+        b=[{'box':None,'state':'UNRESOLVED'} for _ in images];b[2]={'box':box.copy(),'state':'DETECTOR_SUPPORTED_CANDIDATE'}
+        self.assertEqual(len(tracker.backfill_visual_gaps(images,[{'trackId':'a','points':a}])),1)
+        self.assertEqual(tracker.backfill_visual_gaps(images,[{'trackId':'a','points':a},{'trackId':'b','points':b}]),[])
+
+    def test_person_reappears_after_brief_occlusion_despite_old_detector_hit(self):
+        rng=np.random.default_rng(9);patch=rng.integers(0,256,(80,40,1),dtype=np.uint8)
+        patch=np.concatenate([patch,patch,np.full_like(patch,240)],axis=2)
+        images=[]
+        for i in range(29):
+            image=np.full((200,320,3),(40,120,40),np.uint8)
+            if i!=26:image[60:140,50+i*2:90+i*2]=patch
+            images.append(image)
+        box={'x':50/320,'y':60/200,'width':40/320,'height':80/200}
+        seed={'trackId':'one','box':box,'initialPoint':{'x':70/320,'y':80/200}}
+        detections={27:[{'box':{**box,'x':104/320},'score':.9}]}
+        rows=tracker.track_direction(images,list(range(29)),[seed],detections)['one']
+        self.assertIsNone(rows[26]['box'])
+        self.assertEqual(rows[27]['state'],'RECOVERY_CANDIDATE')
+        self.assertAlmostEqual(rows[27]['box']['x'],104/320)
+        self.assertFalse(rows[27]['identityApprovedAtThisFrame'])
+        self.assertEqual(rows[0]['box'],box)
+
+    def test_two_lost_tracks_do_not_reclaim_one_person_or_clear_with_position_only(self):
+        rng=np.random.default_rng(17);patch=rng.integers(0,256,(80,40,1),dtype=np.uint8)
+        patch=np.concatenate([patch,patch,np.full_like(patch,240)],axis=2);images=[]
+        for i in range(29):
+            im=np.full((200,320,3),(40,120,40),np.uint8)
+            if i!=26:
+                for x in [50+2*i,100+2*i]:im[60:140,x:x+40]=patch
+            images.append(im)
+        box={'x':50/320,'y':.3,'width':.125,'height':.4}
+        seeds=[{'trackId':'a','box':box},{'trackId':'b','box':{**box,'x':100/320}}]
+        detections={27:[{'score':.9,'box':{**box,'x':104/320}}],28:[{'score':.9,'box':{**box,'x':106/320}}]}
+        anchors={28:[{'id':'unlinked-position','image':{'x':126/320,'y':.7}}]}
+        rows=tracker.track_direction(images,list(range(29)),seeds,detections,ground_anchors=anchors)
+        for tid,peer in [('a','b'),('b','a')]:
+            self.assertEqual(rows[tid][0]['state'],'HUMAN_SEED')
+            for i in [27,28]:
+                self.assertIsNone(rows[tid][i]['box'])
+                self.assertEqual(rows[tid][i]['reason'],'MULTIPLE_LOST_TRACKS_MATCH_SAME_PERSON_OBSERVATION')
+                self.assertEqual(rows[tid][i]['competingTrackIds'],[peer])
+
+    def test_detector_merge_does_not_reject_two_distinct_athletes(self):
+        a=np.array([20.,20.,20.,60.]);b=np.array([35.,20.,20.,60.])
+        detector={'box':np.array([15.,15.,50.,70.])}
+        self.assertEqual(tracker.contact_conflicts([a,b],[detector],{}),set())
+
+    def test_loss_cause_is_candidate_and_preserves_unknown_visibility(self):
+        box=np.array([90.,20.,10.,30.]);outside=np.array([105.,20.,10.,30.])
+        self.assertEqual(tracker.loss_diagnosis(box,outside,[],100,100),'POSSIBLE_IMAGE_EXIT_AFTER_BOUNDARY_APPROACH')
+        inside=np.array([30.,20.,10.,30.])
+        self.assertEqual(tracker.loss_diagnosis(inside,inside,[{'box':inside}],100,100),'POSSIBLE_OCCLUSION_OR_AMBIGUOUS_PERSON_SUPPORT')
+        self.assertEqual(tracker.loss_diagnosis(inside,inside,[],100,100),'VISUAL_FEATURE_LOSS_WITHOUT_CONFIRMED_ABSENCE')
+
     def test_human_ground_positions_constrain_geometry_without_assuming_marker_identity(self):
         image=np.full((200,320,3),(40,120,40),np.uint8);image[60:140,50:90]=(0,0,240)
         box=np.array([50.,60.,40.,80.]);before=box.copy()
@@ -33,6 +153,7 @@ class SeededTrackingTests(unittest.TestCase):
         box=np.array([20.,20.,20.,60.]);other=np.array([70.,20.,20.,60.])
         observations=[{'box':box},{'box':other}]
         self.assertEqual(tracker.contact_conflicts([box,box],observations,{0:0}),{1})
+        self.assertEqual(tracker.contact_conflicts([None,box],observations,{0:0}),{1})
         self.assertEqual(tracker.contact_conflicts([box,box],observations,{}),{0,1})
         self.assertEqual(tracker.contact_conflicts([box,other],observations,{0:0,1:1}),set())
 
