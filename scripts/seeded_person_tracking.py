@@ -109,6 +109,11 @@ def scale_drifted(ratio,others,low=.4,high=2.5):
     return len(others)>=3 and not low<ratio/float(np.median(others))<high
 
 
+def correction_overlaps_flow(flow,observation,minimum=.2):
+    """A detector may refine a continuous visual track, not move it to a neighbour with no overlap."""
+    return flow is None or iou(flow,observation)>=minimum
+
+
 def unique_mutual_matches(costs,margin=.07):
     """One person per track; ambiguous appearance/geometry ties remain unassigned."""
     costs=np.asarray(costs,float)
@@ -268,7 +273,7 @@ def track_direction(images,indices,seeds,detection_frames,report=None,camera_map
             for di,obs in enumerate(observations):
                 dist=float(np.linalg.norm(center(expected)-center(obs['box']))/diag);ratio=obs['box'][2:].prod()/expected[2:].prod()
                 limit=1.2 if predictions[ti] is None and camera_maps else .8
-                if dist>limit or not .4<ratio<2.25:continue
+                if dist>limit or not .4<ratio<2.25 or not correction_overlaps_flow(predictions[ti],obs['box']):continue
                 if state['hist'] is None or obs['hist'] is None:continue
                 color=float(cv2.compareHist(state['hist'],obs['hist'],cv2.HISTCMP_BHATTACHARYYA))
                 if color>.5:continue

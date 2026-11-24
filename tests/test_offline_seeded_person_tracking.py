@@ -8,6 +8,12 @@ tracker=importlib.util.module_from_spec(spec);spec.loader.exec_module(tracker)
 
 
 class SeededTrackingTests(unittest.TestCase):
+    def test_detector_cannot_move_a_continuous_track_to_a_non_overlapping_neighbour(self):
+        flow=np.array([100.,100.,40.,100.])
+        self.assertTrue(tracker.correction_overlaps_flow(flow,np.array([106.,96.,40.,104.])))  # refinement
+        self.assertFalse(tracker.correction_overlaps_flow(flow,np.array([150.,150.,40.,100.])))  # neighbour
+        self.assertTrue(tracker.correction_overlaps_flow(None,np.array([150.,150.,40.,100.])))  # lost track: recovery allowed
+
     def test_flow_scale_drift_is_rejected_but_ordinary_zoom_is_kept(self):
         still=[1.,1.05,.95]
         self.assertTrue(tracker.scale_drifted(4.,still))  # pile envelope
