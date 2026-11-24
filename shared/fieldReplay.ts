@@ -5,7 +5,7 @@ const Point=z.object({id:z.string().min(1),side:z.enum(['OFFENSE','DEFENSE','BAL
   /** How the ground position was obtained; never an observed foot unless GROUND_CONTACT_MANUAL. */
   basis:z.enum(['GROUND_CONTACT_MANUAL','ESTIMATED_FEET_FROM_TORSO_CLICK','ESTIMATED_FEET_FROM_BOX_BOTTOM']).optional(),
   /** Identity evidence at this frame only; says nothing about neighbouring frames. */
-  identity:z.enum(['HUMAN_CONFIRMED_AT_THIS_FRAME','CANDIDATE_BRIDGED_BETWEEN_HUMAN_CONFIRMATIONS']).optional()}).strict();
+  identity:z.enum(['HUMAN_CONFIRMED_AT_THIS_FRAME','CANDIDATE_BRIDGED_BETWEEN_HUMAN_CONFIRMATIONS','CANDIDATE_TRACKED_FROM_HUMAN_SEED']).optional()}).strict();
 export const FieldReplaySchema=z.object({
   version:z.literal(1),snapId:z.string().min(1),analysisRunId:z.string().min(1),evidenceVersion:z.number().int().positive(),
   coordinates:z.literal('FIXED_FIELD_YARDS_FROM_SNAP_BALL'),

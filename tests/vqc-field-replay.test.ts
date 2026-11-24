@@ -17,6 +17,8 @@ test('keeps per-point basis and identity evidence and rejects unknown values',()
   const r=data();r.frames[0].points[0]={...r.frames[0].points[0],basis:'ESTIMATED_FEET_FROM_TORSO_CLICK',identity:'HUMAN_CONFIRMED_AT_THIS_FRAME'};
   assert.equal(FieldReplaySchema.safeParse(r).success,true);assert.equal(replayAt(r,1)[0].identity,'HUMAN_CONFIRMED_AT_THIS_FRAME');
   assert.equal(replayAt(r,1.05)[0].identity,undefined);  // interpolation never inherits a frame-only human confirmation
+  const tracked=data();tracked.frames[0].points[0]={...tracked.frames[0].points[0],identity:'CANDIDATE_TRACKED_FROM_HUMAN_SEED',basis:'GROUND_CONTACT_MANUAL'};
+  assert.equal(FieldReplaySchema.safeParse(tracked).success,true);
   const bad=data();(bad.frames[0].points[0] as Record<string,unknown>).identity='CERTIFIED';assert.equal(FieldReplaySchema.safeParse(bad).success,false);
 });
 test('rejects unordered time and duplicated tracks',()=>{
