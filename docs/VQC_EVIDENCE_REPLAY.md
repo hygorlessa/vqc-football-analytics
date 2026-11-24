@@ -51,3 +51,16 @@ Limites. Sem bola; calibração candidata não revisada em grande parte do trech
 A seção anterior atribuiu os descartes concentrados (quadros 151, 152, 156, 175, 180, 219–222…) a degraus de calibração. A medição posterior não confirma isso. Com cinco pontos fixos da imagem projetados pela calibração candidata em quadros consecutivos, o deslocamento mediano é 0,03 jd por quadro, e não há degrau relevante antes do quadro276; os quadros revisados (0, 90, 151, 174, 195, 270, 311) coincidem com a candidata (deslocamento 0,00–0,04 jd). Os descartes agrupados em 151/174/219 vêm de outra causa: nesses quadros o pé é o contato com o solo marcado por humano, e nos vizinhos o pé é estimado da base da caixa; a diferença medida entre as duas fontes (mediana 0,5–0,7 jd, máximo 0,9 jd) excede os ≈0,4 jd por quadro que a trava de 12 jd/s tolera. Portanto o ruído limitante no pré-snap é a estimativa de pé a partir de caixas, não a calibração.
 
 A calibração candidata tem, de fato, saltos de 0,3–0,8 jd entre quadros consecutivos a partir do quadro276 até ≈364 (mediana 0,03 jd no restante). Isso afeta o trecho 276–311 do replay e todo uso posterior. Nada foi corrigido nesta etapa. Sem build, push, Vertex ou custo externo.
+
+## Checagem humana da calibração nos quadros 285 e 295
+
+O treinador marcou pontos sobre linhas pintadas (duas por linha: 20 jd, 30 jd e lateral superior) nos quadros 285 e 295, entre os quadros revisados 270 e 311: 12 respostas, todas confirmadas (`VQC-D05-CALIBRATION-LINE-CHECK-01`, cópia privada em `vqc-d05-calibration-check-001/answers.json`, script `work/score-d05-calibration-line-check.py`). As marcações são pontos em linhas, não os cantos do retângulo, e têm incerteza de clique.
+
+Medição da calibração candidata propagada (`cal003`), em jardas no sistema de campo do replay:
+- Ao longo do campo: pontos na linha de 20 jd com erro +0,27, +0,18 (285) e +0,28, +0,05 (295); na linha de 30 jd, +0,13, −0,10 (285) e +0,14, −0,11 (295). RMS ≈0,17 jd; máximo 0,28 jd.
+- A distância entre as linhas 20 e 30 mede 9,79 e 9,85 jd (esperado 10): leve compressão de ≈2%.
+- Lateral (linha lateral superior, deveria ter x constante): os dois pontos de cada quadro ficam a 0,7 e 0,4 jd um do outro, e a média muda de 0,34 (285) para 0,64 (295); a incerteza de clique em uma linha distante é da mesma ordem.
+
+A calibração suavizada (cúbica entre 270 e 311) não é melhor: erros ao longo do campo equivalentes (máximo 0,35 jd), distância entre linhas 9,82/9,77 jd e consistência lateral pior (média 0,10 em 285 e 1,02 em 295). Conclusão: não adotar a suavização; a calibração candidata é utilizável nesses dois quadros com erro da ordem de 0,3 jd ao longo do campo e 0,5–0,7 jd lateralmente (inclui o erro de clique). Isso é verificação em dois quadros, não certificação da calibração em todo o trecho.
+
+Consequência para o replay: a calibração não é o fator que limita a continuidade. O ruído dominante nos pontos vindos de caixas é a estimativa de pé (0,5–0,9 jd). A conversão do replay `006` permanece a melhor candidata. Sem build, push, Vertex ou custo externo.
