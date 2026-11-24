@@ -227,6 +227,12 @@ def match_ground_anchors(image,expected_boxes,states,anchors,width,height):
     return {ti:(rois[ti,ai],anchors[ai]) for ti,ai in matches.items()}
 
 
+def ui_overlay_top(image,top=.86):
+    """Screen-recording player controls: a dark bottom band. Returns its first pixel row, or None. Nothing there is field evidence."""
+    h=image.shape[0];band=cv2.cvtColor(image[int(top*h):],cv2.COLOR_BGR2GRAY)
+    return int(top*h) if float((band<40).mean())>.2 else None
+
+
 def track_direction(images,indices,seeds,detection_frames,report=None,camera_maps=None,ground_anchors=None):
     height,width=images[0].shape[:2];gray={i:cv2.cvtColor(images[i],cv2.COLOR_BGR2GRAY) for i in indices}
     seed_index=indices[0];states=[];output={s['trackId']:[] for s in seeds}
@@ -248,6 +254,10 @@ def track_direction(images,indices,seeds,detection_frames,report=None,camera_map
                         valid=ok.ravel().astype(bool)&ok2.ravel().astype(bool)&(np.linalg.norm(p-back,axis=2).ravel()<1.25)
                         box,next_points=advance_similarity_box(state['box'],p.reshape(-1,2)[valid],q.reshape(-1,2)[valid],width,height)
             predictions.append(box);flow_points.append(next_points)
+        overlay=ui_overlay_top(images[index])
+        if overlay is not None:
+            for ti,box in enumerate(predictions):
+                if box is not None and center(box)[1]>=overlay:predictions[ti]=flow_points[ti]=None
         ratios={ti:float(box[2:].prod()/states[ti]['stable_box'][2:].prod()) for ti,box in enumerate(predictions) if box is not None}
         for ti,ratio in ratios.items():
             if scale_drifted(ratio,[r for tj,r in ratios.items() if tj!=ti]):predictions[ti]=flow_points[ti]=None
@@ -256,7 +266,7 @@ def track_direction(images,indices,seeds,detection_frames,report=None,camera_map
         if detections is not None:
             for det in detections:
                 box=clipped(pixel_box(det['box'],width,height),width,height)
-                if box is not None:observations.append(dict(box=box,hist=appearance(images[index],box),score=det['score']))
+                if box is not None and not (overlay is not None and center(box)[1]>=overlay):observations.append(dict(box=box,hist=appearance(images[index],box),score=det['score']))
             observations=deduplicate_person_observations(observations)
         costs=np.full((len(states),len(observations)),np.inf)
         for ti,state in enumerate(states):

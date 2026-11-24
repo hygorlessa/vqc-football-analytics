@@ -14,6 +14,12 @@ class SeededTrackingTests(unittest.TestCase):
         self.assertFalse(tracker.correction_overlaps_flow(flow,np.array([150.,150.,40.,100.])))  # neighbour
         self.assertTrue(tracker.correction_overlaps_flow(None,np.array([150.,150.,40.,100.])))  # lost track: recovery allowed
 
+    def test_player_controls_band_is_detected_and_field_is_not(self):
+        field=np.full((100,160,3),(40,120,40),np.uint8)
+        self.assertIsNone(tracker.ui_overlay_top(field))
+        bar=field.copy();bar[88:]=10
+        self.assertEqual(tracker.ui_overlay_top(bar),86)
+
     def test_flow_scale_drift_is_rejected_but_ordinary_zoom_is_kept(self):
         still=[1.,1.05,.95]
         self.assertTrue(tracker.scale_drifted(4.,still))  # pile envelope
