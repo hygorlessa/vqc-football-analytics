@@ -367,6 +367,40 @@ def track_direction(images,indices,seeds,detection_frames,report=None,camera_map
     return output
 
 
+def dispute_groups(tracks,width,height):
+    """Group IDs linked by competingTrackIds. Reporting only: resolving a group needs independent identity evidence."""
+    parent={t['trackId']:t['trackId'] for t in tracks}
+    def find(x):
+        while parent[x]!=x:parent[x]=parent[parent[x]];x=parent[x]
+        return x
+    rows={t['trackId']:t['points'] for t in tracks}
+    for tid,points in rows.items():
+        for row in points:
+            for other in row.get('competingTrackIds') or []:
+                if other in parent:parent[find(other)]=find(tid)
+    members={}
+    for tid in rows:members.setdefault(find(tid),[]).append(tid)
+    groups=[]
+    for ids in members.values():
+        frames=[r['frameIndex'] for i in ids for r in rows[i] if r.get('competingTrackIds')]
+        if not frames:continue
+        def last_box(i):
+            seen=[r for r in rows[i] if r['box'] is not None and r['frameIndex']<min(frames)+1]
+            return seen[-1] if seen else None
+        separation=None
+        for n,a in enumerate(sorted(ids)):
+            for b in sorted(ids)[n+1:]:
+                f=min((last_box(a) or {'frameIndex':-1})['frameIndex'],(last_box(b) or {'frameIndex':-1})['frameIndex'])
+                ra,rb=(rows[a][f],rows[b][f]) if f>=0 else (None,None)
+                if ra and rb and ra['box'] and rb['box']:
+                    pa,pb=pixel_box(ra['box'],width,height),pixel_box(rb['box'],width,height)
+                    s=float(np.linalg.norm(center(pa)-center(pb))/max(4,min(np.linalg.norm(pa[2:]),np.linalg.norm(pb[2:]))))
+                    separation=s if separation is None else min(separation,s)
+        groups.append(dict(trackIds=sorted(ids),firstFrame=min(frames),lastFrame=max(frames),
+            minPairSeparationBoxDiagonals=separation,status='UNRESOLVED_NO_INDEPENDENT_IDENTITY_EVIDENCE'))
+    return sorted(groups,key=lambda g:g['firstFrame'])
+
+
 def backfill_visual_gaps(images,tracks,max_gap_frames=12):
     """Return separate patches from actual backward image flow; never interpolate or mutate raw tracks."""
     if not images:return []

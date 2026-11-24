@@ -20,6 +20,20 @@ class SeededTrackingTests(unittest.TestCase):
         bar=field.copy();bar[88:]=10
         self.assertEqual(tracker.ui_overlay_top(bar),86)
 
+    def test_dispute_groups_merge_linked_ids_and_report_separation(self):
+        def row(i,box,peers=()):return dict(frameIndex=i,box=box,competingTrackIds=list(peers))
+        b=lambda x:dict(x=x,y=.5,width=.02,height=.05)
+        tracks=[dict(trackId='A',points=[row(0,b(.50)),row(1,None,['B'])]),
+                dict(trackId='B',points=[row(0,b(.51)),row(1,None,['A'])]),
+                dict(trackId='C',points=[row(0,b(.90)),row(1,b(.90))]),
+                dict(trackId='D',points=[row(0,b(.10)),row(1,None,['E'])]),
+                dict(trackId='E',points=[row(0,b(.80)),row(1,None,['D'])])]
+        groups=tracker.dispute_groups(tracks,1000,1000)
+        self.assertEqual([g['trackIds'] for g in groups],[['A','B'],['D','E']])  # undisputed C is not a group
+        self.assertLess(groups[0]['minPairSeparationBoxDiagonals'],.5)  # overlapping: not separable by geometry
+        self.assertGreater(groups[1]['minPairSeparationBoxDiagonals'],5)
+        self.assertEqual(groups[0]['status'],'UNRESOLVED_NO_INDEPENDENT_IDENTITY_EVIDENCE')
+
     def test_flow_scale_drift_is_rejected_but_ordinary_zoom_is_kept(self):
         still=[1.,1.05,.95]
         self.assertTrue(tracker.scale_drifted(4.,still))  # pile envelope
