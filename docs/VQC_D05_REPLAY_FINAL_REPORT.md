@@ -1,4 +1,4 @@
-﻿# D05 — relatório final do replay em coordenadas de campo
+# D05 — relatório final do replay em coordenadas de campo
 
 Data: 2026-11-24. Branch `codex/evidence-field-replay`, HEAD `fa41fdb` (15 commits locais desde `303f470`, nenhum publicado). D05 é DEVELOPMENT. Este relatório resume o estado; os detalhes por etapa estão em `VQC_SEEDED_TRACKING_PROGRESS.md` e `VQC_EVIDENCE_REPLAY.md`.
 
@@ -12,7 +12,7 @@ Níveis (definição de `AGENTS.md`):
 | --- | --- |
 | IMPLEMENTADO | Contrato `FieldReplaySchema` com `basis`/`identity` por ponto, `replayAt` com bola, tela do campinho, trava de escala, máscara de uniformes amarelos, faixa de controles do reprodutor, grupos de disputa. |
 | TESTADO COM MATERIAL SINTÉTICO | Todos os itens acima, com testes positivos e negativos (Python 138 testes, 1 pulado; Node 1641 testes, 1614 aprovados, 27 pulados, 0 falhas; lint aprovado). |
-| VALIDADO POR TREINADOR | 22 inicializações (preservadas); 9 atletas em 4 quadros (36 cliques) e os outros 13 em 4 quadros (240, 260, 285, 311; 48 cliques, 4 não identificados); 12 pontos em linhas pintadas (quadros 285 e 295); 16 marcações da bola + 1 do snap. Cada resposta vale para o quadro marcado, não para trajetória. |
+| VALIDADO POR TREINADOR | 22 inicializações (preservadas); 9 atletas em 4 quadros (36 cliques) e os outros 13 em 4 quadros (240, 260, 285, 311; 48 cliques, 4 não identificados); os 9 do contato mais 3 quadros (205, 222, 298; 26 cliques e 1 não identificado); 12 pontos em linhas pintadas (quadros 285 e 295); 16 marcações da bola + 1 do snap. Cada resposta vale para o quadro marcado, não para trajetória. |
 | HOMOLOGADO EM VÍDEO REAL | **Nenhum.** Verificação visual do implementador no Film Room, sem aprovação do treinador. |
 
 ## 2. O que existe (artefatos privados, fora do Git)
@@ -133,3 +133,15 @@ Respostas do treinador (`VQC-D05-GROUP-IDENTITY-CONFIRMATION-04`, cópia em `out
 **Pontes curtas (240→260 e 260→285, os dois sentidos, 13 atletas):** de 24 trechos, 18 chegam ao clique certo nos dois sentidos, 3 em um sentido e 3 em nenhum. Com trechos de 20–25 quadros o aproveitamento passa de 10 de 22 (trechos de 26–45 quadros) para 18 de 24.
 
 **Replay `016`:** 5055 pontos, 312 quadros, válido pelo schema, sem mudança de contrato. Âncoras: 22 atletas no 240 e no 260, 20 no 285 e 19 no 311. As pontes dos trechos curtos entram como `CANDIDATE_BRIDGED_BETWEEN_HUMAN_CONFIRMATIONS` (1399 pontos contra 1324; candidatos de um extremo 3537 contra 3600). A cobertura entre âncoras quase não mudou (mediana 12, 11 e 10 atletas nos três intervalos contra 12, 10 e 10 no `015`): muitos desses atletas já tinham candidatos do rastreador entre as âncoras, e uma parte dos pontos de ponte é descartada pela trava de 12 jd/s (por exemplo 11–18 dos 19 pontos entre 240 e 259 sobrevivem por atleta). O ganho é de confiança: mais pontos passam de candidato simples para limitado por duas confirmações. O piscar entre ≈22 atletas nas âncoras e ≈11 nos demais instantes continua. Reduzi-lo mais exige mais âncoras para os nove atletas do contato (os rastros deles quase não têm caixa) ou aceitar candidatos mais fracos. Sem Vertex, build, deploy ou custo externo.
+
+## Atualização: quinta rodada (9 atletas do contato, quadros 205, 222 e 298) e replay `017`
+
+Respostas do treinador (`VQC-D05-GROUP-IDENTITY-CONFIRMATION-05`, cópia em `outputs\vqc-d05-human-confirmation-005\answers-round5.json`): 27 respostas, 26 confirmadas e 1 «não identificado» (C16 no quadro 222). SHA-256 e PTS conferem.
+
+**Rastreador no contato:** nos quadros marcados, os rastros candidatos dos nove atletas que ainda têm caixa caem sobre o atleta certo em 5 de 6 casos no 205 (fora: C20) e 3 de 3 no 222; no 240 há 1 de 2 (fora: C14) e no 260 1 de 1. A partir daí quase não há caixa (7–9 dos 9 atletas sem caixa em 240–311): o rastreador abstém em vez de chutar. Amostras minúsculas.
+
+**Pontes entre as novas âncoras** (205→222, 222→240, 285→298, 298→311; os dois sentidos): de 33 trechos, 13 chegam ao clique certo nos dois sentidos, 13 em um e 7 em nenhum. C07 e C09 ligam bem de 205 a 240; C16 liga 285→311; C11 e C12 têm trechos sem ponte.
+
+**Replay `017`** (`outputs\vqc-d05-field-replay-017\replay.json`, 312 quadros, 5136 pontos, válido pelo schema, sem mudança de contrato). Âncoras por quadro: 19 atletas no 205, 17 no 222, 22 no 240 e 260, 20 no 285, 16 no 298 e 19 no 311. Nove atletas presentes entre os quadros 195 e 310: 415 de 1044 posições possíveis (40%), contra 332 (32%) no `016`; por quadro, a mediana de atletas entre âncoras sobe de 13 para 14 (175–239) e de 10 para 11 (286–310) e fica em 12 e 11 nos demais. Identidade: 145 pontos confirmados por humano, 1474 limitados por duas confirmações e 3517 candidatos simples. Anchors e pontes validadas passam a prevalecer sobre candidatos do rastreador no mesmo quadro e atleta.
+
+O contato continua sendo o limite: mesmo com 27 respostas, os nove atletas ficam cobertos em 40% das posições possíveis nesse trecho, e a parte restante permanece lacuna. O piscar do campinho entre ≈20 atletas nas âncoras e ≈11 nos demais instantes persiste, só mais curto. Sem Vertex, build, deploy ou custo externo.
