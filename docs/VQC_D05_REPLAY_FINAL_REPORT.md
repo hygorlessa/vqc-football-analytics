@@ -159,3 +159,18 @@ O contato continua sendo o limite: mesmo com 27 respostas, os nove atletas ficam
 | V2 RF-DETR, passo 3 | 50 | 25 | 1850 | 1 | não adotada |
 
 Leitura: mais detecções aumentam a disponibilidade (V2: +36%) e os acertos (V2: +11), mas aumentam mais ainda os erros (V2: +16 caixas na pessoa errada). O RF-DETR corrige alguns erros do YOLOX (C15 e C19 no 240, C14 no 240, C03/C17/C18 no 311) e cria outros (C20 em vários quadros, C22 e C18 no 240–285, C21, C07 em V2). Nenhum limiar, ladrilho ou constante foi ajustado depois de ver os resultados. É um único clipe, o mesmo em que o rastreador foi desenvolvido. Conclusão: o gargalo é a associação de identidade, não a detecção; mais caixas sem uma evidência melhor de identidade só trocam falta de cobertura por posições erradas. As variantes e os rastros ficam em outputs\vqc-d05-var-v0/-v1/-v2 (com sufixo -bf para o preenchimento para trás). Custo externo zero.
+
+## Caminho 1: associação multi-quadro com âncoras humanas como restrição (pré-registrado, não adotado)
+
+Pré-registração `work\preregistration-d05-anchor-constrained.md` (SHA-256 `c7acc74f4a73c00390ddd9157194d8be75f6ab6c32aed1f5a57be766eb96acdd`), escrita antes de implementar. Método fechado: entre duas âncoras humanas de um atleta, programação dinâmica sobre as detecções do RF-DETR a cada 3 quadros (nós em jardas com a homografia candidata, velocidade máxima 10 jd/s mais 1,5 jd, custo de distância normalizado + 0,5 de aparência (histograma HSV mascarado, a mais próxima das duas âncoras) + 0,3 por quadro-chave pulado), caminho obrigado a começar e terminar nos cliques do atleta, exclusividade por ordem de custo e abstenção quando não há caminho viável. Avaliação com uma âncora do meio retirada e só conhecida na hora de pontuar: 260 (trecho 240→285, 20 atletas), 222 (205→240, 8) e 298 (285→311, 8); 36 casos. Variante A com peso de aparência 0,5; B com 0. Regra: adotar só se SOBRE ≥ V0+8 e ERRADO ≤ V0+2.
+
+| Método (36 atleta-quadros retidos) | Sobre o clique | Errado | Abstém |
+| --- | ---: | ---: | ---: |
+| V0 (rastreador `040`) | 11 | 1 | 24 |
+| V2 (rastreador com RF-DETR a cada 3 quadros) | 17 | 7 | 12 |
+| **A** (restrição por âncoras, aparência 0,5) | **22** | **10** | 4 |
+| B (restrição por âncoras, sem aparência) | 16 | 15 | 5 |
+
+Veredito mecânico: A e B **não adotados** (A atende ao critério de acertos, 22 ≥ 19, mas erra 10 contra o limite de 3). Leituras, sem ajuste de parâmetros: (1) a aparência ajuda de forma clara (A 22/10 contra B 16/15); (2) A responde em 32 dos 36 casos contra 12 do V0, e acerta 69% do que responde (22/32), contra 92% do V0 (11/12) e 71% do V2 (17/24); (3) frente ao V2, A tem mais acertos (22 contra 17) e mais erros (10 contra 7), portanto a restrição por âncoras ajuda mais em cobertura do que em precisão; (4) os erros se concentram em C20, C11 e C08, os atletas amassados no contato, e em C03, C12, C16 e C21. Ressalva: o quadro retido fica até 2 quadros do quadro-chave mais próximo e o critério é caixa contendo o clique, o que penaliza A e B frente às bases, avaliadas no quadro exato; é uma amostra de um só clipe e de 36 casos. Resultados em `outputs\vqc-d05-anchor-constrained-results.json`. Custo externo zero.
+
+Próxima pré-registração possível (não executada): regra de abstenção fixada a priori pela margem entre o melhor e o segundo melhor caminho de cada atleta, avaliada em retenções ainda não usadas (quadro 285 com o trecho 260→311, e 240 com 205→260 para os nove), para trocar parte da cobertura por precisão sem ajustar nada nos 36 casos já vistos.
