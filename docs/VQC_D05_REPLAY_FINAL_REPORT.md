@@ -1,0 +1,94 @@
+# D05 — relatório final do replay em coordenadas de campo
+
+Data: 2026-11-24. Branch `codex/evidence-field-replay`, HEAD `fa41fdb` (15 commits locais desde `303f470`, nenhum publicado). D05 é DEVELOPMENT. Este relatório resume o estado; os detalhes por etapa estão em `VQC_SEEDED_TRACKING_PROGRESS.md` e `VQC_EVIDENCE_REPLAY.md`.
+
+## 1. Veredito
+
+O campinho agora reproduz, em coordenadas fixas de campo com origem na bola do snap, **21 dos 22 atletas até cerca de 7 s** e **9 atletas confirmados por humano nos quadros 240–311**, mais a **bola em 17 quadros marcados**. Está verificado no Film Room real, sincronizado com o vídeo D05. **Não é uma reconstrução homologada**: a identidade fora das âncoras humanas é candidata, o erro de posição dos pés é de ≈0,5–0,9 jd, e depois de 8 s só restam 9 atletas e a bola.
+
+Níveis (definição de `AGENTS.md`):
+
+| Nível | O que se enquadra |
+| --- | --- |
+| IMPLEMENTADO | Contrato `FieldReplaySchema` com `basis`/`identity` por ponto, `replayAt` com bola, tela do campinho, trava de escala, máscara de uniformes amarelos, faixa de controles do reprodutor, grupos de disputa. |
+| TESTADO COM MATERIAL SINTÉTICO | Todos os itens acima, com testes positivos e negativos (Python 138 testes, 1 pulado; Node 1641 testes, 1614 aprovados, 27 pulados, 0 falhas; lint aprovado). |
+| VALIDADO POR TREINADOR | 22 inicializações (preservadas); 9 atletas em 4 quadros (36 cliques); 12 pontos em linhas pintadas (quadros 285 e 295); 16 marcações da bola + 1 do snap. Cada resposta vale para o quadro marcado, não para trajetória. |
+| HOMOLOGADO EM VÍDEO REAL | **Nenhum.** Verificação visual do implementador no Film Room, sem aprovação do treinador. |
+
+## 2. O que existe (artefatos privados, fora do Git)
+
+Raiz: `C:\Users\hygor\Documents\Codex\2026-11-22\https-chatgpt-com-share-6b0366ac-112c`.
+
+- `outputs\vqc-d05-field-replay-010\replay.json` — replay mais completo (309 quadros, 0–10,37 s, 4647 pontos). `meta.json` ao lado. Válido pelo `FieldReplaySchema`. Substitui `004`, `006`, `009`.
+- `outputs\vqc-d05-detection-assisted-040` — rastros candidatos (execução usada), com `identity-audit.json` e vídeo comparativo.
+- `outputs\vqc-d05-confirmed-reseed-001`, `vqc-d05-anchor-bridges-001/002` — reinícios e pontes a partir das confirmações humanas.
+- `outputs\vqc-d05-calibration-check-001/answers.json`, `vqc-d05-ball-marks-001/answers.json` — respostas do treinador.
+- `work\build-d05-field-replay-10.py`, `score-d05-calibration-line-check.py` e os demais scripts diagnósticos. Não são CLI de produção; cada um escreve em uma pasta nova.
+
+Todos os artefatos registram hashes do vídeo, do manifest, das respostas e do código executado. Para ver no Film Room é preciso importar o JSON na jogada com os mesmos `snapId`, `analysisRunId` e `evidenceVersion`; a jogada TTA (clipe D05) ainda não tem `runId`, e a auditoria que o criaria chama Vertex (não autorizado).
+
+## 3. Cobertura do replay `010`
+
+Atletas por quadro por segundo (mediana; mín.–máx.), pontos confirmados por humano e quadros com bola:
+
+| Segundo | Atletas | Pontos confirmados por humano | Quadros com bola |
+| ---: | --- | ---: | ---: |
+| 0 | 21 (18–21) | 0 | 0 |
+| 1 | 21 (19–21) | 0 | 0 |
+| 2 | 21 (19–21) | 0 | 0 |
+| 3 | 20 (14–20) | 0 | 0 |
+| 4 | 19 (12–21) | 19 | 0 |
+| 5 | 20 (9–21) | 0 | 1 |
+| 6 | 17 (11–21) | 0 | 6 |
+| 7 | 12 (7–16) | 0 | 3 |
+| 8 | 3 (1–9) | 18 | 4 |
+| 9 | 2 (1–9) | 9 | 3 |
+| 10 | 3 (1–9) | 9 | 0 |
+
+Pontos: 4551 por base de caixa, 36 por clique de torso, 43 contatos com o solo marcados por humano, 17 da bola. Identidade: 4401 candidatos rastreados a partir da inicialização, 174 candidatos entre confirmações, 72 confirmados por humano no quadro. C21 nunca foi rastreado de forma utilizável. O snap (5,8 s) tem 20 atletas.
+
+## 4. Erros medidos
+
+| Componente | Medida | Observação |
+| --- | --- | --- |
+| Calibração (quadros 285 e 295) | Ao longo do campo, erro máximo 0,28 jd (RMS ≈0,17); distância 20–30 jd medida 9,79–9,85 (esperado 10); lateral 0,5–0,7 jd incluindo erro de clique | Contra 12 pontos em linhas pintadas. Dois quadros, não certificação do trecho. |
+| Pé estimado | Mediana 0,5–0,9 jd até o pé humano mais próximo (3–5 pontos por quadro, 151/174/219) | Não inclui erro de calibração. A base da caixa do detector fica ≈0,11 altura abaixo do pé (35 casos); nas caixas do rastreador o viés é ≈0 com MAD 0,13 (10 casos). |
+| Estabilidade do pé | Mediana da velocidade entre quadros 0,17 jd/s; p95 7,7 jd/s; máximo 12,0 (limite da trava) | Medida de consistência, não de acerto. |
+| Bola | Sem referência independente além do snap | Ponto de imagem projetado no chão, sem altura. Velocidades entre marcações: 1–2 jd/s carregada; 23–30 jd/s em 229→244 (passe, inclui paralaxe). |
+| Identidade | Sem medida independente fora das âncoras | Continuidade validada nos dois sentidos em 11 de 27 trechos entre âncoras humanas (C09 e C16 os melhores). |
+
+## 5. Decisões e correções ao longo do trabalho
+
+Mudanças que valem: máscara de uniformes amarelos (matiz 40) e trava de escala relativa à mediana dos outros rastros; correção de detector exigindo IoU ≥ 0,2 com o fluxo contínuo (evitou troca C15/C17); descarte da faixa de controles do reprodutor; disputas persistentes reportadas como grupos, sem resolvedor; pés estimados com filtro de mediana de 5 quadros; contatos humanos como autoridade na trava de 12 jd/s.
+
+Decisões negativas, preservadas como medição: detector COCO não enxerga a bola; suavização cúbica da calibração em 270–311 não melhora o replay e perde na consistência lateral; usar IDs locais das marcações humanas como identidade temporal é inválido (o mesmo atleta é O3 em 174 e O4 em 219).
+
+Erros meus corrigidos no registro: diagnóstico de "degraus de calibração" nos descartes (a causa era a diferença entre pé humano e pé estimado); confusão entre pan real e ruído da calibração.
+
+## 6. Mudanças de contrato
+
+`FieldReplaySchema`, por ponto, campos opcionais `basis` (`GROUND_CONTACT_MANUAL`, `ESTIMATED_FEET_FROM_TORSO_CLICK`, `ESTIMATED_FEET_FROM_BOX_BOTTOM`, `BALL_IMAGE_POINT_PROJECTED_TO_GROUND_PLANE`) e `identity` (`HUMAN_CONFIRMED_AT_THIS_FRAME`, `CANDIDATE_BRIDGED_BETWEEN_HUMAN_CONFIRMATIONS`, `CANDIDATE_TRACKED_FROM_HUMAN_SEED`). Compatíveis com arquivos antigos. `replayAt` não herda `identity` em pontos interpolados e interpola a bola entre marcações esparsas na janela de 0,2 s e no mesmo segmento de câmera, inclusive em instante exato de quadro sem marca; jogadores nunca são ligados por cima de um quadro ausente. `EvidenceReplayBoard` centra a origem em x=300, limita a largura e mostra o anel de identidade confirmada. Nenhuma mudança em API, Firestore, SnapMaster, QC, Film Tagger ou persistência.
+
+## 7. Limites que impedem a promoção
+
+1. Identidade candidata fora das âncoras humanas; sem validação por trecho completo.
+2. Pé estimado com erro de 0,5–0,9 jd; adequado para formação, não para movimento fino.
+3. Depois de ≈7,5 s só há 9 atletas e a bola; 13 atletas sem continuidade pós-contato.
+4. Calibração verificada em dois quadros; descontinuidades de 0,3–0,8 jd entre quadros no trecho 276–364. `camera_maps` do rastreador mistura, no quadro 311, o sistema do retângulo e o da referência alternativa (não medido).
+5. Bola: sem altura, sem identidade de quem a carrega, 14 quadros sem marca, 17 marcas.
+6. C14 no quadro 311: o clique parece estar sobre um jogador branco no emaranhado (nos quadros 240–285 está em atleta amarelo); pendente de conferência.
+7. Lado ofensivo/defensivo inferido pela cor do uniforme, não marcado.
+8. Nenhuma validação em outro vídeo; D05 é um único clipe.
+9. A animação não deve ser promovida a fato tático nem usada para aprovar motion, shift, Jet ou Orbit.
+
+## 8. Próximos passos recomendados (em ordem)
+
+1. Treinador confere C14 no quadro 311 e, se houver erro, refazem-se as pontes só desse atleta.
+2. Mais contatos humanos de pé (ou detecção de pose, com licença verificada) para reduzir o erro de 0,5–0,9 jd; é o ganho de maior efeito na qualidade.
+3. Nova rodada de confirmação humana, restrita aos atletas e quadros que ainda faltam, para estender a identidade além dos 9 atletas.
+4. Corrigir a mistura de sistemas no quadro 311 do rastreador e repetir as pontes que cruzam esse quadro.
+5. Só então decidir sobre promoção: criar a execução da jogada no produto (com autorização para os custos), importar o replay e submeter a revisão do treinador.
+
+## 9. Custos e restrições respeitadas
+
+Custo externo zero. Sem Vertex/Gemini, build, deploy, push, upload do vídeo, treinamento, download de pesos ou uso de Clip 002/HOLDOUT. Leituras do Firebase de staging apenas para visualizar o Film Room, com a sessão do próprio treinador; nada foi gravado. Vídeo, quadros, respostas e rastros ficam fora do Git. A inicialização humana de 22 atletas e todas as saídas originais permanecem intactas.
