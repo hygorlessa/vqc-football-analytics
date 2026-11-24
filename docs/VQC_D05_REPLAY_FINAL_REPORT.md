@@ -92,3 +92,23 @@ Erros meus corrigidos no registro: diagnóstico de "degraus de calibração" nos
 
 Custo externo zero. Sem Vertex/Gemini, build, deploy, push, upload do vídeo, treinamento, download de pesos ou uso de Clip 002/HOLDOUT. Leituras do Firebase de staging apenas para visualizar o Film Room, com a sessão do próprio treinador; nada foi gravado. Vídeo, quadros, respostas e rastros ficam fora do Git. A inicialização humana de 22 atletas e todas as saídas originais permanecem intactas.
 
+
+## Atualização: terceira rodada de confirmação (13 atletas, quadros 240, 285 e 311)
+
+Respostas do treinador (`VQC-D05-GROUP-IDENTITY-CONFIRMATION-03`, cópia em `outputs\vqc-d05-human-confirmation-003\answers-round3.json`): 39 respostas, 35 confirmadas e 4 «não identificado» (C01 e C13 nos quadros 285 e 311). SHA-256 e PTS conferem. Com as rodadas anteriores, todos os 22 atletas têm confirmação humana no quadro 240.
+
+**Primeira medida independente de acerto de identidade dos rastros candidatos** (rastreador, execução `040`, contra os cliques do treinador; critério: a caixa contém o clique do atleta e de nenhum outro):
+
+| Quadro | Rastros com caixa | Sobre o atleta certo | Sobre outra pessoa |
+| ---: | ---: | ---: | --- |
+| 240 | 10 | 8 | C15, C19 |
+| 285 | 9 | 8 | C15 |
+| 311 | 7 | 4 | C03, C17, C18 |
+
+Leitura: o acerto cai de 80% (240) para 89% (285, amostra diferente) e 57% (311); a confirmação humana pegou rastros que seguiam a pessoa errada (C15 e C19 já no 240, e C03, C17 e C18 que se perderam entre 285 e 311). C14 também está fora do clique no 240. Amostras de 7 a 10 rastros; não é taxa geral. Rastros sem caixa no quadro (C01, C06, C21 e a maioria dos nove do contato) não permitem julgamento.
+
+**Pontes entre as novas âncoras** (240→285 e 285→311, 22 trechos dos 13 atletas, mesmo critério e os dois sentidos): 10 chegam ao clique certo nos dois sentidos, 8 em um sentido e 4 em nenhum.
+
+**Replay `013`:** para os 13 atletas entram as âncoras 240, 285 e 311 (pé estimado do clique de torso, `HUMAN_CONFIRMED_AT_THIS_FRAME`) e, para os atletas cujo rastro cai sobre o clique do 240 e é contíguo de 120 a 239 (C02, C03, C04, C05, C12, C13, C17, C18, C22 — C13 não é contíguo e não recebe o rótulo), os pontos 120–239 passam a `CANDIDATE_BRIDGED_BETWEEN_HUMAN_CONFIRMATIONS`, pois ficam limitados por duas confirmações humanas (inicialização e quadro 240). Os rastros comprovadamente errados no 240 (C14, C15, C19) mantêm candidatos só até o snap (quadro 174), quando os jogadores estão parados; o que não tem caixa no 240 não foi julgado e permanece candidato. Resultado: 4762 pontos; 22 atletas no 240, 20 no 285 e 19 no 311; atletas por quadro (mediana) 21 até 3 s, 19 em 4–5 s, 15 em 6 s, 10 em 7 s e 6–7 de 8 s em diante. Identidade: 106 pontos confirmados por humano, 1211 candidatos limitados por duas confirmações e 3445 candidatos rastreados a partir da inicialização. Schema válido; sem alteração de contrato nesta etapa.
+
+Limites que mudam: a identidade deixa de ser só disponibilidade (há uma medida de acerto, pequena); ainda não há medida de erro de posição por atleta além dos 0,5–0,9 jd dos pés. C01 e C13 deixam de ter posição depois do 240 por escolha do treinador (não identificáveis). C21, antes sem rastro, tem agora três posições humanas (240, 285, 311) e nenhuma ponte validada entre elas.
