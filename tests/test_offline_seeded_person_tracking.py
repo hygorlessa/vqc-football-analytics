@@ -8,6 +8,26 @@ tracker=importlib.util.module_from_spec(spec);spec.loader.exec_module(tracker)
 
 
 class SeededTrackingTests(unittest.TestCase):
+    def test_flow_scale_drift_is_rejected_but_ordinary_zoom_is_kept(self):
+        still=[1.,1.05,.95]
+        self.assertTrue(tracker.scale_drifted(4.,still))  # pile envelope
+        self.assertTrue(tracker.scale_drifted(.25,still))
+        self.assertFalse(tracker.scale_drifted(1.6,still))  # ordinary growth
+        zoomed=[2.2,2.4,2.1,2.3]  # a replay zoom scales every track: the same 2.3x is not drift
+        self.assertFalse(tracker.scale_drifted(2.3,zoomed))
+        self.assertTrue(tracker.scale_drifted(8.,zoomed))
+        self.assertFalse(tracker.scale_drifted(8.,[1.,1.]))  # no zoom estimate with <3 other tracks: no guard
+
+    def test_foreground_keeps_yellow_uniform_and_still_masks_turf(self):
+        import cv2
+        hsv=np.zeros((100,100,3),np.uint8);hsv[:]=(48,160,140)  # turf
+        hsv[30:70,40:60]=(30,200,220)  # maize/yellow uniform
+        image=cv2.cvtColor(hsv,cv2.COLOR_HSV2BGR)
+        mask=tracker.foreground(image,np.array([30.,20.,40.,60.]))
+        self.assertGreater(cv2.countNonZero(mask[30:70,40:60]),300)
+        turf_only=tracker.foreground(image[:,:30].copy(),np.array([2.,20.,26.,60.]))
+        self.assertEqual(cv2.countNonZero(turf_only),0)
+
     def test_recovered_id_cannot_steal_a_person_from_continuous_flow(self):
         flow=np.array([20.,20.,20.,60.]);observations=[{'box':np.array([18.,18.,24.,65.])}]
         guarded,disputes=tracker.guard_ambiguous_recoveries({0:0},[None,flow],[[.1],[.5]],observations=observations)

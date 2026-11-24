@@ -70,3 +70,28 @@ Resultados finais privados desta etapa, sobre381 quadros e22 rastros:
 O aumento de lacunas frente a algumas versões intermediárias é explícito: posições de recuperações disputadas deixaram de ser apresentadas como continuidade de um ID. Esses números são disponibilidade de propostas por jogador/quadro, não taxa de acerto. A inspeção do caso C01/C02 no experimento alternativo mostrou C02 preservado nos quadros252 e311; a recuperação de C01 sobre essa pessoa foi recusada. Isso verifica esse comportamento local, sem homologar os demais IDs ou a jogada inteira. As22 caixas e22 cliques iniciais foram conferidos exatamente nos dois experimentos. Ambos os vídeos comparativos foram codificados e decodificados em381 quadros.
 
 Verificação final: `python -m unittest discover -s tests -p "test_offline_*.py" -v` executou133 testes,131 aprovados,2 pulados e zero falhas. Os20 testes específicos do rastreador passaram, incluindo recuperação após encobrimento breve, concorrência de IDs perdidos, proteção de um fluxo contínuo contra outro ID, persistência da disputa após expiração da janela e rejeição de posição humana sem vínculo de identidade como solução do conflito. `git diff --check` passou. Node/lint não foram repetidos nesta etapa exclusivamente Python; os resultados anteriores não são CI do novo SHA. Sem push, build, deploy, Vertex, treinamento, upload ou uso de Clip002/HOLDOUT. Custos externos:zero.
+
+## Continuação: máscara de uniformes amarelos e trava de escala do fluxo
+
+Esta etapa altera somente o produtor offline Python, seus testes sintéticos e este registro. As22 caixas e22 cliques iniciais continuam imutáveis (conferidos nos quatro experimentos novos). Sem Vertex, build, deploy, push, treinamento, upload, Clip002 ou HOLDOUT. Custos externos:zero.
+
+Causa medida: `foreground()` removia como gramado os pixels de matiz 28–95 (OpenCV). No D05 o gramado concentra-se em 41–60 e o amarelo dos uniformes do Michigan em 28–40. Os atletas amarelos perdiam máscara, características e histograma: C13 tinha470 pixels de primeiro plano e9 características no seed. O limite inferior agora é `GRASS_HUE_MIN=40`.
+
+Efeito colateral observado e tratado: só com a nova máscara (`024`) o rastro C20 cresceu por fluxo até8× a área do seed dentro do bolo de jogadores (121 quadros acima de2,2×; no `020`, 0). Foi acrescentado `scale_drifted`: um fluxo cuja área, relativa à última caixa ancorada (detector ou posição humana), difere de0,4–2,5× da mediana dos demais rastros é tratado como perda. A comparação com a mediana evita tratar zoom real de câmera como deriva; com menos de3 outros rastros não há estimativa de zoom e a trava não atua. Uma primeira versão comparando só com a própria âncora (`028`) removia rastros legítimos sob zoom do replay (C04 no quadro360) e foi descartada.
+
+Resultados privados (mesmo vídeo, mesmas detecções e calibrações; código com SHA-256 `992b8c61…f1e75` nos artefatos `030`–`033`):
+
+| Experimento | Pré-snap sem solução /3828 | Snap /22 | Pós-snap /4532 | Quadros/ID com caixa | Pares de IDs na mesma pessoa (IoU>0,5) | Caixas >2,2× o seed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `020` anterior, detector anterior | 323 | 3 | 2880 | 5176 | 6 | 11 |
+| `032` novo, detector anterior | 178 | 1 | 2358 | 5845 | 0 | 63 |
+| `021` anterior, detector alternativo | 289 | 1 | 2580 | 5512 | 6 | 147 |
+| `033` novo, detector alternativo (só diagnóstico) | 156 | 0 | 2385 | 5841 | 16 | 15 |
+
+Esses números são disponibilidade e sanidade de caixa, não acerto. Entre `020` e `032`, nos quadros em que ambos têm caixa, 153 quadros discordam (IoU<0,3), principalmente C17 (62), C18 e C19 (29 cada) e C20 (16). Houve1019 quadros/ID novos e350 perdidos (C16 153 a partir do quadro219, C12 77, C04 32). Na inspeção visual do quadro260, C15 e C17 aparecem trocados entre os dois experimentos; não há evidência independente para decidir qual está certo, portanto isso é uma troca potencial não resolvida. O quadro276 mostra caixas ajustadas sobre atletas amarelos que o `020` não acompanhava, e o quadro219 mostra C13 sobre um atleta amarelo isolado. Isso é diagnóstico visual do implementador, não validação.
+
+Medição auxiliar, com premissa NÃO verificada: os IDs locais das marcações humanas têm o mesmo conjunto nos quadros151,174 e219, mas nenhum documento afirma que o mesmo ID local seja a mesma pessoa nos três. Supondo que seja, o mapeamento C→ID local foi derivado no quadro151 (18 de22) e testado depois. No quadro219: `020` 8 no mesmo ID, 2 em outro, 8 sem posição clara; `032` 9/4/5; `021` 9/6/4; `033` 10/5/4. Amostra pequena e premissa frágil: não demonstra melhora de identidade nem piora conclusiva. Algumas das associações em outro ID são `HUMAN_POSITION_ASSOCIATION_CANDIDATE` (por exemplo C17 em ambos os experimentos), o que sugere inspecionar `match_ground_anchors` em seguida.
+
+Problema anterior confirmado: nos quadros finais a gravação de tela exibe os controles do reprodutor; no quadro360 os rastros C02 e C05 (também no `020`) ficam sobre a miniatura da interface, não sobre atletas. Não foi tratado nesta etapa.
+
+Verificação: 22 testes do módulo (positivo e negativo para máscara e trava de escala) e suíte offline completa aprovados; `git diff --check` passou. A suíte reportou1 teste pulado (a etapa anterior registrou2; não investigado). Node/lint não repetidos. Nenhuma animação foi liberada; bola sem rastro; torso/centro da caixa não é pé. Próximo passo técnico: inspecionar a troca C15/C17 e as associações de posição humana por quadro (180–260) e mascarar a região da interface do reprodutor antes de tratar as disputas persistentes C08–C11/C18–C22 (1110 quadros/ID) com associação multi-quadro.

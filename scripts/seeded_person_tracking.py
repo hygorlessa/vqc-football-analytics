@@ -2,6 +2,8 @@
 import cv2
 import numpy as np
 
+GRASS_HUE_MIN=40
+
 
 def row_state(row):return row.get('trackingState',row.get('state'))
 
@@ -59,7 +61,8 @@ def foreground(image,box):
     x0,y0=max(0,int(x+.15*bw)),max(0,int(y+.08*bh));x1,y1=min(w,int(x+.85*bw)),min(h,int(y+.88*bh))
     mask[y0:y1,x0:x1]=255
     hsv=cv2.cvtColor(image,cv2.COLOR_BGR2HSV)
-    green=cv2.inRange(hsv,np.array([28,35,25]),np.array([95,255,255]))
+    # Turf sits at OpenCV hue ~41-60; maize/yellow uniforms sit at ~28-40 and must not be erased as grass (D05 measurement).
+    green=cv2.inRange(hsv,np.array([GRASS_HUE_MIN,35,25]),np.array([95,255,255]))
     mask[green>0]=0
     return mask
 
@@ -98,6 +101,12 @@ def advance_similarity_box(box, source, target, width, height):
     c=M[:,:2]@center(box)+M[:,2];size=box[2:]*scale
     next_box=clipped(np.r_[c-size/2,size],width,height)
     return next_box,target[keep].reshape(-1,1,2) if next_box is not None else None
+
+
+def scale_drifted(ratio,others,low=.4,high=2.5):
+    """Flow boxes compound scale inside piles. `ratio` is area/last-anchored-area; real camera zoom scales every
+    track, so compare with the median of the other tracks. Fewer than 3 others: no zoom estimate, no guard."""
+    return len(others)>=3 and not low<ratio/float(np.median(others))<high
 
 
 def unique_mutual_matches(costs,margin=.07):
@@ -234,6 +243,9 @@ def track_direction(images,indices,seeds,detection_frames,report=None,camera_map
                         valid=ok.ravel().astype(bool)&ok2.ravel().astype(bool)&(np.linalg.norm(p-back,axis=2).ravel()<1.25)
                         box,next_points=advance_similarity_box(state['box'],p.reshape(-1,2)[valid],q.reshape(-1,2)[valid],width,height)
             predictions.append(box);flow_points.append(next_points)
+        ratios={ti:float(box[2:].prod()/states[ti]['stable_box'][2:].prod()) for ti,box in enumerate(predictions) if box is not None}
+        for ti,ratio in ratios.items():
+            if scale_drifted(ratio,[r for tj,r in ratios.items() if tj!=ti]):predictions[ti]=flow_points[ti]=None
         detections=detection_frames.get(index)
         observations=[]
         if detections is not None:
