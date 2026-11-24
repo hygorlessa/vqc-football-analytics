@@ -1662,9 +1662,9 @@
     "semantic_hash": ""
   },
   "shared/i18nTactical.ts": {
-    "mtime": 1795451601.5925353,
-    "seen": 1795456821.150812,
-    "ast_hash": "f108e4b80f2729c55df2b1ca9c3a0dba",
+    "mtime": 1795483769.0896225,
+    "seen": 1795483866.0843804,
+    "ast_hash": "d8c9dbf9d1820a1749f24fe4cea9c951",
     "semantic_hash": ""
   },
   "skills-lock.json": {
@@ -1770,9 +1770,9 @@
     "semantic_hash": ""
   },
   "src/components/field/TacticalField2D.tsx": {
-    "mtime": 1795451601.598314,
-    "seen": 1795456821.1508572,
-    "ast_hash": "bb7656a6e61e53740371b063ae2ccffb",
+    "mtime": 1795483798.0108135,
+    "seen": 1795483866.0844765,
+    "ast_hash": "d44bd01061a0f7257ab2fe29809a5d73",
     "semantic_hash": ""
   },
   "src/components/field/tacticalRosters.ts": {
@@ -1908,9 +1908,9 @@
     "semantic_hash": ""
   },
   "src/pages/FilmRoom.tsx": {
-    "mtime": 1795456750.1370678,
-    "seen": 1795456821.1509008,
-    "ast_hash": "daaf133fe755f5524e55b99524f2ee6f",
+    "mtime": 1795483666.4907737,
+    "seen": 1795483866.0845697,
+    "ast_hash": "aa5f0cab8aec30cb684037fa588599b2",
     "semantic_hash": ""
   },
   "src/pages/GamePlanBoard.tsx": {
@@ -6198,15 +6198,15 @@
     "semantic_hash": ""
   },
   "src/components/field/filmTaggerFieldModel.ts": {
-    "mtime": 1794970278.2472646,
-    "seen": 1795451386.8421743,
-    "ast_hash": "407747a0e2bf34e1c1bade62d810eb87",
+    "mtime": 1795483698.937155,
+    "seen": 1795483866.084482,
+    "ast_hash": "96d92e9b1721a76b344e792956402251",
     "semantic_hash": ""
   },
   "tests/vqc-film-tagger-field-model.test.ts": {
-    "mtime": 1794970318.421838,
-    "seen": 1795451386.8423443,
-    "ast_hash": "8c091415c47d0adb45bcae7b78dba3f3",
+    "mtime": 1795483805.9932013,
+    "seen": 1795483866.0848515,
+    "ast_hash": "854264e04eb2787de66970975d6865ef",
     "semantic_hash": ""
   },
   "server/analytics/shellReconciliation.ts": {
@@ -6396,9 +6396,9 @@
     "semantic_hash": ""
   },
   "docs/VQC_RECONCILIATION_CASE_2026-11-17.md": {
-    "mtime": 1794970996.1603584,
-    "seen": 1795451386.8428988,
-    "ast_hash": "1605f5916f74997dc4e4593e604ea3bb",
+    "mtime": 1795481182.0003142,
+    "seen": 1795483866.085997,
+    "ast_hash": "820658f3a8affb2720f1aac134e776a0",
     "semantic_hash": ""
   },
   "docs/VQC_SHELL_RECONCILIATION_SPEC.md": {
