@@ -174,3 +174,19 @@ Pré-registração `work\preregistration-d05-anchor-constrained.md` (SHA-256 `c7
 Veredito mecânico: A e B **não adotados** (A atende ao critério de acertos, 22 ≥ 19, mas erra 10 contra o limite de 3). Leituras, sem ajuste de parâmetros: (1) a aparência ajuda de forma clara (A 22/10 contra B 16/15); (2) A responde em 32 dos 36 casos contra 12 do V0, e acerta 69% do que responde (22/32), contra 92% do V0 (11/12) e 71% do V2 (17/24); (3) frente ao V2, A tem mais acertos (22 contra 17) e mais erros (10 contra 7), portanto a restrição por âncoras ajuda mais em cobertura do que em precisão; (4) os erros se concentram em C20, C11 e C08, os atletas amassados no contato, e em C03, C12, C16 e C21. Ressalva: o quadro retido fica até 2 quadros do quadro-chave mais próximo e o critério é caixa contendo o clique, o que penaliza A e B frente às bases, avaliadas no quadro exato; é uma amostra de um só clipe e de 36 casos. Resultados em `outputs\vqc-d05-anchor-constrained-results.json`. Custo externo zero.
 
 Próxima pré-registração possível (não executada): regra de abstenção fixada a priori pela margem entre o melhor e o segundo melhor caminho de cada atleta, avaliada em retenções ainda não usadas (quadro 285 com o trecho 260→311, e 240 com 205→260 para os nove), para trocar parte da cobertura por precisão sem ajustar nada nos 36 casos já vistos.
+
+## Caminho 1, segunda etapa: abstenção por margem de custo (pré-registrada, não adotada)
+
+Pré-registração v2 (`work\preregistration-d05-anchor-constrained-v2.md`, SHA-256 `19b02e489756927e39b522fc993eae33fb91b8a220c49ddd3b347bb34ae2ced7`), escrita antes de implementar e sem usar os 36 casos já gastos. Método: a variante A do teste anterior mais uma regra de abstenção: o atleta só responde se a margem (custo do melhor caminho que evita o nó escolhido menos o custo do melhor caminho) for ≥ tau, com tau em {0,3; 0,6} fechado. Retenções novas, nunca vistas: quadro 285 com o trecho 260→311 (19 atletas) e quadro 240 com o trecho 205→260 (9 atletas do contato); 28 casos. Regra: adotar um tau só se SOBRE ≥ V0+6 e precisão ≥ 0,85.
+
+| 28 casos novos | Sobre o clique | Errado | Abstém | Precisão |
+| --- | ---: | ---: | ---: | ---: |
+| V0 (rastreador `040`) | 9 | 2 | 17 | 82% |
+| V2 (rastreador com RF-DETR) | 11 | 7 | 10 | 61% |
+| Associação por âncoras, sem regra de abstenção (referência) | 14 | 6 | 8 | 70% |
+| tau = 0,3 | 1 | 1 | 26 | 50% |
+| tau = 0,6 | 1 | 0 | 27 | 100% |
+
+Veredito mecânico: nenhum tau foi adotado. A margem não separa acerto de erro: as margens dos casos certos ficam em 0,00–0,15 (um caso infinito) e as dos errados em 0,00–0,34. A causa provável é que o segundo melhor caminho costuma diferir só por uma detecção duplicada ou vizinha da mesma pessoa, de modo que a margem mede duplicação de caixas e não ambiguidade de identidade; com isso o tau abstém quase tudo. Sem ajuste de constantes. Dado de apoio: a referência sem regra reproduz a precisão do teste anterior (70% aqui contra 69% antes), com 14 acertos em 28 contra 9 do V0, o que sugere que ≈70% de precisão com cobertura alta é o patamar desse método neste clipe.
+
+Retenções esgotadas: com os cliques atuais, não resta âncora intermediária ainda não vista (205, 222, 240, 260, 285 e 298 já foram retidas em algum teste). Qualquer nova variante (por exemplo uma margem que proíba também as detecções sobrepostas ao nó escolhido) exigiria novas pré-registração e novas marcações do treinador em quadros não usados. Resultados em `outputs\vqc-d05-anchor-constrained-v2-results.json`. Custo externo zero.
