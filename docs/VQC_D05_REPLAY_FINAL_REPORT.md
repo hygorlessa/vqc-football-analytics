@@ -4,7 +4,7 @@ Data: 2026-11-24. Branch `codex/evidence-field-replay`, HEAD `fa41fdb` (15 commi
 
 ## 1. Veredito
 
-O campinho agora reproduz, em coordenadas fixas de campo com origem na bola do snap, **21 dos 22 atletas até cerca de 7 s** e **9 atletas confirmados por humano nos quadros 240–285 e 8 no quadro 311**, mais a **bola em 17 quadros marcados**. Está verificado no Film Room real, sincronizado com o vídeo D05. **Não é uma reconstrução homologada**: a identidade fora das âncoras humanas é candidata, o erro de posição dos pés é de ≈0,5–0,9 jd, e depois de 8 s só restam 9 atletas e a bola.
+O campinho agora reproduz, em coordenadas fixas de campo com origem na bola do snap, **21 dos 22 atletas até cerca de 6 s**, **os 22 confirmados por humano no quadro 240**, 20 deles no quadro 285 e 19 no 311, mais a **bola em 17 quadros marcados** (replay `013`). A verificação no Film Room real, sincronizado com o vídeo D05, cobriu o replay `010`; o `013` foi validado só pelo schema e por amostragem de tempos. **Não é uma reconstrução homologada**: a identidade fora das âncoras humanas é candidata (medida em 7–10 rastros, com 57–89% de acerto), o erro de posição dos pés é de ≈0,5–0,9 jd e depois de ≈7 s a cobertura cai para 6–10 atletas por quadro. As seções 3 e 7 descrevem o `011`; a seção final «Atualização» traz o `013`.
 
 Níveis (definição de `AGENTS.md`):
 
@@ -19,7 +19,7 @@ Níveis (definição de `AGENTS.md`):
 
 Raiz: `C:\Users\hygor\Documents\Codex\2026-11-22\https-chatgpt-com-share-6b0366ac-112c`.
 
-- `outputs\vqc-d05-field-replay-010\replay.json` — replay mais completo (309 quadros, 0–10,37 s, 4647 pontos). `meta.json` ao lado. Válido pelo `FieldReplaySchema`. Substitui `004`, `006`, `009`.
+- `outputs\vqc-d05-field-replay-013\replay.json` — replay mais completo (312 quadros, 0–10,37 s, 4762 pontos). `meta.json` ao lado. Válido pelo `FieldReplaySchema`. Substitui `004`, `006`, `009`, `010`, `011` (C14 no 311 removido, C12 atualizado) e `012` (regra mais conservadora, descartada).
 - `outputs\vqc-d05-detection-assisted-040` — rastros candidatos (execução usada), com `identity-audit.json` e vídeo comparativo.
 - `outputs\vqc-d05-confirmed-reseed-001`, `vqc-d05-anchor-bridges-001/002` — reinícios e pontes a partir das confirmações humanas.
 - `outputs\vqc-d05-calibration-check-001/answers.json`, `vqc-d05-ball-marks-001/answers.json` — respostas do treinador.
@@ -55,7 +55,7 @@ Pontos: 4551 por base de caixa, 36 por clique de torso, 43 contatos com o solo m
 | Pé estimado | Mediana 0,5–0,9 jd até o pé humano mais próximo (3–5 pontos por quadro, 151/174/219) | Não inclui erro de calibração. A base da caixa do detector fica ≈0,11 altura abaixo do pé (35 casos); nas caixas do rastreador o viés é ≈0 com MAD 0,13 (10 casos). |
 | Estabilidade do pé | Mediana da velocidade entre quadros 0,17 jd/s; p95 7,7 jd/s; máximo 12,0 (limite da trava) | Medida de consistência, não de acerto. |
 | Bola | Sem referência independente além do snap | Ponto de imagem projetado no chão, sem altura. Velocidades entre marcações: 1–2 jd/s carregada; 23–30 jd/s em 229→244 (passe, inclui paralaxe). |
-| Identidade | Sem medida independente fora das âncoras | Continuidade validada nos dois sentidos em 11 de 27 trechos entre âncoras humanas (C09 e C16 os melhores). |
+| Identidade | Rastros candidatos sobre o atleta certo: 8 de 10 (quadro 240), 8 de 9 (285), 4 de 7 (311) | Contra os cliques do treinador, amostras de 7–10 rastros. Pontes entre âncoras: 11 de 27 trechos dos nove atletas e 10 de 22 trechos dos outros 13 validados nos dois sentidos. |
 
 ## 5. Decisões e correções ao longo do trabalho
 
@@ -84,7 +84,7 @@ Erros meus corrigidos no registro: diagnóstico de "degraus de calibração" nos
 ## 8. Próximos passos recomendados (em ordem)
 
 1. Mais contatos humanos de pé (ou detecção de pose, com licença verificada) para reduzir o erro de 0,5–0,9 jd; é o ganho de maior efeito na qualidade.
-2. Nova rodada de confirmação humana, restrita aos atletas e quadros que ainda faltam, para estender a identidade além dos 9 atletas.
+2. Mais âncoras humanas nos quadros intermediários (por exemplo 260) para os 13 atletas da terceira rodada, onde as pontes de 45 quadros falham em 4 dos 22 trechos, e para os poucos atletas com perda longa.
 3. Corrigir a mistura de sistemas no quadro 311 do rastreador e repetir as pontes que cruzam esse quadro.
 4. Só então decidir sobre promoção: criar a execução da jogada no produto (com autorização para os custos), importar o replay e submeter a revisão do treinador.
 
