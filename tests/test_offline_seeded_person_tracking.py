@@ -8,6 +8,34 @@ tracker=importlib.util.module_from_spec(spec);spec.loader.exec_module(tracker)
 
 
 class SeededTrackingTests(unittest.TestCase):
+    def test_human_ground_positions_constrain_geometry_without_assuming_marker_identity(self):
+        image=np.full((200,320,3),(40,120,40),np.uint8);image[60:140,50:90]=(0,0,240)
+        box=np.array([50.,60.,40.,80.]);before=box.copy()
+        states=[{'hist':tracker.appearance(image,box)}]
+        marker={'id':'UNRELATED_LOCAL_MARKER','image':{'x':70/320,'y':140/200}}
+        matches=tracker.match_ground_anchors(image,[box],states,[marker],320,200)
+        self.assertEqual(set(matches),{0})
+        self.assertEqual(matches[0][1]['id'],'UNRELATED_LOCAL_MARKER')
+        np.testing.assert_array_equal(matches[0][0],box)
+        np.testing.assert_array_equal(box,before)
+        # Two equally plausible local markers must not force an identity association.
+        self.assertEqual(tracker.match_ground_anchors(image,[box],states,[marker,{**marker,'id':'OTHER'}],320,200),{})
+
+    def test_crop_fragments_do_not_create_two_independent_people(self):
+        full={'box':np.array([20.,20.,20.,60.]),'score':.9}
+        fragment={'box':np.array([22.,35.,16.,30.]),'score':.8}
+        other={'box':np.array([70.,20.,20.,60.]),'score':.85}
+        result=tracker.deduplicate_person_observations([fragment,full,other])
+        self.assertEqual(len(result),2)
+        np.testing.assert_array_equal(result[0]['box'],full['box'])
+
+    def test_contact_has_one_owner_and_never_silently_shares_a_person(self):
+        box=np.array([20.,20.,20.,60.]);other=np.array([70.,20.,20.,60.])
+        observations=[{'box':box},{'box':other}]
+        self.assertEqual(tracker.contact_conflicts([box,box],observations,{0:0}),{1})
+        self.assertEqual(tracker.contact_conflicts([box,box],observations,{}),{0,1})
+        self.assertEqual(tracker.contact_conflicts([box,other],observations,{0:0,1:1}),set())
+
     def test_camera_prediction_handles_pan_zoom_without_changing_the_seed(self):
         box=np.array([50.,50.,100.,80.]);before=box.copy()
         maps={0:np.eye(3),2:np.array([[.5,0,-.1],[0,.5,-.2],[0,0,1]])}

@@ -28,3 +28,13 @@ Não há validação completa de todos os IDs ao longo da jogada. A bola ainda n
 ## Próximos passos técnicos
 
 Medir os erros nos trechos ainda ambíguos com as observações existentes; avaliar associação e recuperação sem mudanças de identidade silenciosas. Só depois integrar observações de contato com o solo, bola e calibração revisada à prévia temporal do campinho. Não preencher perdas por trajetórias inventadas. A inicialização humana correta permanece como referência em todas as versões.
+
+## Continuação: contatos e referências humanas existentes
+
+As detecções de recortes podem produzir fragmentos sobrepostos da mesma pessoa. O rastreador agora agrupa observações aninhadas como hipóteses de duplicação antes da associação. Isso não certifica que cada grupo é uma pessoa distinta. Quando um rastro apoiado por detecção e outro seguindo fluxo disputam a mesma observação, o segundo não continua silenciosamente com ela. Se nenhum tem propriedade distinta, ambos ficam em conflito candidato. A proposta observada continua no histórico, mas não atualiza a âncora de recuperação: a tentativa seguinte parte da última observação consistente.
+
+As66 posições humanas existentes nos quadros151,174 e219 também são consumidas como restrições de posição. Os IDs locais dessas marcações não são considerados iguais aos IDs dos rastros. Somente associações mútuas sem empate geram uma ROI candidata ajustada à posição humana. O ponto humano original e seu ID são preservados separadamente; a identidade no rastro continua sem aprovação automática. A inicialização humana de22 jogadores permanece imutável.
+
+No experimento local seguinte,37 observações foram associadas (16 pré-snap,13 no snap,8 pós-snap). O pós-snap teve38 recuperações candidatas e seis eventos de disputa sinalizados. Essas contagens não são taxas de acerto e não demonstram que a continuidade completa foi resolvida. Persistem oclusões, perdas e associações incertas. Nenhuma nova marcação do treinador foi solicitada, nenhum dado foi apagado e nenhum rastro foi publicado no staging.
+
+Verificação desta etapa:121 testes Python offline,119 aprovados e2 pulados,zero falhas; os oito testes específicos do módulo passaram. Regressões cobrem duplicatas de recortes, propriedade única de observação e uso de posição humana sem equivalência de IDs. A suíte TypeScript não foi repetida nesta etapa exclusivamente Python. Sem build, deploy, Vertex ou custos externos.
