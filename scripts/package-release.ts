@@ -67,7 +67,10 @@ function collectFilesRecursively(dirPath: string): string[] {
     const relPath = path.relative(ROOT_DIR, fullPath).replace(/\\/g, '/');
 
     if (
+      entry.name === '__pycache__' ||
       entry.name === '.terraform' ||
+      entry.name.endsWith('.pyc') ||
+      entry.name.endsWith('.pyo') ||
       entry.name.endsWith('.tfstate') ||
       entry.name.endsWith('.tfstate.backup') ||
       entry.name.endsWith('.zip')
@@ -142,8 +145,9 @@ function main() {
   const fileHashes: Record<string, string> = {};
   for (const relPath of allowlistedFiles) {
     const fullPath = path.join(ROOT_DIR, relPath);
-    const content = fs.readFileSync(fullPath, 'utf8');
-    fileHashes[relPath] = crypto.createHash('sha256').update(content, 'utf8').digest('hex');
+    const rawBuf = fs.readFileSync(fullPath);
+    fileHashes[relPath] = crypto.createHash('sha256').update(rawBuf).digest('hex');
+    const content = rawBuf.toString('utf8');
     scannedCount++;
 
     if (relPath === 'scripts/package-release.ts') continue;

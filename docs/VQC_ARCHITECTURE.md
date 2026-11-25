@@ -1,6 +1,6 @@
 # VQC — Arquitetura técnica e fronteiras de evidência
 
-Revisado contra os caminhos do repositório em 2026-10-20. Este documento é um **mapa do código**, não uma certificação de que todos os componentes estão implantados ou calibrados.
+Revisado contra os caminhos do repositório em 2026-11-25 (mapa base de 2026-10-20 atualizado para plano nominal de 24 frames). Este documento é um **mapa do código**, não uma certificação de que todos os componentes estão implantados ou calibrados.
 
 ## 1. Aplicação integrada (online, quando configurada)
 
@@ -14,7 +14,7 @@ Node/Express (server.ts, server/routes/api.ts)
   |-- Firestore (server/db/firestoreRepository.ts)
   |-- GCS/media (server/services/cloudStorageService.ts)
   |-- FFmpeg (server/services/videoProcessingService.ts)
-  |     \-- pacote CANÔNICO de 12 frames por snap
+  |     \-- pacote CANÔNICO de até 24 frames por snap (offsets deduplicados em clipes curtos)
   |-- análises/AI (server/ai/*, server/prompts/*, services de auditoria)
   |     \-- Film Tagger -> Formation Verifier -> Tactical Analyst -> QC
   |-- Evidence/analytics (server/analytics/*, server/types/football.ts)
@@ -51,7 +51,7 @@ Vídeo de DEVELOPMENT autorizado + T=0 humano
 
 Implementações: server/analytics/densePreSnapFrames.ts; playerDetections.ts; playerAssociation.ts; visualBenchmark.ts; independentPlayerTracking.ts. O rastreador de textura independente é um experimento de pixels, não um detector de identidade por atleta.
 
-**Dois packs distintos:** os 12 frames canônicos do servidor **não** são substituídos pelos frames densos PRE-SNAP do laboratório. Não publicar rascunhos offline como observações validadas.
+**Dois packs distintos:** os até 24 frames canônicos do servidor **não** são substituídos pelos frames densos PRE-SNAP do laboratório. Não publicar rascunhos offline como observações validadas.
 
 O caminho experimental 7.3.4 acrescenta outra fronteira isolada:
 

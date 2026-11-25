@@ -70,7 +70,7 @@ substitutions:
   _GCP_PROJECT_NUMBER: ''
   _VQC_ALLOW_PAID_DEPLOYMENT: 'false'
   _VQC_ALLOW_PRODUCTION_DEPLOYMENT: 'false'
-  _REGION: 'us-central1'
+  _REGION: 'southamerica-east1'
   _GCS_BUCKET: ''
   _PUBLIC_APP_ORIGIN: ''
   _GEMINI_FAST_MODEL: 'gemini-2.5-flash'
