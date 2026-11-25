@@ -750,7 +750,7 @@ export class FirestoreRepository {
   public static async updateCoachFieldLayout(
     ownerId: string, snapId: string, input: CoachFieldLayoutInput
   ): Promise<{ status: 'UPDATED'; snap: SnapMaster } | { status: 'NOT_FOUND' } |
-    { status: 'CONFLICT' } | { status: 'STALE_EVIDENCE' } | { status: 'FRAME_NOT_FOUND' }> {
+    { status: 'CONFLICT' } | { status: 'STALE_EVIDENCE' } | { status: 'FRAME_NOT_FOUND' } | { status: 'CANDIDATE_NOT_CURRENT' }> {
     const ref = this.db.collection('snaps').doc(snapId);
     return this.db.runTransaction(async tx => {
       const doc = await tx.get(ref);
@@ -767,6 +767,17 @@ export class FirestoreRepository {
       }
       if (!(current.extractedFrames || []).some(f => f.index === input.frameIndex)) {
         return { status: 'FRAME_NOT_FOUND' as const };
+      }
+      const currentCandidateIds = new Set<string>();
+      if(current.offenseCensus?.analysisRunId===current.currentAnalysisRunId&&current.offenseCensus?.evidenceVersion===evidenceVersion) {
+        for(const p of current.offenseCensus.players||[]) if(p.frameIndex===input.frameIndex&&p.candidateId) currentCandidateIds.add(p.candidateId);
+      }
+      const activeAlignment=current.defensiveAlignment?.analysisRunId===current.currentAnalysisRunId&&current.defensiveAlignment?.evidenceVersion===evidenceVersion?current.defensiveAlignment:null;
+      for(const p of activeAlignment?.dl||[]) if(p.frameIndex===input.frameIndex&&p.candidateId) currentCandidateIds.add(p.candidateId);
+      for(const p of activeAlignment?.linebackers||[]) if(p.frameIndex===input.frameIndex&&p.candidateId) currentCandidateIds.add(p.candidateId);
+      for(const p of activeAlignment?.secondary||[]) if(p.frameIndex===input.frameIndex&&p.candidateId) currentCandidateIds.add(p.candidateId);
+      if (input.players.some(p => p.candidateId && (!current.currentAnalysisRunId || !p.candidateId.startsWith(`${current.currentAnalysisRunId}:`) || !currentCandidateIds.has(p.candidateId)))) {
+        return { status: 'CANDIDATE_NOT_CURRENT' as const };
       }
       const now = new Date().toISOString();
       const coachFieldLayout: CoachFieldLayout = {

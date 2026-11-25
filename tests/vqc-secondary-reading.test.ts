@@ -40,8 +40,8 @@ test('a complete secondary read keeps every back, with the nickel taken from its
   assert.equal(a.nickelSide, 'RIGHT', 'the nickel stood on screen-left, which is the offense right');
 });
 
-test('a secondary that does not account for every back is dropped whole, never completed', () => {
-  assert.deepEqual(normalizeDefensiveAlignment({ ...base, secondary: secondary.slice(0, 4) }, ctx)!.secondary, [], 'four backs cannot be a 4-2-5');
+test('visible secondary players remain partial evidence and are never completed', () => {
+  assert.deepEqual(normalizeDefensiveAlignment({ ...base, secondary: secondary.slice(0, 4) }, ctx)!.secondary!.map((s) => s.lane), [2, 1, 0, -1], 'four visible backs remain candidates for a 4-2-5');
   assert.deepEqual(normalizeDefensiveAlignment({ ...base, secondary: [...secondary.slice(0, 4), { role: 'CB', lane: 'MIDDLE', depth: 'DEEP' }] }, ctx)!.secondary, [], 'an unknown lane invalidates it');
   // two NICKEL entries is a labelling slip (seen on Clip 002): the five backs are kept, no one is named the nickel, and the side is unknown
   const twoNickels = secondary.map((s, i) => (i === 0 ? { ...s, role: 'NICKEL' } : s));

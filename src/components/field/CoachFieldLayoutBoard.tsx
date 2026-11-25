@@ -5,14 +5,14 @@ import type { CoachFieldLayoutInput } from '../../../server/football/coachFieldL
 type Player = CoachFieldLayoutInput['players'][number];
 
 /**
- * Field diagram that shows ONLY what the coach marked on the video frame, converted to yards by
- * the coach's own 4-point calibration. There is no template and no inferred player: with no marks
- * it renders nothing but an explanation.
+ * Field diagram that projects supplied image points through the coach's 4-point calibration. It
+ * does not create player positions; sourceLabel distinguishes human marks from model candidates.
  */
 export const CoachFieldLayoutBoard: React.FC<{
   calibration: FieldCalibrationInput | null;
   players: Player[];
-}> = ({ calibration, players }) => {
+  sourceLabel?: string;
+}> = ({ calibration, players, sourceLabel = 'Treinador' }) => {
   const model = useMemo(() => {
     if (!calibration) return null;
     const mapper = buildFieldMapper(calibration);
@@ -27,6 +27,7 @@ export const CoachFieldLayoutBoard: React.FC<{
   if ('error' in model) return <p role="alert" className="text-xs text-amber-300">{model.error}</p>;
 
   const { mapper, placed, ballU } = model;
+  const candidateSource = sourceLabel.toLowerCase().includes('tagger');
   const W = mapper.fieldWidthYards;
   const S = 10; // px per yard
   const margin = 4;
@@ -44,7 +45,7 @@ export const CoachFieldLayoutBoard: React.FC<{
   return (
     <div className="space-y-1">
       <svg viewBox={`0 0 ${width} ${height}`} className="w-full rounded border border-slate-700 bg-emerald-950/60"
-        role="img" aria-label="Diagrama do campo com as posições marcadas pelo treinador">
+        role="img" aria-label={`Diagrama do campo com posições marcadas por ${sourceLabel}`}>
         {gridDs.map(d => (
           <g key={d}>
             <line x1={x(0)} x2={x(W)} y1={y(d)} y2={y(d)} stroke="#94a3b8" strokeOpacity={d === 0 ? 0 : 0.25} strokeDasharray="4 4" />
@@ -60,15 +61,17 @@ export const CoachFieldLayoutBoard: React.FC<{
         <text x={x(W) + 4} y={y(0) + 3} fontSize="8" fill="#22d3ee">LOS (bola)</text>
         {placed.map(p => (
           <g key={p.id}>
-            <circle cx={x(p.u)} cy={y(p.d)} r={7} fill={p.side === 'OFFENSE' ? '#0891b2' : '#be123c'}
-              stroke="#fff" strokeWidth={1.5} strokeDasharray={p.u < -1 || p.u > W + 1 ? '3 2' : undefined} />
+            <title>{p.candidateId?`${p.id} confirma manualmente um candidato do Tagger (${p.candidateId})`:`${p.id}: marcação do treinador sem vínculo a candidato`}</title>
+            <circle cx={x(p.u)} cy={y(p.d)} r={7} fill={p.side === 'OFFENSE' ? '#0891b2' : '#be123c'} fillOpacity={candidateSource?0.55:1}
+              stroke={candidateSource?'#facc15':'#fff'} strokeWidth={candidateSource?2:1.5} strokeDasharray={candidateSource||p.u < -1 || p.u > W + 1 ? '3 2' : undefined} />
             <text x={x(p.u)} y={y(p.d) + 2.5} fontSize="6.5" textAnchor="middle" fill="#fff" fontWeight="bold">{p.id}</text>
           </g>
         ))}
         <ellipse cx={x(ballU)} cy={y(0)} rx={4} ry={2.6} fill="#f59e0b" stroke="#fff" strokeWidth={1} />
       </svg>
       <p className="text-[10px] text-slate-400">
-        Posições marcadas pelo treinador no frame e convertidas por geometria (campo calibrado por 4 pontos). Visão do atacante, ataque para cima.
+        Posições de {sourceLabel} no mesmo quadro, convertidas pela calibração de 4 pontos. Ataque para cima.
+        {candidateSource ? ' Círculos amarelos tracejados = candidatos do Tagger, não validação humana.' : ' Círculos contínuos = marcações do treinador.'}
         Linhas tracejadas a cada 5 jardas a partir da bola; linhas âmbar = linhas usadas na calibração.
         {outside > 0 && ` ${outside} marcador(es) fora das laterais calibradas (contorno tracejado).`}
       </p>

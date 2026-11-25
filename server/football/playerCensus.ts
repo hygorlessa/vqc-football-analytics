@@ -21,16 +21,22 @@ export type ScreenAcross = 'SCREEN_LEFT' | 'SCREEN_RIGHT' | 'SCREEN_TOP' | 'SCRE
 /** Direction the offense moves on screen. */
 export type OffenseFacing = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'UNKNOWN';
 export type OffenseSide = 'LEFT' | 'MIDDLE' | 'RIGHT';
+export interface ImagePoint { x: number; y: number }
 
 export interface CensusPlayer {
+  candidateId?: string;
   role: CensusRole;
   across: ScreenAcross;
   placement: CensusPlacement;
   frameIndex: number;
+  /** Model-estimated ground-contact point in the cited source frame, normalized to [0,1]. */
+  imagePoint?: ImagePoint;
 }
 
 export interface OffenseCensus {
   source: 'AI_HYPOTHESIS';
+  analysisRunId?: string;
+  evidenceVersion?: number;
   /** Where the defense lines up relative to the offensive line, on screen. */
   defenseOnScreen: DefenseOnScreen;
   orientationEvidence: string;
@@ -74,7 +80,7 @@ export function acrossToOffenseLane(across: string, facing: OffenseFacing): numb
   return side === 'MIDDLE' ? 0 : (side === 'LEFT' ? -1 : 1) * (far ? 2 : 1);
 }
 
-export function normalizeOffenseCensus(raw: unknown, frameCount: number): OffenseCensus | null {
+export function normalizeOffenseCensus(raw: unknown, frameCount: number, lineage?: { analysisRunId: string; evidenceVersion: number }): OffenseCensus | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
   if (!Array.isArray(r.players) || r.players.length === 0 || r.players.length > 22) return null;
@@ -99,11 +105,21 @@ export function normalizeOffenseCensus(raw: unknown, frameCount: number): Offens
     // The center and the QB sit on the center line whatever their placement. A receiver or back that is not in the
     // backfield is on one side of it, never on the line itself.
     if (ELIGIBLE.includes(role) && placement !== 'BACKFIELD' && across === 'CENTER') return null;
-    players.push({ role, across, placement, frameIndex: frameIndex as number });
+    const pointRaw = o.imagePoint;
+    let imagePoint: ImagePoint | undefined;
+    if (pointRaw !== undefined && pointRaw !== null) {
+      if (typeof pointRaw !== 'object') return null;
+      const point = pointRaw as Record<string, unknown>;
+      if (typeof point.x !== 'number' || !Number.isFinite(point.x) || point.x < 0 || point.x > 1 ||
+          typeof point.y !== 'number' || !Number.isFinite(point.y) || point.y < 0 || point.y > 1) return null;
+      imagePoint = { x: point.x, y: point.y };
+    }
+    players.push({ ...(lineage?{candidateId:`${lineage.analysisRunId}:O:${frameIndex}:${players.length+1}`}:{}), role, across, placement, frameIndex: frameIndex as number, ...(imagePoint ? { imagePoint } : {}) });
   }
 
   return {
     source: 'AI_HYPOTHESIS',
+    ...(lineage ? lineage : {}),
     defenseOnScreen,
     orientationEvidence: evidence,
     players,

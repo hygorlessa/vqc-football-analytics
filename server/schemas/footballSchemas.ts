@@ -410,13 +410,32 @@ const CENSUS_VERTEX_SCHEMA: Schema = {
           role: { type: Type.STRING },
           across: { type: Type.STRING },
           placement: { type: Type.STRING },
-          frameIndex: { type: Type.INTEGER }
+          frameIndex: { type: Type.INTEGER },
+          imagePoint: { type: Type.OBJECT, properties: { x: { type: Type.NUMBER }, y: { type: Type.NUMBER } }, required: ['x', 'y'], nullable: true }
         },
         required: ['role', 'across', 'placement', 'frameIndex']
       }
     }
   },
   required: ['defenseOnScreen', 'orientationEvidence', 'players']
+};
+
+const TAGGER_CENSUS_VERTEX_SCHEMA: Schema = {
+  ...CENSUS_VERTEX_SCHEMA,
+  properties: {
+    ...(CENSUS_VERTEX_SCHEMA.properties as Record<string, unknown>),
+    players: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          role: { type: Type.STRING }, across: { type: Type.STRING }, placement: { type: Type.STRING }, frameIndex: { type: Type.INTEGER },
+          imagePoint: { type: Type.OBJECT, properties: { x: { type: Type.NUMBER }, y: { type: Type.NUMBER } }, required: ['x', 'y'] }
+        },
+        required: ['role', 'across', 'placement', 'frameIndex', 'imagePoint']
+      }
+    }
+  }
 };
 
 export const FilmTaggerVertexResponseSchema: Schema = {
@@ -481,15 +500,15 @@ export const FilmTaggerVertexResponseSchema: Schema = {
     front: { type: Type.STRING },
     boxCount: { type: Type.INTEGER, nullable: true },
     dlTechniques: { type: Type.STRING, nullable: true },
-    offenseCensus: CENSUS_VERTEX_SCHEMA,
+    offenseCensus: TAGGER_CENSUS_VERTEX_SCHEMA,
     defensiveAlignment: {
       type: Type.OBJECT,
       nullable: true,
       properties: {
         nickelSide: { type: Type.STRING },
-        dl: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { side: { type: Type.STRING }, technique: { type: Type.STRING } }, required: ['side', 'technique'] } },
-        linebackers: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { side: { type: Type.STRING }, depth: { type: Type.STRING } }, required: ['side', 'depth'] } },
-        secondary: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { role: { type: Type.STRING }, lane: { type: Type.STRING }, depth: { type: Type.STRING } }, required: ['role', 'lane', 'depth'] } },
+        dl: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { side: { type: Type.STRING }, technique: { type: Type.STRING }, imagePoint: { type: Type.OBJECT, properties: { x: { type: Type.NUMBER }, y: { type: Type.NUMBER } }, required: ['x', 'y'] }, frameIndex: { type: Type.INTEGER } }, required: ['side', 'technique', 'imagePoint', 'frameIndex'] } },
+        linebackers: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { side: { type: Type.STRING }, depth: { type: Type.STRING }, imagePoint: { type: Type.OBJECT, properties: { x: { type: Type.NUMBER }, y: { type: Type.NUMBER } }, required: ['x', 'y'] }, frameIndex: { type: Type.INTEGER } }, required: ['side', 'depth', 'imagePoint', 'frameIndex'] } },
+        secondary: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { role: { type: Type.STRING }, lane: { type: Type.STRING }, depth: { type: Type.STRING }, imagePoint: { type: Type.OBJECT, properties: { x: { type: Type.NUMBER }, y: { type: Type.NUMBER } }, required: ['x', 'y'] }, frameIndex: { type: Type.INTEGER } }, required: ['role', 'lane', 'depth', 'imagePoint', 'frameIndex'] } },
         evidenceFrameIndices: { type: Type.ARRAY, items: { type: Type.INTEGER } },
         confidence: { type: Type.STRING }
       },

@@ -3,8 +3,8 @@
  * where each linebacker stands. It is an AI HYPOTHESIS about one snap: it never becomes a confirmed fact, never feeds
  * statistics, and is only used to place the markers of the 2D model.
  *
- * Sides are OFFENSE-relative (the offense's left and right), like the formation census. The check fails closed: a group
- * that cannot be trusted is dropped, not repaired, so the 2D field falls back to its template for that group.
+ * Sides are OFFENSE-relative (the offense's left and right), like the formation census. Valid visible entries are kept
+ * even when a group is partial; invalid entries invalidate that group. Missing players are never synthesized.
  */
 export type AlignmentSide = 'LEFT' | 'MIDDLE' | 'RIGHT';
 export const DL_TECHNIQUES = ['0', '1', '2', '2i', '3', '4', '4i', '5', '6', '7', '9'] as const;
@@ -14,8 +14,9 @@ export type LbDepth = (typeof LB_DEPTHS)[number];
 export type NickelSide = 'LEFT' | 'RIGHT' | 'NONE' | 'UNKNOWN';
 export const SECONDARY_ROLES = ['CB', 'S', 'NICKEL', 'DB'] as const;
 export type SecondaryRole = (typeof SECONDARY_ROLES)[number];
+export interface AlignmentImagePoint { x: number; y: number }
 /** Where a defensive back stands: lane across the field (-2 far left ... +2 far right, offense-relative) and depth. */
-export interface SecondaryRead { role: SecondaryRole; lane: number; depth: LbDepth }
+export interface SecondaryRead { candidateId?: string; role: SecondaryRole; lane: number; depth: LbDepth; imagePoint?: AlignmentImagePoint; frameIndex?: number }
 
 export interface DefensiveAlignment {
   source: 'AI_HYPOTHESIS';
@@ -25,8 +26,8 @@ export interface DefensiveAlignment {
   front: string;
   defensivePersonnel: string;
   nickelSide: NickelSide;
-  dl: Array<{ side: AlignmentSide; technique: DlTechnique }>;
-  linebackers: Array<{ side: AlignmentSide; depth: LbDepth }>;
+  dl: Array<{ candidateId?: string; side: AlignmentSide; technique: DlTechnique; imagePoint?: AlignmentImagePoint; frameIndex?: number }>;
+  linebackers: Array<{ candidateId?: string; side: AlignmentSide; depth: LbDepth; imagePoint?: AlignmentImagePoint; frameIndex?: number }>;
   /** Every defensive back, when the Tagger read all of them; empty or absent (older readings) when it did not. */
   secondary?: SecondaryRead[];
   evidenceFrameIndices: number[];
@@ -35,6 +36,13 @@ export interface DefensiveAlignment {
 
 const SIDES: readonly string[] = ['LEFT', 'MIDDLE', 'RIGHT'];
 const up = (v: unknown) => String(v ?? '').trim().toUpperCase();
+const imagePoint = (value: unknown): AlignmentImagePoint | undefined => {
+  if (!value || typeof value !== 'object') return undefined;
+  const p = value as Record<string, unknown>;
+  return typeof p.x === 'number' && Number.isFinite(p.x) && p.x >= 0 && p.x <= 1 &&
+    typeof p.y === 'number' && Number.isFinite(p.y) && p.y >= 0 && p.y <= 1 ? { x: p.x, y: p.y } : undefined;
+};
+const frameIndex = (value: unknown, max: number): number | undefined => Number.isInteger(value) && (value as number) >= 0 && (value as number) < max ? value as number : undefined;
 
 /** Same reading as the field: "4-2-5 NICKEL" -> 4/2/5, "4-3 BASE" -> 4/3/4; anything that does not add to 11 is not read. */
 export function parseDefensivePersonnelCounts(value: unknown): { dl: number; lb: number; db: number } | null {
@@ -91,34 +99,38 @@ export function normalizeDefensiveAlignment(raw: unknown, ctx: AlignmentContext)
   const rawDl = Array.isArray(r.dl) ? r.dl : null;
   let dl: DefensiveAlignment['dl'] = [];
   if (rawDl && rawDl.length > 0 && rawDl.length <= 6) {
-    const entries = rawDl.map((e) => {
+    const entries = rawDl.map((e, i) => {
       const o = (e ?? {}) as Record<string, unknown>;
       const side = toSide(o.side);
       const technique = String(o.technique ?? '').trim().toLowerCase();
+      const point = imagePoint(o.imagePoint), frame = frameIndex(o.frameIndex, ctx.frameCount);
+      if (o.imagePoint != null && (!point || frame === undefined || !frames.includes(frame))) return null;
       const okTechnique = (DL_TECHNIQUES as readonly string[]).includes(technique);
       // Only the nose (0) can be head-up on the center; every other technique sits to one side of it.
       const okSide = side !== null && (technique === '0' ? side === 'MIDDLE' : side !== 'MIDDLE');
-      return okTechnique && okSide ? { side: side as AlignmentSide, technique: technique as DlTechnique } : null;
+      return okTechnique && okSide ? { ...(frame!==undefined?{candidateId:`${ctx.analysisRunId}:D:DL:${frame}:${i+1}`}:{ }), side: side as AlignmentSide, technique: technique as DlTechnique, ...(point?{imagePoint:point}:{}), ...(frame!==undefined?{frameIndex:frame}:{}) } : null;
     });
     const allValid = entries.every((e) => e !== null);
-    const countOk = !counts || entries.length === counts.dl;
-    if (allValid && countOk) dl = entries as DefensiveAlignment['dl'];
+    // Preserve visible players even when occlusion or cropping makes the group incomplete. This read is a candidate;
+    // it must not be padded to the personnel count or treated as a complete count.
+    if (allValid) dl = entries as DefensiveAlignment['dl'];
   }
 
   const rawLb = Array.isArray(r.linebackers) ? r.linebackers : null;
   let linebackers: DefensiveAlignment['linebackers'] = [];
   if (rawLb && rawLb.length > 0 && rawLb.length <= 5) {
-    const entries = rawLb.map((e) => {
+    const entries = rawLb.map((e, i) => {
       const o = (e ?? {}) as Record<string, unknown>;
       const side = toSide(o.side);
       const depth = up(o.depth);
+      const point = imagePoint(o.imagePoint), frame = frameIndex(o.frameIndex, ctx.frameCount);
+      if (o.imagePoint != null && (!point || frame === undefined || !frames.includes(frame))) return null;
       return side !== null && (LB_DEPTHS as readonly string[]).includes(depth)
-        ? { side, depth: depth as LbDepth }
+        ? { ...(frame!==undefined?{candidateId:`${ctx.analysisRunId}:D:LB:${frame}:${i+1}`}:{ }), side, depth: depth as LbDepth, ...(point?{imagePoint:point}:{}), ...(frame!==undefined?{frameIndex:frame}:{}) }
         : null;
     });
     const allValid = entries.every((e) => e !== null);
-    const countOk = !counts || entries.length === counts.lb;
-    if (allValid && countOk) linebackers = entries as DefensiveAlignment['linebackers'];
+    if (allValid) linebackers = entries as DefensiveAlignment['linebackers'];
   }
 
   const toLane = (value: unknown): number | null => {
@@ -130,19 +142,20 @@ export function normalizeDefensiveAlignment(raw: unknown, ctx: AlignmentContext)
   const rawSecondary = Array.isArray(r.secondary) ? r.secondary : null;
   let secondary: SecondaryRead[] = [];
   if (rawSecondary && rawSecondary.length > 0 && rawSecondary.length <= 7) {
-    const entries = rawSecondary.map((e) => {
+    const entries = rawSecondary.map((e, i) => {
       const o = (e ?? {}) as Record<string, unknown>;
       const role = up(o.role);
       const lane = toLane(o.lane);
       const depth = up(o.depth);
+      const point = imagePoint(o.imagePoint), frame = frameIndex(o.frameIndex, ctx.frameCount);
+      if (o.imagePoint != null && (!point || frame === undefined || !frames.includes(frame))) return null;
       return (SECONDARY_ROLES as readonly string[]).includes(role) && lane !== null && (LB_DEPTHS as readonly string[]).includes(depth)
-        ? { role: role as SecondaryRole, lane, depth: depth as LbDepth }
+        ? { ...(frame!==undefined?{candidateId:`${ctx.analysisRunId}:D:DB:${frame}:${i+1}`}:{ }), role: role as SecondaryRole, lane, depth: depth as LbDepth, ...(point?{imagePoint:point}:{}), ...(frame!==undefined?{frameIndex:frame}:{}) }
         : null;
     });
     const allValid = entries.every((e) => e !== null);
-    // Every back must be accounted for exactly once: a partial list would hide where the others are.
-    const countOk = !counts || entries.length === counts.db;
-    if (allValid && countOk) {
+    // Keep the visible subset. The UI labels it as partial evidence; absent DBs are never synthesized.
+    if (allValid) {
       secondary = entries as SecondaryRead[];
       // A defense has one nickel. A second NICKEL in the list is a labelling slip: the lanes and depths are what matter, so the
       // read is kept (the extra one becomes a plain DB) instead of thrown away, but WHICH one is the nickel is then unknown.

@@ -38,12 +38,12 @@ test('the nickel side has to agree with the defensive personnel', () => {
   assert.equal(normalizeDefensiveAlignment({ ...good, nickelSide: 'MIDDLE' }, ctx)!.nickelSide, 'UNKNOWN');
 });
 
-test('a group that does not match the personnel is dropped whole, never completed or trimmed', () => {
+test('visible groups are preserved as partial evidence and never completed or trimmed', () => {
   const three = normalizeDefensiveAlignment({ ...good, dl: good.dl.slice(0, 3) }, ctx)!;
-  assert.deepEqual(three.dl, [], 'three DL cannot be a 4-2-5');
+  assert.equal(three.dl.length, 3, 'visible DL stay available as partial evidence');
   assert.equal(three.nickelSide, 'LEFT', 'the other groups are kept');
   assert.equal(three.linebackers.length, 2);
-  assert.deepEqual(normalizeDefensiveAlignment({ ...good, linebackers: [{ side: 'LEFT', depth: 'MID' }] }, ctx)!.linebackers, []);
+  assert.deepEqual(normalizeDefensiveAlignment({ ...good, linebackers: [{ side: 'LEFT', depth: 'MID' }] }, ctx)!.linebackers, [{ side: 'LEFT', depth: 'MID' }]);
   const tooMany = { ...good, dl: Array.from({ length: 7 }, () => ({ side: 'LEFT', technique: '3' })) };
   assert.deepEqual(normalizeDefensiveAlignment(tooMany, ctx)!.dl, []);
 });

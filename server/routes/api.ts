@@ -1130,6 +1130,9 @@ router.put('/snaps/:id/field-layout', async (req: Request, res: Response) => {
     if (result.status === 'FRAME_NOT_FOUND') return res.status(422).json({
       error: 'O frame escolhido não pertence a este snap.', errorCode: 'FIELD_LAYOUT_FRAME_NOT_FOUND'
     });
+    if (result.status === 'CANDIDATE_NOT_CURRENT') return res.status(409).json({
+      error: 'Um candidato foi alterado desde a revisão. Recarregue o Film Tagger e confira os vínculos.', errorCode: 'FIELD_LAYOUT_CANDIDATE_STALE'
+    });
     res.setHeader('Cache-Control', 'private, no-store');
     return res.json(result.snap);
   } catch (err: any) {

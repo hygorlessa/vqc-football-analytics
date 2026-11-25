@@ -4,8 +4,9 @@ import { readFileSync } from 'node:fs';
 
 const prompt = readFileSync(new URL('../server/prompts/filmTagger.ts', import.meta.url), 'utf8');
 
-test('the Tagger prompt anchors each lineman to the center and warns against mirroring the 3 and the 2i', () => {
-  assert.match(prompt, /find the center first/);
-  assert.match(prompt, /to the left of the center on screen is SCREEN_LEFT/);
-  assert.match(prompt, /do not mirror them/);
+test('the Tagger prompt keeps player coordinates and defensive sides in screen space', () => {
+  assert.match(prompt, /SCREEN TERMS ONLY/);
+  assert.match(prompt, /never convert to the offense's own left\/right/);
+  assert.match(prompt, /Use the same screen terms for DL sides and LB positions/);
+  assert.match(prompt, /estimated ground-contact point/);
 });

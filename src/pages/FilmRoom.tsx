@@ -47,7 +47,6 @@ import { ConfidenceBadge } from '../components/ConfidenceBadge';
 import { VideoUploadZone } from '../components/VideoUploadZone';
 import { CoachFieldLayoutPanel } from '../components/field/CoachFieldLayoutPanel';
 import { TacticalField2D } from '../components/field/TacticalField2D';
-import { EvidenceReplayBoard } from '../components/field/EvidenceReplayBoard';
 import { CensusFieldBoard } from '../components/field/CensusFieldBoard';
 import { isAlignmentCurrent } from '../../server/football/defensiveAlignment';
 import { describeDefenseReading, parseShell } from '../components/field/alignmentPlacement';
@@ -889,15 +888,19 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
               {/* What the coach marked on the frame is the only drawing here that comes from the video. */}
               {isLayoutCurrent(selectedSnap.coachFieldLayout, selectedSnap) && (
                 <section className="mb-3 rounded-xl border border-white/10 bg-slate-950/40 p-3">
-                  <h3 className="mb-2 text-sm font-semibold text-slate-200">Posições que você marcou no vídeo</h3>
+                    <h3 className="mb-2 text-sm font-semibold text-slate-200">Posições marcadas pelo treinador · quadro {selectedSnap.coachFieldLayout.frameIndex}</h3>
                   <CoachFieldLayoutBoard
                     calibration={selectedSnap.coachFieldLayout.calibration}
                     players={selectedSnap.coachFieldLayout.players}
                   />
                 </section>
               )}
-              <EvidenceReplayBoard snapId={selectedSnap.snapId} runId={selectedSnap.currentAnalysisRunId} evidenceVersion={selectedSnap.evidenceVersion ?? 1} seconds={videoCurrentTime ?? selectedSnap.snapMomentSeconds} />
-              <CensusFieldBoard census={selectedSnap.offenseCensus} frameCount={selectedSnap.extractedFrames?.length ?? 0} coachFacing={selectedSnap.filmIngestContext?.offenseDirection} />
+              <CensusFieldBoard census={selectedSnap.offenseCensus} defense={currentAlignment} frameCount={selectedSnap.extractedFrames?.length ?? 0}
+                calibration={isLayoutCurrent(selectedSnap.coachFieldLayout, selectedSnap) ? selectedSnap.coachFieldLayout.calibration : null}
+                calibrationFrameIndex={isLayoutCurrent(selectedSnap.coachFieldLayout, selectedSnap) ? selectedSnap.coachFieldLayout.frameIndex : null}
+                runId={selectedSnap.currentAnalysisRunId} evidenceVersion={selectedSnap.evidenceVersion ?? 1}
+                coachPlayers={isLayoutCurrent(selectedSnap.coachFieldLayout, selectedSnap) ? selectedSnap.coachFieldLayout.players : []}
+                coachFrameIndex={isLayoutCurrent(selectedSnap.coachFieldLayout, selectedSnap) ? selectedSnap.coachFieldLayout.frameIndex : null} />
               <details>
               <summary className="cursor-pointer text-sm text-slate-400">Simulação por rótulos — posições e trajetórias ilustrativas</summary>
               <TacticalField2D

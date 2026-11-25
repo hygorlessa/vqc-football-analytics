@@ -878,7 +878,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
   "offenseCensus": {
     "defenseOnScreen": "ABOVE"|"BELOW"|"LEFT"|"RIGHT"|"UNKNOWN",
     "orientationEvidence": "<what you see that places the defense relative to the offensive line on the screen>",
-    "players": [{"role": "QB"|"RB"|"TE"|"WR"|"OL", "across": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"CENTER", "placement": "ATTACHED"|"DETACHED"|"BACKFIELD", "frameIndex": 4}]
+    "players": [{"role": "QB"|"RB"|"TE"|"WR"|"OL", "across": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"CENTER", "placement": "ATTACHED"|"DETACHED"|"BACKFIELD", "frameIndex": 4, "imagePoint": {"x": 0.5, "y": 0.5}}]
   },
   "formationGeometry": {
     "classificationMoment": "AT_SNAP",
@@ -909,9 +909,9 @@ Return strictly JSON matching this schema. Numeric values and specific formation
   "dlTechniques": "2i, 3, 5, 9",
   "defensiveAlignment": null | {
     "nickelSide": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"NONE"|"UNKNOWN",
-    "dl": [{"side": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"CENTER", "technique": "0"|"1"|"2"|"2i"|"3"|"4"|"4i"|"5"|"6"|"7"|"9"}],
-    "linebackers": [{"side": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"CENTER", "depth": "ON_LINE"|"SHALLOW"|"MID"|"DEEP"}],
-    "secondary": [{"role": "CB"|"S"|"NICKEL"|"DB", "lane": "FAR_SCREEN_LEFT"|"SCREEN_LEFT"|"CENTER"|"SCREEN_RIGHT"|"FAR_SCREEN_RIGHT"|"FAR_SCREEN_TOP"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"FAR_SCREEN_BOTTOM", "depth": "ON_LINE"|"SHALLOW"|"MID"|"DEEP"}],
+    "dl": [{"side": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"CENTER", "technique": "0"|"1"|"2"|"2i"|"3"|"4"|"4i"|"5"|"6"|"7"|"9", "imagePoint": {"x": 0.5, "y": 0.5}, "frameIndex": 4}],
+    "linebackers": [{"side": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"CENTER", "depth": "ON_LINE"|"SHALLOW"|"MID"|"DEEP", "imagePoint": {"x": 0.5, "y": 0.5}, "frameIndex": 4}],
+    "secondary": [{"role": "CB"|"S"|"NICKEL"|"DB", "lane": "FAR_SCREEN_LEFT"|"SCREEN_LEFT"|"CENTER"|"SCREEN_RIGHT"|"FAR_SCREEN_RIGHT"|"FAR_SCREEN_TOP"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"FAR_SCREEN_BOTTOM", "depth": "ON_LINE"|"SHALLOW"|"MID"|"DEEP", "imagePoint": {"x": 0.5, "y": 0.5}, "frameIndex": 4}],
     "evidenceFrameIndices": [1,2],
     "confidence": "HIGH"|"MEDIUM"|"LOW"
   },
@@ -1022,7 +1022,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
 
     const d = validated.data;
     // The Tagger lists the players it sees; the counts (and the family they imply) are computed here, not taken from its summary.
-    const taggerCensus = normalizeOffenseCensus(d.offenseCensus, snap.extractedFrames?.length || 0);
+    const taggerCensus = normalizeOffenseCensus(d.offenseCensus, snap.extractedFrames?.length || 0, { analysisRunId, evidenceVersion });
     // Which way the offense moves comes from where the defense lines up on screen; every side the agents give in screen
     // terms (offense census and defensive alignment) is turned into the offense's own left/right with this one rule.
     const coachFacing = coachFacingFromContext(snap.filmIngestContext);

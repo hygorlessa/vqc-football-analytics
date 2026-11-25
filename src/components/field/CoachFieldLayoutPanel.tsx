@@ -8,6 +8,7 @@ import { selectFieldProposals } from './playerProposalLogic';
 import { summarizeNumberReading, type NumberReadingSummary } from './yardNumberLogic';
 import { LATERAL_LABEL, isSidelineToHash, lateralFromSaved, lateralGeometry, type LateralRef, type SidelineAt } from './lateralReference';
 import type { PlayerProposal } from '../../../server/football/playerProposal';
+import { isAlignmentCurrent } from '../../../server/football/defensiveAlignment';
 
 type Player = CoachFieldLayoutInput['players'][number];
 type Mode = 'CAL' | 'SCALE' | 'BALL' | 'OFFENSE' | 'DEFENSE';
@@ -46,6 +47,18 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
   const [frameIndex, setFrameIndex] = useState<number>(
     saved?.frameIndex ?? frames.find(f => f.phase === 'SNAP')?.index ?? frames[0]?.index ?? 0
   );
+  const taggerCandidates = useMemo(() => {
+    const version=snap.evidenceVersion??1;
+    const currentOffense=snap.offenseCensus?.analysisRunId===snap.currentAnalysisRunId&&snap.offenseCensus?.evidenceVersion===version;
+    const offense=currentOffense?(snap.offenseCensus?.players??[]).filter(p=>p.frameIndex===frameIndex&&p.candidateId).map((p,i)=>({id:p.candidateId!,side:'OFFENSE' as const,label:`Ataque #${i+1} · ${p.role} · ${p.across} · ${p.placement}`})):[];
+    const defense=isAlignmentCurrent(snap.defensiveAlignment,snap)?snap.defensiveAlignment:null;
+    const defenders=defense?[
+      ...defense.dl.filter(p=>p.frameIndex===frameIndex&&p.candidateId).map(p=>({id:p.candidateId!,side:'DEFENSE' as const,label:`Defesa · DL ${p.technique} · ${p.side}`})),
+      ...defense.linebackers.filter(p=>p.frameIndex===frameIndex&&p.candidateId).map(p=>({id:p.candidateId!,side:'DEFENSE' as const,label:`Defesa · LB ${p.depth} · ${p.side}`})),
+      ...(defense.secondary??[]).filter(p=>p.frameIndex===frameIndex&&p.candidateId).map(p=>({id:p.candidateId!,side:'DEFENSE' as const,label:`Defesa · ${p.role} · ${p.depth} · faixa ${p.lane}`}))
+    ]:[];
+    return [...offense,...defenders];
+  },[snap,frameIndex]);
   const [calPts, setCalPts] = useState<Pt[]>(saved ? [...saved.calibration.imagePoints] : []);
   const [ball, setBall] = useState<Pt | null>(saved ? saved.calibration.ball : null);
   const [players, setPlayers] = useState<Player[]>(saved ? saved.players : []);
@@ -261,6 +274,18 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
     off: players.filter(p => p.side === 'OFFENSE').length,
     def: players.filter(p => p.side === 'DEFENSE').length
   };
+  const selectedPlayer=players.find(p=>p.id===selected);
+  const candidateChoices=selectedPlayer?taggerCandidates.filter(c=>c.side===selectedPlayer.side&&(!players.some(p=>p.id!==selectedPlayer.id&&p.candidateId===c.id)||selectedPlayer.candidateId===c.id)):[];
+  const linkSelectedCandidate=(candidateId:string)=>{
+    if(!selectedPlayer)return;
+    setPlayers(list=>list.map(p=>{
+      if(p.id!==selectedPlayer.id)return p;
+      const next={...p};
+      delete next.candidateId;
+      if(candidateId)next.candidateId=candidateId;
+      return next;
+    }));
+  };
   const pct = (n: number) => `${n * 100}%`;
   const modeBtn = (m: Mode, label: string) => (
     <button type="button" key={m} onClick={() => setMode(m)} aria-pressed={mode === m}
@@ -281,7 +306,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
           </button>
         </h3>
         {open && <p className="text-slate-400">
-          Marque a posição real de cada jogador no frame do T=0. O campo repete exatamente essas posições; nada é inventado ou deduzido pela IA.
+          Marque os pés de cada jogador no quadro escolhido. Selecione um jogador e vincule-o manualmente ao candidato do Tagger correspondente; só um vínculo salvo no mesmo quadro conta como validação humana desse candidato.
         </p>}
       </div>
 
@@ -369,6 +394,15 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
               {readingNumbers ? 'Lendo números...' : 'Ler números do campo (automático)'}
             </button>
           </div>
+          {selectedPlayer&&(
+            <label className="block max-w-xl text-slate-300">Vincular a um candidato do Film Tagger no mesmo quadro
+              <select value={selectedPlayer.candidateId??''} onChange={e=>linkSelectedCandidate(e.target.value)}
+                className="mt-1 block w-full rounded border border-slate-700 bg-slate-900 p-1.5">
+                <option value="">Sem vínculo — marcação humana independente</option>
+                {candidateChoices.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}
+              </select>
+            </label>
+          )}
           {numberSummary && (
             <p role="status" className={`flex flex-wrap items-center gap-2 ${numberSummary.level === 'warn' ? 'text-amber-300' : 'text-emerald-300'}`}>
               {numberSummary.text}
@@ -451,7 +485,7 @@ export const CoachFieldLayoutPanel: React.FC<{ snap: SnapMaster; onSaved: (snap:
               <div key={p.id} onPointerDown={e => startDrag(e, { kind: 'player', id: p.id }, p.id)}
                 className={`absolute flex h-5 w-5 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full border-2 text-[8px] font-bold text-white ${
                   p.side === 'OFFENSE' ? 'bg-cyan-600' : 'bg-rose-600'} ${selected === p.id ? 'border-yellow-300' : playersPending ? 'border-dashed border-amber-300' : 'border-white'}`}
-                style={{ left: pct(p.image.x), top: pct(p.image.y) }} title={p.id}>{p.id}</div>
+                style={{ left: pct(p.image.x), top: pct(p.image.y) }} title={p.candidateId?`${p.id} · valida candidato do Tagger`:p.id}>{p.id}</div>
             ))}
           </div>
 
