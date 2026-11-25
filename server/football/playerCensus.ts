@@ -91,6 +91,10 @@ export function normalizeOffenseCensus(raw: unknown, frameCount: number, lineage
   const defenseOnScreen: DefenseOnScreen = ['ABOVE', 'BELOW', 'LEFT', 'RIGHT'].includes(stated) && evidence.length > 0 ? stated : 'UNKNOWN';
   const allowed = defenseOnScreen === 'ABOVE' || defenseOnScreen === 'BELOW' ? HORIZONTAL_LINE : defenseOnScreen === 'UNKNOWN' ? ACROSS : VERTICAL_LINE;
 
+  const storedRunId = typeof r.analysisRunId === 'string' && r.analysisRunId.trim().length > 0 ? r.analysisRunId.trim() : undefined;
+  const storedEvidenceVersion = Number.isInteger(r.evidenceVersion) && (r.evidenceVersion as number) >= 1 ? (r.evidenceVersion as number) : undefined;
+  const effectiveLineage = lineage ?? (storedRunId && storedEvidenceVersion !== undefined ? { analysisRunId: storedRunId, evidenceVersion: storedEvidenceVersion } : undefined);
+
   const players: CensusPlayer[] = [];
   for (const entry of r.players) {
     const o = (entry ?? {}) as Record<string, unknown>;
@@ -114,12 +118,16 @@ export function normalizeOffenseCensus(raw: unknown, frameCount: number, lineage
           typeof point.y !== 'number' || !Number.isFinite(point.y) || point.y < 0 || point.y > 1) return null;
       imagePoint = { x: point.x, y: point.y };
     }
-    players.push({ ...(lineage?{candidateId:`${lineage.analysisRunId}:O:${frameIndex}:${players.length+1}`}:{}), role, across, placement, frameIndex: frameIndex as number, ...(imagePoint ? { imagePoint } : {}) });
+    const storedCandidateId = !lineage && typeof o.candidateId === 'string' && o.candidateId.trim().length > 0 ? o.candidateId.trim() : undefined;
+    const candidateId = lineage
+      ? `${lineage.analysisRunId}:O:${frameIndex}:${players.length + 1}`
+      : storedCandidateId ?? (effectiveLineage ? `${effectiveLineage.analysisRunId}:O:${frameIndex}:${players.length + 1}` : undefined);
+    players.push({ ...(candidateId ? { candidateId } : {}), role, across, placement, frameIndex: frameIndex as number, ...(imagePoint ? { imagePoint } : {}) });
   }
 
   return {
     source: 'AI_HYPOTHESIS',
-    ...(lineage ? lineage : {}),
+    ...(effectiveLineage ? effectiveLineage : {}),
     defenseOnScreen,
     orientationEvidence: evidence,
     players,
@@ -249,8 +257,9 @@ export function applyCensusToGeometry(geometry: FormationGeometry, census: Offen
     ...derived.issues,
     ...(overridden.length ? [`CENSUS_OVERRODE_STATED_COUNTS: ${overridden.join(', ')}.`] : [])
   ];
+  const eligibleFrameIndices = [...new Set(census.players.filter((p) => ELIGIBLE.includes(p.role)).map((p) => p.frameIndex))].sort((a, b) => a - b);
   return {
-    geometry: { ...geometry, ...derived.patch, confidence: capped, evidenceFrameIndices: census.evidenceFrameIndices, notes: [...geometry.notes, ...notes] },
+    geometry: { ...geometry, ...derived.patch, confidence: capped, evidenceFrameIndices: eligibleFrameIndices, notes: [...geometry.notes, ...notes] },
     applied: true,
     facing: derived.facing,
     overridden,

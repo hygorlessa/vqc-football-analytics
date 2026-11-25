@@ -47,6 +47,7 @@ import { ConfidenceBadge } from '../components/ConfidenceBadge';
 import { VideoUploadZone } from '../components/VideoUploadZone';
 import { CoachFieldLayoutPanel } from '../components/field/CoachFieldLayoutPanel';
 import { TacticalField2D } from '../components/field/TacticalField2D';
+import { EvidenceReplayBoard } from '../components/field/EvidenceReplayBoard';
 import { CensusFieldBoard } from '../components/field/CensusFieldBoard';
 import { isAlignmentCurrent } from '../../server/football/defensiveAlignment';
 import { describeDefenseReading, parseShell } from '../components/field/alignmentPlacement';
@@ -895,6 +896,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                   />
                 </section>
               )}
+              <EvidenceReplayBoard snapId={selectedSnap.snapId} runId={selectedSnap.currentAnalysisRunId} evidenceVersion={selectedSnap.evidenceVersion ?? 1} seconds={videoCurrentTime ?? selectedSnap.snapMomentSeconds} />
               <CensusFieldBoard census={selectedSnap.offenseCensus} defense={currentAlignment} frameCount={selectedSnap.extractedFrames?.length ?? 0}
                 calibration={isLayoutCurrent(selectedSnap.coachFieldLayout, selectedSnap) ? selectedSnap.coachFieldLayout.calibration : null}
                 calibrationFrameIndex={isLayoutCurrent(selectedSnap.coachFieldLayout, selectedSnap) ? selectedSnap.coachFieldLayout.frameIndex : null}

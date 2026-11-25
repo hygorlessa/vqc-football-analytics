@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assessFormationGeometry } from '../server/football/formationRules';
 import { acrossToOffenseSide, applyCensusToGeometry, compareCensuses, deriveGeometryFromCensus, facingFromDefense, normalizeOffenseCensus } from '../server/football/playerCensus';
+import { FilmTaggerVertexResponseSchema } from '../server/schemas/footballSchemas';
 
 const P = (role: string, across: string, placement: string, frameIndex = 3) => ({ role, across, placement, frameIndex });
 /** An end-zone style view: the line of scrimmage runs across the screen and the defense is below it. */
@@ -47,6 +48,22 @@ test('a complete census derives the counts: 2 and 2 with one back is 2x2', () =>
   );
   // defense below: screen-right is the offense's left
   assert.deepEqual([d.patch.attachedEligibleLeft, d.patch.detachedEligibleLeft, d.patch.detachedEligibleRight], [1, 1, 2]);
+});
+
+test('a visible receiver with hidden feet still counts in a doubles census', () => {
+  const raw=doubles();
+  const players=raw.players.map((p,i)=>({...p,...(i===1?{imagePoint:null}:i===2?{}:{imagePoint:{x:0.2,y:0.4}})}));
+  const census=normalizeOffenseCensus({...raw,players},12)!;
+  assert.equal(census.players.length,raw.players.length);
+  assert.equal(census.players[1].imagePoint,undefined);
+  assert.equal(census.players[2].imagePoint,undefined);
+  const geometry=deriveGeometryFromCensus(census);
+  assert.equal(geometry.usable,true);
+  assert.equal(geometry.patch.atSnapDistribution,'2X2');
+  assert.equal(geometry.patch.tripsSide,'NONE');
+  const native=(FilmTaggerVertexResponseSchema.properties!.offenseCensus as any).properties.players.items;
+  assert.equal(native.required.includes('imagePoint'),false,'provider must allow a counted player without coordinates');
+  assert.equal(native.properties.imagePoint.nullable,true);
 });
 
 test('the derived counts pass the existing geometry audit', () => {

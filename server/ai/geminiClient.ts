@@ -15,6 +15,7 @@ import { FILM_TAGGER_SYSTEM_PROMPT, PROMPT_VERSION as TAGGER_PROMPT_VERSION } fr
 import { FORMATION_VERIFIER_SYSTEM_PROMPT, FORMATION_VERIFIER_PROMPT_VERSION } from '../prompts/formationVerifier';
 import { isValidFrameDeltaCitation } from '../analytics/frameDeltaCitations';
 import { normalizeDefensiveAlignment } from '../football/defensiveAlignment';
+import { gateFormationFrameEvidence } from '../football/formationFrameEvidence';
 
 import { VQC_FLAGSHIP_MODEL } from '../config/flagshipModelPricing';
 
@@ -548,6 +549,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
     const verifierCensusApplied = applyCensusToGeometry(d.geometry as FormationGeometry, verifierCensus, coachFacingFromContext(snap.filmIngestContext));
     if (verifierCensusApplied.applied) d.geometry = verifierCensusApplied.geometry as typeof d.geometry;
     else if (verifierCensusApplied.notes.length) d.geometry.notes = [...d.geometry.notes, ...verifierCensusApplied.notes];
+    d.geometry = gateFormationFrameEvidence(d.geometry as FormationGeometry, snap.extractedFrames || [], snap.snapMomentSeconds, verifierCensusApplied.applied ? verifierCensus : null) as typeof d.geometry;
     const deterministic = reconcileFormationClassification({
       geometry: d.geometry,
       claimedFamily: d.correctedFormationFamily,
@@ -741,7 +743,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
       const d = validated.data;
       const census = normalizeOffenseCensus(d.census, snap.extractedFrames?.length || 0);
       const applied = applyCensusToGeometry(d.geometry as FormationGeometry, census, coachFacingFromContext(snap.filmIngestContext));
-      return { geometry: (applied.applied ? applied.geometry : d.geometry) as FormationGeometry, modelStatus: d.status };
+      return { geometry: gateFormationFrameEvidence((applied.applied ? applied.geometry : d.geometry) as FormationGeometry, snap.extractedFrames || [], snap.snapMomentSeconds, applied.applied ? census : null), modelStatus: d.status };
     } catch (err: any) {
       return { error: String(err?.code || err?.message || 'unknown error').slice(0, 160) };
     }
@@ -1048,6 +1050,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
       ];
     }
     const originalMotion=d.motion;
+    d.formationGeometry = gateFormationFrameEvidence(d.formationGeometry as FormationGeometry, snap.extractedFrames || [], snap.snapMomentSeconds, censusApplied.applied ? taggerCensus : null) as typeof d.formationGeometry;
     const temporal=validateMotionEvidence(d.motionEvidence,snap.extractedFrames||[],snap.snapMomentSeconds);
     const gated=cleanUnsupportedMotionObservations(d.observations,temporal);
     // Only coaches can confirm motion. A self-cited AI trajectory is provisional.
@@ -1967,7 +1970,11 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
 
     // VQC 7.1 third formation check: QC independently recounts geometry from the actual video/frames.
     // It must agree with the current Formation Verifier before a basic formation label can be validated.
-    const verifiedGeometry = snap.formationVerification?.geometry || snap.formationGeometry;
+    const savedVerifiedGeometry = snap.formationVerification?.geometry || snap.formationGeometry;
+    const verifiedGeometry = savedVerifiedGeometry
+      ? gateFormationFrameEvidence(savedVerifiedGeometry, snap.extractedFrames || [], snap.snapMomentSeconds)
+      : undefined;
+    d.formationRecount = gateFormationFrameEvidence(d.formationRecount as FormationGeometry, snap.extractedFrames || [], snap.snapMomentSeconds) as typeof d.formationRecount;
     const qcFormationAssessment = assessQcFormationRecount(d.formationRecount, verifiedGeometry);
     const qcCanonicalFamily = qcFormationAssessment.qcCanonicalFamily;
     const verifiedCanonicalFamily = qcFormationAssessment.verifiedCanonicalFamily;

@@ -420,24 +420,6 @@ const CENSUS_VERTEX_SCHEMA: Schema = {
   required: ['defenseOnScreen', 'orientationEvidence', 'players']
 };
 
-const TAGGER_CENSUS_VERTEX_SCHEMA: Schema = {
-  ...CENSUS_VERTEX_SCHEMA,
-  properties: {
-    ...(CENSUS_VERTEX_SCHEMA.properties as Record<string, unknown>),
-    players: {
-      type: Type.ARRAY,
-      items: {
-        type: Type.OBJECT,
-        properties: {
-          role: { type: Type.STRING }, across: { type: Type.STRING }, placement: { type: Type.STRING }, frameIndex: { type: Type.INTEGER },
-          imagePoint: { type: Type.OBJECT, properties: { x: { type: Type.NUMBER }, y: { type: Type.NUMBER } }, required: ['x', 'y'] }
-        },
-        required: ['role', 'across', 'placement', 'frameIndex', 'imagePoint']
-      }
-    }
-  }
-};
-
 export const FilmTaggerVertexResponseSchema: Schema = {
   type: Type.OBJECT,
   properties: {
@@ -500,7 +482,7 @@ export const FilmTaggerVertexResponseSchema: Schema = {
     front: { type: Type.STRING },
     boxCount: { type: Type.INTEGER, nullable: true },
     dlTechniques: { type: Type.STRING, nullable: true },
-    offenseCensus: TAGGER_CENSUS_VERTEX_SCHEMA,
+    offenseCensus: CENSUS_VERTEX_SCHEMA,
     defensiveAlignment: {
       type: Type.OBJECT,
       nullable: true,
