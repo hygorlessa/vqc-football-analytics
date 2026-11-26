@@ -1,0 +1,39 @@
+name: VQC 7.4.7 Role Selection — Synthetic Offline Only
+
+on:
+  push:
+    branches:
+      - experiment/vqc-7.4.7-player-roles
+  pull_request:
+    paths:
+      - 'scripts/vqc-role-review-contract-offline.py'
+      - 'scripts/review-field-aware-roles-offline.py'
+      - 'scripts/evaluate-field-aware-roles-development-offline.py'
+      - 'tests/test_offline_player_roles_747.py'
+      - 'tests/vqc-player-role-review-ui.test.ts'
+      - '.github/workflows/vqc-7-4-7-role-offline.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  role-review-synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify role contracts without GOLD or video
+        run: |
+          python -m py_compile scripts/vqc-role-review-contract-offline.py scripts/review-field-aware-roles-offline.py scripts/evaluate-field-aware-roles-development-offline.py
+          python -m unittest discover -s tests -p 'test_offline_player_roles_747.py' -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Verify role UI and TypeScript without real video
+        run: |
+          npm ci
+          ./node_modules/.bin/tsx --test tests/vqc-player-role-review-ui.test.ts
