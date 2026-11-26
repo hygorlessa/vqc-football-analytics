@@ -143,7 +143,7 @@ export function assessFormationGeometry(
   if (!Array.isArray(geometry.evidenceFrameIndices) || geometry.evidenceFrameIndices.length === 0) {
     issues.push('MISSING_FRAME_EVIDENCE');
   } else if (!geometry.evidenceFrameIndices.every((index) =>
-    Number.isInteger(index) && index >= 0 && index <= 20
+    Number.isInteger(index) && index >= 0 && index <= 40
   )) {
     issues.push('INVALID_FRAME_EVIDENCE');
   }
@@ -408,6 +408,8 @@ export interface FormationVerificationDecision {
   issues: string[];
 }
 
+const isAttachmentSplitReason = (reason: string): boolean => /^(ATTACHED|DETACHED)ELIGIBLE(LEFT|RIGHT)_MISMATCH$/.test(reason);
+
 /** Deterministic verifier decision shared by runtime integration and tests. */
 export function decideFormationVerification(params: {
   verifierGeometry: FormationGeometry;
@@ -438,20 +440,28 @@ export function decideFormationVerification(params: {
       ? 'CORRECTED'
       : 'CONTESTED';
     issues.push(...taggerAssessment.issues.map((issue) => `TAGGER_${issue}`));
+  } else if (comparison.status === 'DISAGREE' && comparison.reasons.every(isAttachmentSplitReason)) {
+    // Same distribution, backfield, trips side and family; the readers only differ on whether one receiver is attached to
+    // the line or split just off it. That changes a coach's nomenclature at most, not the formation, so it is noted and
+    // does not contest the formation.
+    status = status === 'UNVERIFIED' ? 'VERIFIED' : status;
+    issues.push(`MINOR_ATTACHMENT_SPLIT_DIFFERENCE: ${comparison.reasons.join(', ')} (formation structure agrees).`);
   } else if (comparison.status === 'DISAGREE') {
-    status = params.verifierGeometry.confidence === 'HIGH' || params.verifierGeometry.confidence === 'CONFIRMED'
-      ? 'CORRECTED'
-      : 'CONTESTED';
+    // Two independent AI censuses that disagree are two hypotheses, not a correction: neither one overrides the
+    // other. A coach decides (confirmation or T=0 marking); the Film Tagger's labels stay until then.
+    status = 'CONTESTED';
     issues.push(...comparison.reasons);
   } else if (status === 'UNVERIFIED') {
     status = 'VERIFIED';
   }
 
+  const structurallyAgrees = comparison.status === 'AGREE' ||
+    (comparison.status === 'DISAGREE' && comparison.reasons.every(isAttachmentSplitReason));
   return {
     status,
     canonicalFamily,
     canonicalFormation,
-    agreesWithTagger: status === 'VERIFIED' && comparison.status === 'AGREE',
+    agreesWithTagger: status === 'VERIFIED' && structurallyAgrees,
     comparison,
     issues
   };

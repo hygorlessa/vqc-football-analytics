@@ -15,7 +15,7 @@ Root of the frontend React 19 application containing main bootstrapping, global 
 ## Local Interface & Invariants
 - `[main.tsx:createRoot]`: Application entry point mounting React root into `#root` DOM element.
 - `[App.tsx:App]`: Root React component wrapping providers (`LocaleProvider`, `AuthProvider`) and rendering `AuthenticatedWorkspace`.
-- Invariant: Document title synchronizes with canonical `APP_VERSION` from `server/types/football` `[App.tsx:APP_VERSION]`.
+- Invariant: the product name shown to users, including the document title, is just "VQC"; the version is never shown in the UI (it stays in `/health`).
 - Invariant: Unauthenticated sessions unconditionally render `LoginView` without leaking coaching data `[App.tsx:AuthenticatedWorkspace]`.
 
 ## Global Side Effects

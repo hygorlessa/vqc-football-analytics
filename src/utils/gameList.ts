@@ -20,7 +20,9 @@ const timeOf = (date: string): number | null => {
 export function formatGameDate(date: string | undefined, locale: string): string {
   if (!date || timeOf(date) === null) return '';
   try {
-    return new Intl.DateTimeFormat(locale, { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(date));
+    // A date-only string is parsed as UTC midnight: format it in UTC too, or it shows the day before west of UTC.
+    const timeZone = /^\d{4}-\d{2}-\d{2}$/.test(date) ? 'UTC' : undefined;
+    return new Intl.DateTimeFormat(locale, { day: '2-digit', month: 'short', year: 'numeric', timeZone }).format(new Date(date));
   } catch {
     return '';
   }

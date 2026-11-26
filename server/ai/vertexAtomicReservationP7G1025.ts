@@ -18,6 +18,8 @@ import {
 } from './vertexMoneyPreflightP7G1014';
 import type {VertexMoneyRequestP7G1014} from './vertexMoneyPreflightP7G1014';
 
+import {VQC_FLAGSHIP_MODEL} from '../config/flagshipModelPricing';
+
 const hash=z.string().regex(/^[0-9a-f]{64}$/);
 const positiveSafeInt=z.number().int().min(1).max(10_000_000_000);
 const utcPeriod=z.string().regex(/^\d{4}-(?:0[1-9]|1[0-2])$/);
@@ -25,7 +27,7 @@ const STATUS='RESERVED_PENDING_PROVIDER' as const;
 const policyCollection='vertexBudgetPolicies';
 const ledgerCollection='vertexBudgetLedgers';
 const reservationCollection='vertexBudgetReservations';
-const policyKey='staging-gemini-3.1-pro-preview';
+const policyKey=`staging-${VQC_FLAGSHIP_MODEL}`;
 
 function stableStringify(v:unknown):string {
   if(Array.isArray(v))return '['+v.map(stableStringify).join(',')+']';
@@ -45,7 +47,7 @@ export const VertexBudgetReservationRecordSchemaP7G1025=z.object({
   agent:VertexMoneyRequestSchemaP7G1014.shape.agent,
   period:utcPeriod,
   projectId:z.literal('analise-de-videos-vqc-staging'),
-  modelName:z.literal('gemini-3.1-pro-preview'),
+  modelName:z.literal(VQC_FLAGSHIP_MODEL),
   evidenceVersion:z.number().int().min(1),
   reservationCents:positiveSafeInt,
   policySha256:hash,

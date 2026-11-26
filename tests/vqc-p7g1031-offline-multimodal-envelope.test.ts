@@ -31,7 +31,7 @@ describe('P7-G10.31 offline media bounds (NOT paid authorization)',()=>{
     assert.equal(x.maxDeclaredFramePixels,1920*1080);
     assert.equal(x.authorizedForPaidInference,false);
     assert.equal(x.status,'DECLARED_ENVELOPE_ONLY');
-    assert.equal(VQC_VERTEX_MEDIA_ENVELOPE_P7G1031.maxFrames,12);
+    assert.equal(VQC_VERTEX_MEDIA_ENVELOPE_P7G1031.maxFrames,24);
   });
   it('can screen an image-only frame without requiring a video URI',()=>{
     const x=validate({includeVideo:false,
@@ -49,7 +49,7 @@ describe('P7-G10.31 offline media bounds (NOT paid authorization)',()=>{
   it('blocks missing, oversized, duplicated or unmeasured frames',()=>{
     for(const frames of [
       [],
-      Array.from({length:13},(_,i)=>({...frame,index:i,
+      Array.from({length:25},(_,i)=>({...frame,index:i,
         storageObjectPath:'synthetic/frames/'+i+'.jpg',
         gcsUri:'gs://'+bucket+'/synthetic/frames/'+i+'.jpg'})),
       [frame,{...frame,index:0,storageObjectPath:'synthetic/frames/x.jpg',

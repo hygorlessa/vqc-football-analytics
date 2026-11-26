@@ -70,10 +70,12 @@ describe('VQC Production Migration — Milestone 1 Verification Suite', () => {
     assert.equal(snap.analyticsWeight, 0);
   });
 
-  it('defines 12 canonical high-density frame offsets around snapMomentSeconds', () => {
-    assert.equal(CANONICAL_SNAP_FRAME_SPECS.length, 12);
+  it('defines 24 canonical high-density frame offsets around snapMomentSeconds (the original 12 are kept)', () => {
+    assert.equal(CANONICAL_SNAP_FRAME_SPECS.length, 24);
     const offsets = CANONICAL_SNAP_FRAME_SPECS.map((s) => s.offsetFromSnapSeconds);
-    assert.deepEqual(offsets, [-1.5, -0.75, -0.25, 0, 0.125, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]);
+    assert.deepEqual(offsets, [-2.0, -1.75, -1.5, -1.25, -1.0, -0.75, -0.5, -0.25, 0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 3.5, 4.0]);
+    for (const original of [-1.5, -0.75, -0.25, 0, 0.125, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0]) assert.ok(offsets.includes(original), String(original));
+    assert.equal(offsets.filter((o) => o < 0).length, 8, 'eight pre-snap stills: the formation is read from them');
   });
 
   it('verifies real ffmpeg and ffprobe binaries are installed and executable via VideoProcessingService', async () => {

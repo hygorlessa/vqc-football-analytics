@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { fill } from '../../shared/i18n';
 import { useLocale } from '../i18n/LocaleContext';
 import { PageSkeleton } from '../components/ui';
+import { TeamLogoField } from '../components/TeamLogoField';
 import { canClaimTeamMaster, canManageTeamIdentity, useTeamContext } from '../teams/TeamContext';
 import { getTeamColorText } from '../components/playbook/playFieldViewport';
 import type { Team, TeamMembership, TeamPlaybook, TeamStaffRole, TeamOwnershipTransfer } from '../../server/types/football';
@@ -24,6 +25,8 @@ export const TeamSettings: React.FC = () => {
   const [teamColor, setTeamColor] = useState('');
   const [secondaryColor, setSecondaryColor] = useState('');
   const [accentColor, setAccentColor] = useState('');
+  /** undefined = the stored logo is unchanged; null = remove it; a data URL = replace it. */
+  const [logo, setLogo] = useState<string | null | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -37,7 +40,8 @@ export const TeamSettings: React.FC = () => {
     setTeamColor(activeTeam?.primaryColor ?? '');
     setSecondaryColor(activeTeam?.secondaryColor ?? '');
     setAccentColor(activeTeam?.accentColor ?? '');
-  }, [activeTeam?.teamId, activeTeam?.name, activeTeam?.primaryColor, activeTeam?.secondaryColor, activeTeam?.accentColor]);
+    setLogo(undefined);
+  }, [activeTeam?.teamId, activeTeam?.logoDataUrl, activeTeam?.name, activeTeam?.primaryColor, activeTeam?.secondaryColor, activeTeam?.accentColor]);
 
   useEffect(() => {
     let cancelled = false;
@@ -78,7 +82,8 @@ export const TeamSettings: React.FC = () => {
         name: teamName.trim(),
         primaryColor: teamColor,
         secondaryColor: secondaryColor || undefined,
-        accentColor: accentColor || undefined
+        accentColor: accentColor || undefined,
+        ...(logo !== undefined ? { logoDataUrl: logo } : {})
       });
       await reloadTeams();
       setMessage(tr('Identidade e paleta da equipe atualizadas.'));
@@ -206,6 +211,7 @@ export const TeamSettings: React.FC = () => {
                     <span className="rounded-full px-3 py-1 text-xs font-semibold" style={{ backgroundColor: accentColor || teamColor || '#22d3ee', color: getTeamColorText(accentColor || teamColor || '#22d3ee') }}>{tr('Destaque')}</span>
                   </div>
                 </div>
+                <TeamLogoField value={logo === undefined ? activeTeam.logoDataUrl ?? null : logo} onChange={setLogo} disabled={busy} />
                 <button disabled={busy || !teamName.trim() || !teamColor} className="min-h-11 sm:min-h-10 rounded-lg bg-cyan-400 px-4 py-2 font-semibold text-slate-950 disabled:opacity-50">{tr('Salvar identidade')}</button>
               </form>
             ) : canClaimMaster ? (

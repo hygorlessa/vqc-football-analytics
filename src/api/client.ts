@@ -29,6 +29,7 @@ import {
   ScoutPacket
 } from '../../server/types/football';
 import type { FormationTemplate, PlayDiagram, PlayInstall } from '../../server/playbooks/playDiagram';
+import type { LiveTendencyRow } from '../../server/analytics/liveFormationTendency';
 import type {
   FormationTemplateInput,
   PlayDiagramInput,
@@ -347,6 +348,23 @@ export const api = {
   deleteGame: (id: string) =>
     fetchJson<{ message: string; clips: number; snaps: number }>(`/api/games/${id}`, { method: 'DELETE' }),
 
+  // Team calendar
+  getCalendar: () => fetchJson<import('../../server/calendar/calendarGame').CalendarGame[]>('/api/calendar'),
+  createCalendarGame: (data: import('../../server/calendar/calendarGame').CreateCalendarGameInput) =>
+    fetchJson<import('../../server/calendar/calendarGame').CalendarGame>('/api/calendar', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    }),
+  updateCalendarGame: (id: string, data: import('../../server/calendar/calendarGame').UpdateCalendarGameInput) =>
+    fetchJson<import('../../server/calendar/calendarGame').CalendarGame>(`/api/calendar/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    }),
+  deleteCalendarGame: (id: string) =>
+    fetchJson<{ message: string }>(`/api/calendar/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
   // Opponents
   getOpponents: () => fetchJson<OpponentRecord[]>('/api/opponents'),
   createOpponent: (data: Partial<OpponentRecord>) =>
@@ -415,6 +433,16 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(window || {})
       }
+    ),
+  setOffenseDirection: (snapId: string, direction: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'UNKNOWN') =>
+    fetchJson<{ snap: SnapMaster }>(
+      `/api/snaps/${encodeURIComponent(snapId)}/offense-direction`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ direction }) }
+    ),
+  addShellReview: (snapId: string, review: { label: '1-HIGH' | '2-HIGH' | 'UNKNOWN'; lastFrameSeconds: number; frameSeconds: number; justification: string; evidenceSufficient: boolean }) =>
+    fetchJson<{ snap: SnapMaster }>(
+      `/api/snaps/${encodeURIComponent(snapId)}/shell-review`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(review) }
     ),
   retrySnapMedia: (snapId: string) =>
     fetchJson<{ snap: SnapMaster; clip?: ClipRecord; extractedFrames: ExtractedFrameRecord[] }>(
@@ -625,7 +653,7 @@ export const api = {
 
   // Multi-Tenant Teams, Playbooks & Formation Matrix
   getMyTeams: () => fetchJson<Array<{ team: Team; membership: TeamMembership }>>('/api/me/teams'),
-  createTeam: (data: { name: string; primaryColor: string; programLevel?: Team['programLevel']; season?: string }) =>
+  createTeam: (data: { name: string; primaryColor: string; programLevel?: Team['programLevel']; season?: string; logoDataUrl?: string }) =>
     fetchJson<Team>('/api/teams', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -636,6 +664,7 @@ export const api = {
     primaryColor?: string;
     secondaryColor?: string;
     accentColor?: string;
+    logoDataUrl?: string | null;
   }) =>
     fetchJson<Team>(`/api/teams/${encodeURIComponent(teamId)}`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
@@ -713,6 +742,7 @@ export const api = {
       totalAuditedSnaps: number;
       activePlaybookId: string | null;
       cards: FormationCounterCard[];
+      liveRows?: LiveTendencyRow[];
     }>('/api/teams/' + teamId + '/formation-matrix?opponent=' + encodeURIComponent(opponent)),
   saveFormationCounterRules: (
     teamId: string,

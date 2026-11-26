@@ -71,3 +71,39 @@ test('P0 auth: unexpected credential-loader failure never exposes secret in HTTP
   assert.match(headers['Set-Cookie']||'',/Max-Age=0/);
   assert.doesNotMatch(JSON.stringify(body)+logs.join('\n'),new RegExp(sentinel));
 });
+
+test('auth: a verified Bearer call still passes when the media cookie cannot be issued (Cloud Run without its secret or store)',async()=>{
+  const original=GCPConfig.getFirebaseAdmin;
+  const originalLog=console.error;
+  const saved={K_SERVICE:process.env.K_SERVICE,secret:process.env.VQC_MEDIA_SESSION_SECRET,store:process.env.VQC_USE_FIRESTORE_MEDIA_REVOCATION};
+  const logs:string[]=[];
+  let status=0;
+  let nextCalls=0;
+  // firebase-admin's getAuth(app) resolves its service through app.getOrInitService.
+  GCPConfig.getFirebaseAdmin=(()=>({getOrInitService:()=>({
+    verifyIdToken:async()=>({uid:'coach-1',email:'coach@example.test'})
+  })})) as unknown as typeof GCPConfig.getFirebaseAdmin;
+  console.error=(...args:unknown[])=>{logs.push(args.map(String).join(' '));};
+  process.env.K_SERVICE='vqc-app';
+  delete process.env.VQC_MEDIA_SESSION_SECRET;
+  delete process.env.VQC_USE_FIRESTORE_MEDIA_REVOCATION;
+  const request={query:{},headers:{authorization:'Bearer synthetic-verified-by-the-fake'},path:'/games',secure:true} as unknown as Request;
+  try{
+    const response={
+      setHeader(){return this;},
+      status(code:number){status=code;return this;},
+      json(){return this;}
+    } as unknown as Response;
+    await requireAuth(request,response,()=>{nextCalls++;});
+  }finally{
+    GCPConfig.getFirebaseAdmin=original;
+    console.error=originalLog;
+    for(const [key,value] of [['K_SERVICE',saved.K_SERVICE],['VQC_MEDIA_SESSION_SECRET',saved.secret],['VQC_USE_FIRESTORE_MEDIA_REVOCATION',saved.store]] as const){
+      if(value===undefined)delete process.env[key];else process.env[key]=value;
+    }
+  }
+  assert.equal(status,0,'no error status');
+  assert.equal(nextCalls,1);
+  assert.equal(request.user?.uid,'coach-1');
+  assert.match(logs.join('\n'),/MEDIA_SESSION_COOKIE_UNAVAILABLE/);
+});

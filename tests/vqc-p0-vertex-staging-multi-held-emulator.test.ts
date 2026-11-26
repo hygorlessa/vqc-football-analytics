@@ -29,7 +29,7 @@ test('P0: simultaneous operator-authorized staging holds remain within global ha
       contract:'VQC-P7G10.14-CONSERVATIVE-RESERVATION-01' as const,
       operatorApproved:true as const,environment:'staging' as const,
       projectId:'analise-de-videos-vqc-staging' as const,
-      modelName:'gemini-3.1-pro-preview' as const,
+      modelName:'gemini-4-hydrogen' as const,
       pricingReferenceId:'SYNTHETIC-EMULATOR-ONLY',
       maxInputCentsPerMillion:1000,maxOutputCentsPerMillion:1000,
       maxChargedInputTokens:1000,maxChargedOutputTokens:1000,
@@ -42,7 +42,7 @@ test('P0: simultaneous operator-authorized staging holds remain within global ha
       .doc('analise-de-videos-vqc-staging_'+period);
     try{
       await db.collection('vertexBudgetPolicies')
-        .doc('staging-gemini-3.1-pro-preview').set(policy);
+        .doc('staging-gemini-4-hydrogen').set(policy);
       await ledger.set({
         contract:policy.contract,projectId:policy.projectId,period,
         operatorBudgetCapCents:cap,settledCents:0,reservedCents:0,

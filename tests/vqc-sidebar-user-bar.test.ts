@@ -25,7 +25,8 @@ test('the side menu has no user card or sign-out; the language selector sits ins
   // inside the first scrolling <nav> (desktop), after the last menu item and before it closes
   const nav = html.slice(html.indexOf('aria-label="Menu desktop VQC"'), html.indexOf('</aside>'));
   assert.match(nav, /Idioma da interface/);
-  assert.ok(nav.indexOf('Idioma da interface') > nav.lastIndexOf('<button'), 'the language selector comes after the last menu item');
+  assert.ok(nav.indexOf('Idioma da interface') > nav.indexOf('Equipe e comissão (RBAC)'), 'the language selector comes after the last menu item');
+  assert.ok(nav.indexOf('Aparência') > nav.indexOf('Idioma da interface'), 'the light/dark switch follows the language selector');
 });
 
 test('the signed-in user is shown at the top of the page, above the content', () => {
@@ -39,7 +40,7 @@ test('the signed-in user is shown at the top of the page, above the content', ()
 
 test('on the phone the user and sign out live in the header, so the extra top bar row is desktop only', () => {
   const bar = read('src/components/UserTopBar.tsx');
-  assert.match(bar, /className="hidden h-10[^"]*lg:flex"/);
+  assert.match(bar, /className="hidden h-14[^"]*lg:flex"/); // 14, not 10: the light/dark switch lives in this bar
   assert.match(read('src/App.tsx'), /userLabel=\{user\.displayName \|\| user\.email \|\| 'Coach'\}/);
   const html = renderToString(React.createElement(LocaleProvider, {
     fixedInitialLocale: 'pt-BR',

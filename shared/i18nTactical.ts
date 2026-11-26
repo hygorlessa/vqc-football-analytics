@@ -4,6 +4,21 @@
  * football terms (Cover 3, Seam, A-Gap, Dig, Mesh...) stay in English inside the sentences; user-authored text is never translated.
  */
 export const tacticalSourcePairs: Array<readonly [string, string, string]> = [
+  // Play Designer: drawing a route point by point, gap occupancy on the field and the notes of layers with nothing to draw
+  ['Clique num jogador e depois nos pontos do campo para traçar uma rota', 'Click a player, then the points on the field to draw a route', 'Haz clic en un jugador y luego en los puntos del campo para trazar una ruta'],
+  ['Desenhando rota', 'Drawing route', 'Dibujando ruta'],
+  ['Criar rota', 'Draw route', 'Crear ruta'],
+  ['Concluir a rota (Enter)', 'Finish the route (Enter)', 'Terminar la ruta (Enter)'],
+  ['Concluir rota', 'Finish route', 'Terminar ruta'],
+  ['Clique nos pontos do campo para traçar a rota. Enter conclui, Backspace desfaz o último ponto, Esc cancela.', 'Click the points on the field to draw the route. Enter finishes, Backspace undoes the last point, Esc cancels.', 'Haz clic en los puntos del campo para trazar la ruta. Enter termina, Retroceso deshace el último punto, Esc cancela.'],
+  ['Clique no jogador que vai correr a rota. Esc sai do modo rota.', 'Click the player who runs the route. Esc leaves route mode.', 'Haz clic en el jugador que corre la ruta. Esc sale del modo ruta.'],
+  ['OCUPADO', 'OCCUPIED', 'OCUPADO'],
+  ['LB ATRÁS', 'LB BEHIND', 'LB ATRÁS'],
+  ['LIVRE', 'OPEN', 'LIBRE'],
+  ['Zonas: cobertura UNKNOWN; nenhuma zona pode ser desenhada', 'Zones: coverage UNKNOWN; no zone can be drawn', 'Zonas: cobertura UNKNOWN; no se puede dibujar ninguna zona'],
+  ['Zonas: esta cobertura ainda não tem desenho no campinho', 'Zones: this coverage has no drawing on the field yet', 'Zonas: esta cobertura aún no tiene dibujo en el campo'],
+  ['Rotas: conceito UNKNOWN; nenhuma rota observada pode ser desenhada', 'Routes: concept UNKNOWN; no observed route can be drawn', 'Rutas: concepto UNKNOWN; no se puede dibujar ninguna ruta observada'],
+  ['Rotas: aparecem em "No snap" e "Pós-snap"', 'Routes: shown in "At snap" and "Post-snap"', 'Rutas: aparecen en "En el snap" y "Post-snap"'],
   // Export card, clipboard summary and toasts
   ['2. APRESENTAÇÃO DEFENSIVA', '2. DEFENSIVE LOOK', '2. PRESENTACIÓN DEFENSIVA'],
   ['• Cobertura: {coverage}', '• Coverage: {coverage}', '• Cobertura: {coverage}'],
@@ -48,7 +63,7 @@ export const tacticalSourcePairs: Array<readonly [string, string, string]> = [
   ['Campinho Tático 2D — Estrutura Pré-Snap', '2D Tactical Field — Pre-Snap Structure', 'Campo Táctico 2D — Estructura Pre-Snap'],
   ['Simulação Manual', 'Manual Simulation', 'Simulación Manual'],
   ['Exemplo ilustrativo (sem dados)', 'Illustrative example (no data)', 'Ejemplo ilustrativo (sin datos)'],
-  ['IA & Vídeo Sincronizados', 'AI & Video Synced', 'IA y Video Sincronizados'],
+  ['Rótulos da IA e da revisão', 'AI and review labels', 'Rótulos de la IA y la revisión'],
   ['Alinhamento verificado no T=0 a partir da visão computacional e auditado pelo modelo', 'Alignment verified at T=0 from computer vision and audited by the model', 'Alineación verificada en T=0 a partir de la visión por computadora y auditada por el modelo'],
   ['Exibir ou ocultar zonas de cobertura defensiva', 'Show or hide defensive coverage zones', 'Mostrar u ocultar zonas de cobertura defensiva'],
   ['Zonas de Cobertura', 'Coverage Zones', 'Zonas de Cobertura'],
@@ -348,6 +363,7 @@ export const tacticalSourcePairs: Array<readonly [string, string, string]> = [
   ['Contenção interna do C-gap', 'Inside containment of the C-gap', 'Contención interna del C-gap'],
   ['Na linha lado forte', 'On the line, strong side', 'En la línea, lado fuerte'],
   ['Jam no Tight End e contenção da borda', 'Jam the Tight End and contain the edge', 'Jam al Tight End y contención de la orilla'],
+  ['Contenção da borda e curl-flat; sem nickel na defesa base', 'Edge contain and curl-flat; no nickel in the base defense', 'Contención de la orilla y curl-flat; sin nickel en la defensa base'],
   ['Atacar o A-gap fraco em caso de corrida', 'Attack the weak A-gap on a run', 'Atacar el A-gap débil en caso de carrera'],
   ['Stack atrás do 5T', 'Stacked behind the 5T', 'Stack detrás del 5T'],
   ['Apoio de corrida e marcação de RB no passe', 'Run support and RB coverage in the pass', 'Apoyo de carrera y marcación del RB en el pase'],

@@ -44,7 +44,7 @@ export const PageHeader: React.FC<{ title: string; subtitle?: string; actions?: 
 );
 
 export const Card: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
-  <section className={`rounded-2xl border border-white/10 bg-slate-900/70 p-5 shadow-sm shadow-black/20 ${className}`}>{children}</section>
+  <section className={`rounded-3xl border border-white/10 bg-slate-900/70 p-5 sm:p-6 ${className}`}>{children}</section>
 );
 
 export const CardHeader: React.FC<{ title: string; subtitle?: string; icon?: React.ReactNode; action?: React.ReactNode }> = ({ title, subtitle, icon, action }) => (
@@ -75,12 +75,12 @@ export const ProgressBar: React.FC<{ value: number; tone?: Tone; label?: string 
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost';
 const BUTTON: Record<ButtonVariant, string> = {
-  primary: 'bg-cyan-600 text-white hover:bg-cyan-500 shadow-sm',
+  primary: 'bg-cyan-500 text-white hover:brightness-110',
   secondary: 'border border-white/15 bg-white/5 text-slate-100 hover:bg-white/10',
   ghost: 'text-slate-300 hover:bg-white/5 hover:text-white'
 };
 export const Button: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; icon?: React.ReactNode }> = ({ variant = 'secondary', icon, children, className = '', type = 'button', ...rest }) => (
-  <button type={type} className={`inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 sm:min-h-10 text-sm font-medium transition-colors disabled:opacity-50 ${BUTTON[variant]} ${className}`} {...rest}>
+  <button type={type} className={`inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-2 sm:min-h-10 text-sm font-medium transition-colors disabled:opacity-50 ${BUTTON[variant]} ${className}`} {...rest}>
     {icon}
     {children}
   </button>
@@ -142,7 +142,7 @@ export const InfoTip: React.FC<{ text: string }> = ({ text }) => (
 );
 
 export const StatCard: React.FC<{ label: string; value: React.ReactNode; hint?: string; icon: React.ReactNode; tone?: Tone; info?: string }> = ({ label, value, hint, icon, tone = 'neutral', info }) => (
-  <div className="min-w-0 rounded-2xl border border-white/10 bg-slate-900/70 p-4 shadow-sm shadow-black/20 sm:p-5">
+  <div className="min-w-0 rounded-3xl border border-white/10 bg-slate-900/70 p-4 sm:p-6">
     <div className="flex items-start justify-between gap-2">
       <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-sm font-medium text-slate-400">{label}{info && <InfoTip text={info} />}</span>
       <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/5 sm:h-9 sm:w-9 ${TONE_TEXT[tone]}`}>{icon}</span>
@@ -194,7 +194,7 @@ export const ActionMenu: React.FC<{ label: string; items: ActionMenuItem[] }> = 
         aria-label={label}
         title={label}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white sm:h-10 sm:w-10"
+        className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-white/5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white sm:h-10 sm:w-10"
       >
         <MoreHorizontal className="h-5 w-5" />
       </button>

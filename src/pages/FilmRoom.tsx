@@ -39,6 +39,7 @@ import {
 import { api } from '../api/client';
 import {useLocale} from '../i18n/LocaleContext';
 import { FilmPlayer } from '../components/FilmPlayer';
+import { ShellReviewPanel } from '../components/ShellReviewPanel';
 import {CoachSnapSituationEditor} from '../components/CoachSnapSituationEditor';
 import { CoachFormationReferencePanel } from '../components/CoachFormationReferencePanel';
 import { partitionQCReviews } from '../utils/auditPresentation';
@@ -46,6 +47,15 @@ import { ConfidenceBadge } from '../components/ConfidenceBadge';
 import { VideoUploadZone } from '../components/VideoUploadZone';
 import { CoachFieldLayoutPanel } from '../components/field/CoachFieldLayoutPanel';
 import { TacticalField2D } from '../components/field/TacticalField2D';
+import { EvidenceReplayBoard } from '../components/field/EvidenceReplayBoard';
+import { CensusFieldBoard } from '../components/field/CensusFieldBoard';
+import { isAlignmentCurrent } from '../../server/football/defensiveAlignment';
+import { describeDefenseReading, parseShell } from '../components/field/alignmentPlacement';
+import { CoachFieldLayoutBoard } from '../components/field/CoachFieldLayoutBoard';
+import { isLayoutCurrent } from '../../server/football/coachFieldLayout';
+import { snapFieldIsIllustrative } from '../utils/snapFieldLabels';
+import { describeTaggerRead } from '../components/field/filmTaggerFieldModel';
+import { reconciledShellForSnap } from '../../server/analytics/shellReconciliation';
 import { FilmShortcutHelp } from '../components/FilmShortcutHelp';
 import { neighborSnapId, resolveFilmKeyDown } from '../components/filmShortcuts';
 import { shortcutTargetFlags } from '../components/useFilmPlayerShortcuts';
@@ -136,7 +146,13 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   // Sincronização do Vídeo com o Campinho Tático 2D (Opção 1)
   const [videoCurrentTime, setVideoCurrentTime] = useState<number | null>(null);
   const [videoIsPlaying, setVideoIsPlaying] = useState<boolean>(false);
-  const [requestedSeekTime, setRequestedSeekTime] = useState<number | null>(null);
+  const [requestedSeek, setRequestedSeek] = useState<{ time: number; nonce: number } | null>(null);
+  useEffect(() => {
+    // Initialize sync from the selected snap; a null reset can race the player's first time update.
+    setVideoCurrentTime(snaps.find(s => s.snapId === selectedSnapId)?.snapMomentSeconds ?? null);
+    setVideoIsPlaying(false);
+    setRequestedSeek(null);
+  }, [selectedSnapId]);
 
   useEffect(() => {
     loadSnaps();
@@ -158,7 +174,20 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
   };
 
   const selectedSnap = snaps.find((s) => s.snapId === selectedSnapId) || snaps[0];
+  const fieldIllustrative = Boolean(selectedSnap) && snapFieldIsIllustrative(selectedSnap);
+  const taggerRead = describeTaggerRead(selectedSnap ?? {});
+  const currentAlignment = selectedSnap && isAlignmentCurrent(selectedSnap.defensiveAlignment, selectedSnap) ? selectedSnap.defensiveAlignment : null;
+  const defenseReading = describeDefenseReading(currentAlignment, parseShell(selectedSnap?.shellPre) !== null && (selectedSnap?.coverage ?? 'UNKNOWN') === 'UNKNOWN');
   const qcDisplay = partitionQCReviews(qcReviews, selectedSnap?.currentAnalysisRunId, selectedSnap?.evidenceVersion ?? 1);
+  const activeQc = qcDisplay.current[0];
+  const formationContested = Boolean(activeQc && (activeQc.classificationConflict || activeQc.confidenceInflation || activeQc.recommendedAction === 'LOWER_CONFIDENCE'));
+  const activeTactical = tacticalAnalyses.find(item => item.analysisRunId === selectedSnap?.currentAnalysisRunId && item.evidenceVersion === (selectedSnap?.evidenceVersion ?? 1));
+  const shellResolution = selectedSnap ? reconciledShellForSnap(selectedSnap) : null;
+  const taggerShell = String(selectedSnap?.shellPre || '').match(/\b([12])[- ]HIGH\b/i)?.[1];
+  const tacticalShell = activeTactical?.observedAction?.match(/\b([12])[- ]high\b/i)?.[1];
+  const shellDisagreement = Boolean(taggerShell && tacticalShell && taggerShell !== tacticalShell);
+  const shellStatus = shellResolution?.state ?? (shellDisagreement ? 'CONTESTED' : null);
+  const shellDisplay = shellResolution ? `${shellResolution.label} · ${shellResolution.state}` : null;
 
   useEffect(() => {
     if (selectedSnap) {
@@ -198,6 +227,18 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
     }
     setQuotaIssue(null);
     setAgentError(err?.body?.error||err?.message||fallback);
+  };
+
+  const handleOffenseDirection = async (direction: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'UNKNOWN') => {
+    if (!selectedSnap) return;
+    try {
+      setAgentError(null);
+      const res = await api.setOffenseDirection(selectedSnap.snapId, direction);
+      setSnaps((prev) => prev.map((s) => (s.snapId === res.snap.snapId ? res.snap : s)));
+    } catch (err: any) {
+      console.error('Offense direction error:', err);
+      setAgentError(err?.message || 'Could not save the offense direction');
+    }
   };
 
   const handleRetryMedia = async () => {
@@ -467,6 +508,46 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                     {fill(tr('AI: {s}'), { s: statusLabel(selectedSnap.aiAnalysisStatus) })}
                   </Badge>
                 </span>
+              )}
+              <button
+                type="button"
+                onClick={handleRunFilmTagger}
+                disabled={!selectedSnap || !!runningAgent || !snapTimingConfirmed}
+                title={!snapTimingConfirmed ? 'Confirme o momento do snap (T=0) para rodar o Film Tagger' : 'Refazer o Film Tagger neste snap (nova chamada paga da IA)'}
+                className="inline-flex min-h-7 items-center gap-1 rounded-full border border-white/15 px-2.5 text-xs font-medium text-slate-300 transition-colors hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <RotateCcw className="h-3 w-3" />
+                Refazer Film Tagger
+              </button>
+              {selectedSnap && (
+                <label className="inline-flex min-h-7 items-center gap-1.5 rounded-full border border-white/15 px-2.5 text-xs font-medium text-slate-300" title="Para onde o ataque anda na tela. Vale para a próxima análise e evita que a IA adivinhe a orientação.">
+                  <span>Ataque vai para</span>
+                  <select
+                    aria-label="Direção do ataque na tela"
+                    value={selectedSnap.filmIngestContext?.offenseDirection ?? 'UNKNOWN'}
+                    onChange={(e) => void handleOffenseDirection(e.target.value as 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'UNKNOWN')}
+                    disabled={!!runningAgent}
+                    className="rounded bg-transparent text-xs font-semibold text-slate-100 focus:outline-none"
+                  >
+                    <option value="UNKNOWN">Não informado</option>
+                    <option value="UP">↑ Cima</option>
+                    <option value="DOWN">↓ Baixo</option>
+                    <option value="LEFT">← Esquerda</option>
+                    <option value="RIGHT">→ Direita</option>
+                  </select>
+                </label>
+              )}
+              {selectedSnap && selectedSnap.mediaProcessingStatus === 'MEDIA_READY' && (selectedSnap.extractedFrames?.length ?? 0) < 24 && (
+                <button
+                  type="button"
+                  onClick={handleRetryMedia}
+                  disabled={!!runningAgent}
+                  title="Esta jogada tem poucos frames (plano antigo de 12). Extrai de novo com o plano atual de 24 frames, 8 deles antes do snap."
+                  className="inline-flex min-h-7 items-center gap-1 rounded-full border border-white/15 px-2.5 text-xs font-medium text-slate-300 transition-colors hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Reextrair frames (24)
+                </button>
               )}
             </div>
           </div>
@@ -747,6 +828,9 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
           <div data-testid="vqc-film-player-shell" className={`mx-auto w-full min-w-0 p-2 sm:p-3 ${viewMode==='normal'?'max-w-[860px]':'max-w-none'}`}>
             <FilmPlayer
               snap={selectedSnap}
+              requestedSeek={requestedSeek}
+              onTimelineTimeChange={setVideoCurrentTime}
+              onPlaybackChange={setVideoIsPlaying}
               onSnapUpdated={(updated) => {
                 setSnaps((prev) => prev.map((s) => (s.snapId === updated.snapId ? updated : s)));
                 void loadSnapLineage(updated.snapId);
@@ -784,19 +868,48 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
             </dl>
           </div>
 
-          {/* Formação marcada pelo treinador no frame do T=0 (posições reais; o campo repete só isso) */}
-          <CoachFieldLayoutPanel
-            key={`field-layout-${selectedSnap.snapId}`}
+          {activeQc && formationContested && (
+            <div role="status" data-testid="vqc-active-qc-warning" className="mx-2 mb-3 rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 text-sm text-amber-100 sm:mx-3">
+              QC da execução ativa: formação contestada; reduza a confiança e revise o vídeo. O rótulo exibido representa a leitura do Film Tagger, não consenso entre agentes.
+            </div>
+          )}
+          {shellStatus && (
+            <div role="status" data-testid="vqc-shell-disagreement" className="mx-2 mb-3 rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 text-sm text-amber-100 sm:mx-3">
+              {shellResolution ? `Reconciliação do shell: ${shellDisplay}. Confiança máxima: ${shellResolution.confidenceCap}.` : `Leituras divergentes do shell: Film Tagger ${taggerShell}-HIGH; descrição do Analista Tático ${tacticalShell}-HIGH. Estado: ${shellStatus}.`}
+            </div>
+          )}
+          <ShellReviewPanel
             snap={selectedSnap}
-            onSaved={(updated)=>{
-              setSnaps(prev=>prev.map(s=>s.snapId===updated.snapId?updated:s));
-            }}
+            videoTime={videoCurrentTime}
+            onSaved={(updated) => setSnaps((prev) => prev.map((s) => (s.snapId === updated.snapId ? updated : s)))}
           />
-
           {/* Campinho Tático 2D Sincronizado com o Snap Selecionado */}
           {showTacticalField && selectedSnap && (
             <div className="mx-2 mb-3 min-w-0 sm:mx-3">
+              {/* What the coach marked on the frame is the only drawing here that comes from the video. */}
+              {isLayoutCurrent(selectedSnap.coachFieldLayout, selectedSnap) && (
+                <section className="mb-3 rounded-xl border border-white/10 bg-slate-950/40 p-3">
+                    <h3 className="mb-2 text-sm font-semibold text-slate-200">Posições marcadas pelo treinador · quadro {selectedSnap.coachFieldLayout.frameIndex}</h3>
+                  <CoachFieldLayoutBoard
+                    calibration={selectedSnap.coachFieldLayout.calibration}
+                    players={selectedSnap.coachFieldLayout.players}
+                  />
+                </section>
+              )}
+              <EvidenceReplayBoard snapId={selectedSnap.snapId} runId={selectedSnap.currentAnalysisRunId} evidenceVersion={selectedSnap.evidenceVersion ?? 1} seconds={videoCurrentTime ?? selectedSnap.snapMomentSeconds} />
+              <CensusFieldBoard census={selectedSnap.offenseCensus} defense={currentAlignment} frameCount={selectedSnap.extractedFrames?.length ?? 0}
+                calibration={isLayoutCurrent(selectedSnap.coachFieldLayout, selectedSnap) ? selectedSnap.coachFieldLayout.calibration : null}
+                calibrationFrameIndex={isLayoutCurrent(selectedSnap.coachFieldLayout, selectedSnap) ? selectedSnap.coachFieldLayout.frameIndex : null}
+                runId={selectedSnap.currentAnalysisRunId} evidenceVersion={selectedSnap.evidenceVersion ?? 1}
+                coachPlayers={isLayoutCurrent(selectedSnap.coachFieldLayout, selectedSnap) ? selectedSnap.coachFieldLayout.players : []}
+                coachFrameIndex={isLayoutCurrent(selectedSnap.coachFieldLayout, selectedSnap) ? selectedSnap.coachFieldLayout.frameIndex : null} />
+              <details>
+              <summary className="cursor-pointer text-sm text-slate-400">Simulação por rótulos — posições e trajetórias ilustrativas</summary>
               <TacticalField2D
+                illustrative={fieldIllustrative}
+                defensiveAlignment={currentAlignment}
+                atSnapDistribution={selectedSnap.formationGeometry?.atSnapDistribution}
+                shellPre={shellResolution?.label ?? selectedSnap.shellPre}
                 key={selectedSnap.snapId}
                 snapId={selectedSnap.snapId}
                 formation={selectedSnap.formation}
@@ -819,10 +932,13 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                 clipDuration={selectedSnap.clipEndSeconds}
                 videoCurrentTime={videoCurrentTime}
                 videoIsPlaying={videoIsPlaying}
-                onSeekVideo={(time) => setRequestedSeekTime(time)}
+                onSeekVideo={(time) => setRequestedSeek(prev => ({ time, nonce: (prev?.nonce ?? 0) + 1 }))}
                 title={`Campinho Tático 2D — Snap ${selectedSnap.snapId} (${selectedSnap.downBucket} & ${selectedSnap.distance ?? '?'})`}
-                subtitle={`Alinhamento do Snap: ${selectedSnap.formation || 'Formação Não Confirmada'} vs ${selectedSnap.front || 'Front Base'} (${selectedSnap.coverage || 'Cobertura Base'})`}
+                subtitle={fieldIllustrative
+                  ? 'Exemplo ilustrativo: esta jogada ainda não tem formação, frente ou cobertura registradas, então o desenho abaixo não vem do vídeo nem da IA'
+                  : `Modelo desenhado a partir da leitura da jogada (Film Tagger ou sua revisão). Ataque: ${taggerRead.offense.join(' · ') || 'não lido'}. Defesa: ${taggerRead.defense.join(' · ') || 'não lida'}. Posições lidas pelo Tagger no campo: ${defenseReading.read.join(', ') || 'nenhuma'}. Ainda em desenho padrão (não lido): ${defenseReading.template.join(', ') || 'nada'}.`}
               />
+              </details>
             </div>
           )}
         </div>
@@ -929,21 +1045,55 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                   <div className="space-y-3 rounded-2xl border border-white/10 bg-slate-900/50 p-4 sm:p-5">
                     <div className="flex items-center justify-between gap-2">
                       <h4 className="text-sm font-semibold text-white">{tr('Phase 1 · Pre-snap')}</h4>
-                      <ConfidenceBadge level={selectedSnap.filmTaggerConfidence} size="sm" />
+                      <ConfidenceBadge level={formationContested ? 'MEDIUM' : selectedSnap.filmTaggerConfidence} size="sm" />
                     </div>
                     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       <Fact label={tr('Offensive personnel')}>{selectedSnap.offensivePersonnel}</Fact>
                       <Fact label={tr('Formation')}>{selectedSnap.formationFamily} · {selectedSnap.formation}</Fact>
-                      <Fact label={tr('Geometry')}>{selectedSnap.formationGeometry?.atSnapDistribution || 'UNKNOWN'} ({selectedSnap.formationGeometry?.eligibleLeft ?? '?'} x {selectedSnap.formationGeometry?.eligibleRight ?? '?'})</Fact>
+                      <Fact label={tr('Geometry')}>{selectedSnap.formationGeometry?.atSnapDistribution || 'UNKNOWN'} ({selectedSnap.formationGeometry?.eligibleLeft ?? '?'} x {selectedSnap.formationGeometry?.eligibleRight ?? '?'}){formationContested ? ' · QC: contested / lower confidence' : ''}</Fact>
                       <Fact label={tr('Formation check')}>
-                        <strong className={selectedSnap.formationVerification?.status === 'VERIFIED' || selectedSnap.formationVerification?.status === 'CORRECTED' ? 'text-emerald-300' : 'text-amber-300'}>{selectedSnap.formationVerification?.status || 'UNVERIFIED'}</strong>
+                        <strong className={formationContested ? 'text-amber-300' : selectedSnap.formationVerification?.status === 'VERIFIED' || selectedSnap.formationVerification?.status === 'CORRECTED' ? 'text-emerald-300' : 'text-amber-300'}>{formationContested ? 'CONTESTED BY QC' : selectedSnap.formationVerification?.status || 'UNVERIFIED'}</strong>
                       </Fact>
                       <Fact label={tr('Defensive personnel')}>{selectedSnap.defensivePersonnel}</Fact>
                       <Fact label={tr('Front and techniques')}>{selectedSnap.front} ({selectedSnap.dlTechniques || 'UNKNOWN'})</Fact>
                       <Fact label={tr('Box count')}>{selectedSnap.boxCount ?? 'UNKNOWN'} {tr('defenders')}</Fact>
-                      <Fact label={tr('Pre-snap shell')}>{selectedSnap.shellPre}</Fact>
+                      <Fact label={tr('Pre-snap shell')}>{shellDisplay ?? selectedSnap.shellPre}{shellResolution && <ConfidenceBadge level={shellResolution.confidenceCap} size="sm" />}</Fact>
                       <Fact label={tr('Motion reaction')}>{selectedSnap.rotation}</Fact>
                     </dl>
+                    {/* How the formation and the 2D field were read: audit trail, folded by default. */}
+                    <details data-testid="vqc-reading-details" className="rounded-xl border border-white/10 bg-slate-950/40 p-3 text-xs text-slate-300">
+                      <summary className="cursor-pointer font-semibold text-slate-200">Detalhes da leitura (notas da geometria, checagem, lista de jogadores)</summary>
+                      <div className="mt-2 space-y-2">
+                        <div>
+                          <div className="font-semibold text-slate-200">Notas da geometria</div>
+                          {(selectedSnap.formationGeometry?.notes?.length ?? 0) > 0
+                            ? <ul className="list-disc space-y-0.5 pl-4">{selectedSnap.formationGeometry!.notes.map((n, i) => <li key={i} className="break-words">{n}</li>)}</ul>
+                            : <p className="text-slate-400">Sem notas gravadas.</p>}
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-200">Checagem da formação: {selectedSnap.formationVerification?.status || 'UNVERIFIED'}</div>
+                          {(selectedSnap.formationVerification?.issues?.length ?? 0) > 0
+                            ? <ul className="list-disc space-y-0.5 pl-4">{selectedSnap.formationVerification!.issues.map((n, i) => <li key={i} className="break-words">{n}</li>)}</ul>
+                            : <p className="text-slate-400">Nenhuma diferença registrada.</p>}
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-200">Lista de jogadores do Tagger (hipótese da IA)</div>
+                          {selectedSnap.offenseCensus
+                            ? <p className="break-words">Defesa na tela: {selectedSnap.offenseCensus.defenseOnScreen}. {selectedSnap.offenseCensus.players.length} jogadores listados. {selectedSnap.offenseCensus.orientationEvidence}</p>
+                            : <p className="text-slate-400">Não lida nesta jogada (a resposta do Tagger não trouxe uma lista válida).</p>}
+                        </div>
+                        <div>
+                          <div className="font-semibold text-slate-200">Alinhamento da defesa no campinho</div>
+                          <p className="text-slate-400">
+                            {!selectedSnap.defensiveAlignment
+                              ? 'Não lido: o campinho usa o desenho padrão da defesa.'
+                              : isAlignmentCurrent(selectedSnap.defensiveAlignment, selectedSnap)
+                              ? `Em uso (nickel ${selectedSnap.defensiveAlignment.nickelSide}, ${selectedSnap.defensiveAlignment.dl.length} DL, ${selectedSnap.defensiveAlignment.linebackers.length} LB; confiança ${selectedSnap.defensiveAlignment.confidence}).`
+                              : 'Gravado numa rodada anterior ou com outra front/personnel: não é usado, o campinho usa o desenho padrão.'}
+                          </p>
+                        </div>
+                      </div>
+                    </details>
                   </div>
 
                   {/* Phase 2 */}
@@ -1350,7 +1500,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                           <span className="text-slate-500">{tr('Reason:')}</span> {rev.reason}
                         </p>
                         {rev.newEvidence && (
-                          <div className="text-xs text-cyan-300/90">
+                          <div className="text-xs text-cyan-300">
                             {tr('Evidence:')} {rev.newEvidence}
                           </div>
                         )}
@@ -1365,6 +1515,19 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
             )}
           </div>
         </div>
+
+        {/* Formação marcada pelo treinador no frame do T=0 (posições reais; o campo repete só isso). Fica no fim e recolhida. */}
+        {selectedSnap && (
+          <div className="w-full min-w-0 pt-3">
+            <CoachFieldLayoutPanel
+              key={`field-layout-${selectedSnap.snapId}`}
+              snap={selectedSnap}
+              onSaved={(updated)=>{
+                setSnaps(prev=>prev.map(s=>s.snapId===updated.snapId?updated:s));
+              }}
+            />
+          </div>
+        )}
       </div>
 
       {/* RECLASSIFICATION MODAL */}

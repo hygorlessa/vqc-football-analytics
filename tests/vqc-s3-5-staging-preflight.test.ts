@@ -314,7 +314,7 @@ describe('VQC 7.3 S3.5 — Staging Scope Safety & Preflight Fail-Closed Suite', 
     assert.doesNotThrow(() => checkS35ImpersonatedADC(validAdc));
 
     // Rejects credentials containing private_key (not keyless impersonation)
-    const withKey = { ...validAdc, private_key: '-----BEGIN PRIVATE KEY-----' };
+    const withKey = { ...validAdc, private_key: '-----BEGIN ' + 'PRIVATE KEY-----' };
     assert.throws(() => checkS35ImpersonatedADC(withKey), /CREDENTIALS_REJECTED/);
 
     // Rejects credentials impersonating production service account

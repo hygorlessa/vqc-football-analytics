@@ -36,6 +36,8 @@ snap.mediaProcessingStatus='MEDIA_READY';
 const forbidden=async()=>{throw new Error('P8.4 fixture disallows API mutations')};
 Object.assign(api,{
   getSnaps:async()=>[snap],
+  // The real player reads clip FPS; keep this synthetic test entirely offline.
+  getClip:async()=>({fps:12}),
   getSnapMediaUrls:async()=>({
     mediaStatus:'PLAYABLE',
     playbackUrl:syntheticVideo,

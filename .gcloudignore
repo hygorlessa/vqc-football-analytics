@@ -6,6 +6,5 @@ dist/
 .e2e-cache/
 .tmp/
 data/
-tests/
 docs/
 infra/

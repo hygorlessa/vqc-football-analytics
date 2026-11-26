@@ -9,7 +9,7 @@ import {
 import type {AiCostAgent} from '../server/analytics/costIntelligence';
 
 const ALL_AGENTS:AiCostAgent[]=[
- 'FILM_TAGGER','FORMATION_VERIFIER','TACTICAL_ANALYST','QC_VALIDATOR',
+ 'FILM_TAGGER','FORMATION_VERIFIER','FORMATION_TIEBREAK','TACTICAL_ANALYST','QC_VALIDATOR',
  'SCOUT','SPECIAL_TEAMS','MODEL_SMOKE_TEST','SINGLE_FRAME_BENCHMARK'
 ];
 
@@ -43,6 +43,17 @@ describe('P7-G10.13 Vertex multimodal model execution profiles',()=>{
    assert.ok(p('TACTICAL_ANALYST')>=p('QC_VALIDATOR'));
    assert.ok(p('FORMATION_VERIFIER')>p('SINGLE_FRAME_BENCHMARK'));
  });
+ it('runs Gemini 4 at a low thinking level with a larger output ceiling',()=>{
+   for(const agent of ALL_AGENTS){
+     const p=buildVertexExecutionProfileP7G1013('gemini-4-carbon',agent);
+     assert.equal(p.thinkingConfig?.thinkingLevel,ThinkingLevel.LOW,agent);
+     assert.ok(p.maxOutputTokens>=128,agent);
+   }
+   const cap=(agent:AiCostAgent)=>buildVertexExecutionProfileP7G1013('gemini-4-carbon',agent).maxOutputTokens;
+   // the first Carbon Film Tagger call used all 16384 tokens and answered nothing
+   assert.ok(cap('FILM_TAGGER')>16384);
+   assert.ok(cap('FORMATION_VERIFIER')>=16384&&cap('QC_VALIDATOR')>=16384&&cap('TACTICAL_ANALYST')>=16384);
+ });
  it('rejects malformed or alternate provider model identifiers',()=>{
    for(const value of ['', 'models/gemini-3.1-pro-preview',
      'javascript:evil','gemini-3.1-pro-preview;injection',
@@ -60,9 +71,11 @@ describe('P7-G10.13 Vertex multimodal model execution profiles',()=>{
    const generators=source.match(/\.models\.generateContent\(/g)||[];
    const meters=source.match(/meteredVertexCall\(/g)||[];
    const profiles=source.match(/buildVertexExecutionProfileP7G1013\(/g)||[];
-   assert.equal(generators.length,7);
-   assert.equal(meters.length,generators.length);
-   assert.equal(profiles.length,generators.length);
+   // the four agents reach the provider through one dispatcher (this.callModel), which holds a single generateContent
+   const sites=generators.length+(source.match(/this\.callModel\(client,/g)||[]).length-1;
+   assert.equal(sites,8); // the four agents, the formation tie-break read and three others
+   assert.equal(meters.length,sites);
+   assert.equal(profiles.length,sites);
    for(const agent of ALL_AGENTS){
      // SCOUT / SPECIAL_TEAMS are selected dynamically by the shared specialist.
      if(agent==='SPECIAL_TEAMS')continue;

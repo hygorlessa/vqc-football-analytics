@@ -1,5 +1,7 @@
 import crypto from 'crypto';
 import { GCPConfig } from '../config/gcpConfig';
+import { VQC_CARBON_MODEL, VQC_FLAGSHIP_MODEL, VQC_HYDROGEN_MODEL, VQC_PREVIOUS_FLAGSHIP_MODEL } from '../config/flagshipModelPricing';
+import { LEGACY_FAST_AND_VIDEO_MODELS, VQC_FAST_MODEL, VQC_VIDEO_MODEL } from './engineConfig';
 import { isSafeOpponentId } from './opponentId';
 import {
   GameRecord,
@@ -38,6 +40,7 @@ import {
   FormationCounterCard,
   ScoutPacket
 } from '../types/football';
+import { sortCalendar, type CalendarGame } from '../calendar/calendarGame';
 import { DEFAULT_ENGINE_CONFIG } from './engineConfig';
 import { INITIAL_RULE_LIBRARY } from './ruleLibrarySeed';
 import { TendencyEngine } from '../analytics/tendencyEngine';
@@ -454,6 +457,42 @@ export class FirestoreRepository {
     return record;
   }
 
+  // ---------------- TEAM CALENDAR (typed schedule, separate from film Games) ----------------
+  public static async getCalendarGames(ownerId: string): Promise<CalendarGame[]> {
+    const snap = await this.db.collection('calendarGames').where('ownerId', '==', ownerId).get();
+    return sortCalendar(snap.docs.map((d) => d.data() as CalendarGame));
+  }
+
+  public static async getCalendarGame(ownerId: string, id: string): Promise<CalendarGame | null> {
+    const doc = await this.db.collection('calendarGames').doc(id).get();
+    if (!doc.exists) return null;
+    const data = doc.data() as CalendarGame | undefined;
+    return data && data.ownerId === ownerId ? data : null;
+  }
+
+  public static async createCalendarGame(ownerId: string, game: CalendarGame): Promise<CalendarGame> {
+    await this.assertCanWriteDoc('calendarGames', game.calendarGameId, ownerId);
+    const record: CalendarGame = { ...game, ownerId, teamId: game.teamId || `team_${ownerId}` };
+    await this.db.collection('calendarGames').doc(record.calendarGameId).set(record);
+    return record;
+  }
+
+  /** `updated` is the full merged record (the route merges and validates it); a full set lets cleared fields disappear. */
+  public static async replaceCalendarGame(ownerId: string, updated: CalendarGame): Promise<CalendarGame | null> {
+    const existing = await this.getCalendarGame(ownerId, updated.calendarGameId);
+    if (!existing) return null;
+    const record: CalendarGame = { ...updated, ownerId, calendarGameId: existing.calendarGameId, createdAt: existing.createdAt };
+    await this.db.collection('calendarGames').doc(record.calendarGameId).set(record);
+    return record;
+  }
+
+  public static async deleteCalendarGame(ownerId: string, id: string): Promise<boolean> {
+    const existing = await this.getCalendarGame(ownerId, id);
+    if (!existing) return false;
+    await this.db.collection('calendarGames').doc(id).delete();
+    return true;
+  }
+
   // ---------------- CLIPS ----------------
   public static async getClips(ownerId: string, gameId?: string): Promise<ClipRecord[]> {
     let query: FirebaseFirestore.Query = this.db
@@ -711,7 +750,7 @@ export class FirestoreRepository {
   public static async updateCoachFieldLayout(
     ownerId: string, snapId: string, input: CoachFieldLayoutInput
   ): Promise<{ status: 'UPDATED'; snap: SnapMaster } | { status: 'NOT_FOUND' } |
-    { status: 'CONFLICT' } | { status: 'STALE_EVIDENCE' } | { status: 'FRAME_NOT_FOUND' }> {
+    { status: 'CONFLICT' } | { status: 'STALE_EVIDENCE' } | { status: 'FRAME_NOT_FOUND' } | { status: 'CANDIDATE_NOT_CURRENT' }> {
     const ref = this.db.collection('snaps').doc(snapId);
     return this.db.runTransaction(async tx => {
       const doc = await tx.get(ref);
@@ -728,6 +767,17 @@ export class FirestoreRepository {
       }
       if (!(current.extractedFrames || []).some(f => f.index === input.frameIndex)) {
         return { status: 'FRAME_NOT_FOUND' as const };
+      }
+      const currentCandidateIds = new Set<string>();
+      if(current.offenseCensus?.analysisRunId===current.currentAnalysisRunId&&current.offenseCensus?.evidenceVersion===evidenceVersion) {
+        for(const p of current.offenseCensus.players||[]) if(p.frameIndex===input.frameIndex&&p.candidateId) currentCandidateIds.add(p.candidateId);
+      }
+      const activeAlignment=current.defensiveAlignment?.analysisRunId===current.currentAnalysisRunId&&current.defensiveAlignment?.evidenceVersion===evidenceVersion?current.defensiveAlignment:null;
+      for(const p of activeAlignment?.dl||[]) if(p.frameIndex===input.frameIndex&&p.candidateId) currentCandidateIds.add(p.candidateId);
+      for(const p of activeAlignment?.linebackers||[]) if(p.frameIndex===input.frameIndex&&p.candidateId) currentCandidateIds.add(p.candidateId);
+      for(const p of activeAlignment?.secondary||[]) if(p.frameIndex===input.frameIndex&&p.candidateId) currentCandidateIds.add(p.candidateId);
+      if (input.players.some(p => p.candidateId && (!current.currentAnalysisRunId || !p.candidateId.startsWith(`${current.currentAnalysisRunId}:`) || !currentCandidateIds.has(p.candidateId)))) {
+        return { status: 'CANDIDATE_NOT_CURRENT' as const };
       }
       const now = new Date().toISOString();
       const coachFieldLayout: CoachFieldLayout = {
@@ -1415,13 +1465,17 @@ export class FirestoreRepository {
       return initial;
     }
     const existing = doc.data() as EngineConfig;
-    // One-time migration of the prior default. Do not clobber explicit nondefault models.
-    if (existing.geminiDeepModel === 'gemini-2.5-pro') {
-      const migrated = {...existing,geminiDeepModel:'gemini-3.1-pro-preview'};
-      await this.db.collection('engineConfigs').doc(ownerId).set({
-        geminiDeepModel:'gemini-3.1-pro-preview'
-      },{merge:true});
-      return migrated;
+    // One-time migration of the prior defaults. Do not clobber explicit nondefault models.
+    const patch: Partial<EngineConfig> = {};
+    // The deep model is whatever the paid gates accept (chosen at deploy time): any managed model name follows it.
+    if (['gemini-2.5-pro', VQC_PREVIOUS_FLAGSHIP_MODEL, VQC_CARBON_MODEL, VQC_HYDROGEN_MODEL, 'claude-sonnet-5', 'gemini-3.8-flash'].includes(existing.geminiDeepModel) && existing.geminiDeepModel !== VQC_FLAGSHIP_MODEL) {
+      patch.geminiDeepModel = VQC_FLAGSHIP_MODEL;
+    }
+    if (LEGACY_FAST_AND_VIDEO_MODELS.includes(existing.geminiFastModel)) patch.geminiFastModel = VQC_FAST_MODEL;
+    if (LEGACY_FAST_AND_VIDEO_MODELS.includes(existing.geminiVideoModel)) patch.geminiVideoModel = VQC_VIDEO_MODEL;
+    if (Object.keys(patch).length > 0) {
+      await this.db.collection('engineConfigs').doc(ownerId).set(patch, { merge: true });
+      return { ...existing, ...patch };
     }
     return existing;
   }
@@ -1603,6 +1657,7 @@ export class FirestoreRepository {
   public static async clearOwnerData(ownerId: string): Promise<void> {
     const collections = [
       'opponents',
+      'calendarGames',
       'games',
       'clips',
       'snaps',
@@ -1698,6 +1753,8 @@ export class FirestoreRepository {
     primaryColor?: string;
     secondaryColor?: string;
     accentColor?: string;
+    /** A data URL sets the logo; null removes it. */
+    logoDataUrl?: string | null;
   }, masterUserId: string): Promise<Team | null> {
     const teamRef = this.db.collection('teams').doc(teamId);
     return this.db.runTransaction(async (tx) => {
@@ -1705,7 +1762,10 @@ export class FirestoreRepository {
       if (!teamDoc.exists || (teamDoc.data() as Team).masterUserId !== masterUserId) {
         throw Object.assign(new Error('Only the current team master may update identity.'), { httpStatus: 403 });
       }
-      const team = { ...teamDoc.data() as Team, ...updates };
+      const { logoDataUrl, ...identity } = updates;
+      const team: Team = { ...teamDoc.data() as Team, ...identity };
+      if (logoDataUrl === null) delete team.logoDataUrl;
+      else if (logoDataUrl !== undefined) team.logoDataUrl = logoDataUrl;
       tx.set(teamRef, team);
       return team;
     });

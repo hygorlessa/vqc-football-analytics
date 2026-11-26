@@ -1,0 +1,57 @@
+name: VQC Security Isolation — Emulator Regression Suite
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  security-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CI: 'true'
+      NODE_ENV: test
+      GCP_PROJECT_ID: demo-vqc-offline-runner
+      GOOGLE_CLOUD_PROJECT: demo-vqc-offline-runner
+      VQC_RUN_SECURITY_ISOLATION: '1'
+      FIRESTORE_EMULATOR_HOST: '127.0.0.1:8180'
+      FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9199'
+      FIREBASE_CLI_DISABLE_UPDATE_CHECK: 'true'
+      GOOGLE_APPLICATION_CREDENTIALS: ''
+      GCP_SERVICE_ACCOUNT_KEY: ''
+      FIREBASE_TOKEN: ''
+      GEMINI_API_KEY: ''
+      GCS_BUCKET: ''
+      GCS_BUCKET_NAME: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - name: Run team-isolation and delete-cascade security regressions against dedicated emulators
+        shell: bash
+        run: |
+          node -e '
+            const fs=require("fs"),path=require("path");
+            fs.writeFileSync(process.env.RUNNER_TEMP+"/sec-emulator.json",JSON.stringify({
+              firestore:{rules:path.resolve("firestore.rules")},
+              emulators:{
+                firestore:{host:"127.0.0.1",port:8180},
+                auth:{host:"127.0.0.1",port:9199},
+                ui:{enabled:false}
+              }
+            }));
+          '
+          npm exec --yes --package=firebase-tools@15.34.0 -- firebase emulators:exec \
+            --project demo-vqc-offline-runner \
+            --config "$RUNNER_TEMP/sec-emulator.json" \
+            --only firestore,auth \
+            'node --import tsx --test --test-concurrency=1 --test-force-exit tests/vqc-delete-game.test.ts tests/vqc-security-async-handler-crash.test.ts tests/vqc-security-audit-job-id-ownership.test.ts tests/vqc-security-opponent-id-membership-forgery.test.ts tests/vqc-security-opponent-team-membership.test.ts tests/vqc-security-ownership-transfer-replay.test.ts tests/vqc-security-team-membership-on-write.test.ts'
