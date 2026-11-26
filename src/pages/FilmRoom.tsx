@@ -910,6 +910,9 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                 defensiveAlignment={currentAlignment}
                 atSnapDistribution={selectedSnap.formationGeometry?.atSnapDistribution}
                 shellPre={shellResolution?.label ?? selectedSnap.shellPre}
+                coachLayout={isLayoutCurrent(selectedSnap.coachFieldLayout, selectedSnap) ? selectedSnap.coachFieldLayout : null}
+                offenseCensus={selectedSnap.offenseCensus}
+                coachFacing={selectedSnap.filmIngestContext?.offenseDirection}
                 key={selectedSnap.snapId}
                 snapId={selectedSnap.snapId}
                 formation={selectedSnap.formation}

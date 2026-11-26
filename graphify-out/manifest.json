@@ -558,9 +558,9 @@
     "semantic_hash": ""
   },
   "package.json": {
-    "mtime": 1795089771.9306538,
-    "seen": 1795451386.8418763,
-    "ast_hash": "9ea2fad698e957be2cffeb42a62595a6",
+    "mtime": 1795469971.4568355,
+    "seen": 1795470056.5457141,
+    "ast_hash": "ee0650ddc33b58fef5051507ef8cc595",
     "semantic_hash": ""
   },
   "scripts/annotate-players-offline.py": {
@@ -858,9 +858,9 @@
     "semantic_hash": ""
   },
   "server/ai/geminiClient.ts": {
-    "mtime": 1795092028.1834652,
-    "seen": 1795451386.8419435,
-    "ast_hash": "81e1ab3bcada7c263d35e7030b1c1856",
+    "mtime": 1795469977.8742423,
+    "seen": 1795470056.545857,
+    "ast_hash": "f68b84288925751b9abd0cadc25e9fd4",
     "semantic_hash": ""
   },
   "server/ai/modelReadiness.ts": {
@@ -906,9 +906,9 @@
     "semantic_hash": ""
   },
   "server/ai/vertexExecutionProfileP7G1013.ts": {
-    "mtime": 1795091589.739556,
-    "seen": 1795451386.8419523,
-    "ast_hash": "159dfd2f65bc44edf3f2ac67f718323f",
+    "mtime": 1795469977.5320516,
+    "seen": 1795470056.5458765,
+    "ast_hash": "ffad193767b72265856e866a196c02c4",
     "semantic_hash": ""
   },
   "server/ai/vertexLedgerAuditP7G1030.ts": {
@@ -1662,9 +1662,9 @@
     "semantic_hash": ""
   },
   "shared/i18nTactical.ts": {
-    "mtime": 1795451601.5925353,
-    "seen": 1795456821.150812,
-    "ast_hash": "f108e4b80f2729c55df2b1ca9c3a0dba",
+    "mtime": 1795486931.861468,
+    "seen": 1795487030.5819924,
+    "ast_hash": "f3d4314498dc28412c8bfc4d7e1a6952",
     "semantic_hash": ""
   },
   "skills-lock.json": {
@@ -1770,9 +1770,9 @@
     "semantic_hash": ""
   },
   "src/components/field/TacticalField2D.tsx": {
-    "mtime": 1795451601.598314,
-    "seen": 1795456821.1508572,
-    "ast_hash": "bb7656a6e61e53740371b063ae2ccffb",
+    "mtime": 1795486931.5223434,
+    "seen": 1795487030.5820973,
+    "ast_hash": "3aa0ed276854d8779ac7e85398feabcc",
     "semantic_hash": ""
   },
   "src/components/field/tacticalRosters.ts": {
@@ -1908,9 +1908,9 @@
     "semantic_hash": ""
   },
   "src/pages/FilmRoom.tsx": {
-    "mtime": 1795456750.1370678,
-    "seen": 1795456821.1509008,
-    "ast_hash": "daaf133fe755f5524e55b99524f2ee6f",
+    "mtime": 1795486931.6816485,
+    "seen": 1795487030.5822136,
+    "ast_hash": "bbc25de09d8ff2df14393e5ba83d6b22",
     "semantic_hash": ""
   },
   "src/pages/GamePlanBoard.tsx": {
@@ -4704,9 +4704,9 @@
     "semantic_hash": ""
   },
   "docs/VQC_STATUS.md": {
-    "mtime": 1795452872.0783517,
-    "seen": 1795456821.151642,
-    "ast_hash": "2569dd3e0bedb19c066d9336c6a440bf",
+    "mtime": 1795457579.7402506,
+    "seen": 1795470056.5479057,
+    "ast_hash": "42634279054cecf16ae1f038a4ca8873",
     "semantic_hash": ""
   },
   "docs/VQC_V6_MASTER_SPEC.md": {
@@ -6198,15 +6198,15 @@
     "semantic_hash": ""
   },
   "src/components/field/filmTaggerFieldModel.ts": {
-    "mtime": 1794970278.2472646,
-    "seen": 1795451386.8421743,
-    "ast_hash": "407747a0e2bf34e1c1bade62d810eb87",
+    "mtime": 1795483698.937155,
+    "seen": 1795483866.084482,
+    "ast_hash": "96d92e9b1721a76b344e792956402251",
     "semantic_hash": ""
   },
   "tests/vqc-film-tagger-field-model.test.ts": {
-    "mtime": 1794970318.421838,
-    "seen": 1795451386.8423443,
-    "ast_hash": "8c091415c47d0adb45bcae7b78dba3f3",
+    "mtime": 1795483805.9932013,
+    "seen": 1795483866.0848515,
+    "ast_hash": "854264e04eb2787de66970975d6865ef",
     "semantic_hash": ""
   },
   "server/analytics/shellReconciliation.ts": {
@@ -6396,9 +6396,9 @@
     "semantic_hash": ""
   },
   "docs/VQC_RECONCILIATION_CASE_2026-11-17.md": {
-    "mtime": 1794970996.1603584,
-    "seen": 1795451386.8428988,
-    "ast_hash": "1605f5916f74997dc4e4593e604ea3bb",
+    "mtime": 1795481182.0003142,
+    "seen": 1795483866.085997,
+    "ast_hash": "820658f3a8affb2720f1aac134e776a0",
     "semantic_hash": ""
   },
   "docs/VQC_SHELL_RECONCILIATION_SPEC.md": {
@@ -6419,10 +6419,28 @@
     "ast_hash": "03a89507b6c6f7ec537d5a2f8fadb6f0",
     "semantic_hash": ""
   },
+  "src/components/field/CoachMarkedField2D.tsx": {
+    "mtime": 1795486919.2314513,
+    "seen": 1795487030.5820944,
+    "ast_hash": "241cac8beff5eadb10d9340c650ec72d",
+    "semantic_hash": ""
+  },
+  "src/components/field/coachMarkedFieldModel.ts": {
+    "mtime": 1795486919.0255983,
+    "seen": 1795487030.582103,
+    "ast_hash": "91cf49e08e1f954a394370ef14f12f76",
+    "semantic_hash": ""
+  },
+  "tests/vqc-coach-marked-field.test.ts": {
+    "mtime": 1795486970.0822887,
+    "seen": 1795487030.582445,
+    "ast_hash": "aaf58fc26c31a9672347b331d09e0c77",
+    "semantic_hash": ""
+  },
   "package-lock.json": {
-    "mtime": 1795089771.962734,
-    "seen": 1795451386.8430111,
-    "ast_hash": "8010d65cb0f0f80f9cf3875c3245303f",
+    "mtime": 1795469971.4845512,
+    "seen": 1795470056.5481195,
+    "ast_hash": "800721b19c1b786eef2205644c7151ba",
     "semantic_hash": ""
   },
   "tools/vqc-ci-media/package-lock.json": {

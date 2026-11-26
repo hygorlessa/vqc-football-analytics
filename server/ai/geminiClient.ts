@@ -150,7 +150,7 @@ export class GeminiAIService {
   private static getVertexClient(): GoogleGenAI {
     if (!this.clientInstance) {
       const project = GCPConfig.getProjectId();
-      // Gemini 3.1 Pro Preview is served through the Vertex global endpoint.
+      // The Gemini 3.x/4 models are served through the Vertex global endpoint.
       // Keep Firestore and GCS in their existing regions; only generative inference is global.
       const location = process.env.VQC_VERTEX_INFERENCE_LOCATION || 'global';
 
@@ -1750,7 +1750,7 @@ Return strictly JSON matching these exact enum options:
   }
 
   /**
-   * Stage 3: QC Validator (gemini-2.5-pro via Vertex AI)
+   * Stage 3: QC Validator (the paid flagship model via Vertex AI)
    * Receives the gs:// snap video sub-clip + 12 gs:// extracted JPEG frames + observations + tactical analysis.
    * Performs adversarial quality control and sets analytics inclusion weight + field-level confidence caps.
    */
