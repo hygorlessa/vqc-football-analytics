@@ -26,7 +26,9 @@ export interface FilmIngestContext {
   cameraAngle: 'WIDE' | 'SIDELINE' | 'ENDZONE' | 'ALL-22' | 'DRONE' | 'TV' | 'HANDHELD' | 'OTHER' | 'UNKNOWN';
   offenseJerseyColor: 'WHITE' | 'BLACK' | 'RED' | 'BLUE' | 'NAVY' | 'GREEN' | 'YELLOW' | 'ORANGE' | 'PURPLE' | 'GRAY' | 'MAROON' | 'OTHER' | 'UNKNOWN';
   defenseJerseyColor: 'WHITE' | 'BLACK' | 'RED' | 'BLUE' | 'NAVY' | 'GREEN' | 'YELLOW' | 'ORANGE' | 'PURPLE' | 'GRAY' | 'MAROON' | 'OTHER' | 'UNKNOWN';
-  source: 'COACH_PREUPLOAD';
+  /** Coach-declared direction of the offense on the screen; absent when the coach did not say. */
+  offenseDirection?: 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'UNKNOWN';
+  source: 'COACH_PREUPLOAD' | 'COACH_EDIT';
 }
 export type FilmQuality =
   | 'A — EXCELLENT'
@@ -277,6 +279,8 @@ export interface FormationVerificationRecord {
   correctedFormationFamily: string;
   correctedFormation: string;
   geometry: FormationGeometry;
+  /** The verifier's own per-player census (AI hypothesis), kept so a coach can see which player differs. */
+  census?: import('../football/playerCensus').OffenseCensus;
   issues: string[];
   explanation: string;
   modelName: string;
@@ -611,6 +615,8 @@ export interface SnapMaster {
   filmAngle: FilmAngle;
   filmQuality: FilmQuality;
   filmIngestContext?: FilmIngestContext;
+  /** Coach shell reviews, one record per analysis execution; agent readings are never rewritten (see shellReconciliation.ts). */
+  shellReviews?: import('../analytics/shellReconciliation').ShellReconciliationRecord[];
   isSpecialTeams: boolean;
   stType?: STType;
   // Offensive Structure
@@ -636,6 +642,10 @@ export interface SnapMaster {
   front: DefensiveFront;
   boxCount: number | null;
   dlTechniques?: string;
+  /** AI hypothesis of nickel side, DL techniques and LB spots; see server/football/defensiveAlignment.ts. */
+  defensiveAlignment?: import('../football/defensiveAlignment').DefensiveAlignment;
+  /** Film Tagger's per-player offensive census (AI hypothesis); the formation counts are derived from it. */
+  offenseCensus?: import('../football/playerCensus').OffenseCensus;
   shellPre: SafetyShell;
   rotation: string;
   coverageFamily: string;
@@ -1524,9 +1534,9 @@ export interface EngineConfig {
   strongMinLift: number; // default 1.35
   topGamePlanPatterns: number; // default 15
   includeExploratoryMedium?: boolean; // default true
-  geminiFastModel: string; // default gemini-2.5-flash
-  geminiDeepModel: string; // default gemini-3.1-pro-preview (the model the paid Vertex gates accept)
-  geminiVideoModel: string; // default gemini-2.5-flash
+  geminiFastModel: string; // default gemini-3.8-flash
+  geminiDeepModel: string; // default gemini-4-hydrogen (the model the paid Vertex gates accept)
+  geminiVideoModel: string; // default gemini-4-hydrogen
 }
 
 export type UploadStatus = 'PENDING' | 'UPLOADING' | 'UPLOADED' | 'FAILED';
@@ -1616,6 +1626,8 @@ export interface Team {
   primaryColor?: string;
   secondaryColor?: string;
   accentColor?: string;
+  /** Optional team logo as a small data URL (PNG, JPEG or WebP), validated on the server. */
+  logoDataUrl?: string;
   programLevel: 'PRO' | 'COLLEGE' | 'HIGH_SCHOOL' | 'AMATEUR';
   season: string;
   activeDefensivePlaybookId?: string;

@@ -9,7 +9,7 @@ const fixedDate=new Date('2026-10-26T16:05:00.000Z');
 const context={
   ownerId:'SYNTHETIC-OWNER',gameId:'SYNTHETIC-GAME',
   snapId:'SYNTHETIC-SNAP',analysisRunId:'SYNTHETIC-ANALYSIS-RUN',
-  agent:'FILM_TAGGER' as const,modelName:'gemini-3.1-pro-preview',
+  agent:'FILM_TAGGER' as const,modelName:'gemini-4-hydrogen',
   evidenceVersion:1,requestId:'VQC-SYNTHETIC-STABLE-REQUEST-001'
 };
 const operator={
@@ -75,6 +75,7 @@ describe('P7-G10.26 central paid Vertex fail-closed admission',()=>{
     assert.equal(x.request.period,'2026-10');
     assert.equal(x.request.ownerId,context.ownerId);
     assert.equal(x.request.requestId,context.requestId);
+    // every attempt reserves against the full Gemini envelope
     assert.equal(x.request.knownInputCeilingTokens,1_048_576);
     assert.equal(x.request.knownOutputCeilingTokens,65_536);
     assert.equal(x.maxMonthlyCapCents,125);
@@ -91,11 +92,11 @@ describe('P7-G10.26 central paid Vertex fail-closed admission',()=>{
     assert.notEqual(a,build('RUN-1',2));
     assert.equal(derivePaidVertexStageRequestIdP7G1026(snap,null,1,'FILM_TAGGER'),undefined);
   });
-  it('routes all seven generateContent sites through the protected meter',()=>{
+  it('routes all eight generateContent sites through the protected meter',()=>{
     const ai=readFileSync(new URL('../server/ai/geminiClient.ts',import.meta.url),'utf8');
     const meter=readFileSync(new URL('../server/services/aiUsageMeter.ts',import.meta.url),'utf8');
-    assert.equal((ai.match(/models\.generateContent\(/g)||[]).length,7);
-    assert.equal((ai.match(/meteredVertexCall\(/g)||[]).length,7);
+    assert.equal((ai.match(/models\.generateContent\(/g)||[]).length+(ai.match(/this\.callModel\(client,/g)||[]).length-1,8);
+    assert.equal((ai.match(/meteredVertexCall\(/g)||[]).length,8);
     assert.match(meter,/preparePaidVertexAdmissionP7G1026/);
     const executor=readFileSync(new URL('../server/services/vertexReservedExecutorP7G1027.ts',import.meta.url),'utf8');
     assert.match(meter,/reserve:\(\)=>reserveVertexBudgetAtomicP7G1025/);

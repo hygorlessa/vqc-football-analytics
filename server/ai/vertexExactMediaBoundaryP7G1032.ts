@@ -5,7 +5,7 @@
  */
 import type {Part} from '@google/genai';
 import type {SnapMaster} from '../types/football';
-import {validateVertexMediaEnvelopeP7G1031} from './vertexMediaEnvelopeP7G1031';
+import {validateVertexMediaEnvelopeP7G1031,VQC_VERTEX_MEDIA_ENVELOPE_P7G1031} from './vertexMediaEnvelopeP7G1031';
 
 export type ProposedPaidMediaP7G1032={
   snap:SnapMaster;
@@ -27,6 +27,10 @@ export class ExactMediaCheckErrorP7G1032 extends Error{
   }
 }
 const deny=(code:string):never=>{throw new ExactMediaCheckErrorP7G1032(code);};
+// Sized for the 24-frame plan (VQC_VERTEX_MEDIA_ENVELOPE_P7G1031.maxFrames) plus one video.
+const MAX_MEDIA_FILES=1+VQC_VERTEX_MEDIA_ENVELOPE_P7G1031.maxFrames;
+const MAX_MEDIA_PARTS=2*MAX_MEDIA_FILES+4;
+const MAX_CAPTION_BYTES=16384;
 
 /**
  * Called inside meteredVertexCall for every film/video agent. Uses the SAME
@@ -40,7 +44,8 @@ export function verifyExactPaidMediaSelectionP7G1032(input:{
   const {snap,parts}=input.proposed;
   if(!input.trustedBucket)
     return deny('VQC_EXACT_MEDIA_TRUSTED_BUCKET_REQUIRED');
-  if(!snap||!Array.isArray(parts)||parts.length<1||parts.length>40)
+  // 24 canonical frames are two parts each (the still and its caption), plus at most one video: 49, with room to spare.
+  if(!snap||!Array.isArray(parts)||parts.length<1||parts.length>MAX_MEDIA_PARTS)
     return deny('VQC_EXACT_MEDIA_PARTS_INVALID');
   const media: Array<{uri:string;mime:string}> = [];
   let bytes=0;
@@ -56,7 +61,7 @@ export function verifyExactPaidMediaSelectionP7G1032(input:{
       media.push({uri:data.fileUri,mime:data.mimeType});
     }else if(typeof part.text==='string'&&!part.inlineData&&!part.functionCall&&!part.functionResponse){
       bytes+=Buffer.byteLength(part.text,'utf8');
-      if(bytes>8192)return deny('VQC_EXACT_MEDIA_CAPTION_TOO_LARGE');
+      if(bytes>MAX_CAPTION_BYTES)return deny('VQC_EXACT_MEDIA_CAPTION_TOO_LARGE');
     }else{
       return deny('VQC_EXACT_MEDIA_UNSUPPORTED_PART');
     }
@@ -64,7 +69,7 @@ export function verifyExactPaidMediaSelectionP7G1032(input:{
   if(media.length<1)return deny('VQC_EXACT_MEDIA_NO_FILE_PARTS');
   const seen=new Set<string>();
   const video=media.filter(m=>m.mime==='video/mp4');
-  if(video.length>1||media.length>13||media.some(m=>
+  if(video.length>1||media.length>MAX_MEDIA_FILES||media.some(m=>
     m.mime!=='video/mp4'&&m.mime!=='image/jpeg'))
     return deny('VQC_EXACT_MEDIA_TYPE_OR_COUNT_INVALID');
   if(video.length===1 &&

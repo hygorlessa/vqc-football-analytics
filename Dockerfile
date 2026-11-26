@@ -9,6 +9,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY package.json package-lock.json ./
+# Patched picomatch tarball referenced by package.json (see vendor/README.md); it must exist before `npm ci`.
+COPY vendor ./vendor
 RUN npm ci
 
 COPY . .
@@ -66,6 +68,7 @@ ENV NODE_ENV=production
 ENV PORT=8080
 
 COPY package.json package-lock.json ./
+COPY vendor ./vendor
 RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist

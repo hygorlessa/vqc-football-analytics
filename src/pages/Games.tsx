@@ -261,7 +261,7 @@ export const Games: React.FC<Props> = ({ onOpenFilmRoom }) => {
       const created = await api.createGame(buildCreateGamePayload({
         opponent: newOpponent,
         season: newSeason,
-        date: new Date().toISOString().split('T')[0],
+        date: new Date().toLocaleDateString('en-CA'), // the coach's local day as YYYY-MM-DD
         location: newLocation as 'Home' | 'Away' | 'Neutral',
         targetUnit: newUnit,
         notes: newNotes

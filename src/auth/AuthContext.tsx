@@ -5,6 +5,7 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signInWithPopup,
+  sendPasswordResetEmail,
   GoogleAuthProvider,
   signOut as firebaseSignOut,
   updateProfile
@@ -104,6 +105,8 @@ interface AuthContextValue {
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string, displayName?: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
+  /** Sends Firebase's password reset e-mail. Resolves the same way whether or not the account exists. */
+  sendPasswordReset: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   getIdToken: () => Promise<string | null>;
 }
@@ -172,6 +175,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await signInWithPopup(auth, provider);
   };
 
+  const sendPasswordReset = async (email: string) => {
+    setError(null);
+    const auth = await initFirebaseAuth();
+    if (!auth) throw new Error('Firebase Authentication is not configured.');
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+    } catch (err: any) {
+      // A malformed address is the caller's mistake; anything else (including "user not found") must not reveal
+      // whether an account exists, so it looks like success.
+      if (err?.code === 'auth/invalid-email') throw err;
+      if (err?.code === 'auth/too-many-requests' || err?.code === 'auth/network-request-failed') throw err;
+    }
+  };
+
   const signOut = async () => {
     setError(null);
     const result = await executeSignOutWithMediaCleanup();
@@ -196,6 +213,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         signInWithEmail,
         signUpWithEmail,
         signInWithGoogle,
+        sendPasswordReset,
         signOut,
         getIdToken
       }}

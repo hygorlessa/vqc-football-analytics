@@ -17,6 +17,7 @@ data/
 scripts/track-player-interactive.py
 /tools/staging-s1/dist/
 .superpowers/
+.staging-auth-ledger.json
 
 
 # graphify: machine-local cache and build state (absolute paths, mtimes)

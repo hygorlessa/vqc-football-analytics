@@ -276,10 +276,11 @@ describe('VQC 7.3 S3.5 — Dedicated GCS Staging Preparation & Safety Contracts 
 
   // 14. URLs assinadas e segredos não são expostos em logs
   it('14. Secrets, private keys, access tokens, and signed URL signatures are redacted in logs', () => {
+    const fakePemHeader = '-----BEGIN ' + 'PRIVATE KEY-----';
     const rawLog = [
       'Generated V4 signed URL: https://storage.googleapis.com/vqc-film-staging/file.jpg?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Signature=abcdef1234567890deadbeef',
       'Bearer token ya29.a0AfH6SMBx1234567890abcdef obtained from ADC',
-      '"private_key": "-----BEGIN PRIVATE KEY-----\\nMIIEvgIBADANBgk---\\n-----END PRIVATE KEY-----\\n"',
+      `"private_key": "${fakePemHeader}\\nMIIEvgIBADANBgk---\\n-----END PRIVATE KEY-----\\n"`,
       'Operator token VQC-S35-STAGING-AUTH-20261023-A1B2C3D4-E5F6G7H8-1234-5678 utilized for session'
     ].join('\n');
 
@@ -289,7 +290,7 @@ describe('VQC 7.3 S3.5 — Dedicated GCS Staging Preparation & Safety Contracts 
     assert(sanitized.includes('X-Goog-Signature=[REDACTED]'), 'Redaction placeholder present');
     assert(!sanitized.includes('ya29.a0AfH6SMBx1234567890abcdef'), 'Access token must be redacted');
     assert(sanitized.includes('ya29.[REDACTED_ACCESS_TOKEN]'), 'Access token redacted');
-    assert(!sanitized.includes('-----BEGIN PRIVATE KEY-----'), 'Private key must be redacted');
+    assert(!sanitized.includes(fakePemHeader), 'Private key must be redacted');
     assert(!sanitized.includes('1234-5678 utilized'), 'Full operator token must be redacted');
   });
 });

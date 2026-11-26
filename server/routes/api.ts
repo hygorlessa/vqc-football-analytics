@@ -20,6 +20,11 @@ import {yardNumberReadingConfig,runYardNumberReading,YardNumberRequestCalibratio
 import {findDuplicateSnap} from '../football/duplicateSnap';
 import {findPristinePlaceholder} from '../../shared/placeholderSnap';
 import { GamePlanEngine } from '../analytics/gamePlanEngine';
+import {
+  CreateCalendarGameInputSchema,
+  UpdateCalendarGameInputSchema,
+  applyCalendarPatch
+} from '../calendar/calendarGame';
 import { handleCopilotAsk } from '../analytics/copilotRequest';
 import { appendCopilotQaLog } from '../services/copilotQaLog';
 import { ExcelExportService } from '../exports/excelService';
@@ -47,6 +52,8 @@ import { GCPConfig } from '../config/gcpConfig';
 import { buildAdvanceScoutBrief, buildSpecialTeamsBrief } from '../curriculum/evidenceAgents';
 import { buildMultimodalReview } from '../analytics/multimodalReview';
 import { assessRecordedSnapMomentConfirmation } from '../analytics/snapMomentConfirmation';
+import { OffenseDirectionSchema, withOffenseDirection } from '../analytics/filmIngestContext';
+import { recordShellReview, ShellReviewRequestSchema } from '../analytics/shellReconciliation';
 import { FilmIngestContextSchema, CAMERA_ANGLE_FILM_MAP, filmIngestHint } from '../analytics/filmIngestContext';
 import { assessCoachFormationReference, type CoachFormationReference } from '../analytics/coachFormationReference';
 import {assessFormationOntologySubmission,type StoredFormationOntologyAnnotation} from '../football/formationOntologySubmissionP7G104';
@@ -61,6 +68,7 @@ import { buildTacticalDossier } from '../analytics/tacticalDossier';
 import { requireTeamAuth, requireTeamMaster, callerMayUseTeam, respondTeamMembershipRequired } from '../middleware/teamAuth';
 import { forwardAsyncErrors } from '../middleware/asyncErrors';
 import { FormationCounterMatrixEngine } from '../analytics/formationCounterMatrixEngine';
+import { toLiveTendencyRows } from '../analytics/liveFormationTendency';
 import {
   FormationTemplateMutationSchema,
   PlayDiagramMutationSchema,
@@ -826,6 +834,72 @@ router.post('/opponents', async (req: Request, res: Response) => {
   }
 });
 
+// ---------------- TEAM CALENDAR ----------------
+router.get('/calendar', async (req: Request, res: Response) => {
+  try {
+    res.json(await FirestoreRepository.getCalendarGames(req.user!.uid));
+  } catch (err: any) {
+    sendRouteError(res, err, 'Failed to fetch the calendar');
+  }
+});
+
+/** A linked film game must be the caller's own: the link never reaches across owners. */
+async function linkedGameProblem(uid: string, linkedGameId: string | undefined): Promise<string | null> {
+  if (!linkedGameId) return null;
+  return (await FirestoreRepository.getGameById(uid, linkedGameId)) ? null : 'Linked film game not found.';
+}
+
+router.post('/calendar', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const parsed = CreateCalendarGameInputSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid calendar game.', details: parsed.error.issues });
+    const dto = parsed.data;
+    if (dto.teamId && !(await callerMayUseTeam(req.user!, dto.teamId))) return respondTeamMembershipRequired(res);
+    const problem = await linkedGameProblem(uid, dto.linkedGameId);
+    if (problem) return res.status(404).json({ error: problem });
+    const now = new Date().toISOString();
+    const { calendarGameId, ...rest } = dto;
+    const created = await FirestoreRepository.createCalendarGame(uid, {
+      ...rest, calendarGameId: calendarGameId || `CAL-${crypto.randomUUID()}`, ownerId: uid, createdAt: now, updatedAt: now
+    });
+    res.status(201).json(created);
+  } catch (err: any) {
+    sendRouteError(res, err, 'Failed to create the calendar game');
+  }
+});
+
+router.patch('/calendar/:id', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const parsed = UpdateCalendarGameInputSchema.safeParse(req.body || {});
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid calendar update.', details: parsed.error.issues });
+    const existing = await FirestoreRepository.getCalendarGame(uid, req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Calendar game not found.' });
+    const patch = parsed.data;
+    if (patch.teamId && !(await callerMayUseTeam(req.user!, patch.teamId))) return respondTeamMembershipRequired(res);
+    const merged = applyCalendarPatch(existing, patch, new Date().toISOString());
+    if (!merged) return res.status(400).json({ error: 'Informe os dois placares ou nenhum.' });
+    const problem = await linkedGameProblem(uid, patch.linkedGameId || undefined);
+    if (problem) return res.status(404).json({ error: problem });
+    const saved = await FirestoreRepository.replaceCalendarGame(uid, merged);
+    if (!saved) return res.status(404).json({ error: 'Calendar game not found.' });
+    res.json(saved);
+  } catch (err: any) {
+    sendRouteError(res, err, 'Failed to update the calendar game');
+  }
+});
+
+router.delete('/calendar/:id', async (req: Request, res: Response) => {
+  try {
+    const removed = await FirestoreRepository.deleteCalendarGame(req.user!.uid, req.params.id);
+    if (!removed) return res.status(404).json({ error: 'Calendar game not found.' });
+    res.json({ message: 'Calendar game deleted.' });
+  } catch (err: any) {
+    sendRouteError(res, err, 'Failed to delete the calendar game');
+  }
+});
+
 // ---------------- SNAPS ----------------
 router.get('/snaps', async (req: Request, res: Response) => {
   try {
@@ -1055,6 +1129,9 @@ router.put('/snaps/:id/field-layout', async (req: Request, res: Response) => {
     });
     if (result.status === 'FRAME_NOT_FOUND') return res.status(422).json({
       error: 'O frame escolhido não pertence a este snap.', errorCode: 'FIELD_LAYOUT_FRAME_NOT_FOUND'
+    });
+    if (result.status === 'CANDIDATE_NOT_CURRENT') return res.status(409).json({
+      error: 'Um candidato foi alterado desde a revisão. Recarregue o Film Tagger e confira os vínculos.', errorCode: 'FIELD_LAYOUT_CANDIDATE_STALE'
     });
     res.setHeader('Cache-Control', 'private, no-store');
     return res.json(result.snap);
@@ -1463,6 +1540,67 @@ router.post('/snaps/:id/confirm-snap-moment', async (req: Request, res: Response
     return res.json({ snap: updated, alreadyConfirmed: decision.alreadyConfirmed, framesNeedRefresh: decision.framesNeedRefresh });
   } catch (err: any) {
     return res.status(500).json({ error: err?.message || 'Snap moment confirmation failed', errorCode: 'SNAP_CONFIRMATION_FAILED' });
+  }
+});
+
+/**
+ * The coach tells which way the offense moves on the screen (UP/DOWN/LEFT/RIGHT, or UNKNOWN to clear it). It is a fact the coach
+ * can see in one glance, and with it the agents and the server never have to guess the orientation. No AI call, no spend;
+ * it applies to the NEXT analysis (what was read before keeps the orientation it was read with).
+ */
+router.post('/snaps/:id/offense-direction', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const parsed = OffenseDirectionSchema.safeParse(req.body?.direction);
+    if (!parsed.success) return res.status(400).json({ error: 'direction must be UP, DOWN, LEFT, RIGHT or UNKNOWN', errorCode: 'OFFENSE_DIRECTION_INVALID' });
+    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) return res.status(404).json({ error: 'Snap not found', errorCode: 'SNAP_NOT_FOUND' });
+    const updated = await FirestoreRepository.updateSnap(uid, snap.snapId,
+      { filmIngestContext: withOffenseDirection(snap.filmIngestContext, parsed.data) },
+      `Coach declared the offense direction on screen: ${parsed.data}.`,
+      req.user!.email || uid);
+    if (!updated) return res.status(404).json({ error: 'Snap not found', errorCode: 'SNAP_NOT_FOUND' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ snap: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Could not save the offense direction', errorCode: 'OFFENSE_DIRECTION_FAILED' });
+  }
+});
+
+/**
+ * The coach records the pre-snap shell (1-HIGH / 2-HIGH / UNKNOWN) seen on a frame. The decision is appended to the record of the
+ * CURRENT analysis execution; the Film Tagger and Tactical Analyst readings are never rewritten. No AI call, no spend.
+ */
+router.post('/snaps/:id/shell-review', async (req: Request, res: Response) => {
+  try {
+    const uid = req.user!.uid;
+    const parsed = ShellReviewRequestSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid shell review', errorCode: 'SHELL_REVIEW_INVALID', issues: parsed.error.issues.map(i => i.message) });
+    const snap = await FirestoreRepository.getSnapById(uid, req.params.id);
+    if (!snap) return res.status(404).json({ error: 'Snap not found', errorCode: 'SNAP_NOT_FOUND' });
+    if (!snap.currentAnalysisRunId) return res.status(409).json({ error: 'Run the analysis first: the review is tied to an analysis execution', errorCode: 'SHELL_REVIEW_NO_RUN' });
+    const evidenceVersion = snap.evidenceVersion ?? 1;
+    const tactical = (await FirestoreRepository.getTacticalAnalyses(uid, snap.snapId))
+      .find(t => t.analysisRunId === snap.currentAnalysisRunId && t.evidenceVersion === evidenceVersion);
+    const reviewer = req.user!.email || uid;
+    let shellReviews;
+    try {
+      shellReviews = recordShellReview({
+        existing: snap.shellReviews, clipId: snap.clipId || snap.clipFile, snapId: snap.snapId,
+        analysisRunId: snap.currentAnalysisRunId, evidenceVersion,
+        taggerShell: snap.shellPre, tacticalText: tactical?.observedAction, request: parsed.data,
+        reviewer, decidedAt: new Date().toISOString()
+      });
+    } catch (e: any) {
+      return res.status(400).json({ error: 'Shell review rejected: ' + (e?.issues?.map((i: any) => i.message).join('; ') || e?.message), errorCode: 'SHELL_REVIEW_REJECTED' });
+    }
+    const updated = await FirestoreRepository.updateSnap(uid, snap.snapId, { shellReviews },
+      `Coach recorded the pre-snap shell review: ${parsed.data.label}.`, reviewer);
+    if (!updated) return res.status(404).json({ error: 'Snap not found', errorCode: 'SNAP_NOT_FOUND' });
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.json({ snap: updated });
+  } catch (err: any) {
+    return res.status(500).json({ error: err?.message || 'Could not save the shell review', errorCode: 'SHELL_REVIEW_FAILED' });
   }
 });
 
@@ -3658,7 +3796,8 @@ router.get(
         opponent,
         totalAuditedSnaps: snaps.length,
         activePlaybookId: activePlaybook ? activePlaybook.playbookId : null,
-        cards
+        cards,
+        liveRows: toLiveTendencyRows(snaps)
       });
     } catch (err: any) {
       res.status(500).json({ error: 'Failed to generate formation matrix' });

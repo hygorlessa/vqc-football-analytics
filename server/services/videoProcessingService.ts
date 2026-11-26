@@ -26,23 +26,36 @@ export interface SnapFrameOffsetSpec {
 }
 
 /**
- * High-density 12-frame football coaching sequence around Snap Moment (T=0):
- * Captures pre-snap alignment/motion, ball snap, initial OL/DL keys, safety rotation,
- * route stem/concept development, QB decision/throw, and play finish.
+ * High-density 24-frame football coaching sequence around Snap Moment (T=0). More stills than before so the read does not
+ * depend on the video alone: eight pre-snap stills show the alignment and any shift, the snap and
+ * early post-snap stills show keys and first steps, then the concept, the decision and the finish.
+ * The twelve original offsets are all still present, so frame-delta citations (milestones 0, .25, .5, .75, 1, 1.5, 2, 3) hold.
  */
 export const CANONICAL_SNAP_FRAME_OFFSETS: SnapFrameOffsetSpec[] = [
+  { offsetSeconds: -2.0, offsetFromSnapSeconds: -2.0, label: 'T-2.00s Pre-Snap Alignment', phase: 'PRE-SNAP' },
+  { offsetSeconds: -1.75, offsetFromSnapSeconds: -1.75, label: 'T-1.75s Pre-Snap Alignment', phase: 'PRE-SNAP' },
   { offsetSeconds: -1.5, offsetFromSnapSeconds: -1.5, label: 'T-1.50s Pre-Snap Alignment', phase: 'PRE-SNAP' },
+  { offsetSeconds: -1.25, offsetFromSnapSeconds: -1.25, label: 'T-1.25s Pre-Snap Alignment', phase: 'PRE-SNAP' },
+  { offsetSeconds: -1.0, offsetFromSnapSeconds: -1.0, label: 'T-1.00s Pre-Snap Alignment', phase: 'PRE-SNAP' },
   { offsetSeconds: -0.75, offsetFromSnapSeconds: -0.75, label: 'T-0.75s Motion / Shift', phase: 'PRE-SNAP' },
+  { offsetSeconds: -0.5, offsetFromSnapSeconds: -0.5, label: 'T-0.50s Motion / Shift', phase: 'PRE-SNAP' },
   { offsetSeconds: -0.25, offsetFromSnapSeconds: -0.25, label: 'T-0.25s Final Pre-Snap Shell', phase: 'PRE-SNAP' },
   { offsetSeconds: 0.0, offsetFromSnapSeconds: 0.0, label: 'T=0.00s Ball Snap', phase: 'SNAP' },
   { offsetSeconds: 0.125, offsetFromSnapSeconds: 0.125, label: 'T+0.125s Initial OL/DL Keys', phase: 'EARLY POST-SNAP' },
   { offsetSeconds: 0.25, offsetFromSnapSeconds: 0.25, label: 'T+0.25s First Step / Leverage', phase: 'EARLY POST-SNAP' },
+  { offsetSeconds: 0.375, offsetFromSnapSeconds: 0.375, label: 'T+0.375s First Step / Leverage', phase: 'EARLY POST-SNAP' },
   { offsetSeconds: 0.5, offsetFromSnapSeconds: 0.5, label: 'T+0.50s Safety Rotation / Run Fit', phase: 'EARLY POST-SNAP' },
+  { offsetSeconds: 0.625, offsetFromSnapSeconds: 0.625, label: 'T+0.625s Safety Rotation / Run Fit', phase: 'EARLY POST-SNAP' },
   { offsetSeconds: 0.75, offsetFromSnapSeconds: 0.75, label: 'T+0.75s Route Stem / Rush Lane', phase: 'CONCEPT DEVELOPMENT' },
   { offsetSeconds: 1.0, offsetFromSnapSeconds: 1.0, label: 'T+1.00s Concept Window', phase: 'CONCEPT DEVELOPMENT' },
+  { offsetSeconds: 1.25, offsetFromSnapSeconds: 1.25, label: 'T+1.25s Concept Window', phase: 'CONCEPT DEVELOPMENT' },
   { offsetSeconds: 1.5, offsetFromSnapSeconds: 1.5, label: 'T+1.50s Top of Drop / Break', phase: 'DECISION / THROW' },
+  { offsetSeconds: 1.75, offsetFromSnapSeconds: 1.75, label: 'T+1.75s Top of Drop / Break', phase: 'DECISION / THROW' },
   { offsetSeconds: 2.0, offsetFromSnapSeconds: 2.0, label: 'T+2.00s Pocket / Delivery', phase: 'DECISION / THROW' },
-  { offsetSeconds: 3.0, offsetFromSnapSeconds: 3.0, label: 'T+3.00s Catch Point / Finish', phase: 'FINISH / AFTERMATH' }
+  { offsetSeconds: 2.5, offsetFromSnapSeconds: 2.5, label: 'T+2.50s Pocket / Delivery', phase: 'DECISION / THROW' },
+  { offsetSeconds: 3.0, offsetFromSnapSeconds: 3.0, label: 'T+3.00s Catch Point / Finish', phase: 'FINISH / AFTERMATH' },
+  { offsetSeconds: 3.5, offsetFromSnapSeconds: 3.5, label: 'T+3.50s Catch Point / Finish', phase: 'FINISH / AFTERMATH' },
+  { offsetSeconds: 4.0, offsetFromSnapSeconds: 4.0, label: 'T+4.00s Catch Point / Finish', phase: 'FINISH / AFTERMATH' }
 ];
 
 export const CANONICAL_SNAP_FRAME_SPECS = CANONICAL_SNAP_FRAME_OFFSETS;

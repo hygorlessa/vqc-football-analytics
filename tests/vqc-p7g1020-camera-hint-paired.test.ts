@@ -33,11 +33,11 @@ function pair(n:number,options:{
       formation:options.reference??'TRIPS LEFT',evidenceFrameSha256:frameSHA,
       reviewStatus:'COACH_REVIEWED'},
     baseline:{analysisRunId:'SYNTHETIC-B-'+n,
-      modelId:'gemini-3.1-pro-preview',promptTemplateSha256:PROMPT,
+      modelId:'gemini-4-hydrogen',promptTemplateSha256:PROMPT,
       generationConfigSha256:CONFIG,frameSha256:frameSHA,
       hintMode:'NO_CAMERA_HINT',prediction:validPrediction(options.before??'UNKNOWN')},
     cameraHinted:{analysisRunId:'SYNTHETIC-H-'+n,
-      modelId:'gemini-3.1-pro-preview',promptTemplateSha256:PROMPT,
+      modelId:'gemini-4-hydrogen',promptTemplateSha256:PROMPT,
       generationConfigSha256:CONFIG,frameSha256:frameSHA,
       hintMode:'COACH_CAMERA_HINT',prediction:validPrediction(options.after??'TRIPS LEFT')}
   };

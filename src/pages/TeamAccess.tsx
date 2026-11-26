@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { api } from '../api/client';
 import { useLocale } from '../i18n/LocaleContext';
 import { extractInviteToken, useTeamContext } from '../teams/TeamContext';
+import { TeamLogoField } from '../components/TeamLogoField';
 
 function clearInviteFromUrl(): void {
   const url = new URL(window.location.href);
@@ -15,6 +16,7 @@ export const TeamAccess: React.FC<{ onContinue?: () => void }> = ({ onContinue }
   const inviteToken = extractInviteToken(typeof window === 'undefined' ? '' : window.location.search);
   const [name, setName] = useState('');
   const [primaryColor, setPrimaryColor] = useState('');
+  const [logo, setLogo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -24,7 +26,7 @@ export const TeamAccess: React.FC<{ onContinue?: () => void }> = ({ onContinue }
     setBusy(true);
     setError('');
     try {
-      const team = await api.createTeam({ name: name.trim(), primaryColor });
+      const team = await api.createTeam({ name: name.trim(), primaryColor, ...(logo ? { logoDataUrl: logo } : {}) });
       selectTeam(team.teamId);
       await reloadTeams();
     } catch (reason) {
@@ -101,6 +103,7 @@ export const TeamAccess: React.FC<{ onContinue?: () => void }> = ({ onContinue }
                   <span className="font-mono text-sm">{primaryColor || tr('Escolha uma cor')}</span>
                 </span>
               </label>
+              <div className="mt-4"><TeamLogoField value={logo} onChange={setLogo} disabled={busy} /></div>
               <button disabled={busy || !name.trim() || !primaryColor} className="mt-6 w-full rounded-lg bg-cyan-400 px-4 py-2.5 font-semibold text-slate-950 disabled:cursor-not-allowed disabled:opacity-40">{busy ? tr('Criando…') : tr('Criar equipe')}</button>
             </form>
             <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6">

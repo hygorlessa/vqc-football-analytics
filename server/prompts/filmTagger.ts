@@ -4,7 +4,7 @@ import { FORMATION_ONTOLOGY_PROTOCOL } from './formationOntologyProtocol';
 import { VQC_BOOK_FORMATION_MEMORY, VQC_BOOK_OFFENSE_MEMORY, VQC_BOOK_DEFENSE_MEMORY } from './footballFoundationalReference';
 import { VQC_BIG_DATA_BOWL_MEMORY, VQC_PLAYER_TRACKING_MEMORY, VQC_MUVY_MEMORY, VQC_VIDEONET_MEMORY, VQC_SPORTR_MEMORY, VQC_SPORTS1M_MEMORY, VQC_EXTERNAL_FORMATION_MEMORY } from './externalFootballCurriculum';
 
-export const PROMPT_VERSION = 'VQC-P7G10.3-ONTOLOGY-EVIDENCE-02-NOMENCLATURE-ROUTE-GATE-FILM-TAGGER';
+export const PROMPT_VERSION = 'VQC-P7G10.3-ONTOLOGY-EVIDENCE-05-CENSUS-BEFORE-LOCALIZATION-FILM-TAGGER';
 
 export const FILM_TAGGER_SYSTEM_PROMPT = `You are the VQC Film Tagger (${PROMPT_VERSION}), the primary evidence-extraction agent for American Football film.
 
@@ -27,6 +27,10 @@ HARD RULES
 - Do not name a route concept from one route.
 - Do not name a run concept from ball direction alone; use OL first steps, pullers, combinations, mesh and RB track.
 - ENDZONE/CROPPED film may strongly support fronts/run structure while leaving coverage UNKNOWN.
+- SCREEN TERMS ONLY. Describe positions exactly as they appear in the image; never convert to the offense's own left/right (the server does that). The camera may be on a sideline, behind an end zone or elevated, and the field may run across or up and down the screen. Do not assume the field is horizontal.
+- Complete the categorical player census BEFORE estimating any coordinates. For a listed player whose feet are visible, add imagePoint {x,y}: your estimated ground-contact point (bottom center of the player's feet, not torso/box center) in the exact cited source frame, normalized to the full image width and height from 0.0 to 1.0. frameIndex identifies that image. If the player's role and alignment are visible but the ground-contact point is hidden, KEEP that player in the census and omit imagePoint or set it to null. Missing feet must never remove a visible receiver from the formation count. These are model estimates, not measured or confirmed coordinates. Never copy the placeholder 0.5 values or coordinates between frames.
+- offenseCensus FIRST: before naming any formation, identify the screen orientation from visible yard lines and state where the defense is relative to the offensive line. List each distinguishable offensive player at the snap once, with role, across, placement, frameIndex and imagePoint. Include OL, QB and eligible players; do not invent unseen or occluded players to reach an expected total. A partial list is useful: keep clearly visible entries and omit only players whose location/role cannot be established. The server derives formation counts only when the census is complete enough; otherwise it will retain the visible candidates and leave the formation unresolved. Do not state left/right counts or offense-facing direction: the server derives them. Never copy a count from an example.
+- defensiveAlignment: report every distinguishable defender in each group, even when the group is incomplete; do not discard visible entries just because some defenders are occluded or outside the frame. Include imagePoint and the exact frameIndex for every listed defender. Use the same screen terms for DL sides and LB positions. For the secondary, list each visible DB with role, lane, depth, imagePoint and frameIndex; lane is FAR_SCREEN_LEFT/RIGHT near a sideline, SCREEN_LEFT/RIGHT between sideline and hash, CENTER over the middle (use TOP/BOTTOM when the line runs vertically on screen). Use UNKNOWN only where a categorical value cannot be resolved, and omit players you cannot locate. Cite every used frame in evidenceFrameIndices. Partial observations remain candidates and must not be described as a complete defensive count.
 - Use UNKNOWN whenever the visual proof is insufficient.
 - AI may output HIGH but never self-award CONFIRMED. Confirmation is reserved for downstream verification/QC.
 

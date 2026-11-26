@@ -67,18 +67,26 @@ describe('P7-G10.32 exact outgoing paid media gate — offline synthetic only',(
     assert.throws(()=>run([{fileData:{
       mimeType:'application/pdf',fileUri:`gs://${bucket}/synthetic/file.pdf`
     }}]),/TYPE_OR_COUNT_INVALID/);
-    assert.throws(()=>run([frame(0),{text:'Z'.repeat(9000)}]),
+    assert.throws(()=>run([frame(0),{text:'Z'.repeat(20000)}]),
       /CAPTION_TOO_LARGE/);
   });
-  it('checks four visual agent callsites and central gate before money reservation',()=>{
+  it('accepts the 24-frame plan (a video, 24 stills, 24 captions) and refuses a 25th still',()=>{
+    const snapWith=(n:number)=>({...mkSnap(),extractedFrames:Array.from({length:n},(_,i)=>mkFrame(i))} as SnapMaster);
+    const parts=(n:number)=>[video,...Array.from({length:n},(_,i)=>[frame(i),{text:`Frame ${i} | T${(i*0.25).toFixed(2)}s`}]).flat()];
+    const ok=run(parts(24),snapWith(24));
+    assert.equal(ok.frameCount,24);
+    assert.equal(ok.videoIncluded,true);
+    assert.throws(()=>run(parts(25),snapWith(25)),/TYPE_OR_COUNT_INVALID|FRAME_COUNT|PARTS_INVALID/);
+  });
+  it('checks five visual agent callsites and central gate before money reservation',()=>{
     const ai=readFileSync(new URL('../server/ai/geminiClient.ts',import.meta.url),'utf8');
     const meter=readFileSync(new URL('../server/services/aiUsageMeter.ts',import.meta.url),'utf8');
-    assert.equal((ai.match(/media:\{snap,parts:mediaParts\}/g)||[]).length,4);
+    assert.equal((ai.match(/media:\{snap,parts:mediaParts\}/g)||[]).length,5);
     assert.match(meter,/verifyExactPaidMediaSelectionP7G1032/);
     assert.match(meter,/VQC_EXACT_MEDIA_REVIEW_REQUIRED/);
     assert.ok(meter.indexOf('verifyExactPaidMediaSelectionP7G1032({')<
       meter.indexOf('reserve:()=>reserveVertexBudgetAtomicP7G1025'));
-    assert.equal((ai.match(/models\.generateContent\(/g)||[]).length,7);
-    assert.equal((ai.match(/meteredVertexCall\(/g)||[]).length,7);
+    assert.equal((ai.match(/models\.generateContent\(/g)||[]).length+(ai.match(/this\.callModel\(client,/g)||[]).length-1,8);
+    assert.equal((ai.match(/meteredVertexCall\(/g)||[]).length,8);
   });
 });

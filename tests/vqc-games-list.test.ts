@@ -22,6 +22,17 @@ test('the date is shown only when the record has a valid one, in the coach langu
   assert.equal(formatGameDate(undefined, 'en-US'), '');
 });
 
+test('a date-only game date shows the same day west of UTC; a full timestamp keeps the local day', () => {
+  const saved = process.env.TZ;
+  process.env.TZ = 'America/Sao_Paulo';
+  try {
+    assert.match(formatGameDate('2026-11-16', 'pt-BR'), /^16/);
+    assert.match(formatGameDate('2026-11-16T22:00:00-03:00', 'pt-BR'), /^16/);
+  } finally {
+    if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved;
+  }
+});
+
 test('search needs every word, ignores case and accents, and looks at opponent, place, season, date and notes', () => {
   assert.deepEqual(filterGames(games, 'aguias').map((x) => x.gameId), ['c']);
   assert.deepEqual(filterGames(games, 'WILDCATS rain').map((x) => x.gameId), ['b']);
@@ -45,6 +56,7 @@ test('the games screen wires search, order and the date, shows no rows of zeros 
   assert.match(src, /\{visibleGames\.map\(\(g\) => \{/);
   assert.match(src, /games\.length > 1 && \(/);
   assert.match(src, /formatGameDate\(g\.date, locale\) \|\| g\.season/);
+  assert.doesNotMatch(src, /date: new Date\(\)\.toISOString\(\)/, 'a new game takes the local day, not the UTC day');
   assert.match(src, /g\.totalSnaps === 0 && g\.totalClips === 0 \? \(/);
   assert.match(src, /variant="primary" icon=\{<FolderPlus/); // the page's New game stays the one primary
   assert.doesNotMatch(src, /variant="primary" icon=\{<Play/);

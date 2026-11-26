@@ -15,7 +15,8 @@ export const CoachFieldPlayerSchema = z
   .object({
     id: z.string().regex(/^[OD]\d{1,2}$/),
     side: z.enum(['OFFENSE', 'DEFENSE']),
-    image: PointSchema
+    image: PointSchema,
+    candidateId: z.string().min(1).max(240).optional()
   })
   .strict();
 
@@ -45,6 +46,7 @@ export const CoachFieldLayoutInputSchema = z
   .strict()
   .superRefine((value, ctx) => {
     const ids = new Set<string>();
+    const candidates = new Set<string>();
     let offense = 0;
     let defense = 0;
     for (const p of value.players) {
@@ -54,6 +56,11 @@ export const CoachFieldLayoutInputSchema = z
       else defense++;
       if ((p.side === 'OFFENSE') !== p.id.startsWith('O')) {
         ctx.addIssue({ code: 'custom', message: 'Identificador não corresponde ao lado.' });
+      }
+      if (p.candidateId) {
+        if (candidates.has(p.candidateId)) ctx.addIssue({code:'custom',message:'O mesmo candidato foi vinculado a mais de uma marcação.'});
+        candidates.add(p.candidateId);
+        if ((p.side==='OFFENSE') !== p.candidateId.includes(':O:')) ctx.addIssue({code:'custom',message:'O candidato não corresponde ao lado marcado.'});
       }
     }
     if (offense > 11 || defense > 11) ctx.addIssue({ code: 'custom', message: 'No máximo 11 jogadores por lado.' });

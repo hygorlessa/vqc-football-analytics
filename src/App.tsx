@@ -20,14 +20,18 @@ import { ExportsView } from './pages/ExportsView';
 import { SettingsView } from './pages/SettingsView';
 import { TeamSettings } from './pages/TeamSettings';
 import { PlaybookStudio } from './pages/PlaybookStudio';
+import { CalendarView } from './pages/CalendarView';
+import { Home } from './pages/Home';
 import { LoginView } from './components/LoginView';
 import { AuthProvider, useAuth } from './auth/AuthContext';
 import { api } from './api/client';
-import { APP_VERSION, isPendingAuditSnapRecord } from '../server/types/football';
+import { isPendingAuditSnapRecord } from '../server/types/football';
 import { TeamContextProvider, extractInviteToken, useTeamContext } from './teams/TeamContext';
 import { TeamAccess } from './pages/TeamAccess';
 import { TeamThemeScope } from './teams/TeamTheme';
 import { BrandLoading, TranslatedBrandLoading } from './components/BrandLoading';
+import { useLoadingSceneHold } from './components/loadingScene';
+import { ThemeProvider } from './theme/ThemeContext';
 
 const TeamAccessGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { teams, loading, error, reloadTeams } = useTeamContext();
@@ -44,13 +48,23 @@ const TeamAccessGate: React.FC<{ children: React.ReactNode }> = ({ children }) =
 function AuthenticatedWorkspace() {
   const { user, loading, signOut } = useAuth();
   const { t } = useLocale();
-  const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [filmRoomGameId, setFilmRoomGameId] = useState<string | null>(null);
   const [pendingQCCount, setPendingQCCount] = useState<number>(0);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
 
+  // The loading scene stays on top until it has played once from start to finish, even when everything loaded sooner. It is an
+  // OVERLAY, not a replacement of the app: the app keeps mounting and loading underneath, so the wait is the longer of the two,
+  // never the sum (a replacement would delay the teams request until the scene ended).
+  const holdScene = useLoadingSceneHold(loading);
+  const sceneOverlay = holdScene ? (
+    <div className="fixed inset-0 z-[100]">
+      <BrandLoading message={t('Loading your teams...')} />
+    </div>
+  ) : null;
+
   useEffect(() => {
-    document.title = `VQC v${APP_VERSION} — Virtual Quality Control & Advance Scout`;
+    document.title = 'VQC';
   }, []);
 
   useEffect(() => {
@@ -74,7 +88,7 @@ function AuthenticatedWorkspace() {
   }
 
   if (!user) {
-    return <LoginView />;
+    return <><LoginView />{sceneOverlay}</>;
   }
 
   const handleOpenFilmRoom = (gameId: string) => {
@@ -83,6 +97,7 @@ function AuthenticatedWorkspace() {
   };
 
   return (
+    <>
     <TeamContextProvider>
       <TeamAccessGate>
       <TeamThemeScope>
@@ -119,12 +134,16 @@ function AuthenticatedWorkspace() {
           />
         ) : (
           <>
+            {activeTab === 'home' && (
+              <Home onNavigateToTab={(t) => setActiveTab(t)} onOpenFilmRoom={handleOpenFilmRoom} />
+            )}
             {activeTab === 'dashboard' && (
               <Dashboard
                 onNavigateToTab={(t) => setActiveTab(t)}
                 onOpenFilmRoom={handleOpenFilmRoom}
               />
             )}
+            {activeTab === 'calendar' && <CalendarView onOpenFilmRoom={handleOpenFilmRoom} />}
             {activeTab === 'games' && <Games onOpenFilmRoom={handleOpenFilmRoom} />}
             {activeTab === 'qc' && (
               <QCQueue
@@ -155,15 +174,19 @@ function AuthenticatedWorkspace() {
       </TeamThemeScope>
       </TeamAccessGate>
     </TeamContextProvider>
+    {sceneOverlay}
+    </>
   );
 }
 
 export default function App() {
   return (
-    <LocaleProvider>
-      <AuthProvider>
-        <AuthenticatedWorkspace />
-      </AuthProvider>
-    </LocaleProvider>
+    <ThemeProvider>
+      <LocaleProvider>
+        <AuthProvider>
+          <AuthenticatedWorkspace />
+        </AuthProvider>
+      </LocaleProvider>
+    </ThemeProvider>
   );
 }

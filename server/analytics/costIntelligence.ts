@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { VQC_MODEL_PRICING_BRLS } from '../config/flagshipModelPricing';
-export type AiCostAgent='FILM_TAGGER'|'FORMATION_VERIFIER'|'TACTICAL_ANALYST'|'QC_VALIDATOR'|'SCOUT'|'SPECIAL_TEAMS'|'MODEL_SMOKE_TEST'|'SINGLE_FRAME_BENCHMARK';
+export type AiCostAgent='FILM_TAGGER'|'FORMATION_VERIFIER'|'FORMATION_TIEBREAK'|'TACTICAL_ANALYST'|'QC_VALIDATOR'|'SCOUT'|'SPECIAL_TEAMS'|'MODEL_SMOKE_TEST'|'SINGLE_FRAME_BENCHMARK';
 export interface AiUsageEvent {
  eventId:string;ownerId:string;gameId:string|null;snapId:string|null;analysisRunId:string|null;
  agent:AiCostAgent;modelName:string;status:'RESPONDED'|'QUOTA_REJECTED'|'REQUEST_FAILED';
@@ -90,7 +90,7 @@ export function buildAiCostReport(events:readonly AiUsageEvent[],rawSettings:Cos
   const audit=byAudit.get(auditKey)!;audit.calls++;
   if(e.status==='RESPONDED')row.responded++;else if(e.status==='QUOTA_REJECTED')row.quotaRejected++;else row.failed++;
   const thoughts=e.thoughtsTokens;
-  const ambiguousReasoning=e.modelName.startsWith('gemini-3') &&
+  const ambiguousReasoning=/^gemini-[34]/.test(e.modelName) &&
     !measurable(thoughts) &&
     !(measurable(e.totalTokens)&&measurable(e.inputTokens)&&measurable(e.outputTokens)&&
       e.totalTokens===e.inputTokens+e.outputTokens);

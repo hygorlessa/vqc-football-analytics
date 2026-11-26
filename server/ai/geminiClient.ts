@@ -14,7 +14,65 @@ import {
 import { FILM_TAGGER_SYSTEM_PROMPT, PROMPT_VERSION as TAGGER_PROMPT_VERSION } from '../prompts/filmTagger';
 import { FORMATION_VERIFIER_SYSTEM_PROMPT, FORMATION_VERIFIER_PROMPT_VERSION } from '../prompts/formationVerifier';
 import { isValidFrameDeltaCitation } from '../analytics/frameDeltaCitations';
-import { filmIngestHint } from '../analytics/filmIngestContext';
+import { normalizeDefensiveAlignment } from '../football/defensiveAlignment';
+import { gateFormationFrameEvidence } from '../football/formationFrameEvidence';
+
+import { VQC_FLAGSHIP_MODEL } from '../config/flagshipModelPricing';
+
+/**
+ * Sampling settings per model family. Gemini 3 is run at temperature 1 (lower values degrade its reasoning); for Gemini 4
+ * no recommendation was found, so none is forced and the model default applies. Older families keep temperature 0.
+ */
+export const samplingFor = (model: string): { temperature?: number } =>
+  model.startsWith('gemini-3') ? { temperature: 1 } : model.startsWith('gemini-4') ? {} : { temperature: 0 };
+
+// 429 is Vertex shared-capacity pressure (or a quota); it does not execute the request.
+const isVertexQuotaError = (err: any): boolean =>
+  err?.status === 429 || err?.code === 429 || /RESOURCE_EXHAUSTED|\b429\b/.test(String(err?.message || ''));
+
+/**
+ * Retries ONE provider call a couple of times when Vertex answers 429. A 429 is not executed and not billed, and the retry
+ * stays inside the reservation already taken for this stage (the caller is the closure the spend gate runs once), so it
+ * neither creates a new paid request nor lifts the cap. Only 429 is retried; every other error surfaces at once. Before
+ * giving up, the sanitized provider message is logged, which the plain "quota exhausted" code does not carry.
+ */
+/**
+ * "Resource exhausted. Please try again later" (429) on a new Gemini 4 model is shared-capacity pressure on Google's side,
+ * not a project quota (no quota-exceeded counter moved); it usually clears within a minute or two, so the waits grow
+ * to about three minutes in total. Still well inside the 900 s Cloud Run request limit.
+ */
+export const VERTEX_QUOTA_RETRY_DELAYS_MS = [15_000, 30_000, 60_000, 90_000, 100_000]; // 295 s in all: the 429s on shared capacity often last minutes
+
+export async function retryOnVertexQuota<T>(
+  call: () => Promise<T>,
+  label: string,
+  options: { delaysMs?: number[]; sleep?: (ms: number) => Promise<void> } = {}
+): Promise<T> {
+  const delays = options.delaysMs ?? VERTEX_QUOTA_RETRY_DELAYS_MS;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await call();
+    } catch (err: any) {
+      const detail = String(err?.message || '').replace(/\s+/g, ' ').slice(0, 400);
+      if (!isVertexQuotaError(err) || attempt >= delays.length) {
+        if (isVertexQuotaError(err)) console.error(JSON.stringify({ event: 'VERTEX_429_GIVE_UP', label, attempts: attempt + 1, detail }));
+        throw err;
+      }
+      console.warn(JSON.stringify({ event: 'VERTEX_429_RETRY', label, attempt: attempt + 1, waitMs: delays[attempt], detail }));
+      await sleep(delays[attempt] + Math.floor(Math.random() * 2000));
+    }
+  }
+}
+
+/** Gemini 3 thinking tokens share maxOutputTokens with the answer: a cut-off JSON usually means the budget ran out. */
+const truncationNote = (response: any): string =>
+  response?.candidates?.[0]?.finishReason === 'MAX_TOKENS'
+    ? ' The model stopped at its output limit (MAX_TOKENS; thinking and the answer share one budget), so the answer was cut off.'
+    : '';
+import { resolveFormationTiebreak, type TiebreakThirdRead } from '../football/formationTiebreak';
+import { acrossToOffenseLane, acrossToOffenseSide, applyCensusToGeometry, compareCensuses, normalizeOffenseCensus, resolveFacing } from '../football/playerCensus';
+import { coachFacingFromContext, filmIngestHint } from '../analytics/filmIngestContext';
 import { TACTICAL_ANALYST_SYSTEM_PROMPT, PROMPT_VERSION as TACTICAL_PROMPT_VERSION } from '../prompts/tacticalAnalyst';
 import { QC_VALIDATOR_SYSTEM_PROMPT, PROMPT_VERSION as QC_PROMPT_VERSION } from '../prompts/qcValidator';
 import {
@@ -92,7 +150,7 @@ export class GeminiAIService {
   private static getVertexClient(): GoogleGenAI {
     if (!this.clientInstance) {
       const project = GCPConfig.getProjectId();
-      // Gemini 3.1 Pro Preview is served through the Vertex global endpoint.
+      // The Gemini 3.x/4 models are served through the Vertex global endpoint.
       // Keep Firestore and GCS in their existing regions; only generative inference is global.
       const location = process.env.VQC_VERTEX_INFERENCE_LOCATION || 'global';
 
@@ -117,6 +175,11 @@ export class GeminiAIService {
       }
     }
     return this.clientInstance;
+  }
+
+  /** The one entry point of the four paid agents to the Gemini SDK (the call shape the spend gate and the 429 retry wrap). */
+  private static callModel(client: GoogleGenAI, _agent: string, request: any): Promise<any> {
+    return client.models.generateContent(request);
   }
 
   /** Read-only SDK models.get (GET): no generateContent, no video frames, no billable model tokens.
@@ -147,7 +210,7 @@ export class GeminiAIService {
         contents:[{role:'user',parts:[{text:'Return ONLY the JSON object {"vqc_smoke_test":"OK"}. Do not include any other fields.'}]}],
         config:{
           responseMimeType:'application/json',
-          temperature:model.startsWith('gemini-3')?1:0,
+          ...samplingFor(model),
           ...buildVertexExecutionProfileP7G1013(model,'MODEL_SMOKE_TEST'),
           maxOutputTokens:MAX_FLAGSHIP_SMOKE_OUTPUT_TOKENS
         }
@@ -203,7 +266,7 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
         ...mediaParts,
         {text:prompt}
       ]}],
-      config:{responseMimeType:'application/json',temperature:params.modelName.startsWith('gemini-3')?1:0,
+      config:{responseMimeType:'application/json',...samplingFor(params.modelName),
         ...buildVertexExecutionProfileP7G1013(params.modelName,'SINGLE_FRAME_BENCHMARK'),
         maxOutputTokens:1536}
     }),{ownerId:params.ownerId,gameId:params.gameId,snapId:params.snapId,
@@ -229,7 +292,7 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
     // VQC 7.3 default: legacy GEMINI_DEEP_MODEL / VERTEX_* envs must not
     // silently downgrade specialist agents to 2.5. Explicit modelOverride
     // and new VQC_VERTEX_FLAGSHIP_MODEL remain user-controlled.
-    return process.env.VQC_VERTEX_FLAGSHIP_MODEL || 'gemini-3.1-pro-preview';
+    return process.env.VQC_VERTEX_FLAGSHIP_MODEL || VQC_FLAGSHIP_MODEL;
   }
 
   /** Specialist AI reads only already-audited VQC records, never source benchmark records as opponent facts. */
@@ -263,7 +326,7 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
         '"evidenceIds":["existing-id"], "confidence":"HIGH|MEDIUM|LOW"}]}.\n' +
         'Only include cited record identifiers from the input; no new IDs. ' +
         'A tendency requires at least five distinct evidence IDs. Empty claims is valid.' }] }],
-      config: { responseMimeType: 'application/json', temperature: model.startsWith('gemini-3') ? 1 : 0,
+      config: { responseMimeType: 'application/json', ...samplingFor(model),
         ...buildVertexExecutionProfileP7G1013(model,agent) }
     }), {ownerId,gameId:null,snapId:null,analysisRunId:requestId,
           agent,modelName:model,evidenceVersion:1,requestId});
@@ -402,20 +465,28 @@ When evidence is unclear, abstain with UNKNOWN for all three categorical fields.
     const startedAtMs = Date.now();
     const evidenceVersion = snap.evidenceVersion || 1;
     const analysisRunId = options?.analysisRunId || snap.currentAnalysisRunId || `RUN-${crypto.randomUUID()}`;
-    const mediaParts = this.buildFormationMediaParts(snap);
-    if (mediaParts.length === 0) {
+    const frameParts = this.buildFormationMediaParts(snap);
+    if (frameParts.length === 0) {
       throw new VertexAIError(
         `Cannot execute Formation Verifier for snap ${snap.snapId}: no pre-snap/snap frames are available.`,
         false,
         { snapId: snap.snapId }
       );
     }
-
+    // The verifier also watches the snap sub-clip: one still frame cannot show who is on the line or off it.
+    const snapClip = snap.snapClipGcsUri && snap.snapClipGcsUri.startsWith('gs://')
+      ? this.buildMediaParts({ snap, includeVideo: true, includeFrames: false })
+      : [];
+    const mediaParts = [...snapClip, ...frameParts];
     const prompt = `${filmIngestHint(snap.filmIngestContext)}\n\nIndependently verify the offensive formation for Snap ${snap.snapId}.
 
-IMPORTANT INDEPENDENCE RULE: you are intentionally NOT being shown the Film Tagger's formation label or receiver count. Perform a fresh census from the images only. Do not infer from tendencies or prior plays.
+SECOND-CHECK RULE: you are a second, independent look at the snap video and frames. You are intentionally NOT shown the Film Tagger's reading: when a second reader is shown the first one's answer it tends to repeat it, including its mistakes. Describe only what you see. The server compares your player list with the Film Tagger's player list; where they differ, a coach decides, so neither of you is the authority.
+Work in this order:
+1. Use SCREEN TERMS ONLY, as the image shows them; never convert to the offense's own left/right (the server does that), and do not assume the field runs horizontally: the camera may be behind an end zone. The offensive line lies ALONG a yard line, so look first at which way the yard lines run on the screen: left-right means the line is horizontal and the defense is ABOVE or BELOW it (across = SCREEN_LEFT / SCREEN_RIGHT); up-down means the defense is LEFT or RIGHT of it (across = SCREEN_TOP / SCREEN_BOTTOM). A drone or high camera often shows the yard lines horizontal with the play going up or down the screen. Name the direction of the yard lines in census.orientationEvidence. In census.defenseOnScreen and census.orientationEvidence, say where the DEFENSE lines up relative to the offensive line on the screen (ABOVE, BELOW, LEFT, RIGHT or UNKNOWN) and why.
+2. In census.players, list every offensive player you see: role (QB, RB, TE, WR, OL), across (SCREEN_LEFT or SCREEN_RIGHT of the center when the line runs across the screen, SCREEN_TOP or SCREEN_BOTTOM when it runs up and down, CENTER only for backfield players), placement (ATTACHED in the line next to the OL, DETACHED split out, BACKFIELD behind the line) and the frame index. List exactly five non-QB eligibles. Do this BEFORE comparing with the proposal. The server computes the counts from this list, so do not rely on your own summary of the counts.
+3. If a player cannot be placed with confidence, leave that count UNKNOWN instead of guessing.
 
-Return the alignment AT THE SNAP. First establish offense direction and the Center/ball axis. Count eligible formation threats offense-left and offense-right. The QB is excluded. A primary RB who remains in the backfield is excluded from receiver distribution; if flexed out at the snap, include that player on the appropriate side. If offense-left/right cannot be established, preserve the numeric structure you can prove and keep the side UNKNOWN.
+Return the alignment AT THE SNAP. The geometry fields are still required, but the server recomputes the counts from your player list, so fill them from that same list. The QB is excluded. A primary RB who remains in the backfield is excluded from receiver distribution; if flexed out at the snap, include that player on the appropriate side.
 
 Critical regression rule: a 3x1/1x3 count or a two-back 3x0/0x3 count is TRIPS even when the receivers are widely spread. BUNCH/STACK/CONDENSED are modifiers. A 2x2 count is DOUBLES / 2x2.
 
@@ -423,16 +494,16 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
 
     let response: any;
     try {
-      response = await meteredVertexCall(() => client.models.generateContent({
+      response = await meteredVertexCall(() => retryOnVertexQuota(() => this.callModel(client, 'FORMATION_VERIFIER', {
         model: modelName,
         contents: [{ role: 'user', parts: [...mediaParts, { text: `${FORMATION_VERIFIER_SYSTEM_PROMPT}\n\n${runtimeCurriculumContext('FORMATION')}\n\n${prompt}` }] }],
         config: {
           responseMimeType: 'application/json',
           responseSchema: FormationVerifierVertexResponseSchema,
-          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...samplingFor(modelName),
           ...buildVertexExecutionProfileP7G1013(modelName,'FORMATION_VERIFIER')
         }
-      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+      }), 'FORMATION_VERIFIER'), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'FORMATION_VERIFIER',modelName,
         evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
           snap,analysisRunId,evidenceVersion,'FORMATION_VERIFIER'),media:{snap,parts:mediaParts}});
@@ -441,13 +512,13 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
     }
 
     const rawOutput = response.text || '';
-    if (!rawOutput) throw new StructuredOutputError('Formation Verifier returned an empty response.', { snapId: snap.snapId, modelName });
+    if (!rawOutput) throw new StructuredOutputError(`Formation Verifier returned an empty response.${truncationNote(response)}`, { snapId: snap.snapId, modelName });
 
     let parsed: unknown;
     try {
       parsed = JSON.parse(rawOutput);
     } catch (err: any) {
-      throw new StructuredOutputError(`Formation Verifier returned invalid JSON: ${err.message}`, { snapId: snap.snapId, modelName });
+      throw new StructuredOutputError(`Formation Verifier returned invalid JSON: ${err.message}.${truncationNote(response)}`, { snapId: snap.snapId, modelName });
     }
     const validated = FormationVerifierResponseSchema.safeParse(parsed);
     if (!validated.success) {
@@ -473,6 +544,12 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
         'FORMATION_VERIFIER_TEMPORAL_UNSUPPORTED: motion/shift narrative withheld pending independent tracking.'];
       d.explanation='At-snap formation recount only. Any alleged pre-snap motion or transition is unverified.';
     }
+    // Same rule as the Tagger: the verifier's counts come from the players it listed, not from its own summary.
+    const verifierCensus = normalizeOffenseCensus(d.census, snap.extractedFrames?.length || 0);
+    const verifierCensusApplied = applyCensusToGeometry(d.geometry as FormationGeometry, verifierCensus, coachFacingFromContext(snap.filmIngestContext));
+    if (verifierCensusApplied.applied) d.geometry = verifierCensusApplied.geometry as typeof d.geometry;
+    else if (verifierCensusApplied.notes.length) d.geometry.notes = [...d.geometry.notes, ...verifierCensusApplied.notes];
+    d.geometry = gateFormationFrameEvidence(d.geometry as FormationGeometry, snap.extractedFrames || [], snap.snapMomentSeconds, verifierCensusApplied.applied ? verifierCensus : null) as typeof d.geometry;
     const deterministic = reconcileFormationClassification({
       geometry: d.geometry,
       claimedFamily: d.correctedFormationFamily,
@@ -484,7 +561,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
       taggerGeometry: claimedGeometry,
       modelStatus: d.status
     });
-    const status = decision.status;
+    let status = decision.status;
     const issues = [...d.issues, ...deterministic.warnings, ...decision.issues];
     if (decision.comparison.status !== 'AGREE') {
       issues.push(
@@ -492,16 +569,55 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
       );
     }
 
-    const finalFamily = status === 'CONTESTED' ? 'UNKNOWN' : decision.canonicalFamily;
-    const finalFormation = status === 'CONTESTED' ? 'UNKNOWN' : decision.canonicalFormation;
+    // Both censuses were usable and differ: keep what the Film Tagger read on the snap, record the verifier's reading
+    // only in the verification record, and leave the decision to the coach.
+    let keepTaggerReading = status === 'CONTESTED' && decision.comparison.status === 'DISAGREE';
+    if (decision.comparison.status === 'DISAGREE' && snap.offenseCensus && verifierCensus) {
+      const where = compareCensuses(snap.offenseCensus, verifierCensus, 'Tagger', 'Verifier');
+      if (where.length) issues.push(`CENSUS_DIFFERENCES (eligibles by side/placement): ${where.join('; ')}.`);
+    }
+    let agreesWithTagger = decision.agreesWithTagger;
+    let finalFamily: string = status === 'CONTESTED' ? 'UNKNOWN' : decision.canonicalFamily;
+    let finalFormation: string = status === 'CONTESTED' ? 'UNKNOWN' : decision.canonicalFormation;
+    // Two reads differ: a third independent, blind read breaks the tie. Two of three agree -> that reading stands (an AI
+    // majority, still overridable by the coach); all three differ, or the third read fails -> still the coach's decision.
+    if (keepTaggerReading) {
+      const third = await this.runFormationTiebreakRead({ client, snap, modelName, mediaParts, prompt, analysisRunId, evidenceVersion });
+      const outcome = resolveFormationTiebreak({
+        tagger: claimedGeometry, verifier: d.geometry, third: 'error' in third ? null : third,
+        taggerLabel: `"${snap.formation || 'UNKNOWN'}" (${snap.formationFamily || 'UNKNOWN'})`,
+        verifierLabel: `"${decision.canonicalFormation}" (${decision.canonicalFamily})`,
+        error: 'error' in third ? third.error : undefined
+      });
+      issues.push(...outcome.issues);
+      if (outcome.winner === 'VERIFIER') {
+        status = 'CORRECTED';
+        keepTaggerReading = false;
+        agreesWithTagger = false;
+        finalFamily = decision.canonicalFamily;
+        finalFormation = decision.canonicalFormation;
+      } else if (outcome.winner === 'TAGGER') {
+        status = 'VERIFIED';
+        agreesWithTagger = true;
+        finalFamily = snap.formationFamily || 'UNKNOWN';
+        finalFormation = snap.formation || 'UNKNOWN';
+      }
+    }
+    if (keepTaggerReading && status === 'CONTESTED') {
+      issues.push(
+        `FORMATION_AI_DISAGREEMENT: Film Tagger read "${snap.formation || 'UNKNOWN'}" (${snap.formationFamily || 'UNKNOWN'}); ` +
+        `independent verifier counted "${decision.canonicalFormation}" (${decision.canonicalFamily}). Coach decision required.`
+      );
+    }
     const nowIso = new Date().toISOString();
 
     const verification: FormationVerificationRecord = {
       status,
-      agreesWithFilmTagger: decision.agreesWithTagger,
+      agreesWithFilmTagger: agreesWithTagger,
       correctedFormationFamily: finalFamily,
       correctedFormation: finalFormation,
       geometry: d.geometry,
+      census: verifierCensus ?? undefined,
       issues,
       explanation: d.explanation,
       modelName,
@@ -520,6 +636,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
       ...(nextEvidence.formationFamily?.sourceObservationIds || []),
       ...(nextEvidence.formation?.sourceObservationIds || [])
     ]));
+    if (!keepTaggerReading) {
     nextEvidence.formationFamily = {
       value: finalFamily,
       confidence: verifierConfidence,
@@ -536,6 +653,7 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
       uncertaintyReason: status === 'CONTESTED' ? issues.join(' | ') || 'Formation verifier could not establish geometry' : undefined,
       updatedAt: nowIso
     };
+    }
 
     const visualEvidence = this.buildVisualEvidenceLineage(snap);
     const latencyMs = Date.now() - startedAtMs;
@@ -579,19 +697,56 @@ If the camera does not support a trustworthy count, return CONTESTED and UNKNOWN
 
     return {
       verification,
-      snapUpdates: {
-        formationGeometry: d.geometry,
-        formationVerification: verification,
-        formationFamily: finalFamily,
-        formation: finalFormation,
-        classificationEvidence: nextEvidence,
-        currentAnalysisRunId: analysisRunId
-      },
+      snapUpdates: keepTaggerReading
+        ? { formationVerification: verification, currentAnalysisRunId: analysisRunId }
+        : {
+            formationGeometry: d.geometry,
+            formationVerification: verification,
+            formationFamily: finalFamily,
+            formation: finalFormation,
+            classificationEvidence: nextEvidence,
+            currentAnalysisRunId: analysisRunId
+          },
       aiLineage,
       analysisRunRecord,
       rawOutput,
       modelUsed: modelName
     };
+  }
+
+  /**
+   * Third, blind read of the snap formation, run only when the Film Tagger and the verifier disagree. Same media and the
+   * same instructions as the verifier, its own paid agent (so its request id is its own and the verifier's replay guard
+   * does not block it). Any failure is returned as an error: the tie-break never breaks the verifier stage.
+   */
+  private static async runFormationTiebreakRead(input: {
+    client: GoogleGenAI; snap: SnapMaster; modelName: string; mediaParts: Part[]; prompt: string;
+    analysisRunId: string; evidenceVersion: number;
+  }): Promise<TiebreakThirdRead | { error: string }> {
+    const { client, snap, modelName, mediaParts, prompt, analysisRunId, evidenceVersion } = input;
+    try {
+      const response = await meteredVertexCall(() => retryOnVertexQuota(() => this.callModel(client, 'FORMATION_TIEBREAK', {
+        model: modelName,
+        contents: [{ role: 'user', parts: [...mediaParts, { text: `${FORMATION_VERIFIER_SYSTEM_PROMPT}\n\n${runtimeCurriculumContext('FORMATION')}\n\n${prompt}` }] }],
+        config: {
+          responseMimeType: 'application/json',
+          responseSchema: FormationVerifierVertexResponseSchema,
+          ...samplingFor(modelName),
+          ...buildVertexExecutionProfileP7G1013(modelName, 'FORMATION_TIEBREAK')
+        }
+      }), 'FORMATION_TIEBREAK'), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+        analysisRunId:analysisRunId??null,agent:'FORMATION_TIEBREAK',modelName,
+        evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
+          snap,analysisRunId,evidenceVersion,'FORMATION_TIEBREAK'),media:{snap,parts:mediaParts}});
+      const validated = FormationVerifierResponseSchema.safeParse(JSON.parse(response.text || ''));
+      if (!validated.success) return { error: 'the third read failed schema validation' };
+      const d = validated.data;
+      const census = normalizeOffenseCensus(d.census, snap.extractedFrames?.length || 0);
+      const applied = applyCensusToGeometry(d.geometry as FormationGeometry, census, coachFacingFromContext(snap.filmIngestContext));
+      return { geometry: gateFormationFrameEvidence((applied.applied ? applied.geometry : d.geometry) as FormationGeometry, snap.extractedFrames || [], snap.snapMomentSeconds, applied.applied ? census : null), modelStatus: d.status };
+    } catch (err: any) {
+      return { error: String(err?.code || err?.message || 'unknown error').slice(0, 160) };
+    }
   }
 
   private static assertSnapTimingReadyForAnalysis(snap: SnapMaster): void {
@@ -684,6 +839,7 @@ MANDATORY NFL / NCAA QUALITY CONTROL FILM READING PROTOCOL:
    - The OFFENSE is strictly the team whose 5 interior offensive linemen are set at the line of scrimmage protecting the Quarterback, with eligible receivers split out or attached.
    - The DEFENSE is aligned across the neutral zone attacking or covering.
    - Establish the Line of Scrimmage (yard line where ball is snapped) and the direction of advance.
+   - ORIENTATION FIRST: the offensive line lies ALONG a yard line (a white line across the field). Look at which way the yard lines run on the screen before you place anyone. If they run left-right, the line of scrimmage is horizontal and the defense is ABOVE or BELOW the offensive line (positions along the line are SCREEN_LEFT / SCREEN_RIGHT); if they run up-down, the defense is LEFT or RIGHT of it (positions along the line are SCREEN_TOP / SCREEN_BOTTOM). A drone or high camera often shows the yard lines horizontal with the play going up or down the screen: do not assume the line is vertical. Say which way the yard lines run in census.orientationEvidence.
 2. PRE-SNAP FORMATION & BACKFIELD:
    - Is QB Under Center or in Shotgun (~4-7 yards deep)?
    - Where is the Running Back? (Offset right, offset left, pistol, or empty).
@@ -721,6 +877,11 @@ Return strictly JSON matching this schema. Numeric values and specific formation
   "offensivePersonnel": "00P"|"10P"|"11P"|"12P"|"13P"|"20P"|"21P"|"22P"|"EMPTY"|"UNKNOWN",
   "formationFamily": "TRIPS"|"TREY"|"TRIO"|"BUNCH"|"STACK"|"DOUBLES / 2x2"|"SPREAD"|"ACE"|"SLOT"|"EMPTY"|"QUADS / 4x1"|"HEAVY"|"I-FORMATION"|"PRO"|"SPLIT-BACKS"|"2-BACK"|"UNKNOWN",
   "formation": "<coach name derived from the census, e.g. TREY RIGHT, BUNCH LEFT, ACE TWINS, I-FORM PRO RIGHT, PISTOL DIAMOND, SPREAD 2x2>"|"UNKNOWN",
+  "offenseCensus": {
+    "defenseOnScreen": "ABOVE"|"BELOW"|"LEFT"|"RIGHT"|"UNKNOWN",
+    "orientationEvidence": "<what you see that places the defense relative to the offensive line on the screen>",
+    "players": [{"role": "QB"|"RB"|"TE"|"WR"|"OL", "across": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"CENTER", "placement": "ATTACHED"|"DETACHED"|"BACKFIELD", "frameIndex": 4, "imagePoint": {"x": 0.5, "y": 0.5}}]
+  },
   "formationGeometry": {
     "classificationMoment": "AT_SNAP",
     "preMotionDistribution": "2X2"|"3X1"|"1X3"|"3X0"|"0X3"|"3X2"|"2X3"|"UNKNOWN",
@@ -748,6 +909,14 @@ Return strictly JSON matching this schema. Numeric values and specific formation
   "front": "OVER"|"UNDER"|"ODD"|"EVEN"|"TITE"|"MINT"|"BEAR"|"OKIE"|"PENNY"|"UNKNOWN",
   "boxCount": 6,
   "dlTechniques": "2i, 3, 5, 9",
+  "defensiveAlignment": null | {
+    "nickelSide": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"NONE"|"UNKNOWN",
+    "dl": [{"side": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"CENTER", "technique": "0"|"1"|"2"|"2i"|"3"|"4"|"4i"|"5"|"6"|"7"|"9", "imagePoint": {"x": 0.5, "y": 0.5}, "frameIndex": 4}],
+    "linebackers": [{"side": "SCREEN_LEFT"|"SCREEN_RIGHT"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"CENTER", "depth": "ON_LINE"|"SHALLOW"|"MID"|"DEEP", "imagePoint": {"x": 0.5, "y": 0.5}, "frameIndex": 4}],
+    "secondary": [{"role": "CB"|"S"|"NICKEL"|"DB", "lane": "FAR_SCREEN_LEFT"|"SCREEN_LEFT"|"CENTER"|"SCREEN_RIGHT"|"FAR_SCREEN_RIGHT"|"FAR_SCREEN_TOP"|"SCREEN_TOP"|"SCREEN_BOTTOM"|"FAR_SCREEN_BOTTOM", "depth": "ON_LINE"|"SHALLOW"|"MID"|"DEEP", "imagePoint": {"x": 0.5, "y": 0.5}, "frameIndex": 4}],
+    "evidenceFrameIndices": [1,2],
+    "confidence": "HIGH"|"MEDIUM"|"LOW"
+  },
   "shellPre": "0-HIGH"|"1-HIGH"|"2-HIGH"|"3-HIGH"|"ROTATING"|"RED_GOAL"|"MOFC"|"MOFO"|"UNKNOWN",
   "rotation": "NONE"|"SPIN TO 1-HIGH"|"ROLL TO 2-HIGH"|"BUZZ"|"SKY"|"CLOUD"|"ROBBER"|"UNKNOWN",
   "playType": "RUN"|"PASS"|"RPO"|"SCREEN"|"SPECIAL_TEAMS"|"UNKNOWN",
@@ -801,7 +970,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
 
     let response: any;
     try {
-      response = await meteredVertexCall(() => client.models.generateContent({
+      response = await meteredVertexCall(() => retryOnVertexQuota(() => this.callModel(client, 'FILM_TAGGER', {
         model: modelName,
         contents: [
           {
@@ -815,10 +984,10 @@ Return strictly JSON matching this schema. Numeric values and specific formation
         config: {
           responseMimeType: 'application/json',
           responseSchema: FilmTaggerVertexResponseSchema,
-          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...samplingFor(modelName),
           ...buildVertexExecutionProfileP7G1013(modelName,'FILM_TAGGER')
         }
-      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+      }), 'FILM_TAGGER'), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'FILM_TAGGER',modelName,
         evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
           snap,analysisRunId,evidenceVersion,'FILM_TAGGER'),media:{snap,parts:mediaParts}});
@@ -830,7 +999,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
     const text = response.text || '';
     if (!text) {
       throw new StructuredOutputError(
-        `Vertex AI Film Tagger (${modelName}) returned an empty response.`,
+        `Vertex AI Film Tagger (${modelName}) returned an empty response.${truncationNote(response)}`,
         { snapId: snap.snapId, modelName }
       );
     }
@@ -840,7 +1009,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
       parsed = JSON.parse(text);
     } catch (parseErr: any) {
       throw new StructuredOutputError(
-        `Vertex AI Film Tagger returned invalid JSON: ${parseErr.message}. Raw output: ${text.slice(0, 500)}`,
+        `Vertex AI Film Tagger returned invalid JSON: ${parseErr.message}.${truncationNote(response)} Raw output: ${text.slice(0, 500)}`,
         { snapId: snap.snapId, modelName, rawSnippet: text.slice(0, 500) }
       );
     }
@@ -854,7 +1023,34 @@ Return strictly JSON matching this schema. Numeric values and specific formation
     }
 
     const d = validated.data;
+    // The Tagger lists the players it sees; the counts (and the family they imply) are computed here, not taken from its summary.
+    const taggerCensus = normalizeOffenseCensus(d.offenseCensus, snap.extractedFrames?.length || 0, { analysisRunId, evidenceVersion });
+    // Which way the offense moves comes from where the defense lines up on screen; every side the agents give in screen
+    // terms (offense census and defensive alignment) is turned into the offense's own left/right with this one rule.
+    const coachFacing = coachFacingFromContext(snap.filmIngestContext);
+    const taggerFacing = taggerCensus ? resolveFacing(taggerCensus, coachFacing).facing : 'UNKNOWN';
+    const censusApplied = applyCensusToGeometry(d.formationGeometry as FormationGeometry, taggerCensus, coachFacing);
+    if (censusApplied.applied) {
+      d.formationGeometry = censusApplied.geometry as typeof d.formationGeometry;
+      const reconciled = reconcileFormationClassification({
+        geometry: censusApplied.geometry,
+        claimedFamily: d.formationFamily,
+        claimedFormation: d.formation,
+        claimedConfidence: censusApplied.geometry.confidence
+      });
+      if (reconciled.conflict) {
+        d.formationFamily = reconciled.canonicalFamily;
+        d.formation = reconciled.canonicalFormation;
+        d.formationGeometry.notes = [...d.formationGeometry.notes, ...reconciled.warnings];
+      }
+    } else {
+      d.formationGeometry.notes = [
+        ...d.formationGeometry.notes,
+        ...(taggerCensus ? censusApplied.notes : ['CENSUS_NOT_READ: the Film Tagger returned no valid per-player list; its stated counts are unverified.'])
+      ];
+    }
     const originalMotion=d.motion;
+    d.formationGeometry = gateFormationFrameEvidence(d.formationGeometry as FormationGeometry, snap.extractedFrames || [], snap.snapMomentSeconds, censusApplied.applied ? taggerCensus : null) as typeof d.formationGeometry;
     const temporal=validateMotionEvidence(d.motionEvidence,snap.extractedFrames||[],snap.snapMomentSeconds);
     const gated=cleanUnsupportedMotionObservations(d.observations,temporal);
     // Only coaches can confirm motion. A self-cited AI trajectory is provisional.
@@ -904,10 +1100,20 @@ Return strictly JSON matching this schema. Numeric values and specific formation
       backfield: d.backfield,
       motion: d.motion,
       formationGeometry: d.formationGeometry,
+      offenseCensus: taggerCensus ?? undefined,
       defensivePersonnel: d.defensivePersonnel,
       front: d.front,
       boxCount: d.boxCount,
       dlTechniques: d.dlTechniques ?? undefined,
+      defensiveAlignment: normalizeDefensiveAlignment(d.defensiveAlignment, {
+        evidenceVersion,
+        analysisRunId: analysisRunId ?? '',
+        front: d.front,
+        defensivePersonnel: d.defensivePersonnel,
+        frameCount: snap.extractedFrames?.length || 0,
+        resolveSide: (value) => acrossToOffenseSide(value, taggerFacing),
+        resolveLane: (value) => acrossToOffenseLane(value, taggerFacing)
+      }) ?? undefined,
       shellPre: d.shellPre,
       rotation: d.rotation,
       playType: d.playType,
@@ -1223,7 +1429,7 @@ Return strictly JSON matching these exact enum options:
 
     let response: any;
     try {
-      response = await meteredVertexCall(() => client.models.generateContent({
+      response = await meteredVertexCall(() => retryOnVertexQuota(() => this.callModel(client, 'TACTICAL_ANALYST', {
         model: modelName,
         contents: [
           {
@@ -1237,10 +1443,10 @@ Return strictly JSON matching these exact enum options:
         config: {
           responseMimeType: 'application/json',
           responseSchema: TacticalAnalystVertexResponseSchema,
-          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...samplingFor(modelName),
           ...buildVertexExecutionProfileP7G1013(modelName,'TACTICAL_ANALYST')
         }
-      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+      }), 'TACTICAL_ANALYST'), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'TACTICAL_ANALYST',modelName,
         evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
           snap,analysisRunId,evidenceVersion,'TACTICAL_ANALYST'),media:{snap,parts:mediaParts}});
@@ -1252,7 +1458,7 @@ Return strictly JSON matching these exact enum options:
     const text = response.text || '';
     if (!text) {
       throw new StructuredOutputError(
-        `Vertex AI Tactical Analyst (${modelName}) returned an empty response.`,
+        `Vertex AI Tactical Analyst (${modelName}) returned an empty response.${truncationNote(response)}`,
         { snapId: snap.snapId, modelName }
       );
     }
@@ -1262,7 +1468,7 @@ Return strictly JSON matching these exact enum options:
       parsed = JSON.parse(text);
     } catch (parseErr: any) {
       throw new StructuredOutputError(
-        `Vertex AI Tactical Analyst returned invalid JSON: ${parseErr.message}. Raw output: ${text.slice(0, 500)}`,
+        `Vertex AI Tactical Analyst returned invalid JSON: ${parseErr.message}.${truncationNote(response)} Raw output: ${text.slice(0, 500)}`,
         { snapId: snap.snapId, modelName, rawSnippet: text.slice(0, 500) }
       );
     }
@@ -1544,7 +1750,7 @@ Return strictly JSON matching these exact enum options:
   }
 
   /**
-   * Stage 3: QC Validator (gemini-2.5-pro via Vertex AI)
+   * Stage 3: QC Validator (the paid flagship model via Vertex AI)
    * Receives the gs:// snap video sub-clip + 12 gs:// extracted JPEG frames + observations + tactical analysis.
    * Performs adversarial quality control and sets analytics inclusion weight + field-level confidence caps.
    */
@@ -1683,7 +1889,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
 
     let response: any;
     try {
-      response = await meteredVertexCall(() => client.models.generateContent({
+      response = await meteredVertexCall(() => retryOnVertexQuota(() => this.callModel(client, 'QC_VALIDATOR', {
         model: modelName,
         contents: [
           {
@@ -1697,10 +1903,10 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
         config: {
           responseMimeType: 'application/json',
           responseSchema: QCValidatorVertexResponseSchema,
-          temperature: modelName.startsWith('gemini-3') ? 1 : 0,
+          ...samplingFor(modelName),
           ...buildVertexExecutionProfileP7G1013(modelName,'QC_VALIDATOR')
         }
-      }), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
+      }), 'QC_VALIDATOR'), {ownerId:snap.ownerId||'',gameId:snap.gameId,snapId:snap.snapId,
         analysisRunId:analysisRunId??null,agent:'QC_VALIDATOR',modelName,
         evidenceVersion,requestId:derivePaidVertexStageRequestIdP7G1026(
           snap,analysisRunId,evidenceVersion,'QC_VALIDATOR'),media:{snap,parts:mediaParts}});
@@ -1712,7 +1918,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
     const text = response.text || '';
     if (!text) {
       throw new StructuredOutputError(
-        `Vertex AI QC Validator (${modelName}) returned an empty response.`,
+        `Vertex AI QC Validator (${modelName}) returned an empty response.${truncationNote(response)}`,
         { snapId: snap.snapId, modelName }
       );
     }
@@ -1722,7 +1928,7 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
       parsed = JSON.parse(text);
     } catch (parseErr: any) {
       throw new StructuredOutputError(
-        `Vertex AI QC Validator returned invalid JSON: ${parseErr.message}. Raw output: ${text.slice(0, 500)}`,
+        `Vertex AI QC Validator returned invalid JSON: ${parseErr.message}.${truncationNote(response)} Raw output: ${text.slice(0, 500)}`,
         { snapId: snap.snapId, modelName, rawSnippet: text.slice(0, 500) }
       );
     }
@@ -1764,7 +1970,11 @@ Return strictly JSON matching the structure below; UNKNOWN/null examples are NEU
 
     // VQC 7.1 third formation check: QC independently recounts geometry from the actual video/frames.
     // It must agree with the current Formation Verifier before a basic formation label can be validated.
-    const verifiedGeometry = snap.formationVerification?.geometry || snap.formationGeometry;
+    const savedVerifiedGeometry = snap.formationVerification?.geometry || snap.formationGeometry;
+    const verifiedGeometry = savedVerifiedGeometry
+      ? gateFormationFrameEvidence(savedVerifiedGeometry, snap.extractedFrames || [], snap.snapMomentSeconds)
+      : undefined;
+    d.formationRecount = gateFormationFrameEvidence(d.formationRecount as FormationGeometry, snap.extractedFrames || [], snap.snapMomentSeconds) as typeof d.formationRecount;
     const qcFormationAssessment = assessQcFormationRecount(d.formationRecount, verifiedGeometry);
     const qcCanonicalFamily = qcFormationAssessment.qcCanonicalFamily;
     const verifiedCanonicalFamily = qcFormationAssessment.verifiedCanonicalFamily;

@@ -411,7 +411,17 @@ export class SemanticValidator {
     }
 
     // 8. Formation-verifier contested state is a hard confidence cap for formation dimensions.
-    if (candidate.formationVerification?.status === 'CONTESTED' || candidate.formationVerification?.status === 'UNVERIFIED') {
+    // Exception: two usable independent censuses that differ (FORMATION_AI_DISAGREEMENT) leave the Film Tagger's reading in
+    // place at LOW confidence and flagged for a coach, instead of erasing it: erasing it made the 2D field fall back to the
+    // personnel default and draw a formation that neither agent had read.
+    const aiDisagreement = candidate.formationVerification?.status === 'CONTESTED' &&
+      candidate.formationVerification.issues?.some((i) => i.startsWith('FORMATION_AI_DISAGREEMENT'));
+    if (aiDisagreement) {
+      warnings.push('FORMATION_AI_DISAGREEMENT: Film Tagger and independent verifier differ; the Film Tagger reading is kept at LOW confidence until a coach decides.');
+      const reason = 'Film Tagger and independent verifier differ; coach decision required';
+      if (nextEvidence?.formationFamily) nextEvidence.formationFamily = { ...nextEvidence.formationFamily, confidence: 'LOW', uncertaintyReason: reason };
+      if (nextEvidence?.formation) nextEvidence.formation = { ...nextEvidence.formation, confidence: 'LOW', uncertaintyReason: reason };
+    } else if (candidate.formationVerification?.status === 'CONTESTED' || candidate.formationVerification?.status === 'UNVERIFIED') {
       normalizedUpdates.formationFamily = 'UNKNOWN';
       normalizedUpdates.formation = 'UNKNOWN';
       warnings.push('FORMATION_VERIFICATION_UNRESOLVED: independent Formation Verifier did not confirm the formation; formation fields normalized to UNKNOWN.');

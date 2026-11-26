@@ -38,7 +38,7 @@ export async function meteredVertexCall<T extends {usageMetadata?:unknown}>(
   // Require exact media inspection for all billable visual agents,
   // including the opt-in single-frame benchmark. The source must be the
   // server-read SnapMaster, never a caller's "already verified" flag.
-  if(['FILM_TAGGER','FORMATION_VERIFIER','TACTICAL_ANALYST','QC_VALIDATOR',
+  if(['FILM_TAGGER','FORMATION_VERIFIER','FORMATION_TIEBREAK','TACTICAL_ANALYST','QC_VALIDATOR',
       'SINGLE_FRAME_BENCHMARK'].includes(ctx.agent)){
     if(!ctx.media)throw new Error('VQC_EXACT_MEDIA_REVIEW_REQUIRED');
     verifyExactPaidMediaSelectionP7G1032({

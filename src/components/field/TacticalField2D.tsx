@@ -34,12 +34,20 @@ import {
   Hash,
   Target,
   Zap,
+  Route,
   Lightbulb,
   Scale,
   ShieldCheck
 } from 'lucide-react';
 import type { DefensiveFront, CoverageCall, OffensivePersonnel, DefensivePersonnel, PlayerProfile } from '../../../server/types/football';
 import { findProfileForCoachJersey } from './tacticalRosters';
+import { censusSpots, geometryFromLabels, isBaseDefense, isOffenseUnread, offsetSideFromBackfield } from './filmTaggerFieldModel';
+import type { OffenseCensus, OffenseFacing } from '../../../server/football/playerCensus';
+import type { CoachFieldLayout } from '../../../server/football/coachFieldLayout';
+import { CoachMarkedField2D } from './CoachMarkedField2D';
+import { applyDefensiveAlignment, applyShellToSafeties, parseShell, threeTechSideRead } from './alignmentPlacement';
+import { readGapOccupancy } from './gapOccupancy';
+import type { DefensiveAlignment } from '../../../server/football/defensiveAlignment';
 import { useOptionalAuth } from '../../auth/AuthContext';
 import { fill } from '../../../shared/i18n';
 import { useOptionalLocale } from '../../i18n/LocaleContext';
@@ -121,6 +129,18 @@ export interface TacticalField2DProps {
   showGapMatrixDefault?: boolean;
   /** True quando não há snaps validados: o desenho é só um exemplo e nunca é rotulado como dado de vídeo/IA */
   illustrative?: boolean;
+  /** Film Tagger reading of nickel side, DL techniques and LB spots (AI hypothesis); already checked as current. */
+  defensiveAlignment?: DefensiveAlignment | null;
+  /** Receiver count at the snap (e.g. "2X2") derived from the player list; used only when no formation name was read. */
+  atSnapDistribution?: string;
+  /** Pre-snap shell the Tagger read ("1-HIGH", "2-HIGH", "0-HIGH"); sets how many safeties are deep when no coverage was read. */
+  shellPre?: string;
+  /** Players the Tagger listed (AI hypothesis); drawn on their own when no formation was read, instead of a generic model. */
+  offenseCensus?: OffenseCensus | null;
+  /** Direction the coach said the offense moves on screen, used to turn screen sides into offense left/right. */
+  coachFacing?: OffenseFacing | null;
+  /** Players the coach marked on the video frame (already checked as current for this snap): drawn instead of the label template. */
+  coachLayout?: CoachFieldLayout | null;
 }
 
 export interface GapTelemetry {
@@ -168,6 +188,8 @@ export interface SavedPlayDesign {
   front: string;
   positions: Record<string, { x: number; y: number }>;
   routes: Record<string, { x: number; y: number }>;
+  /** Routes the coach drew point by point in the Play Designer, by player id (the start is the player's marker). */
+  drawnRoutes?: Record<string, { x: number; y: number }[]>;
   notes?: string;
   snapId?: string;
 }
@@ -264,11 +286,20 @@ export const TacticalField2D: React.FC<TacticalField2DProps> = ({
   clipDuration,
   onSeekVideo,
   showGapMatrixDefault = false,
-  illustrative = false
+  illustrative = false,
+  defensiveAlignment = null,
+  atSnapDistribution,
+  shellPre,
+  offenseCensus = null,
+  coachFacing = null,
+  coachLayout = null
 }) => {
+  // With a current marking from the coach the field shows it; the label template stays one click away.
+  const [fieldView, setFieldView] = useState<'MARKED' | 'MODEL'>('MARKED');
   // Manual preset selector (starts at AUTO_AI so it directly reflects what the AI and video identify)
   const [selectedPreset, setSelectedPreset] = useState<FormationPreset>('AUTO_AI');
   const [selectedPlayer, setSelectedPlayer] = useState<TacticalPlayer | null>(null);
+  const [conflictReadOpen, setConflictReadOpen] = useState<boolean>(false);
   // Opção 4: Matriz de Gaps e Vantagem de Bloqueio (Run-Fit & Box Advantage Matrix)
   const [showGapMatrix, setShowGapMatrix] = useState<boolean>(showGapMatrixDefault);
   const [selectedGapId, setSelectedGapId] = useState<string | null>(null);
@@ -398,7 +429,8 @@ export const TacticalField2D: React.FC<TacticalField2DProps> = ({
         ctx.font = '14px sans-serif';
         ctx.fillText(fill(tr('• Cobertura: {coverage}'), { coverage: activeCoverage }), dossierX + 35, dossierY + 235);
         ctx.fillText(fill(tr('• Front & Box: {front} ({count} no box)'), { front: activeFront, count: displayBoxCount }), dossierX + 35, dossierY + 260);
-        ctx.fillText(fill(tr('• 3-Technique: {strength} B-Gap'), { strength: effectiveStrength }), dossierX + 35, dossierY + 285);
+        const dossierThreeTech = threeTechSideRead(players);
+        if (dossierThreeTech) ctx.fillText(fill(tr('• 3-Technique: {strength} B-Gap'), { strength: dossierThreeTech }), dossierX + 35, dossierY + 285);
 
         // Seção 3: Defensor em Conflito
         ctx.fillStyle = '#f87171';
@@ -507,6 +539,10 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
   const [isDesignerMode, setIsDesignerMode] = useState<boolean>(false);
   const [customPositions, setCustomPositions] = useState<Record<string, { x: number; y: number }>>({});
   const [customRoutes, setCustomRoutes] = useState<Record<string, { x: number; y: number }>>({});
+  // Routes drawn point by point: "routeDrawMode" waits for a player, "routeDrawFor" collects that player's points.
+  const [drawnRoutes, setDrawnRoutes] = useState<Record<string, { x: number; y: number }[]>>({});
+  const [routeDrawMode, setRouteDrawMode] = useState<boolean>(false);
+  const [routeDrawFor, setRouteDrawFor] = useState<string | null>(null);
   const [draggedEntity, setDraggedEntity] = useState<{
     type: 'PLAYER' | 'ROUTE';
     id: string;
@@ -555,9 +591,47 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     };
   };
 
+  const finishDrawnRoute = () => {
+    setRouteDrawFor((id) => {
+      if (id) setDrawnRoutes((prev) => (prev[id]?.length ? prev : Object.fromEntries(Object.entries(prev).filter(([k]) => k !== id))));
+      return null;
+    });
+  };
+
+  // A click on the empty field adds the next point of the route being drawn (a click on a player is ignored: it only picks the player).
+  const handleFieldClick = (e: React.MouseEvent) => {
+    if (!isDesignerMode || !routeDrawFor) return;
+    const coords = getSvgCoordinates(e.clientX, e.clientY);
+    if (!coords) return;
+    const owner = players.find((q) => q.id === routeDrawFor);
+    const pts = drawnRoutes[routeDrawFor] ?? [];
+    const last = pts.length > 0 ? pts[pts.length - 1] : owner ? getPlayerRenderPos(owner) : null;
+    if (last && Math.hypot(coords.x - last.x, coords.y - last.y) < 8) return; // the click that picked the player, or a double click
+    setDrawnRoutes((prev) => ({ ...prev, [routeDrawFor]: [...(prev[routeDrawFor] ?? []), coords] }));
+  };
+
+  useEffect(() => {
+    if (!isDesignerMode || !routeDrawMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Enter') { e.preventDefault(); finishDrawnRoute(); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (routeDrawFor) { setDrawnRoutes((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== routeDrawFor))); setRouteDrawFor(null); } else setRouteDrawMode(false); }
+      else if (e.key === 'Backspace' && routeDrawFor) { e.preventDefault(); setDrawnRoutes((prev) => ({ ...prev, [routeDrawFor]: (prev[routeDrawFor] ?? []).slice(0, -1) })); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isDesignerMode, routeDrawMode, routeDrawFor]);
+
   const handlePointerDownPlayer = (e: React.PointerEvent, p: TacticalPlayer) => {
     if (!isDesignerMode) return;
     e.stopPropagation();
+    if (routeDrawMode) {
+      // Picking the player starts his route; once drawing, a press on any marker is just another point (the click reaches the field).
+      if (!routeDrawFor) {
+        setRouteDrawFor(p.id);
+        setDrawnRoutes((prev) => ({ ...prev, [p.id]: [] }));
+      }
+      return;
+    }
     try {
       (e.currentTarget as Element).setPointerCapture(e.pointerId);
     } catch {}
@@ -604,6 +678,9 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
   const handleResetAlignment = () => {
     setCustomPositions({});
     setCustomRoutes({});
+    setDrawnRoutes({});
+    setRouteDrawMode(false);
+    setRouteDrawFor(null);
     setToastMessage(tr('Alinhamento resetado para os padrões da IA'));
   };
 
@@ -621,6 +698,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       front: activeFront,
       positions: customPositions,
       routes: customRoutes,
+      drawnRoutes: Object.keys(drawnRoutes).length ? drawnRoutes : undefined,
       notes: newPlayNotes.trim() || undefined,
       snapId: snapId
     };
@@ -802,22 +880,9 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     if (selectedPreset === 'STACK_RIGHT') return 'STACK';
     if (selectedPreset === 'I_FORM_PRO' || selectedPreset === 'HEAVY_ACE') return 'HEAVY';
 
-    // AUTO_AI: Detecta a partir dos dados do vídeo e da IA
-    const f = String(formation || '').toUpperCase();
-    const fam = String(formationFamily || '').toUpperCase();
-    const p = String(baseOffensivePersonnel || '').toUpperCase();
-
-    if (f.includes('EMPTY') || fam.includes('EMPTY') || p.includes('10P') || p.includes('EMPTY')) return 'EMPTY';
-    if (f.includes('BUNCH') || fam.includes('BUNCH')) return 'BUNCH';
-    if (f.includes('STACK') || fam.includes('STACK')) return 'STACK';
-    if (f.includes('TREY') || f.includes('Y-TRIPS') || f.includes('WING TRIPS')) return 'TREY';
-    if (f.includes('TRIO')) return 'TRIO';
-    if (f.includes('ACE') || (f.includes('BALANCED') && p.includes('12P'))) return 'ACE';
-    if (f.includes('SLOT') || f.includes('TWINS') || f.includes('PRO') || f.includes('DEUCE')) return 'SLOT';
-    if (f.includes('2X2') || f.includes('DOUBLES') || fam.includes('DOUBLES')) return 'DOUBLES';
-    if (f.includes('HEAVY') || fam.includes('HEAVY') || p.includes('12P') || p.includes('13P') || p.includes('22P') || f.includes('I-FORM') || f.includes('JUMBO') || f.includes('TANK')) return 'HEAVY';
-    return 'TRIPS';
-  }, [selectedPreset, formation, formationFamily, baseOffensivePersonnel]);
+    // AUTO_AI: o nome da formação lida pelo Film Tagger manda; o pessoal só entra quando não há nome (ver filmTaggerFieldModel).
+    return geometryFromLabels({ formation, formationFamily, personnel: baseOffensivePersonnel, distribution: atSnapDistribution });
+  }, [selectedPreset, formation, formationFamily, baseOffensivePersonnel, atSnapDistribution]);
 
     const effectiveBackfield = useMemo<'SHOTGUN' | 'PISTOL' | 'UNDER_CENTER' | 'SPLIT_BACKS' | 'DIAMOND'>(() => {
     if (selectedPreset === 'I_FORM_PRO') return 'UNDER_CENTER';
@@ -1036,6 +1101,10 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
   // -------------------------------------------------------------
   // GERAÇÃO DINÂMICA DOS 22 JOGADORES (11 ATAQUE x 11 DEFESA)
   // -------------------------------------------------------------
+  // A real snap whose offense the Tagger could not name: no generic model is drawn as if it were a reading.
+  const offenseUnread = selectedPreset === 'AUTO_AI' && !illustrative && Boolean(snapId) && isOffenseUnread({ formation, formationFamily, atSnapDistribution });
+  const listedOffense = useMemo(() => (offenseUnread && offenseCensus ? censusSpots(offenseCensus, coachFacing) : { spots: [], skipped: 0 }), [offenseUnread, offenseCensus, coachFacing]);
+
   const players: TacticalPlayer[] = useMemo(() => {
     const list: TacticalPlayer[] = [];
     const isLeft = effectiveStrength === 'LEFT';
@@ -1089,8 +1158,11 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     } else if (effectiveBackfield === 'UNDER_CENTER') {
       list.push({ id: 'RB', side: 'OFFENSE', position: 'RB', label: 'RB', x: 360, y: 286, unit: 'SKILL', role: 'Running Back', alignment: 'Singleback Deep (6 yds)', responsibility: 'Corrida em Inside/Outside Zone com corte de leitura no backside' });
     } else {
-      const rbX = isLeft ? 394 : 326;
-      list.push({ id: 'RB', side: 'OFFENSE', position: 'RB', label: 'RB', x: rbX, y: 270, unit: 'SKILL', role: 'Running Back', alignment: isLeft ? 'Offset Right' : 'Offset Left', responsibility: 'Zone Read oposto ao Trips ou check-release para a válvula no flat' });
+      // O lado do back vem do rótulo ("SHOTGUN OFFSET RIGHT") quando o Tagger o leu; senão, oposto ao lado de força como antes.
+      const offsetSide = offsetSideFromBackfield(backfield);
+      const backRight = offsetSide ? offsetSide === 'RIGHT' : isLeft;
+      const rbX = backRight ? 394 : 326;
+      list.push({ id: 'RB', side: 'OFFENSE', position: 'RB', label: 'RB', x: rbX, y: 270, unit: 'SKILL', role: 'Running Back', alignment: backRight ? 'Offset Right' : 'Offset Left', responsibility: 'Zone Read oposto ao Trips ou check-release para a válvula no flat' });
     }
 
         // Recebedores e Tight Ends (Distribuídos com base na geometria e força da IA)
@@ -1370,6 +1442,38 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       );
     }
 
+    // Defesa base (4 DBs, ex.: 4-3): não existe nickel, o quinto defensor é o terceiro linebacker.
+    if (isBaseDefense(baseDefensivePersonnel)) {
+      const at = list.findIndex((p) => p.id === 'NCK');
+      if (at >= 0) {
+        const nickel = list[at];
+        list[at] = { ...nickel, id: 'SAM', position: 'SAM', label: 'SAM', unit: 'LB', role: 'Sam Linebacker', alignment: 'Apex (4-3 base)', responsibility: 'Contenção da borda e curl-flat; sem nickel na defesa base', y: 170 };
+      }
+    }
+
+    // The Film Tagger's reading of nickel side, DL techniques and LB spots (AI hypothesis) moves template markers only.
+    if (selectedPreset === 'AUTO_AI' && !illustrative && defensiveAlignment) {
+      const placed = applyDefensiveAlignment(list, defensiveAlignment);
+      list.splice(0, list.length, ...placed);
+    }
+    // No coverage was read and the secondary was not placed: the pre-snap shell (1-high, 2-high, 0-high) still says how many
+    // safeties are deep, so the neutral two-safety template must not contradict it.
+    if (selectedPreset === 'AUTO_AI' && !illustrative && activeCoverage === 'UNKNOWN' && !(defensiveAlignment?.secondary?.length)) {
+      const shaded = applyShellToSafeties(list, parseShell(shellPre));
+      list.splice(0, list.length, ...shaded);
+    }
+
+    // No offensive formation was read: drop the template offense and show only the players the Tagger listed (AI hypothesis).
+    if (offenseUnread) {
+      const listed: TacticalPlayer[] = listedOffense.spots.map((s) => ({
+        id: s.id, side: 'OFFENSE', position: s.role, label: s.role, x: s.x, y: s.y,
+        unit: s.role === 'OL' ? 'OL' : s.role === 'QB' ? 'QB' : 'SKILL',
+        role: s.role, alignment: 'Posição aproximada: lado e faixa lidos pela IA, não medidos no vídeo',
+        responsibility: 'Sem leitura da formação: só os jogadores que a IA listou'
+      }));
+      list.splice(0, list.length, ...list.filter((p) => p.side === 'DEFENSE'), ...listed);
+    }
+
     // Identity only comes from the coach: a roster athlete is attached to a field spot when the coach typed that
     // jersey for the spot AND the team's real profiles hold exactly one athlete with that number. Positions are
     // never matched to athletes by role or order (a box is not an identity).
@@ -1389,7 +1493,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         profile: matchedProfile
       };
     });
-  }, [effectiveStrength, effectiveGeometry, effectiveBackfield, activeFront, activeCoverage, motion, customJerseys, customRoster, offenseTeam, defenseTeam]);
+  }, [effectiveStrength, effectiveGeometry, effectiveBackfield, activeFront, activeCoverage, motion, customJerseys, customRoster, offenseTeam, defenseTeam, backfield, baseDefensivePersonnel, selectedPreset, illustrative, defensiveAlignment, shellPre, offenseUnread, listedOffense]);
 
   // -------------------------------------------------------------
   // MOTOR DE TRAJETÓRIAS E ROTAS TEMPORAIS (FASE 2)
@@ -1416,7 +1520,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
       }
 
       // 2. Ataque (Zero-Fabrication: sem play type verificado, não desenhamos trajetórias ofensivas)
-      if (p.side === 'OFFENSE' && effectivePlayType !== 'UNKNOWN') {
+      if (p.side === 'OFFENSE' && effectivePlayType !== 'UNKNOWN' && !offenseUnread) {
         if (p.unit === 'OL') {
           if (effectivePlayType === 'RUN') {
             const isPuller = (effectiveRunFamily.includes('POWER') || effectiveRunFamily.includes('COUNTER')) &&
@@ -1974,7 +2078,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         pathD
       };
     });
-  }, [players, effectivePlayType, effectiveRunFamily, effectivePassConcept, activeFront, activeCoverage, pressureType, effectiveStrength, customPositions, customRoutes]);
+  }, [players, effectivePlayType, effectiveRunFamily, effectivePassConcept, activeFront, activeCoverage, pressureType, effectiveStrength, customPositions, customRoutes, offenseUnread]);
 
     // Função que resolve a coordenada visual de cada atleta conforme a fase temporal ou modo designer
   const getPlayerRenderPos = (p: TacticalPlayer) => {
@@ -2037,6 +2141,8 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     const cov = String(activeCoverage || '').toUpperCase();
     const isTrips = effectiveGeometry === 'TRIPS' || effectiveGeometry === 'TREY' || effectiveGeometry === 'BUNCH' || effectiveGeometry === 'STACK';
     const isLeft = effectiveStrength === 'LEFT';
+    // the apex defender is the SAM only when the field has one (a nickel look has the nickel there)
+    const apexId = players.some(p => p.id === 'SAM') ? 'SAM' : players.some(p => p.id === 'NCK') ? 'NCK' : 'SAM';
 
     if (cov.includes('COVER 3') || cov.includes('SKY')) {
       const defenderId = isLeft ? 'SAM' : 'SS';
@@ -2072,8 +2178,8 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
 
     if (cov.includes('COVER 4') || cov.includes('QUARTERS') || cov.includes('PALMS')) {
       return {
-        conflictedDefenderId: 'SAM',
-        defenderLabel: 'SAM / Apex Defender',
+        conflictedDefenderId: apexId,
+        defenderLabel: apexId + ' / Apex Defender',
         conflictName: 'Quarters Run-Pass Conflict (Palms / 2-Read)',
         coverageType: 'COVER 4',
         coachingRead: tr('Em Quarters, os safeties têm leitura de corrida pelo tackle. O Apex defender fica estressado na flat imediata, cedendo espaço livre no perímetro para passes rápidos.'),
@@ -2111,8 +2217,8 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     }
 
     return {
-      conflictedDefenderId: 'SAM',
-      defenderLabel: 'SAM (Apex Defender)',
+      conflictedDefenderId: apexId,
+      defenderLabel: apexId + ' (Apex Defender)',
       conflictName: 'Apex Overhang Conflict',
       coverageType: activeCoverage,
       coachingRead: tr('Defensor overhang responsável por balancear a contenção externa e a cobertura da primeira janela de passe.'),
@@ -2120,7 +2226,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         { name: 'Perimeter Soft Spot', x: 500, y: 150, rx: 45, ry: 22, label: 'SOFT SPOT' }
       ]
     };
-  }, [activeCoverage, effectiveStrength, effectiveGeometry, tr]);
+  }, [activeCoverage, effectiveStrength, effectiveGeometry, tr, players]);
 
   // Contagem de defensores no box
   const computedBoxCount = useMemo(() => {
@@ -2348,6 +2454,29 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
     };
   }, [effectiveStrength, activeFront, effectiveGeometry, effectiveBackfield, displayBoxCount, selectedPreset, formation, tr]);
 
+  // Which gaps the DRAWN defense occupies (so a Tagger reading shows); the card below still reasons from the front and the strength.
+  const gapOccupancy = useMemo(() => readGapOccupancy(players), [players]);
+
+  // A layer that is on but has nothing to draw says why, instead of leaving the field unchanged.
+  const layerNotes = useMemo(() => {
+    const notes: string[] = [];
+    const c = String(activeCoverage || '').toUpperCase();
+    const zonesDrawn = ['COVER 0', 'COVER 1', 'COVER 2', 'COVER 3', 'COVER 4', 'TAMPA', 'QUARTERS', 'MAN', 'BLITZ'].some((k) => c.includes(k));
+    if (showCoverageZones && !zonesDrawn) {
+      notes.push(c === 'UNKNOWN' ? tr('Zonas: cobertura UNKNOWN; nenhuma zona pode ser desenhada') : tr('Zonas: esta cobertura ainda não tem desenho no campinho'));
+    }
+    if (showTrajectories && !autoCounterActive && !isDesignerMode && trajectories.every((t) => t.type === 'PRE_SNAP_MOTION')) {
+      notes.push(tr('Rotas: conceito UNKNOWN; nenhuma rota observada pode ser desenhada'));
+    } else if (showTrajectories && !autoCounterActive && !isDesignerMode && effectiveTemporalPhase === 'PRE_SNAP' && trajectories.length > 0) {
+      notes.push(tr('Rotas: aparecem em "No snap" e "Pós-snap"'));
+    }
+    return notes;
+  }, [activeCoverage, showCoverageZones, showTrajectories, autoCounterActive, isDesignerMode, trajectories, effectiveTemporalPhase, tr]);
+
+  if (coachLayout && !illustrative && fieldView === 'MARKED') {
+    return <CoachMarkedField2D layout={coachLayout} title={title} snapId={snapId} className={className} onShowModel={() => setFieldView('MODEL')} />;
+  }
+
   return (
     <div
       className={`relative rounded-xl border border-slate-800 bg-slate-950/95 overflow-hidden shadow-2xl transition-all ${
@@ -2376,7 +2505,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                   </span>
                 )}
                 <span className="rounded bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 text-xs font-semibold text-emerald-400">
-                  {selectedPreset !== 'AUTO_AI' ? tr('Simulação Manual') : illustrative ? tr('Exemplo ilustrativo (sem dados)') : tr('IA & Vídeo Sincronizados')}
+                  {selectedPreset !== 'AUTO_AI' ? tr('Simulação Manual') : illustrative ? tr('Exemplo ilustrativo (sem dados)') : tr('Rótulos da IA e da revisão')}
                 </span>
               </div>
               <p className="text-xs text-slate-400">
@@ -2420,9 +2549,18 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
         {/* ----------------------------------------------------------------- */}
         {snapId && selectedPreset === 'AUTO_AI' && (
           <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-2 text-xs text-amber-200">
-            {formation && formation !== 'UNKNOWN'
+            {offenseUnread
+              ? (listedOffense.spots.length > 0
+                ? fill(tr('Formação do ataque não lida neste lance: o campo não desenha um modelo. Mostra só os {n} jogadores que a IA listou, em posição aproximada (hipótese da IA, não medida no vídeo); {m} sem lado definido ficaram de fora.'), { n: listedOffense.spots.length, m: listedOffense.skipped })
+                : tr('Formação do ataque não lida neste lance e sem lista de jogadores: o campo não desenha o ataque.'))
+              : formation && formation !== 'UNKNOWN'
               ? tr('Esquema ilustrativo: as posições no campo são um modelo gerado a partir do rótulo de formação, não posições medidas no vídeo.')
               : tr('Formação não identificada neste lance: o campo mostra apenas um modelo genérico, que não reflete o vídeo.')}
+            {coachLayout && !illustrative && (
+              <button type="button" onClick={() => setFieldView('MARKED')} className="ml-2 rounded border border-amber-500/50 px-2 py-0.5 font-semibold text-amber-100 hover:bg-amber-900/40">
+                {tr('Ver posições marcadas pelo treinador')}
+              </button>
+            )}
           </div>
         )}
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 pt-1">
@@ -2436,7 +2574,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                 </span>
                 <div className="flex items-center gap-1.5 text-xs font-extrabold text-white">
                   <span>
-                    {formation && formation !== 'UNKNOWN' ? formation : `${baseOffensivePersonnel} ${effectiveGeometry} ${effectiveStrength}`}
+                    {formation && formation !== 'UNKNOWN' ? formation : offenseUnread ? tr('Sem leitura da formação') : `${baseOffensivePersonnel} ${effectiveGeometry} ${effectiveStrength}`}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs text-slate-400">
@@ -2491,9 +2629,11 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                   <span className="rounded bg-rose-950/60 border border-rose-500/30 px-1.5 py-0.2 text-rose-300">
                     {fill(tr('Box: {count} Homens'), { count: displayBoxCount })}
                   </span>
-                  <span className="text-slate-400">
-                    • 3-Tech: <strong className="text-white">{effectiveStrength} B-Gap</strong>
-                  </span>
+                  {threeTechSideRead(players) && (
+                    <span className="text-slate-400">
+                      • 3-Tech: <strong className="text-white">{threeTechSideRead(players)} B-Gap</strong>
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -2703,7 +2843,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
                 <button
                   type="button"
                   aria-pressed={isDesignerMode}
-                  onClick={() => setIsDesignerMode(!isDesignerMode)}
+                  onClick={() => { setIsDesignerMode(!isDesignerMode); setRouteDrawMode(false); setRouteDrawFor(null); }}
                   className={`${FIELD_CHIP} ${fieldChipTone(isDesignerMode, 'emerald')}`}
                   title={tr('Ativar prancheta interativa para arrastar jogadores e ajustar rotas')}
                 >
@@ -2713,6 +2853,29 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
 
                 {isDesignerMode && (
                   <>
+                    <button
+                      type="button"
+                      aria-pressed={routeDrawMode}
+                      onClick={() => { setRouteDrawMode(!routeDrawMode); setRouteDrawFor(null); }}
+                      className={`${FIELD_CHIP} ${fieldChipTone(routeDrawMode, 'amber')}`}
+                      title={tr('Clique num jogador e depois nos pontos do campo para traçar uma rota')}
+                    >
+                      <Route className="h-4 w-4" />
+                      <span>{routeDrawMode ? tr('Desenhando rota') : tr('Criar rota')}</span>
+                    </button>
+
+                    {routeDrawFor && (
+                      <button
+                        type="button"
+                        onClick={finishDrawnRoute}
+                        className={`${FIELD_CHIP} ${fieldChipTone(true, 'emerald')}`}
+                        title={tr('Concluir a rota (Enter)')}
+                      >
+                        <Save className="h-4 w-4" />
+                        <span>{tr('Concluir rota')}</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={handleResetAlignment}
@@ -2778,11 +2941,14 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           <div className="flex items-center gap-1.5">
             <Move className="h-3.5 w-3.5 text-emerald-400 animate-pulse" />
             <span>
-              <strong>{tr('MODO PRANCHETA:')}</strong> {tr('Clique e arraste jogadores ou pontas de rotas para desenhar a jogada.')}
+              <strong>{tr('MODO PRANCHETA:')}</strong>{' '}
+              {routeDrawMode
+                ? (routeDrawFor ? tr('Clique nos pontos do campo para traçar a rota. Enter conclui, Backspace desfaz o último ponto, Esc cancela.') : tr('Clique no jogador que vai correr a rota. Esc sai do modo rota.'))
+                : tr('Clique e arraste jogadores ou pontas de rotas para desenhar a jogada.')}
             </span>
           </div>
-          <span className="text-xs text-emerald-400/80">
-            {fill(tr('{moved} atletas movidos • {routes} rotas ajustadas'), { moved: Object.keys(customPositions).length, routes: Object.keys(customRoutes).length })}
+          <span className="text-xs text-emerald-400">
+            {fill(tr('{moved} atletas movidos • {routes} rotas ajustadas'), { moved: Object.keys(customPositions).length, routes: Object.keys(customRoutes).length + Object.values(drawnRoutes).filter((r) => r.length > 0).length })}
           </span>
         </div>
       )}
@@ -2799,9 +2965,16 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
               {tr('Estressando')} <strong className="text-amber-300 underline underline-offset-2">{conflictAnalysis.defenderLabel}</strong>
             </span>
           </div>
-          <p className="text-xs text-rose-300/90 hidden md:block max-w-xl truncate">
-            {conflictAnalysis.coachingRead}
-          </p>
+          <button
+            type="button"
+            onClick={() => setConflictReadOpen((open) => !open)}
+            aria-expanded={conflictReadOpen}
+            title={conflictAnalysis.coachingRead}
+            className={`flex items-start gap-1 text-left text-xs text-rose-300/90 hover:text-rose-200 ${conflictReadOpen ? 'w-full' : 'max-w-xl'}`}
+          >
+            <span className={conflictReadOpen ? 'whitespace-normal' : 'truncate'}>{conflictAnalysis.coachingRead}</span>
+            <ChevronDown className={`mt-0.5 h-3.5 w-3.5 shrink-0 transition-transform ${conflictReadOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+          </button>
         </div>
       )}
 
@@ -2817,6 +2990,8 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerLeave={handlePointerUp}
+          onClick={handleFieldClick}
+          style={routeDrawFor ? { cursor: 'crosshair' } : undefined}
         >
           <defs>
             {/* Gradientes Radiais para Heatmap de Conflito e Zonas de Vulnerabilidade */}
@@ -2888,12 +3063,12 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           {/* Jardas Incrementais (5 em 5 jardas) */}
           {[60, 110, 160, 210, 260, 310].map((y, idx) => (
             <g key={y}>
-              <line x1="30" y1={y} x2="690" y2={y} stroke="rgba(255, 255, 255, 0.12)" strokeWidth="1" strokeDasharray={y === 210 || y === 160 ? undefined : '4 4'} />
+              <line x1="30" y1={y} x2="690" y2={y} stroke="rgba(255, 255, 255, 0.12)" strokeWidth="1" strokeDasharray={y === 210 || y === 110 ? undefined : '4 4'} />
               <text x="45" y={y + 4} fill="rgba(255, 255, 255, 0.2)" fontSize="10" fontFamily="monospace" fontWeight="bold">
-                {40 - idx * 5}
+                {35 - idx * 5}
               </text>
               <text x="665" y={y + 4} fill="rgba(255, 255, 255, 0.2)" fontSize="10" fontFamily="monospace" fontWeight="bold">
-                {40 - idx * 5}
+                {35 - idx * 5}
               </text>
             </g>
           ))}
@@ -2928,16 +3103,16 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           {/* ======================================================== */}
           <line
             x1="30"
-            y1="160"
+            y1="110"
             x2="690"
-            y2="160"
+            y2="110"
             stroke="#eab308"
             strokeWidth="2.5"
             strokeDasharray="6 3"
             filter="url(#firstDownGlow)"
           />
-          <rect x="42" y="151" width="70" height="18" rx="4" fill="#854d0e" />
-          <text x="77" y="163" fill="#fef08a" fontSize="9" fontWeight="bold" fontFamily="monospace" textAnchor="middle">
+          <rect x="42" y="101" width="70" height="18" rx="4" fill="#854d0e" />
+          <text x="77" y="113" fill="#fef08a" fontSize="9" fontWeight="bold" fontFamily="monospace" textAnchor="middle">
             1ST DOWN (30)
           </text>
 
@@ -3093,7 +3268,8 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           {showTrajectories && (
             <g className="temporal-trajectories-layer pointer-events-none">
               {trajectories.map((traj) => {
-                const isPostSnap = effectiveTemporalPhase === 'POST_SNAP';
+                // The counter-attack and the Play Designer draw their routes in any phase: they are a suggestion / a drawing, not the played snap.
+                const isPostSnap = effectiveTemporalPhase === 'POST_SNAP' || autoCounterActive || isDesignerMode;
                 const isMotion = traj.type === 'PRE_SNAP_MOTION';
                 if (!isPostSnap && !isMotion && effectiveTemporalPhase !== 'AT_SNAP') return null;
 
@@ -3181,6 +3357,51 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
           )}
 
           {/* ======================================================== */}
+          {/* MATRIZ DE GAPS NO CAMPO: o que a defesa desenhada ocupa   */}
+          {/* ======================================================== */}
+          {showGapMatrix && (
+            <g className="gap-occupancy-layer pointer-events-none select-none">
+              {gapOccupancy.map((g) => {
+                const color = g.occupant === 'DL' ? '#ef4444' : g.occupant === 'LB' ? '#f59e0b' : '#10b981';
+                return (
+                  <g key={g.id}>
+                    <rect x={g.x - 15} y={150} width={30} height={70} rx="4" fill={color} fillOpacity="0.16" stroke={color} strokeOpacity="0.6" strokeWidth="1" strokeDasharray="3 2" />
+                    <text x={g.x} y={146} fill={color} fontSize="8" fontWeight="bold" textAnchor="middle" fontFamily="monospace">{g.label}</text>
+                    <text x={g.x} y={232} fill={color} fontSize="6.5" fontWeight="bold" textAnchor="middle" fontFamily="monospace">
+                      {g.occupant === 'DL' ? tr('OCUPADO') : g.occupant === 'LB' ? tr('LB ATRÁS') : tr('LIVRE')}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          )}
+
+          {/* ======================================================== */}
+          {/* ROTAS DESENHADAS À MÃO NO PLAY DESIGNER                   */}
+          {/* ======================================================== */}
+          {Object.entries(drawnRoutes).map(([playerId, points]) => {
+            const player = players.find((q) => q.id === playerId);
+            if (!player || points.length === 0) return null;
+            const start = getPlayerRenderPos(player);
+            const d = `M ${start.x} ${start.y} ` + points.map((pt) => `L ${pt.x} ${pt.y}`).join(' ');
+            const active = routeDrawFor === playerId;
+            return (
+              <g key={`drawn-${playerId}`} className="pointer-events-none">
+                <path d={d} fill="none" stroke={active ? '#fbbf24' : '#22d3ee'} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" markerEnd={`url(#${active ? 'runArrowAmber' : 'routeArrowCyan'})`} />
+                {points.map((pt, i) => <circle key={i} cx={pt.x} cy={pt.y} r="3" fill={active ? '#fbbf24' : '#22d3ee'} />)}
+              </g>
+            );
+          })}
+
+          {/* Avisos das camadas ligadas sem dado para desenhar (em vez de não mostrar nada) */}
+          {layerNotes.map((note, i) => (
+            <g key={note} className="pointer-events-none">
+              <rect x={150} y={8 + i * 17} width={420} height={14} rx="4" fill="rgba(2, 6, 23, 0.82)" stroke="rgba(148, 163, 184, 0.5)" strokeWidth="0.6" />
+              <text x={360} y={18 + i * 17} fill="#e2e8f0" fontSize="7.5" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">{note}</text>
+            </g>
+          ))}
+
+          {/* ======================================================== */}
           {/* RENDERIZAÇÃO DOS 22 JOGADORES TÁTICOS (11x11)            */}
           {/* ======================================================== */}
           {players.map((p) => {
@@ -3191,7 +3412,7 @@ ${fill(tr('NOTAS DO COACH: {notes}'), { notes: playcardNotes || tr('Preservar di
             return (
               <g
                 key={p.id}
-                onClick={() => setSelectedPlayer(isSelected ? null : p)}
+                onClick={(e) => { if (routeDrawMode) { if (!routeDrawFor) e.stopPropagation(); return; } setSelectedPlayer(isSelected ? null : p); }}
                 onPointerDown={(e) => handlePointerDownPlayer(e, p)}
                 className={`group focus:outline-none select-none ${isDesignerMode ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`}
                 tabIndex={0}

@@ -254,7 +254,7 @@ export const FormationGeometrySchema = z.object({
   stackSide: FormationSideSchema,
   nubSide: FormationSideSchema,
   presentation: FormationPresentationSchema,
-  evidenceFrameIndices: z.array(z.number().int().min(0).max(20)).default([]),
+  evidenceFrameIndices: z.array(z.number().int().min(0).max(40)).default([]),
   confidence: ConfidenceLevelSchema,
   notes: z.array(z.string()).default([])
 });
@@ -265,6 +265,8 @@ export const FormationVerifierResponseSchema = z.object({
   correctedFormationFamily: nonNullStringWithDefault('UNKNOWN'),
   correctedFormation: nonNullStringWithDefault('UNKNOWN'),
   geometry: FormationGeometrySchema,
+  // Raw per-player census; validated and turned into counts by server/football/playerCensus.ts.
+  census: z.unknown().optional(),
   issues: z.array(z.string()).default([]),
   explanation: z.string().min(1)
 });
@@ -322,6 +324,10 @@ export const FilmTaggerResponseSchema = z.object({
   front: DefensiveFrontSchema,
   boxCount: z.number().int().min(0).max(11).nullable().catch(null),
   dlTechniques: z.string().nullable().optional(),
+  // Raw model output; server/football/defensiveAlignment.ts validates it before anything is stored.
+  defensiveAlignment: z.unknown().optional(),
+  // Raw per-player census; server/football/playerCensus.ts validates it and derives the counts.
+  offenseCensus: z.unknown().optional(),
   shellPre: SafetyShellSchema,
   rotation: nonNullStringWithDefault('UNKNOWN'),
   playType: PlayTypeSchema,
@@ -389,6 +395,31 @@ export const QCValidatorResponseSchema = z.object({
 
 const CONFIDENCE_ENUM = ['CONFIRMED', 'HIGH', 'MEDIUM', 'LOW', 'UNKNOWN'];
 
+/** Optional on purpose: the raw object is checked on the server, a missing or broken census just means "not read". */
+const CENSUS_VERTEX_SCHEMA: Schema = {
+  type: Type.OBJECT,
+  nullable: true,
+  properties: {
+    defenseOnScreen: { type: Type.STRING },
+    orientationEvidence: { type: Type.STRING },
+    players: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          role: { type: Type.STRING },
+          across: { type: Type.STRING },
+          placement: { type: Type.STRING },
+          frameIndex: { type: Type.INTEGER },
+          imagePoint: { type: Type.OBJECT, properties: { x: { type: Type.NUMBER }, y: { type: Type.NUMBER } }, required: ['x', 'y'], nullable: true }
+        },
+        required: ['role', 'across', 'placement', 'frameIndex']
+      }
+    }
+  },
+  required: ['defenseOnScreen', 'orientationEvidence', 'players']
+};
+
 export const FilmTaggerVertexResponseSchema: Schema = {
   type: Type.OBJECT,
   properties: {
@@ -451,6 +482,20 @@ export const FilmTaggerVertexResponseSchema: Schema = {
     front: { type: Type.STRING },
     boxCount: { type: Type.INTEGER, nullable: true },
     dlTechniques: { type: Type.STRING, nullable: true },
+    offenseCensus: CENSUS_VERTEX_SCHEMA,
+    defensiveAlignment: {
+      type: Type.OBJECT,
+      nullable: true,
+      properties: {
+        nickelSide: { type: Type.STRING },
+        dl: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { side: { type: Type.STRING }, technique: { type: Type.STRING }, imagePoint: { type: Type.OBJECT, properties: { x: { type: Type.NUMBER }, y: { type: Type.NUMBER } }, required: ['x', 'y'] }, frameIndex: { type: Type.INTEGER } }, required: ['side', 'technique', 'imagePoint', 'frameIndex'] } },
+        linebackers: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { side: { type: Type.STRING }, depth: { type: Type.STRING }, imagePoint: { type: Type.OBJECT, properties: { x: { type: Type.NUMBER }, y: { type: Type.NUMBER } }, required: ['x', 'y'] }, frameIndex: { type: Type.INTEGER } }, required: ['side', 'depth', 'imagePoint', 'frameIndex'] } },
+        secondary: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { role: { type: Type.STRING }, lane: { type: Type.STRING }, depth: { type: Type.STRING }, imagePoint: { type: Type.OBJECT, properties: { x: { type: Type.NUMBER }, y: { type: Type.NUMBER } }, required: ['x', 'y'] }, frameIndex: { type: Type.INTEGER } }, required: ['role', 'lane', 'depth', 'imagePoint', 'frameIndex'] } },
+        evidenceFrameIndices: { type: Type.ARRAY, items: { type: Type.INTEGER } },
+        confidence: { type: Type.STRING }
+      },
+      required: ['nickelSide', 'dl', 'linebackers', 'evidenceFrameIndices', 'confidence']
+    },
     shellPre: { type: Type.STRING },
     rotation: { type: Type.STRING },
     playType: { type: Type.STRING },
@@ -565,6 +610,7 @@ export const FormationVerifierVertexResponseSchema: Schema = {
         'confidence', 'notes'
       ]
     },
+    census: CENSUS_VERTEX_SCHEMA,
     issues: { type: Type.ARRAY, items: { type: Type.STRING } },
     explanation: { type: Type.STRING }
   },

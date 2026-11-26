@@ -82,7 +82,8 @@ test('P0.4 isolated synthetic video -> 4 mocked agent stages -> audited Scout re
     assert.equal(manifest.sourceSha256,sha256(video));
     assert.equal(manifest.snaps.length,1);
     assert.equal(manifest.snaps[0].snapMomentSeconds,3);
-    assert.equal(manifest.snaps[0].frames.length,12,'all 12 physical JPEG frames required');
+    // 24 canonical offsets; clips shorter than the window clamp and deduplicate, but never below the original 12
+    assert.ok(manifest.snaps[0].frames.length>=12&&manifest.snaps[0].frames.length<=24,'physical JPEG frames required: '+manifest.snaps[0].frames.length);
     for(const frame of manifest.snaps[0].frames){
       const filename=path.resolve(root,frame.image);
       assert.ok(filename.startsWith(root+path.sep),'no frame path traversal');

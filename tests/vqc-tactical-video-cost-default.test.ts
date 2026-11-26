@@ -24,7 +24,7 @@ test('paid Vertex defaults: tactical video is opt-in and the deep model matches 
   });
 
   await t.test('the default deep model is the one the paid Vertex gates accept', () => {
-    assert.equal(VQC_FLAGSHIP_MODEL, 'gemini-3.1-pro-preview');
+    assert.equal(VQC_FLAGSHIP_MODEL, 'gemini-4-hydrogen');
     if (!process.env.GEMINI_DEEP_MODEL) assert.equal(DEFAULT_ENGINE_CONFIG.geminiDeepModel, VQC_FLAGSHIP_MODEL);
     assert.match(ENV_EXAMPLE, /GEMINI_DEEP_MODEL="gemini-3\.1-pro-preview"/);
   });

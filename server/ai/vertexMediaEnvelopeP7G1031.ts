@@ -8,7 +8,7 @@
  */
 import type {SnapMaster} from '../types/football';
 
-const MAX_FRAMES=12;
+const MAX_FRAMES=24;
 const MAX_VIDEO_WINDOW_SECONDS=20;
 const MAX_FRAME_PIXELS=3840*2160;
 const BUCKET=/^[a-z0-9][a-z0-9._-]{2,62}$/;

@@ -18,6 +18,8 @@ import {
   TeamStaffRoleSchema
 } from './footballSchemas';
 
+import { TEAM_LOGO_MAX_CHARS, validateTeamLogoDataUrl } from '../teams/teamLogo';
+
 const TargetUnitSchema = z.enum(['OFFENSE', 'DEFENSE', 'SPECIAL_TEAMS']);
 const HashSchema = z.enum(['L', 'R', 'M', 'UNKNOWN']);
 const SegmentationStatusSchema = z.enum(['UNCONFIRMED', 'COACH_CONFIRMED', 'AI_ASSISTED']);
@@ -296,12 +298,18 @@ export const UpdateTeamStaffRoleInputSchema = z
 
 export type UpdateTeamStaffRoleInput = z.input<typeof UpdateTeamStaffRoleInputSchema>;
 
+const LogoDataUrlSchema = z
+  .string()
+  .max(TEAM_LOGO_MAX_CHARS)
+  .refine((value) => validateTeamLogoDataUrl(value).ok, 'The logo must be a PNG, JPEG or WebP image of at most about 300 KB.');
+
 export const CreateTeamInputSchema = z
   .object({
     name: z.string().trim().min(1).max(128),
     primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
     programLevel: z.enum(['PRO', 'COLLEGE', 'HIGH_SCHOOL', 'AMATEUR']).default('AMATEUR'),
-    season: z.string().min(1).max(32).default('2026')
+    season: z.string().min(1).max(32).default('2026'),
+    logoDataUrl: LogoDataUrlSchema.optional()
   })
   .strict();
 
@@ -312,11 +320,13 @@ export const UpdateTeamIdentityInputSchema = z
     name: z.string().trim().min(1).max(128).optional(),
     primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
     secondaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
-    accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional()
+    accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    /** A data URL sets the logo, null removes it. */
+    logoDataUrl: LogoDataUrlSchema.nullable().optional()
   })
   .strict()
   .refine((value) => value.name !== undefined || value.primaryColor !== undefined ||
-    value.secondaryColor !== undefined || value.accentColor !== undefined);
+    value.secondaryColor !== undefined || value.accentColor !== undefined || value.logoDataUrl !== undefined);
 
 export type UpdateTeamIdentityInput = z.input<typeof UpdateTeamIdentityInputSchema>;
 

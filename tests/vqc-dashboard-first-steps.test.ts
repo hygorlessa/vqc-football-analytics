@@ -57,7 +57,8 @@ test('the dashboard shows the guide only until it is done or hidden, and no long
 test('the waiting screens: brand and message for the whole app, grey blocks for the dashboard', () => {
   const brand = renderToStaticMarkup(React.createElement(BrandLoading, { message: 'Loading your teams...' }));
   assert.match(brand, /role="status"/);
-  assert.match(brand, />VQC</);
+  assert.match(brand, /Coach Pigskin/, 'the mascot stands in the place of the old VQC square');
+  assert.doesNotMatch(brand, />VQC</);
   assert.match(brand, /Loading your teams\.\.\./);
   assert.match(renderToStaticMarkup(React.createElement(Skeleton, { className: 'h-4' })), /aria-hidden="true"[^>]*class="animate-pulse/);
   const app = read('src/App.tsx');

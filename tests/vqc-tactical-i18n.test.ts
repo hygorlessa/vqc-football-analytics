@@ -85,7 +85,7 @@ test('tactical field catalog (pt-BR source, en-US, es-MX)', async (t) => {
     }
     assert.deepEqual(offenders, []);
     assert.equal(/`[^`]*(?:Bloqueador|BOX|CAIXA|VANTAGEM)[^`]*`/.test(region), false, 'Portuguese template literal left in the analysis');
-    assert.match(region, /\[activeCoverage, effectiveStrength, effectiveGeometry, tr\]/);
+    assert.match(region, /\[activeCoverage, effectiveStrength, effectiveGeometry, tr, players\]/);
     assert.match(region, /displayBoxCount, selectedPreset, formation, tr\]/);
   });
 

@@ -18,6 +18,8 @@ import { useTeamContext } from '../teams/TeamContext';
 import { useAuth } from '../auth/AuthContext';
 import { CUSTOM_DESIGNS_BASE, readScopedList, scopedStorageKey, writeScopedList } from '../components/playbook/customPlayStore';
 import { FormationCounterCardView } from '../components/FormationCounterCardView';
+import { LiveTendencyPanel } from '../components/LiveTendencyPanel';
+import type { LiveTendencyRow } from '../../server/analytics/liveFormationTendency';
 import { Badge, Button, Card, EmptyState, PageHeader, PageSkeleton, CardSkeletons } from '../components/ui';
 import { CoachCopilotLauncher } from '../components/copilot/CoachCopilotLauncher';
 import { FormationCounterCard, DefensiveFront, CoverageCall } from '../../server/types/football';
@@ -58,6 +60,7 @@ export const GamePlanBoard: React.FC = () => {
   const [opponents, setOpponents] = useState<string[]>([]);
   const [opponent, setOpponent] = useState<string>('');
   const [matrixCards, setMatrixCards] = useState<FormationCounterCard[]>([]);
+  const [liveRows, setLiveRows] = useState<LiveTendencyRow[]>([]);
   const [activePlaybookId, setActivePlaybookId] = useState<string | null>(null);
   const [matrixLoading, setMatrixLoading] = useState<boolean>(false);
   const [matrixError, setMatrixError] = useState<string | null>(null);
@@ -93,6 +96,7 @@ export const GamePlanBoard: React.FC = () => {
       setMatrixError(null);
       const res = await api.getFormationCounterMatrix(tId, opp);
       setMatrixCards(res.cards || []);
+      setLiveRows(res.liveRows || []);
       setActivePlaybookId(res.activePlaybookId);
     } catch (err: any) {
       setMatrixError(err.message || tr('Falha ao carregar Matriz de Formações'));
@@ -120,6 +124,7 @@ export const GamePlanBoard: React.FC = () => {
       loadMatrix(teamId, opponent);
     } else {
       setMatrixCards([]);
+      setLiveRows([]);
       setActivePlaybookId(null);
     }
   }, [teamId, opponent]);
@@ -269,6 +274,8 @@ export const GamePlanBoard: React.FC = () => {
                 {matrixError}
               </div>
             )}
+
+            {!matrixLoading && <LiveTendencyPanel rows={liveRows} />}
 
             {matrixLoading ? (
               <CardSkeletons label={tr('Calculando tendências por formação e cheques de playbook...')} count={3} columns={3} />

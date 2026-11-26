@@ -221,6 +221,11 @@ resource "google_cloud_run_v2_service" "vqc_app" {
         name  = "GEMINI_DEEP_MODEL"
         value = var.gemini_deep_model
       }
+      # Cloud Run instances share no disk: logout revocation must live in Firestore.
+      env {
+        name  = "VQC_USE_FIRESTORE_MEDIA_REVOCATION"
+        value = "true"
+      }
     }
   }
 

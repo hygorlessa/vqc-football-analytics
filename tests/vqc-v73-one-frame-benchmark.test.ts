@@ -24,7 +24,7 @@ const ref={
   benchmarkPartition:'HOLDOUT'
 } as CoachFormationReference;
 const input={frameIndex:3,referenceId:'CFR-1',expectedEvidenceVersion:3,
-  expectedSnapMomentSeconds:4.39,expectedModel:'gemini-3.1-pro-preview',acknowledgeCost:true as const};
+  expectedSnapMomentSeconds:4.39,expectedModel:'gemini-4-hydrogen',acknowledgeCost:true as const};
 const prediction={
   formation:'TRIPS LEFT' as const, distribution:'3X1' as const,tripsSide:'LEFT' as const,
   visualEvidence:'Three eligible players aligned to the offense-left.',
