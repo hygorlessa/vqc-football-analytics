@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { CloudStorageService } from './cloudStorageService';
+import { StorageCleanupService } from './storageCleanupService';
 import { ClipRecord, ExtractedFrameRecord, SnapMaster } from '../types/football';
 import { DeploymentConfig } from '../config/deploymentConfig';
 import { FrameExtractionError, MediaProcessingError } from '../errors/vqcErrors';
@@ -71,6 +72,12 @@ export interface ComputedFrameTimestamp {
 }
 
 export class VideoProcessingService {
+  /**
+   * Safety margin before exact EOF so `ffmpeg -ss <ts> -i source.mp4 -frames:v 1`
+   * always lands on a decodable frame instead of seeking past the final PTS.
+   */
+  public static readonly EOF_FRAME_MARGIN_SECONDS = 0.1;
+
   public static getFfmpegBinary(): string {
     return process.env.FFMPEG_PATH || 'ffmpeg';
   }
@@ -144,7 +151,8 @@ export class VideoProcessingService {
   }
 
   /**
-   * Computes clamped and deduplicated frame extraction timestamps strictly within [clipStartSeconds, clipEndSeconds].
+   * Computes clamped and deduplicated frame extraction timestamps strictly within [clipStartSeconds, clipEndSeconds]
+   * and strictly before exact video EOF when videoDurationSeconds is known.
    * Pure deterministic helper so unit tests can verify boundary clamping and deduplication directly.
    */
   public static computeClampedFrameSpecs(params: {
@@ -153,15 +161,36 @@ export class VideoProcessingService {
     clipEndSeconds: number;
     videoDurationSeconds?: number;
   }): ComputedFrameTimestamp[] {
-    const effectiveStart = Math.max(0, params.clipStartSeconds);
+    const hasVideoDuration =
+      typeof params.videoDurationSeconds === 'number' &&
+      Number.isFinite(params.videoDurationSeconds) &&
+      params.videoDurationSeconds > 0;
+
+    const safeMaxTimestamp = hasVideoDuration
+      ? Math.max(
+          0,
+          Number((params.videoDurationSeconds! - this.EOF_FRAME_MARGIN_SECONDS).toFixed(3))
+        )
+      : undefined;
+
+    const effectiveStart =
+      safeMaxTimestamp !== undefined
+        ? Math.max(0, Math.min(params.clipStartSeconds, safeMaxTimestamp))
+        : Math.max(0, params.clipStartSeconds);
+
     const maxDuration =
-      params.videoDurationSeconds && params.videoDurationSeconds > 0
-        ? params.videoDurationSeconds
+      safeMaxTimestamp !== undefined
+        ? safeMaxTimestamp
         : Math.max(effectiveStart + 0.5, params.clipEndSeconds);
-    const effectiveEnd = Math.max(
+
+    const uncappedEnd = Math.max(
       effectiveStart + 0.1,
       Math.min(params.clipEndSeconds, maxDuration)
     );
+    const effectiveEnd =
+      safeMaxTimestamp !== undefined
+        ? Math.min(safeMaxTimestamp, uncappedEnd)
+        : uncappedEnd;
 
     const results: ComputedFrameTimestamp[] = [];
     const seenTimestamps = new Set<number>();
@@ -373,6 +402,7 @@ export class VideoProcessingService {
     const workDir = fs.mkdtempSync(path.join(os.tmpdir(), `vqc-media-${snap.snapId}-`));
     const localSourcePath = path.join(workDir, 'source.mp4');
     const localSubClipPath = path.join(workDir, 'snap_clip.mp4');
+    const uploadedArtifacts: Array<{ storageBucket: string; storageObjectPath: string }> = [];
 
     try {
       console.log(
@@ -421,18 +451,25 @@ export class VideoProcessingService {
         );
       }
 
-      const maxDuration = Math.max(1.0, probedMetadata.durationSeconds);
-      const startSec = Math.max(0, Math.min(snap.clipStartSeconds || 0, maxDuration - 0.5));
-      const endSec = Math.max(
-        startSec + 0.5,
-        Math.min(snap.clipEndSeconds || maxDuration, maxDuration)
+      const actualDuration = probedMetadata.durationSeconds;
+      const startSec = Math.max(
+        0,
+        Math.min(snap.clipStartSeconds || 0, Math.max(0, actualDuration - 0.5))
       );
-      const snapMomentSec = Math.max(
-        startSec,
-        Math.min(snap.snapMomentSeconds || 3.0, endSec)
+      const endSec = Math.min(
+        actualDuration,
+        Math.max(
+          startSec + 0.5,
+          Math.min(snap.clipEndSeconds || actualDuration, actualDuration)
+        )
       );
+      const requestedSnapMoment =
+        typeof snap.snapMomentSeconds === 'number' && Number.isFinite(snap.snapMomentSeconds)
+          ? snap.snapMomentSeconds
+          : 3.0;
+      const snapMomentSec = Math.max(startSec, Math.min(requestedSnapMoment, endSec));
 
-      // 4. Slice snap sub-clip and upload to GCS
+      // 4. Slice snap sub-clip locally
       await this.sliceSnapClip({
         sourceVideoPath: localSourcePath,
         outputClipPath: localSubClipPath,
@@ -440,6 +477,39 @@ export class VideoProcessingService {
         endSeconds: endSec
       });
 
+      // 5. Compute clamped & deduplicated frame specs strictly within [startSec, endSec] and before EOF,
+      //    and extract all JPEG frames locally BEFORE uploading to GCS so extraction errors never leave partial uploads.
+      const computedSpecs = this.computeClampedFrameSpecs({
+        clipStartSeconds: startSec,
+        snapMomentSeconds: snapMomentSec,
+        clipEndSeconds: endSec,
+        videoDurationSeconds: actualDuration
+      });
+
+      if (computedSpecs.length === 0) {
+        throw new FrameExtractionError(
+          `No valid frame timestamps could be computed for window [${startSec}, ${endSec}].`,
+          false
+        );
+      }
+
+      const localFramePaths: string[] = [];
+      for (let i = 0; i < computedSpecs.length; i++) {
+        const spec = computedSpecs[i];
+        const localFramePath = path.join(
+          workDir,
+          `frame_${String(i + 1).padStart(2, '0')}.jpg`
+        );
+
+        await this.extractSingleFrameJpeg({
+          sourceVideoPath: localSourcePath,
+          outputJpegPath: localFramePath,
+          timestampSeconds: spec.actualTimestamp
+        });
+        localFramePaths.push(localFramePath);
+      }
+
+      // 6. Upload sliced sub-clip and extracted JPEG frames to storage; roll back on partial upload failure
       const snapClipObjectPath = CloudStorageService.buildSnapClipObjectPath({
         userId,
         gameId: snap.gameId,
@@ -461,6 +531,10 @@ export class VideoProcessingService {
             endSeconds: String(endSec)
           }
         });
+        uploadedArtifacts.push({
+          storageBucket: uploadedSubClip.storageBucket,
+          storageObjectPath: uploadedSubClip.storageObjectPath
+        });
       } catch (upErr: any) {
         throw new MediaProcessingError(
           `Failed to upload sliced snap sub-clip to GCS: ${upErr.message || String(upErr)}`,
@@ -471,35 +545,11 @@ export class VideoProcessingService {
         );
       }
 
-      // 5. Compute clamped & deduplicated frame specs strictly within [startSec, endSec]
-      const computedSpecs = this.computeClampedFrameSpecs({
-        clipStartSeconds: startSec,
-        snapMomentSeconds: snapMomentSec,
-        clipEndSeconds: endSec,
-        videoDurationSeconds: maxDuration
-      });
-
-      if (computedSpecs.length === 0) {
-        throw new FrameExtractionError(
-          `No valid frame timestamps could be computed for window [${startSec}, ${endSec}].`,
-          false
-        );
-      }
-
       const extractedFrames: ExtractedFrameRecord[] = [];
 
       for (let i = 0; i < computedSpecs.length; i++) {
         const spec = computedSpecs[i];
-        const localFramePath = path.join(
-          workDir,
-          `frame_${String(i + 1).padStart(2, '0')}.jpg`
-        );
-
-        await this.extractSingleFrameJpeg({
-          sourceVideoPath: localSourcePath,
-          outputJpegPath: localFramePath,
-          timestampSeconds: spec.actualTimestamp
-        });
+        const localFramePath = localFramePaths[i];
 
         const frameObjectPath = CloudStorageService.buildSnapFrameObjectPath({
           userId,
@@ -525,6 +575,10 @@ export class VideoProcessingService {
               clamped: String(spec.clamped),
               phase: spec.phase
             }
+          });
+          uploadedArtifacts.push({
+            storageBucket: uploadedFrame.storageBucket,
+            storageObjectPath: uploadedFrame.storageObjectPath
           });
         } catch (frameUpErr: any) {
           throw new MediaProcessingError(
@@ -572,6 +626,31 @@ export class VideoProcessingService {
         snapClipObjectPath: uploadedSubClip.storageObjectPath,
         extractedFrames
       };
+    } catch (err) {
+      if (uploadedArtifacts.length > 0) {
+        let cleaned = 0;
+        for (const artifact of uploadedArtifacts) {
+          try {
+            const deleted = await StorageCleanupService.deleteObjectIfExists(
+              artifact.storageBucket,
+              artifact.storageObjectPath
+            );
+            if (deleted) cleaned++;
+          } catch {
+            // Preserve the original media processing error
+          }
+        }
+        console.warn(
+          JSON.stringify({
+            event: 'VIDEO_PROCESSING_ROLLBACK_CLEANUP',
+            snapId: snap.snapId,
+            clipId: clip.clipId,
+            attempted: uploadedArtifacts.length,
+            deleted: cleaned
+          })
+        );
+      }
+      throw err;
     } finally {
       try {
         fs.rmSync(workDir, { recursive: true, force: true });
