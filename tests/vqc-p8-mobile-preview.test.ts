@@ -52,7 +52,7 @@ describe('P8 mobile preview real Chromium viewport smoke (offline, opt-in)',()=>
   try{
     const fileUrl=new URL('../preview/mobile/index.html',import.meta.url).toString();
     for(const width of [360,390,768,1280]){
-      const page=await browser.newPage({viewport:{width,height:800},isMobile:width<=768,hasTouch:width<=768});
+      const page=await browser.newPage({viewport:{width,height:800},isMobile:width<=768,hasTouch:width<=768,locale:'en-US'});
       await page.goto(fileUrl);
       assert.equal(await page.locator('h1').textContent(),'Command Center');
       await page.locator('#previewLanguage').selectOption('es-MX');

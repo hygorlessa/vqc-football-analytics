@@ -7,6 +7,7 @@
  * completeness, source custody or individual Vertex charge attribution.
  */
 import {createHash} from 'node:crypto';
+import {z} from 'zod';
 import {FieldPath,type Firestore,type DocumentSnapshot} from '@google-cloud/firestore';
 import {VertexMoneyLedgerSchemaP7G1014} from './vertexMoneyPreflightP7G1014';
 import {VertexBudgetReservationRecordSchemaP7G1025}
@@ -171,5 +172,98 @@ export async function auditVertexReservationsReadOnlyP7G1034(input:{
     ledgerUnresolvedChargeCount:ledger.unresolvedChargeCount,
     verifiedActualCloudBilling:false,
     canSettle:false,canRefund:false,canInvokeVertex:false
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Reconciliation-aware diagnostic (Audit C). Operator reconciliations release
+// ledger.reservedCents / unresolvedChargeCount without mutating the immutable
+// receipts, so the legacy comparison above reports a mismatch after them.
+// This helper explains the gap using vertexBudgetReconciliations; it is
+// read-only and never authorizes settlement, refund or Vertex calls.
+// ---------------------------------------------------------------------------
+const NonNegInt=z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+export const VertexBudgetReconciliationSchemaP7G1034=z.object({
+  kind:z.literal('MANUAL_OPERATOR_RECONCILIATION'),
+  ledger:z.string().min(1),
+  releasedReservationCount:NonNegInt,
+  reservedCentsBefore:NonNegInt,
+  reservedCentsAfter:NonNegInt,
+  settledCentsBefore:NonNegInt,
+  settledCentsAfter:NonNegInt
+}).passthrough().refine(r=>r.reservedCentsAfter<=r.reservedCentsBefore&&
+  r.settledCentsAfter>=r.settledCentsBefore);
+
+export type VertexReconciledAuditP7G1034=Omit<VertexLedgerSnapshotAuditP7G1034,
+  'state'>&{
+  state:VertexLedgerSnapshotAuditP7G1034['state'];
+  reconciledState:'INCOMPLETE_SCAN'|'LEDGER_CHANGED_DURING_SCAN'|
+    'COMPLETE_UNRECONCILED_MISMATCH'|'COMPLETE_RECONCILED_MATCH_DIAGNOSTIC_ONLY';
+  reconciliationsScanned:number;
+  reconciledReleasedCents:number;
+  reconciledReleasedCount:number;
+  reconciledSettledCents:number;
+};
+
+export async function auditVertexReservationsWithReconciliationsReadOnlyP7G1034(
+  input:Parameters<typeof auditVertexReservationsReadOnlyP7G1034>[0]
+):Promise<VertexReconciledAuditP7G1034>{
+  const base=await auditVertexReservationsReadOnlyP7G1034(input);
+  const maxPages=input.maxPages??10;
+  const maxDocsPerPage=input.maxDocsPerPage??25;
+  const ledgerId=PROJECT+'_'+input.period;
+  const records:z.infer<typeof VertexBudgetReconciliationSchemaP7G1034>[]=[];
+  let cursor:string|undefined,finished=false;
+  for(let page=0;page<maxPages;page++){
+    let query=input.db.collection('vertexBudgetReconciliations')
+      .where('ledger','==',ledgerId).orderBy(FieldPath.documentId());
+    if(cursor)query=query.startAfter(cursor);
+    const snapshot=await query.limit(maxDocsPerPage+1).get();
+    const docs=snapshot.docs.slice(0,maxDocsPerPage);
+    for(const doc of docs){
+      const parsed=VertexBudgetReconciliationSchemaP7G1034.safeParse(doc.data());
+      if(!parsed.success||parsed.data.ledger!==ledgerId)
+        return deny('VQC_LEDGER_SNAPSHOT_INVALID_RECONCILIATION');
+      records.push(parsed.data);
+    }
+    if(snapshot.docs.length<=maxDocsPerPage){finished=true;break;}
+    const next=docs[docs.length-1]?.id;
+    if(!next||cursor&&next<=cursor)
+      return deny('VQC_LEDGER_SNAPSHOT_CURSOR_STALLED');
+    cursor=next;
+  }
+  let released=0n,count=0n,settled=0n,chainOk=true;
+  const chain=[...records].sort((a,b)=>
+    b.reservedCentsBefore-a.reservedCentsBefore||
+    a.settledCentsBefore-b.settledCentsBefore);
+  for(let i=0;i<chain.length;i++){
+    const r=chain[i];
+    released+=BigInt(r.reservedCentsBefore-r.reservedCentsAfter);
+    count+=BigInt(r.releasedReservationCount);
+    settled+=BigInt(r.settledCentsAfter-r.settledCentsBefore);
+    const prev=chain[i-1];
+    if(prev&&(r.reservedCentsBefore!==prev.reservedCentsAfter||
+       r.settledCentsBefore!==prev.settledCentsAfter))chainOk=false;
+  }
+  const last=chain[chain.length-1];
+  if(last&&(last.reservedCentsAfter!==base.ledgerReservedCents||
+     last.settledCentsAfter!==base.ledgerSettledCents))chainOk=false;
+  const matches=chainOk&&
+    BigInt(base.summedReservedCents)-released===BigInt(base.ledgerReservedCents)&&
+    BigInt(base.quarantinedReceipts)-count===
+      BigInt(base.ledgerUnresolvedChargeCount)&&
+    settled===BigInt(base.ledgerSettledCents);
+  const reconciledState=base.state==='LEDGER_CHANGED_DURING_SCAN'||
+      base.state==='INCOMPLETE_SCAN'?base.state:
+    !finished?'INCOMPLETE_SCAN':
+    matches?'COMPLETE_RECONCILED_MATCH_DIAGNOSTIC_ONLY':
+      'COMPLETE_UNRECONCILED_MISMATCH';
+  return {
+    ...base,
+    reconciledState,
+    reconciliationsScanned:records.length,
+    reconciledReleasedCents:Number(released),
+    reconciledReleasedCount:Number(count),
+    reconciledSettledCents:Number(settled)
   };
 }
