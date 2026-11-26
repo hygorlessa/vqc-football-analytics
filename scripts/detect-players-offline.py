@@ -28,6 +28,9 @@ MAX_JSON_BYTES = 500_000
 RFDETR_MODES = {"full": (1.0, 1.0), "tiles": (2.0, 0.5)}
 RFDETR_FILES = ("config.json", "preprocessor_config.json", "model.safetensors")
 TILE, STRIDE, RFDETR_BATCH = 640, 480, 8
+# Share of a box's area inside another box that marks the pair as one person. Pre-registered in the local lab
+# (2026-11-12): repeated pairs measured 0.94-1.00, neighbouring linemen at most 0.81. Do not tune here.
+REPEAT_COVER = 0.90
 
 
 def sha256(data: bytes) -> str:
@@ -266,8 +269,29 @@ def nms(cv2, pairs, width: int, height: int, overlap: float = 0.45):
     return sorted(result, key=lambda item: (-item[0], item[1]["x"], item[1]["y"]))[:80]
 
 
+def drop_repeated(chosen: list) -> list:
+    """Drops the lower-score box of a pair when one box lies >= REPEAT_COVER inside the other.
+
+    `chosen` is nms() output: (score, box) sorted best first. A box that contains TWO or more boxes is left
+    alone with its contents: that is a group box, and removing either side there was not supported by evidence.
+    """
+    def cover(a, b):
+        ix = max(0.0, min(a["x"] + a["width"], b["x"] + b["width"]) - max(a["x"], b["x"]))
+        iy = max(0.0, min(a["y"] + a["height"], b["y"] + b["height"]) - max(a["y"], b["y"]))
+        return ix * iy / (a["width"] * a["height"])
+    boxes, dropped = [box for _, box in chosen], set()
+    for outer in range(len(boxes)):
+        inner = [i for i in range(len(boxes)) if i != outer and cover(boxes[i], boxes[outer]) >= REPEAT_COVER]
+        if len(inner) == 1:
+            keep, drop = sorted((inner[0], outer))  # lower index = higher score
+            if keep not in dropped:
+                dropped.add(drop)
+    return [item for i, item in enumerate(chosen) if i not in dropped]
+
+
 def infer(manifest_path: pathlib.Path, backend: str, model_path: pathlib.Path | None,
-          min_score: float, input_size: int, head: str, rfdetr_mode: str = "full") -> dict:
+          min_score: float, input_size: int, head: str, rfdetr_mode: str = "full",
+          drop_repeated_boxes: bool = False) -> dict:
     # No imports of cv2/numpy in module scope: schema tests work in base Python.
     try:
         import cv2
@@ -287,7 +311,8 @@ def infer(manifest_path: pathlib.Path, backend: str, model_path: pathlib.Path | 
         overlap = RFDETR_MODES[rfdetr_mode][1]
         detector_id = "RFDETR_HF_LOCAL_CANDIDATE"
         detector_version = ("transformers-" + library_version + "-safetensors-"
-                            + sha256((model / "model.safetensors").read_bytes()) + "-" + rfdetr_mode)
+                            + sha256((model / "model.safetensors").read_bytes()) + "-" + rfdetr_mode
+                            + ("-droprepeated90" if drop_repeated_boxes else ""))  # lineage: the output differs
     elif backend == "yolox":
         if not model_path:
             raise ValueError("Explicit --model path is mandatory for YOLOX.")
@@ -318,6 +343,8 @@ def infer(manifest_path: pathlib.Path, backend: str, model_path: pathlib.Path | 
         else:
             raw = detect_yolox(cv2, np, image, net, input_size, head, min_score)
         chosen = nms(cv2, raw, image.shape[1], image.shape[0], overlap)
+        if drop_repeated_boxes:
+            chosen = drop_repeated(chosen)
         frames.append({"frameIndex": frame["index"],
                        "frameSha256": frame["sha256"],
                        "timestampSeconds": frame["timestampSeconds"],
@@ -342,6 +369,9 @@ def main():
     parser.add_argument("--rfdetr-mode", choices=sorted(RFDETR_MODES), default="full",
                         help="full: whole frame; tiles: 2x upscale + 640 px tiles, FAR footage only "
                              "(on close footage it duplicates boxes and overflows the 80-box cap)")
+    parser.add_argument("--drop-repeated", action="store_true",
+                        help="rfdetr only, off by default: drop the lower-score box of a pair when one lies >= 90%% "
+                             "inside the other (same person boxed twice). Does not fix a box covering two players")
     parser.add_argument("--yolox-head", choices=["raw", "decoded"], default="raw")
     parser.add_argument("--input-size", type=int, choices=[320, 416, 640], default=640)
     parser.add_argument("--min-score", type=float, default=0.5)
@@ -350,6 +380,8 @@ def main():
         parser.error("min-score must be strictly between 0 and 1")
     if args.backend == "hog" and args.model:
         parser.error("--model is only accepted with --backend yolox or rfdetr")
+    if args.drop_repeated and args.backend != "rfdetr":
+        parser.error("--drop-repeated was only measured with --backend rfdetr")
     if args.backend != "hog" and not args.model:
         parser.error(f"--backend {args.backend} requires an explicitly supplied --model")
     try:
@@ -358,7 +390,7 @@ def main():
             raise ValueError("Output JSON must be a NEW file in an existing local folder.")
         result = infer(pathlib.Path(args.manifest), args.backend,
                        pathlib.Path(args.model) if args.model else None,
-                       args.min_score, args.input_size, args.yolox_head, args.rfdetr_mode)
+                       args.min_score, args.input_size, args.yolox_head, args.rfdetr_mode, args.drop_repeated)
         # Exclusive create prevents overwriting and stale evidence replacement.
         with output.open("x", encoding="utf-8") as dest:
             json.dump(result, dest, indent=2, allow_nan=False)

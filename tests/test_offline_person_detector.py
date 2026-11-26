@@ -119,6 +119,33 @@ class OfflinePersonDetectorTests(unittest.TestCase):
                 covered |= {(cx, cy) for cx in range(x, x + 640, 20) for cy in range(y, y + 640, 20)}
             self.assertEqual(covered, {(cx, cy) for cx in range(0, width, 20) for cy in range(0, height, 20)})
 
+    def test_drop_repeated_removes_only_the_lower_score_box_of_a_contained_pair(self):
+        box = lambda x, y, w, h: {"x": x, "y": y, "width": w, "height": h}
+        person, inner, far = box(0.10, 0.10, 0.05, 0.10), box(0.105, 0.11, 0.04, 0.085), box(0.50, 0.50, 0.05, 0.10)
+        # the same person boxed twice: the higher score stays, whichever of the two is the smaller box
+        self.assertEqual(detector.drop_repeated([(0.9, person), (0.4, inner), (0.3, far)]), [(0.9, person), (0.3, far)])
+        self.assertEqual(detector.drop_repeated([(0.9, inner), (0.4, person), (0.3, far)]), [(0.9, inner), (0.3, far)])
+        # neighbouring linemen overlapping 65%: both are real players and both stay
+        neighbour = box(0.1175, 0.10, 0.05, 0.10)
+        self.assertEqual(len(detector.drop_repeated([(0.9, person), (0.4, neighbour)])), 2)
+        # either side of the fixed 90% bound: same-size box shifted by 11% of its width is kept, by 9% is dropped
+        self.assertEqual(len(detector.drop_repeated([(0.9, person), (0.4, box(0.1055, 0.10, 0.05, 0.10))])), 2)
+        self.assertEqual(len(detector.drop_repeated([(0.9, person), (0.4, box(0.1045, 0.10, 0.05, 0.10))])), 1)
+        # a group box containing two boxed players is NOT resolved: nothing is dropped, in any score order
+        group, left, right = box(0.10, 0.10, 0.12, 0.11), box(0.105, 0.105, 0.05, 0.10), box(0.165, 0.105, 0.05, 0.10)
+        for order in ([group, left, right], [left, right, group], [left, group, right]):
+            self.assertEqual(len(detector.drop_repeated([(0.9 - 0.1 * i, b) for i, b in enumerate(order)])), 3)
+        self.assertEqual(detector.drop_repeated([]), [])
+
+    def test_drop_repeated_is_refused_outside_the_measured_backend(self):
+        with tempfile.TemporaryDirectory(prefix="vqc-drop-repeated-") as folder:
+            result = subprocess.run([sys.executable, str(SCRIPT), "--manifest", "missing.json",
+                "--out", str(Path(folder) / "detections.json"), "--drop-repeated"],
+                capture_output=True, text=True, timeout=10)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("only measured with --backend rfdetr", result.stderr)
+            self.assertFalse((Path(folder) / "detections.json").exists())
+
     def test_rfdetr_rejects_incomplete_or_foreign_model_folder(self):
         with tempfile.TemporaryDirectory(prefix="vqc-rfdetr-") as folder:
             base = Path(folder)

@@ -77,6 +77,20 @@ Isso é observação de um revisor em um snap de filmagem próxima, sem caixas d
 
 O `--min-score` continua com o padrão 0,5 do script, pensado para HOG e YOLOX; a medição usou 0,25. A fusão de caixas aqui usa o NMS do OpenCV sobre pixels arredondados e o limite de 80 caixas por quadro já existente, então os números da medição de laboratório **não** foram refeitos com este script. Confira a licença dos pesos (Apache-2.0 no cartão do modelo consultado em 2026-11-11) antes de importar. Para rodar o teste de inferência real, opcional e ignorado na CI, defina `VQC_RFDETR_MODEL_DIR` com a pasta local do modelo.
 
+#### Remover caixas repetidas (`--drop-repeated`, opcional, desligado por padrão)
+
+Só com `--backend rfdetr`. Quando uma caixa tem 90% ou mais da sua área dentro de outra, as duas são tratadas como a mesma pessoa e a de menor confiança é descartada. O `detectorVersion` ganha o sufixo `-droprepeated90`, para a saída não se confundir com a de uma rodada sem a opção.
+
+Estado: IMPLEMENTADO e TESTADO COM MATERIAL SINTÉTICO. **Não** está validado por treinador como etapa do produto nem homologado em vídeo real.
+
+Origem do 90% (laboratório local, 2026-11-12, um revisor, modo `full`, `--min-score 0.25`): em 4 pares apontados pelo operador em três jogos, a caixa menor estava 98 a 99% dentro da maior, e nenhum outro par dos mesmos quadros passava de 81%. Em teste pré-registrado com rótulos que já existiam, a regra resolveu 9 de 9 pares "mesmo jogador" de um snap e não removeu nenhuma caixa em 154 caixas de dois outros jogos em que o operador tinha declarado não haver repetidas (0 remoções não apontadas em 387 caixas).
+
+Limites:
+- **Poucos casos independentes:** os 9 pares vêm de 9 quadros do mesmo snap (dois ou três jogadores repetidos), e a sobreposição deles já tinha sido calculada antes para uma regra de 50%, que apagava um jogador real (vizinhos de linha a 65%).
+- **Não resolve a caixa que cobre dois jogadores.** Uma caixa que contém duas ou mais caixas é deixada como está, junto com as de dentro: a tentativa de remover a caixa de grupo acertou 0 de 2 casos.
+- **Dois jogadores realmente sobrepostos na imagem** (um na frente do outro) podem passar de 90% e um deles seria descartado. Não foi observado, mas não foi procurado.
+- Não foi medido com `--rfdetr-mode tiles`, HOG ou YOLOX.
+
 ### Conferir as detecções e produzir tracklets offline
 
 ~~~powershell
