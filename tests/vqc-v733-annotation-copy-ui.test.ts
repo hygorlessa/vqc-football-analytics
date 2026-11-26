@@ -13,15 +13,18 @@ async function boot():Promise<{state:(expression:string)=>any}>{
   const newElement=()=>({
     value:'',checked:false,disabled:false,style:{},textContent:'',children:[] as any[],
     append(...args:any[]){this.children.push(...args);},
-    replaceChildren(){this.children=[];},setAttribute(){},addEventListener(){}
+    replaceChildren(){this.children=[];},setAttribute(){},addEventListener(){},
+    classList:{toggle(){}},getBoundingClientRect(){return {left:0,top:0,width:500,height:500}}
   });
   const element=(id:string)=>elements[id]??(elements[id]=newElement());
   const canvas=element('canvas');
   canvas.width=100;canvas.height=100;
   canvas.getContext=()=>({
+    setTransform(){},clearRect(){},save(){},restore(){},translate(){},scale(){},
     drawImage(){},strokeRect(){},fillText(){},setLineDash(){},
     lineWidth:1,font:'',fillStyle:'',strokeStyle:''
   });
+  canvas.setPointerCapture=()=>{};
   const manifest={frames:Array.from({length:10},(_,i)=>({
     index:i,sha256:'ef'.repeat(32),timestampSeconds:i/5
   })),snapId:'DEV-UI',analysisRunId:'RUN-UI',evidenceVersion:1,
@@ -32,9 +35,10 @@ async function boot():Promise<{state:(expression:string)=>any}>{
     set src(_v:string){this.onload?.();}
   }
   const context:Context=createContext({
-    document:{getElementById:element,createElement:newElement},
-    Image:FakeImage,window:{confirm:()=>true},
-    fetch:async (_url:string)=>({ok:true,json:async()=>manifest}),console
+    document:{getElementById:element,createElement:newElement,
+      addEventListener(){},activeElement:{tagName:'BODY'}},
+    Image:FakeImage,window:{confirm:()=>true,addEventListener(){}},
+    fetch:async (url:string)=>({ok:true,json:async()=>url==='/api/revision-seed'?{mode:'BLANK'}:manifest}),console
   });
   runInContext(script.replace('__TOKEN__','"VQC-TEST-TOKEN"'),context,{timeout:4000});
   await new Promise(resolve=>setImmediate(resolve));

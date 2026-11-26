@@ -1,0 +1,97 @@
+name: VQC 7.4.1 ByteTrack Integration (Synthetic Only)
+
+on:
+  push:
+    branches:
+      - experiment/roboflow-player-perception
+  pull_request:
+    paths:
+      - 'scripts/experiment-bytetrack-player-perception-offline.py'
+      - 'scripts/benchmark-bytetrack-associations-offline.ts'
+      - 'scripts/run-bytetrack-development-pilot.ps1'
+      - 'scripts/annotate-players-offline.py'
+      - 'scripts/audit-player-detection-errors-offline.py'
+      - 'scripts/experiment-rfdetr-dense-tiles-development-offline.py'
+      - 'scripts/compare-rfdetr-dense-tiles-development-offline.py'
+      - 'scripts/diagnose-dense-tiles-added-candidates-offline.py'
+      - 'scripts/vqc-field-aware-geometry-offline.py'
+      - 'scripts/annotate-field-polygon-offline.py'
+      - 'scripts/field-aware-selection-development-offline.py'
+      - 'tests/test_offline_detection_error_audit.py'
+      - 'tests/test_offline_dense_tiles_visual_source.py'
+      - 'tests/test_offline_dense_tiles_pilot.py'
+      - 'tests/test_offline_dense_tiles_compare.py'
+      - 'tests/test_offline_dense_tiles_added_candidates.py'
+      - 'tests/test_offline_field_aware_746.py'
+      - 'tests/vqc-field-polygon-ui.test.ts'
+      - 'tests/vqc-offline-fp-role-triage.test.ts'
+      - 'tests/vqc-annotator-zoom-pan.test.ts'
+      - 'tests/test_offline_annotator_independent_revision.py'
+      - 'scripts/experiment-rfdetr-native-pth-development-offline.py'
+      - 'tests/test_offline_rfdetr_native_pth_pilot.py'
+      - 'tests/test_offline_bytetrack_perception_pilot.py'
+      - 'tests/vqc-bytetrack-paired-association.test.ts'
+      - '.github/workflows/vqc-7-4-1-bytetrack-offline.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  bytetrack-real-library-synthetic-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install reviewed public packages (no model weights, no private media)
+        run: |
+          python -m pip install --disable-pip-version-check \
+            'trackers==2.7.0' 'supervision==0.31.3' 'numpy==2.2.6'
+          python -m pip check
+      - name: Run real ByteTrack API against synthetic fixtures
+        run: |
+          python -m unittest discover -s tests -p 'test_offline_bytetrack_perception_pilot.py' -v
+      - name: Validate native RF-DETR adapter with synthetic-only tests
+        run: |
+          python -m unittest discover -s tests -p 'test_offline_rfdetr_native_pth_pilot.py' -v
+          python -m py_compile scripts/experiment-rfdetr-native-pth-development-offline.py scripts/annotate-players-offline.py
+      - name: Verify independent temporal coach GOLD safeguards
+        run: |
+          python -m unittest discover -s tests -p 'test_offline_annotator_independent_revision.py' -v
+      - name: Verify offline visual TP FP FN audit against synthetic manual GOLD
+        run: |
+          python -m unittest discover -s tests -p 'test_offline_detection_error_audit.py' -v
+          python -m unittest discover -s tests -p 'test_offline_dense_tiles_visual_source.py' -v
+          python -m py_compile scripts/audit-player-detection-errors-offline.py
+      - name: Verify dense-tile detector and paired coach recovery with synthetic fixtures
+        run: |
+          python -m unittest discover -s tests -p 'test_offline_dense_tiles_*.py' -v
+          python -m py_compile scripts/experiment-rfdetr-dense-tiles-development-offline.py scripts/compare-rfdetr-dense-tiles-development-offline.py scripts/diagnose-dense-tiles-added-candidates-offline.py
+      - name: Verify VQC 7.4.6 static-camera polygon and field-aware selection on synthetic fixtures
+        run: |
+          python -m unittest discover -s tests -p 'test_offline_field_aware_746.py' -v
+          python -m py_compile scripts/vqc-field-aware-geometry-offline.py scripts/annotate-field-polygon-offline.py scripts/field-aware-selection-development-offline.py
+      - name: Parse PowerShell pilot launcher without running it
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            'scripts/run-bytetrack-development-pilot.ps1',
+            [ref]$tokens, [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List | Out-String | Write-Error
+            exit 1
+          }
+      - name: Validate TypeScript benchmark contracts
+        run: |
+          npm ci
+          npm run lint
+          ./node_modules/.bin/tsx --test tests/vqc-bytetrack-paired-association.test.ts tests/vqc-annotator-zoom-pan.test.ts tests/vqc-v733-annotation-copy-ui.test.ts tests/vqc-offline-fp-role-triage.test.ts tests/vqc-field-polygon-ui.test.ts

@@ -23,7 +23,13 @@ HTML = r"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <style>
 body{background:#111827;color:#eef2ff;font-family:system-ui,sans-serif;margin:0}
 main{max-width:1100px;margin:0 auto;padding:16px}h1{font-size:21px}
-p,small{color:#cbd5e1}canvas{display:block;width:100%;height:auto;touch-action:none;background:#172034;border:1px solid #475569;cursor:crosshair}
+p,small{color:#cbd5e1}#view{width:100%;aspect-ratio:16/9;overflow:hidden;position:relative;background:#172034;border:1px solid #475569;border-radius:6px;touch-action:none}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+canvas.pan-mode{cursor:grab}canvas.panning{cursor:grabbing}
+.toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:10px 0}
+.toolbar button[aria-pressed="true"]{background:#bae6fd;font-weight:700}
+#zoomReadout{min-width:5ch;text-align:center;font-variant-numeric:tabular-nums}
+.hint{font-size:13px;color:#cbd5e1;margin:6px 0 10px}
 fieldset{border:1px solid #374151;border-radius:8px;margin:12px 0;padding:12px}
 label{display:inline-block;margin:5px}input,select,button{font-size:15px;padding:8px;border-radius:6px;border:1px solid #475569;background:#f8fafc;color:#111827}
 button{cursor:pointer;margin:4px}button:disabled{opacity:.5}#msg{white-space:pre-wrap;color:#fdba74}
@@ -35,8 +41,18 @@ button.primary{background:#bae6fd}#counter{font-weight:bold}
 </style></head><body><main>
 <h1>VQC · Gold Label Humano | Desenvolvimento</h1>
 <p>Somente neste computador (127.0.0.1). Não veja as predições do detector antes de anotar. Arraste um retângulo sobre cada pessoa visível no quadro. Confirme também quadros vazios. Não use filmes HOLDOUT.</p>
+<p id="revisionBanner" class="copy-note" style="display:none">REVISÃO TEMPORAL INDEPENDENTE: o frame 0 MANUAL está preservado. Caixas copiadas dos demais frames NÃO aparecem sobre a imagem e NÃO podem ser confirmadas como manuais. Clique em "Redesenhar" na lista, identifique o mesmo atleta e desenhe a nova caixa sobre o JPEG. Nenhuma caixa copiada será aceita no GOLD final.</p>
 <div><button id="prev">◀ Anterior</button> <span id="counter"></span> <button id="next">Próximo ▶</button></div>
-<canvas id="canvas"></canvas>
+<div class="toolbar" aria-label="Navegação da imagem">
+ <button id="drawTool" type="button" aria-pressed="true" title="Arraste para desenhar uma caixa">✏ Desenhar caixa</button>
+ <button id="panTool" type="button" aria-pressed="false" title="Arraste para mover a imagem ampliada">✋ Mover imagem</button>
+ <button id="zoomOut" type="button" title="Diminuir o zoom">−</button>
+ <output id="zoomReadout" aria-live="polite" aria-label="Nível de zoom">100%</output>
+ <button id="zoomIn" type="button" title="Aumentar o zoom">+</button>
+ <button id="zoomReset" type="button" title="Restaurar enquadramento">Ajustar 100%</button>
+</div>
+<p class="hint">Roda do mouse: zoom no ponto indicado (100%–1200%). Para deslocar: selecione Mover imagem, segure Espaço e arraste, ou use o botão do meio. No celular: gesto de pinça para ampliar, Mover imagem para arrastar. Volte a Desenhar caixa para marcar o atleta.</p>
+<div id="view"><canvas id="canvas" aria-label="Frame do vídeo para anotação de atletas"></canvas></div>
 <fieldset><legend>Anotação do próximo retângulo</legend>
 <label>ID do atleta (opcional, apenas se for realmente o mesmo): <input id="athlete" placeholder="ex.: WR_A ou vazio"></label>
 <label>Visibilidade: <select id="visibility"><option>CLEAR</option><option>PARTIAL</option><option>HEAVILY_OCCLUDED</option></select></label>
@@ -61,37 +77,105 @@ button.primary{background:#bae6fd}#counter{font-weight:bold}
 const TOKEN=__TOKEN__;
 let manifest=null,current=0,image=new Image(),drag=null,nextAnnotation=1;
 let reviewed=[],boxes=[],cameras=[],copyVerified=[],copyIdentityVerified=[];
+let independentRevision=false;
 const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
 const $=id=>document.getElementById(id);
-function cbox(x,y,w,h){return {x:+x.toFixed(6),y:+y.toFixed(6),width:+w.toFixed(6),height:+h.toFixed(6)}}
+const MIN_ZOOM=1,MAX_ZOOM=12;
+let zoom=1,panX=0,panY=0,tool='draw',spacePan=false,loaded=false;
+let action=null,origin=null,pinch=null,requestId=0;
+const pointers=new Map();
+function cbox(x,y,w,h){
+ // Round corners, not x and width independently: a box at the image edge
+ // must remain inside [0,1] even after six-decimal serialization.
+ const x0=clamp(+x.toFixed(6),0,1),y0=clamp(+y.toFixed(6),0,1);
+ const x1=clamp(+(x+w).toFixed(6),x0,1),y1=clamp(+(y+h).toFixed(6),y0,1);
+ return {x:x0,y:y0,width:+(x1-x0).toFixed(6),height:+(y1-y0).toFixed(6)};
+}
+function clamp(n,min,max){return Math.min(max,Math.max(min,n))}
+function clampPan(){
+ panX=clamp(panX,canvas.width*(1-zoom),0);
+ panY=clamp(panY,canvas.height*(1-zoom),0);
+}
+function canvasPoint(e){
+ const rect=canvas.getBoundingClientRect();
+ return {x:(e.clientX-rect.left)*canvas.width/rect.width,
+         y:(e.clientY-rect.top)*canvas.height/rect.height};
+}
+function worldPoint(p){
+ return {x:clamp((p.x-panX)/zoom,0,canvas.width),
+         y:clamp((p.y-panY)/zoom,0,canvas.height)};
+}
+function changeZoom(next,anchor,worldAnchor){
+ if(!loaded)return;
+ const newZoom=clamp(next,MIN_ZOOM,MAX_ZOOM);
+ const world=worldAnchor||worldPoint(anchor);
+ zoom=newZoom;
+ panX=anchor.x-world.x*zoom;
+ panY=anchor.y-world.y*zoom;
+ clampPan();paint();updateZoomControls();
+}
+function zoomCenter(factor){
+ changeZoom(zoom*factor,{x:canvas.width/2,y:canvas.height/2});
+}
+function updateZoomControls(){
+ $('zoomReadout').textContent=Math.round(zoom*100)+'%';
+ $('zoomIn').disabled=zoom>=MAX_ZOOM;
+ $('zoomOut').disabled=zoom<=MIN_ZOOM;
+ $('drawTool').setAttribute('aria-pressed',String(tool==='draw'));
+ $('panTool').setAttribute('aria-pressed',String(tool==='pan'));
+ canvas.classList.toggle('pan-mode',tool==='pan'||spacePan);
+ canvas.classList.toggle('panning',!!action&&action.mode==='pan');
+}
 function paint(){
- if(!image.complete||!image.naturalWidth)return;
- canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
- ctx.drawImage(image,0,0);
- ctx.lineWidth=Math.max(2,canvas.width/300);
+ if(!loaded||!image.complete||!image.naturalWidth)return;
+ ctx.setTransform(1,0,0,1,0,0);
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ ctx.save();
+ ctx.translate(panX,panY);ctx.scale(zoom,zoom);
+ ctx.imageSmoothingEnabled=true;
+ ctx.imageSmoothingQuality='high';
+ ctx.drawImage(image,0,0,canvas.width,canvas.height);
+ const cssScale=canvas.width/Math.max(1,canvas.getBoundingClientRect().width);
+ ctx.lineWidth=Math.max(.75,2*cssScale/zoom);
  for(const item of boxes[current]){
-   const b=item.box;ctx.strokeStyle=item.annotationMethod==='COPIED_PENDING_REVIEW'?'#fb923c':'#facc15';
-   ctx.setLineDash(item.annotationMethod==='COPIED_PENDING_REVIEW'?[8,5]:[]);
+   // Avoid geometry anchoring bias: copied boxes are only pending tasks, never
+   // displayed over the unmodified JPEG during independent temporal revision.
+   if(independentRevision&&item.annotationMethod?.startsWith('COPIED_'))continue;
+   const b=item.box;
+   ctx.strokeStyle=item.annotationMethod==='COPIED_PENDING_REVIEW'?'#fb923c':'#facc15';
+   ctx.setLineDash(item.annotationMethod==='COPIED_PENDING_REVIEW'?[8*cssScale/zoom,5*cssScale/zoom]:[]);
    ctx.strokeRect(b.x*canvas.width,b.y*canvas.height,b.width*canvas.width,b.height*canvas.height);
    ctx.setLineDash([]);
-   ctx.font=Math.max(14,canvas.width/55)+'px sans-serif';ctx.fillStyle='#facc15';
-   ctx.fillText(item.athleteId||'?',b.x*canvas.width,Math.max(16,b.y*canvas.height-3));
+   ctx.font=Math.max(12,13*cssScale/zoom)+'px sans-serif';
+   ctx.fillStyle='#facc15';
+   ctx.fillText(item.athleteId||'?',b.x*canvas.width,Math.max(13*cssScale/zoom,b.y*canvas.height-3*cssScale/zoom));
  }
- if(drag){ctx.strokeStyle='#4ade80';ctx.strokeRect(drag.x,drag.y,drag.w,drag.h);}
+ if(drag){ctx.strokeStyle='#4ade80';ctx.setLineDash([]);
+   ctx.strokeRect(drag.x,drag.y,drag.w,drag.h);}
+ ctx.restore();
 }
 function controls(){
  $('counter').textContent='Quadro '+(current+1)+' / '+manifest.frames.length+' · '+reviewed.filter(Boolean).length+' revisados';
  $('prev').disabled=current===0;$('next').disabled=current===manifest.frames.length-1;
  $('confirm').textContent=reviewed[current]?'Revisado ✓ (reconfirmar)':'Confirmar revisão deste quadro';
  $('camera').value=cameras[current];
- $('copy').disabled=!reviewed[current]||cameras[current]!=='STATIC'||boxes[current].length===0;
+ $('copy').disabled=independentRevision||!reviewed[current]||cameras[current]!=='STATIC'||boxes[current].length===0;
+ $('copy').style.display=independentRevision?'none':'';
+ $('copyCheckRow').style.display=independentRevision?'none':'';
+ $('copyIdentityCheckRow').style.display=independentRevision?'none':'';
+ const pending=boxes[current].filter(b=>b.annotationMethod?.startsWith('COPIED_')).length;
+ $('counter').textContent='Quadro '+(current+1)+' / '+manifest.frames.length+' · '+reviewed.filter(Boolean).length+' revisados'
+   +(independentRevision?' · '+pending+' caixas copiadas para REDESENHAR':'');
+
  const hasCopies=boxes[current].some(b=>b.annotationMethod?.startsWith('COPIED_'));
- $('copyCheckRow').style.display=hasCopies?'block':'none';
+ $('copyCheckRow').style.display=!independentRevision&&hasCopies?'block':'none';
  const copiedWithIds=boxes[current].some(b=>b.annotationMethod?.startsWith('COPIED_')&&b.athleteId);
- $('copyIdentityCheckRow').style.display=copiedWithIds?'block':'none';
+ $('copyIdentityCheckRow').style.display=!independentRevision&&copiedWithIds?'block':'none';
  $('copyVerified').checked=copyVerified[current]||false;
  $('copyIdentityVerified').checked=copyIdentityVerified[current]||false;
- $('copyStatus').textContent=hasCopies?'CAIXAS E IDs COPIADOS COMO RASCUNHO: confira cada jogador e ID neste quadro antes de confirmar. Corrija ou apague IDs incertos.':'Ao copiar, posições e IDs acompanham como rascunhos; a identidade só é confirmada por você em cada frame.';
+ $('copyStatus').textContent=independentRevision
+   ?'MODO MANUAL: caixas copiadas são apenas uma lista de tarefas. Remova cada cópia pelo botão REDESENHAR e marque a pessoa no próprio frame, com zoom.'
+   :hasCopies?'CAIXAS E IDs COPIADOS COMO RASCUNHO: confira cada jogador e ID neste quadro antes de confirmar. Corrija ou apague IDs incertos.':'Ao copiar, posições e IDs acompanham como rascunhos; a identidade só é confirmada por você em cada frame.';
  const list=$('boxes');list.replaceChildren();
  boxes[current].forEach((a,i)=>{
    const wrap=document.createElement('div');
@@ -113,33 +197,55 @@ function controls(){
      controls();paint();
    };
    const btn=document.createElement('button');
-   btn.textContent='Excluir e redesenhar '+(i+1);
-   btn.onclick=()=>{boxes[current].splice(i,1);reviewed[current]=false;copyVerified[current]=false;copyIdentityVerified[current]=false;controls();paint();};
+   btn.textContent=independentRevision&&a.annotationMethod?.startsWith('COPIED_')
+     ?'Redesenhar manualmente '+(i+1):'Excluir e redesenhar '+(i+1);
+   btn.onclick=()=>{
+     // A copied identity is only a proposed label. Re-enter it only by drawing
+     // a fresh box over the unmodified frame and visually verifying the player.
+     if(independentRevision&&a.annotationMethod?.startsWith('COPIED_')){
+       $('athlete').value=a.athleteId||'';
+       $('visibility').value=a.visibility;
+       tool='draw';updateZoomControls();
+       $('msg').textContent='Cópia removida. Identifique o atleta visualmente e DESENHE uma caixa nova; o ID é apenas sugestão e pode ser apagado.';
+     }
+     boxes[current].splice(i,1);
+     reviewed[current]=false;copyVerified[current]=false;copyIdentityVerified[current]=false;
+     controls();paint();
+   };
    wrap.append(tag,input,btn);list.append(wrap);
  });
 }
 function go(i){
- current=i;controls();image=new Image();
- image.onload=()=>paint();image.onerror=()=>{$('msg').textContent='Falha ao abrir JPEG';};
- image.src='/frame/'+i;
+ current=i;controls();loaded=false;drag=null;origin=null;action=null;pinch=null;pointers.clear();
+ const id=++requestId,next=new Image();
+ next.onload=()=>{
+   if(id!==requestId)return;
+   const sameSize=canvas.width===next.naturalWidth&&canvas.height===next.naturalHeight;
+   image=next;canvas.width=next.naturalWidth;canvas.height=next.naturalHeight;
+   $('view').style.aspectRatio=next.naturalWidth+' / '+next.naturalHeight;
+   if(!sameSize){zoom=1;panX=0;panY=0;}
+   clampPan();loaded=true;paint();updateZoomControls();
+ };
+ next.onerror=()=>{if(id===requestId)$('msg').textContent='Falha ao abrir JPEG';};
+ next.src='/frame/'+i;
 }
-function xy(event){
- const r=canvas.getBoundingClientRect();
- return {x:Math.max(0,Math.min(canvas.width,(event.clientX-r.left)*canvas.width/r.width)),
-         y:Math.max(0,Math.min(canvas.height,(event.clientY-r.top)*canvas.height/r.height))};
+function pointerPair(){
+ const values=[...pointers.values()];
+ const a=values[0],b=values[1];
+ return {center:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},
+         distance:Math.hypot(a.x-b.x,a.y-b.y)};
 }
-let origin=null;
-canvas.addEventListener('pointerdown',e=>{origin=xy(e);canvas.setPointerCapture(e.pointerId);});
-canvas.addEventListener('pointermove',e=>{
- if(!origin)return;const p=xy(e);
- drag={x:Math.min(origin.x,p.x),y:Math.min(origin.y,p.y),w:Math.abs(p.x-origin.x),h:Math.abs(p.y-origin.y)};
- paint();
-});
-canvas.addEventListener('pointerup',e=>{
- if(!origin)return;const p=xy(e);
- const x=Math.min(origin.x,p.x),y=Math.min(origin.y,p.y),w=Math.abs(p.x-origin.x),h=Math.abs(p.y-origin.y);
+function cancelDrawing(){
+ origin=null;drag=null;action=null;paint();updateZoomControls();
+}
+function endDrawing(p){
+ if(!origin)return;
+ const end=worldPoint(p);
+ const x=Math.min(origin.x,end.x),y=Math.min(origin.y,end.y);
+ const w=Math.abs(end.x-origin.x),h=Math.abs(end.y-origin.y);
  origin=null;drag=null;
- if(w<4||h<4){paint();return;}
+ // Two source-image pixels suffice when zoomed; geometry is saved in source coords.
+ if(w<2||h<2){paint();return;}
  const rawId=$('athlete').value.trim();
  if(rawId.length>80){$('msg').textContent='ID muito longo';paint();return;}
  if(rawId&&boxes[current].some(a=>a.athleteId===rawId)){
@@ -150,14 +256,95 @@ canvas.addEventListener('pointerup',e=>{
    identityConfidence:rawId?'COACH_CONFIRMED':'UNKNOWN',
    visibility:$('visibility').value,annotationMethod:'MANUAL',
    box:cbox(x/canvas.width,y/canvas.height,w/canvas.width,h/canvas.height)});
- reviewed[current]=false;copyVerified[current]=false;copyIdentityVerified[current]=false;controls();paint();
+ reviewed[current]=false;copyVerified[current]=false;copyIdentityVerified[current]=false;
+ controls();paint();
+}
+canvas.addEventListener('pointerdown',e=>{
+ if(!loaded||e.button>2)return;
+ e.preventDefault();
+ const p=canvasPoint(e);
+ pointers.set(e.pointerId,p);
+ canvas.setPointerCapture(e.pointerId);
+ if(pointers.size===2){
+   // Two touches cancel a drawing gesture; pinch zoom never creates a box.
+   cancelDrawing();
+   const pair=pointerPair();
+   pinch={distance:Math.max(1,pair.distance),zoom,world:worldPoint(pair.center)};
+   return;
+ }
+ if(pointers.size>2){cancelDrawing();pinch=null;return;}
+ const pan=(tool==='pan'||spacePan||e.button===1||e.button===2);
+ action={pointerId:e.pointerId,mode:pan?'pan':'draw',prev:p};
+ if(!pan)origin=worldPoint(p);
+ updateZoomControls();
 });
+canvas.addEventListener('pointermove',e=>{
+ if(!loaded||!pointers.has(e.pointerId))return;
+ e.preventDefault();
+ const p=canvasPoint(e);
+ pointers.set(e.pointerId,p);
+ if(pointers.size===2&&pinch){
+   const pair=pointerPair();
+   changeZoom(pinch.zoom*pair.distance/pinch.distance,pair.center,pinch.world);
+   return;
+ }
+ if(!action||action.pointerId!==e.pointerId||pointers.size!==1)return;
+ if(action.mode==='pan'){
+   panX+=p.x-action.prev.x;panY+=p.y-action.prev.y;
+   clampPan();action.prev=p;paint();
+ }else if(origin){
+   const w=worldPoint(p);
+   drag={x:Math.min(origin.x,w.x),y:Math.min(origin.y,w.y),
+         w:Math.abs(w.x-origin.x),h:Math.abs(w.y-origin.y)};
+   paint();
+ }
+});
+function stopPointer(e,cancel){
+ if(!pointers.has(e.pointerId))return;
+ e.preventDefault();
+ const p=canvasPoint(e);
+ const wasGesture=pointers.size>1||!!pinch;
+ pointers.delete(e.pointerId);
+ if(!cancel&&!wasGesture&&action?.pointerId===e.pointerId&&action.mode==='draw')endDrawing(p);
+ if(action?.pointerId===e.pointerId)action=null;
+ if(pointers.size<2)pinch=null;
+ if(!pointers.size)cancelDrawing();
+ else updateZoomControls();
+}
+canvas.addEventListener('pointerup',e=>stopPointer(e,false));
+canvas.addEventListener('pointercancel',e=>stopPointer(e,true));
+canvas.addEventListener('lostpointercapture',e=>{
+ if(pointers.has(e.pointerId))stopPointer(e,true);
+});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('wheel',e=>{
+ if(!loaded)return;
+ e.preventDefault();
+ const factor=Math.exp(-Math.max(-240,Math.min(240,e.deltaY))*.0018);
+ changeZoom(zoom*factor,canvasPoint(e));
+},{passive:false});
+$('zoomIn').onclick=()=>zoomCenter(1.25);
+$('zoomOut').onclick=()=>zoomCenter(1/1.25);
+$('zoomReset').onclick=()=>{zoom=1;panX=0;panY=0;paint();updateZoomControls();};
+$('drawTool').onclick=()=>{tool='draw';cancelDrawing();};
+$('panTool').onclick=()=>{tool='pan';cancelDrawing();};
+document.addEventListener('keydown',e=>{
+ const tag=document.activeElement?.tagName;
+ if(['INPUT','TEXTAREA','SELECT'].includes(tag))return;
+ if(e.code==='Space'&&!e.repeat){spacePan=true;updateZoomControls();e.preventDefault();}
+ if(e.key==='Escape'){cancelDrawing();}
+});
+document.addEventListener('keyup',e=>{
+ if(e.code==='Space'){spacePan=false;updateZoomControls();e.preventDefault();}
+});
+window.addEventListener('blur',()=>{spacePan=false;cancelDrawing();});
 $('camera').onchange=()=>{cameras[current]=$('camera').value;reviewed[current]=false;copyVerified[current]=false;copyIdentityVerified[current]=false;controls();};
 $('copyVerified').onchange=()=>{copyVerified[current]=$('copyVerified').checked;reviewed[current]=false;controls();};
 $('copyIdentityVerified').onchange=()=>{copyIdentityVerified[current]=$('copyIdentityVerified').checked;reviewed[current]=false;controls();};
 $('prev').onclick=()=>go(Math.max(0,current-1));
 $('next').onclick=()=>go(Math.min(manifest.frames.length-1,current+1));
 $('copy').onclick=()=>{
+ if(independentRevision){$('msg').textContent='Modo de revisão temporal: copiar caixas é proibido.';return;}
  if(!reviewed[current]||cameras[current]!=='STATIC'||boxes[current].length===0){
    $('msg').textContent='Confirme primeiro um frame com caixas e câmera STATIC.';return;
  }
@@ -178,6 +365,11 @@ $('copy').onclick=()=>{
 };
 $('confirm').onclick=()=>{
  const copied=boxes[current].some(b=>b.annotationMethod?.startsWith('COPIED_'));
+ if(independentRevision&&copied){
+   $('msg').textContent='Ainda há '+boxes[current].filter(b=>b.annotationMethod?.startsWith('COPIED_')).length
+    +' caixas COPIADAS. Use Redesenhar; somente caixas desenhadas manualmente serão aceitas.';
+   return;
+ }
  if(copied&&(cameras[current]!=='STATIC'||!copyVerified[current])){
    $('msg').textContent='Para confirmar caixas copiadas: confira a geometria de cada uma, selecione câmera STATIC e marque a revisão de caixas.';return;
  }
@@ -194,6 +386,10 @@ $('confirm').onclick=()=>{
  reviewed[current]=true;controls();$('msg').textContent='Quadro '+(current+1)+' confirmado pelo revisor.';
 };
 $('save').onclick=async()=>{
+ if(independentRevision&&boxes.some(frame=>frame.some(b=>b.annotationMethod!=='MANUAL'))){
+   $('msg').textContent='Revisão temporal incompleta: cada caixa deve ser redesenhada manualmente.';
+   return;
+ }
  const reviewerId=$('reviewer').value.trim();
  if(reviewerId.length<2||reviewerId.length>120){$('msg').textContent='Identifique o revisor (2-120 caracteres).';return;}
  if(reviewed.some(v=>!v)){$('msg').textContent='Todos os quadros devem ser marcados como revisados, inclusive vazios.';return;}
@@ -213,8 +409,33 @@ $('save').onclick=async()=>{
    $('msg').textContent=response.ok?'Salvo localmente: '+result.file:'Erro ao salvar: '+result.error;
  }catch(e){$('msg').textContent='Falha local: '+String(e);}
 };
-fetch('/api/manifest').then(r=>{if(!r.ok)throw Error('Manifesto inválido');return r.json();}).then(m=>{
- manifest=m;reviewed=m.frames.map(()=>false);boxes=m.frames.map(()=>[]);cameras=m.frames.map(()=>'UNKNOWN');copyVerified=m.frames.map(()=>false);copyIdentityVerified=m.frames.map(()=>false);go(0);
+Promise.all([
+ fetch('/api/manifest').then(r=>{if(!r.ok)throw Error('Manifesto inválido');return r.json();}),
+ fetch('/api/revision-seed').then(r=>{if(!r.ok)throw Error('Semente de revisão indisponível');return r.json();})
+]).then(([m,seed])=>{
+ manifest=m;reviewed=m.frames.map(()=>false);boxes=m.frames.map(()=>[]);
+ cameras=m.frames.map(()=>'UNKNOWN');
+ copyVerified=m.frames.map(()=>false);copyIdentityVerified=m.frames.map(()=>false);
+ if(seed&&seed.mode==='INDEPENDENT_MANUAL_REVISION'){
+   independentRevision=true;
+   $('revisionBanner').style.display='block';
+   for(let i=0;i<m.frames.length;i++){
+     const f=seed.gold.frames[i];
+     cameras[i]=f.cameraState;
+     boxes[i]=f.boxes.map(b=>{
+       const copy=b.annotationMethod==='COPIED_VERIFIED';
+       return {...b,box:{...b.box},
+         annotationMethod:copy?'COPIED_PENDING_REVIEW':'MANUAL',
+         identityConfidence:copy?'UNKNOWN':b.identityConfidence};
+     });
+     reviewed[i]=f.reviewStatus==='COACH_REVIEWED'&&
+       boxes[i].every(b=>b.annotationMethod==='MANUAL');
+   }
+   $('msg').textContent='Revisão temporal carregada em memória. Somente o frame manual foi preservado; redesenhe as caixas copiadas nos demais.';
+ }else if(seed&&seed.mode!=='BLANK'){
+   throw Error('Modo de anotação desconhecido');
+ }
+ go(0);
 }).catch(e=>{$('msg').textContent=String(e);});
 </script></body></html>"""
 
@@ -286,7 +507,22 @@ def validate_gold(gold: dict, manifest: dict):
                 raise ValueError("Box exceeds frame")
 
 
-def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int):
+def validate_independent_revision(gold: dict, seed: dict) -> None:
+    """Never promote copied geometry or change pre-existing manual evidence."""
+    if any(b.get("annotationMethod", "MANUAL") != "MANUAL"
+           for f in gold["frames"] for b in f["boxes"]):
+        raise ValueError("Independent temporal GOLD requires every box MANUAL")
+    baseline = {f["frameIndex"]: f for f in seed["frames"]}
+    for frame in gold["frames"]:
+        original = baseline[frame["frameIndex"]]
+        if all(b.get("annotationMethod", "MANUAL") == "MANUAL"
+               for b in original["boxes"]):
+            if frame["boxes"] != original["boxes"]:
+                raise ValueError("Previously manual seed frame changed")
+
+
+def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int,
+        seed_path: pathlib.Path | None = None):
     manifest_path=manifest_path.resolve(strict=True)
     manifest=detector.read_manifest(manifest_path)
     if manifest.get("datasetSplit")=="HOLDOUT":
@@ -295,6 +531,28 @@ def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int):
     output=output.resolve(strict=False)
     if output.exists() or not output.parent.is_dir():
         raise ValueError("Output file must be a NEW JSON path in an existing directory")
+    if "holdout" in [part.lower() for part in output.parts]:
+        raise ValueError("HOLDOUT output forbidden")
+    seed = None
+    if seed_path is not None:
+        seed_path = seed_path.resolve(strict=True)
+        repo_root = HERE.parent.resolve()
+        for private_file in (manifest_path, output, seed_path):
+            if private_file == repo_root or repo_root in private_file.parents:
+                raise ValueError("Independent DEVELOPMENT evidence must stay outside Git")
+            if any("holdout" in part.lower() for part in private_file.parts):
+                raise ValueError("HOLDOUT source, seed or destination forbidden")
+        if seed_path == output or seed_path == manifest_path or seed_path.is_dir():
+            raise ValueError("Revision seed must be a distinct private JSON file")
+        if any("holdout" in part.lower() for part in seed_path.parts):
+            raise ValueError("HOLDOUT revision seed forbidden")
+        if seed_path.stat().st_size > 500_000:
+            raise ValueError("Revision seed too large")
+        seed = json.loads(seed_path.read_text(encoding="utf-8"))
+        validate_gold(seed, manifest)
+        if not any(b.get("annotationMethod") == "COPIED_VERIFIED"
+                   for f in seed["frames"] for b in f["boxes"]):
+            raise ValueError("Revision seed has no copied geometry to redraw")
     # Verify all frames BEFORE serving any content.
     for frame in manifest["frames"]:
         detector.verified_jpeg(base,frame)
@@ -323,6 +581,13 @@ def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int):
                 self.reply(200,html,"text/html; charset=utf-8")
             elif self.path=="/api/manifest":
                 self.reply(200,json.dumps(manifest).encode(),"application/json")
+            elif self.path=="/api/revision-seed":
+                # Only the localhost page accesses seed data. Do not expose
+                # any input path in the client response.
+                self.reply(200,json.dumps(
+                    {"mode":"INDEPENDENT_MANUAL_REVISION","gold":seed}
+                    if seed is not None else {"mode":"BLANK"}
+                ).encode(),"application/json")
             elif self.path.startswith("/frame/"):
                 try:
                     index=int(self.path[len("/frame/"):])
@@ -346,6 +611,8 @@ def run(manifest_path: pathlib.Path, output: pathlib.Path, port: int):
                 raw=self.rfile.read(size)
                 gold=json.loads(raw)
                 validate_gold(gold,manifest)
+                if seed is not None:
+                    validate_independent_revision(gold, seed)
                 for frame in manifest["frames"]:detector.verified_jpeg(base,frame)
                 with output.open("x",encoding="utf-8") as dest:
                     json.dump(gold,dest,indent=2,allow_nan=False)
@@ -370,11 +637,13 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest",required=True)
     parser.add_argument("--out",required=True,help="New GOLD JSON file: must not exist")
+    parser.add_argument("--seed-gold",help="Existing DEVELOPMENT coach GOLD with copied boxes; open for manual redrawing without changing original")
     parser.add_argument("--port",type=int,default=0,help="localhost only; 0 selects free ephemeral port")
     args=parser.parse_args()
     if not 0<=args.port<=65535:parser.error("Invalid local port")
     try:
-        run(pathlib.Path(args.manifest),pathlib.Path(args.out),args.port)
+        run(pathlib.Path(args.manifest),pathlib.Path(args.out),args.port,
+            pathlib.Path(args.seed_gold) if args.seed_gold else None)
     except KeyboardInterrupt:
         print("Annotation server stopped.")
     except Exception as error:
