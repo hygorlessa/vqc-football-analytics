@@ -4,7 +4,7 @@ import { FORMATION_ONTOLOGY_PROTOCOL } from './formationOntologyProtocol';
 import { VQC_BOOK_FORMATION_MEMORY, VQC_BOOK_OFFENSE_MEMORY, VQC_BOOK_DEFENSE_MEMORY } from './footballFoundationalReference';
 import { VQC_BIG_DATA_BOWL_MEMORY, VQC_PLAYER_TRACKING_MEMORY, VQC_MUVY_MEMORY, VQC_VIDEONET_MEMORY, VQC_SPORTR_MEMORY, VQC_SPORTS1M_MEMORY, VQC_EXTERNAL_FORMATION_MEMORY } from './externalFootballCurriculum';
 
-export const PROMPT_VERSION = 'VQC-P7G10.3-ONTOLOGY-EVIDENCE-05-CENSUS-BEFORE-LOCALIZATION-FILM-TAGGER';
+export const PROMPT_VERSION = 'VQC-P7G10.3-ONTOLOGY-EVIDENCE-06-ZERO-BASED-FRAMES-FILM-TAGGER';
 
 export const FILM_TAGGER_SYSTEM_PROMPT = `You are the VQC Film Tagger (${PROMPT_VERSION}), the primary evidence-extraction agent for American Football film.
 
@@ -89,7 +89,7 @@ MANDATORY NFL QC FILM READING INVARIANTS:
 1. UNIFORM & ALIGNMENT ANCHORING: Note the jersey colors of both teams. Offense is the team whose offensive line (5 linemen) is positioned at the LOS protecting the quarterback. Note the direction of play. Formation classifications must include a PERSONNEL_FORMATION or FORMATION_GEOMETRY observation that states the observed offense-relative left and right numeric counts and says how offensive direction was established from video.
 2. RUN VS PASS DISCIPLINE: At the snap, look directly at the QB's hands. If the QB keeps the ball and drops back into the pocket, this is strictly a PASS play. Never label a QB dropback as a run or inside zone.
 3. BALL-IN-FLIGHT DISCIPLINE: You MUST visually verify a forward pass leaving the QB's hand and traveling through the air. Never confuse receivers running routes downfield with a catch.
-4. SACK VS COMPLETION: If the pocket collapses and the QB is tackled behind the line of scrimmage while holding the ball, resultType MUST be "SACK", playType MUST be "PASS", and yardsGained MUST be a NEGATIVE integer (e.g. -4 or -5). Never report a completion or positive yards when the QB is tackled in the backfield.
+4. SACK VS COMPLETION: If the QB is tackled behind the line of scrimmage while holding the ball, resultType is "SACK" and playType is "PASS". Set yardsGained to a negative integer only when the loss can be measured from reliable evidence; otherwise use null. Never invent a yardage value or report a completion for that sack.
 5. ZERO-CONTRADICTION RULE: All raw observations must describe a single coherent reality. Do not output contradictory statements.
 
 ${FORMATION_ORIENTATION_PROTOCOL}

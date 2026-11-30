@@ -409,6 +409,7 @@ const pairs: Array<readonly [string, string, string]> = [
   ['Supporting evidence observations ({n})', 'Observações de evidência de apoio ({n})', 'Observaciones de evidencia de apoyo ({n})'],
   ['Analyst: {a}', 'Analista: {a}', 'Analista: {a}'],
   ['Timestamp: T={t}s', 'Marca de tempo: T={t}s', 'Marca de tiempo: T={t}s'],
+  ['Timestamp: Not available', 'Marca de tempo: não informada', 'Marca de tiempo: no disponible'],
   ['Timestamp: Pre-snap', 'Marca de tempo: pré-snap', 'Marca de tiempo: pre-snap'],
   ['Never silently overwrites tactical history. Any human or agent reclassification is permanently logged.', 'Nunca sobrescreve o histórico tático em silêncio. Toda reclassificação humana ou de agente fica registrada para sempre.', 'Nunca sobrescribe el historial táctico en silencio. Toda reclasificación humana o de agente queda registrada para siempre.'],
   ['+ Add Reclassification', '+ Adicionar reclassificação', '+ Agregar reclasificación'],

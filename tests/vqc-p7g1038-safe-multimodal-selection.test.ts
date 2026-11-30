@@ -6,6 +6,8 @@ import type {SnapMaster,ClipRecord} from '../server/types/football';
 import {GeminiAIService} from '../server/ai/geminiClient';
 import {describeEvidenceFrameP7G1038}
  from '../server/ai/vertexSafeFrameLabelP7G1038';
+import {gateFormationFrameEvidence} from '../server/football/formationFrameEvidence';
+import type {FormationGeometry} from '../server/types/football';
 
 const bucket='synthetic-p7g1038-staging-bucket';
 const f=(index:number)=>({
@@ -35,6 +37,30 @@ const client=GeminiAIService as unknown as {
  buildFormationMediaParts(snap:SnapMaster):Part[];
 };
 describe('P7-G10.38 safe Gemini physical snap media and caption isolation',()=>{
+ it('labels frames with the exact zero-based index accepted by the formation evidence gate',()=>{
+  const frames=[
+   {...f(7),phase:'PRE-SNAP' as const,timestampSeconds:2.75,offsetFromSnapSeconds:-0.25},
+   {...f(8),phase:'SNAP' as const,timestampSeconds:3,offsetFromSnapSeconds:0},
+   {...f(9),phase:'EARLY POST-SNAP' as const,timestampSeconds:3.125,offsetFromSnapSeconds:0.125}
+  ];
+  const indexInCaption=(frame:typeof frames[number])=>{
+   const caption=describeEvidenceFrameP7G1038({frame,context:'FORMATION'});
+   assert.match(caption,/zero-based/i);
+   const match=caption.match(/FRAME #(\d+)/);
+   assert.ok(match);
+   return Number(match[1]);
+  };
+  assert.deepEqual(frames.map(indexInCaption),[7,8,9]);
+  assert.match(describeEvidenceFrameP7G1038({frame:f(0),context:'PLAY'}),/FRAME #0\b/);
+  assert.match(describeEvidenceFrameP7G1038({frame:f(23),context:'PLAY'}),/FRAME #23\b/);
+  const geometry:FormationGeometry={classificationMoment:'AT_SNAP',atSnapDistribution:'2X2',
+   eligibleLeft:2,eligibleRight:2,backfieldEligibleCount:1,attachedEligibleLeft:0,attachedEligibleRight:0,
+   detachedEligibleLeft:2,detachedEligibleRight:2,emptyBackfield:false,tripsSide:'NONE',bunchSide:'NONE',
+   stackSide:'NONE',nubSide:'NONE',presentation:'NORMAL',evidenceFrameIndices:[indexInCaption(frames[1])],
+   confidence:'HIGH',notes:[]};
+  assert.equal(gateFormationFrameEvidence(geometry,frames,3).confidence,'HIGH');
+  assert.equal(gateFormationFrameEvidence({...geometry,evidenceFrameIndices:[indexInCaption(frames[2])]},frames,3).confidence,'UNKNOWN');
+ });
  it('does not fall back to original full-game clip even if clip has GCS URI',()=>{
   const s={...snap(),snapClipGcsUri:undefined};
   assert.throws(()=>client.buildMediaParts({

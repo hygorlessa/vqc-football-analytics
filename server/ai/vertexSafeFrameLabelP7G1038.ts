@@ -27,7 +27,7 @@ export function describeEvidenceFrameP7G1038(input:{
    return deny('VQC_SAFE_FRAME_LABEL_METADATA_INVALID');
  const offset=frame.offsetFromSnapSeconds;
  const signed=(offset>=0?'+':'')+offset.toFixed(3);
- return '['+context+' FRAME #'+String(frame.index+1)+
+ return '['+context+' FRAME #'+String(frame.index)+' (zero-based index; cite this number)'+
    ' | Phase: '+frame.phase+
    ' | Offset: '+signed+'s | Timestamp: '+
    frame.timestampSeconds.toFixed(3)+'s]';

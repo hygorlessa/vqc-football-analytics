@@ -168,7 +168,7 @@ E. PLAY RESULT RESOLUTION (ANTI-HALLUCINATION & SINGLE TRUTH INVARIANT):
      * If the QB is tackled or brought down behind the line of scrimmage while holding the ball:
        - resultType: "SACK"
        - playType: "PASS"
-       - yardsGained: Negative integer (e.g. -4, -5, -6, -7) representing the loss of yards from the line of scrimmage to the tackle spot.
+       - yardsGained: A negative integer only when the loss can be measured from reliable evidence; otherwise null.
        - pressureType: "4-MAN" (or "5-MAN" / "BLITZ" as counted).
        - Never claim positive yards or a completion when the QB is tackled in the backfield!
    - SINGLE CONSISTENT TRUTH:

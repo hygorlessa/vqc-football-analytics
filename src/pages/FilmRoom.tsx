@@ -1458,7 +1458,7 @@ export const FilmRoom: React.FC<Props> = ({ selectedGameId, onBackToGames }) => 
                         <p className="text-slate-300">{obs.observedFact}</p>
                         <div className="flex flex-wrap justify-between gap-2 text-xs text-slate-500">
                           <span>{fill(tr('Analyst: {a}'), { a: obs.analyst })}</span>
-                          <span>{obs.timestampStart ? fill(tr('Timestamp: T={t}s'), { t: obs.timestampStart }) : tr('Timestamp: Pre-snap')}</span>
+                          <span>{obs.timestampStart != null ? fill(tr('Timestamp: T={t}s'), { t: obs.timestampStart }) : tr('Timestamp: Not available')}</span>
                         </div>
                       </div>
                     ))}

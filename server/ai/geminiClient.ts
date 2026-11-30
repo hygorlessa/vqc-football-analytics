@@ -857,7 +857,7 @@ MANDATORY NFL / NCAA QUALITY CONTROL FILM READING PROTOCOL:
      * If defensive rushers tackle the Quarterback behind the line of scrimmage while he is holding the ball:
        - resultType: "SACK"
        - playType: "PASS"
-       - yardsGained: MUST BE A NEGATIVE INTEGER (loss of yards from the line of scrimmage to the tackle point, e.g. -4 or -5).
+       - yardsGained: use a negative integer only when the loss can be measured reliably; otherwise use null. Never invent the distance.
        - pressureType: "4-MAN" (or "5-MAN" as observed).
    - Output ONE single consistent reality. Never output contradictory observations.
 
@@ -926,7 +926,7 @@ Return strictly JSON matching this schema. Numeric values and specific formation
   "pressureType": "NONE"|"4-MAN"|"5-MAN"|"6+"|"CREEPER"|"SIMULATED PRESSURE"|"DOUBLE MUG"|"GREEN DOG"|"UNKNOWN",
   "pressureCount": 4,
   "resultType": "COMPLETION"|"INCOMPLETION"|"RUSH"|"SACK"|"SCRAMBLE"|"INTERCEPTION"|"FUMBLE"|"TOUCHDOWN"|"PENALTY"|"UNKNOWN",
-  "yardsGained": 7,
+  "yardsGained": null,
   "confidence": "CONFIRMED"|"HIGH"|"MEDIUM"|"LOW"|"UNKNOWN",
   "fieldConfidence": {
     "offensivePersonnel": "HIGH",

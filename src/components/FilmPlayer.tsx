@@ -1277,7 +1277,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, requestedSeek, onTimelineTim
           </div>
         </div>
 
-        {/* High-Density Real Extracted Frame Strip (12 ffmpeg JPEG frames in GCS) */}
+        {/* High-Density Real Extracted Frame Strip */}
         <div className="pt-2 border-t border-slate-900">
           <div className="mb-2 flex min-w-0 flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-slate-400">
             <span className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -1293,7 +1293,7 @@ export const FilmPlayer: React.FC<Props> = ({ snap, requestedSeek, onTimelineTim
                   className="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 flex items-center gap-1 disabled:opacity-50"
                 >
                   <RefreshCw className={`w-2.5 h-2.5 ${extractingFrames ? 'animate-spin' : ''}`} />
-                  <span>{extractingFrames ? 'Extracting via ffmpeg...' : 'Re-Extract 12 Frames'}</span>
+                  <span>{extractingFrames ? 'Extracting via ffmpeg...' : 'Re-Extract Frames'}</span>
                 </button>
               )}
               <span className="text-cyan-400">
