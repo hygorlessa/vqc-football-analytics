@@ -1,5 +1,6 @@
 import { VQC_BOOK_FOUNDATION_CORE } from './footballFoundationalReference';
 import { VQC_EXTERNAL_CURRICULUM_CORE } from './externalFootballCurriculum';
+import { VQC_PUBLIC_PLAYBOOK_REFERENCE } from './publicPlaybookReference';
 
 export const FOOTBALL_KNOWLEDGE_VERSION = 'VQC-7.3.5-ROLE-AGNOSTIC-ELIGIBLE-CENSUS';
 
@@ -140,6 +141,9 @@ ${VQC_BOOK_FOUNDATION_CORE}
 
 EXTERNAL DATASET CURRICULUM SUPPLEMENT
 ${VQC_EXTERNAL_CURRICULUM_CORE}
+
+PUBLIC PLAYBOOK REFERENCE
+${VQC_PUBLIC_PLAYBOOK_REFERENCE}
 
 CONFIDENCE
 - CONFIRMED/HIGH requires repeated visual support within the snap and no material contradiction.
